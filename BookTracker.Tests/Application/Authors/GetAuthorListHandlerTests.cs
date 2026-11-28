@@ -70,6 +70,38 @@ public class GetAuthorListHandlerTests
     }
 
     [Fact]
+    public async Task IsUnused_FalseWhenCreditedInAnyRoleOrCanonicalOfAlias()
+    {
+        using (var db = _factory.CreateDbContext())
+        {
+            var author = Author.Create("Plain Author");
+            var editor = Author.Create("Mere Editor");
+            var king = Author.Create("Stephen King");
+            var bachman = TestAuthors.Alias("Richard Bachman", of: king);
+            var typo = Author.Create("Typo Name");
+            db.Authors.AddRange(author, editor, king, bachman, typo);
+            db.Books.Add(TestBooks.Book("A Book", works:
+            [
+                TestWorks.Work("A Work", authorships:
+                [
+                    TestWorks.Authorship(author),
+                    TestWorks.Authorship(editor, order: 0, role: AuthorRole.Editor),
+                ]),
+            ]));
+            db.Books.Add(TestBooks.Book("Thinner", works: [TestWorks.Work("Thinner", bachman)]));
+            await db.SaveChangesAsync();
+        }
+
+        var rows = await Load();
+
+        Assert.False(rows.Single(a => a.Name == "Plain Author").IsUnused);
+        Assert.False(rows.Single(a => a.Name == "Mere Editor").IsUnused);
+        Assert.False(rows.Single(a => a.Name == "Stephen King").IsUnused);
+        Assert.False(rows.Single(a => a.Name == "Richard Bachman").IsUnused);
+        Assert.True(rows.Single(a => a.Name == "Typo Name").IsUnused);
+    }
+
+    [Fact]
     public async Task SeriesCount_DistinctSeriesAcrossWorks()
     {
         // Pratchett: Discworld + Bromeliad + a standalone. Series count = 2.

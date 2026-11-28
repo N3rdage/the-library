@@ -22,12 +22,24 @@ public class AuthorListViewModel(IDispatcher dispatcher) : DispatchingViewModel
     /// <summary>When false, only canonical authors render. Defaults to true (show every row).</summary>
     public bool ShowAliases { get; set; } = true;
 
-    /// <summary>Filter applied to <see cref="Authors"/> using <see cref="SearchTerm"/> and <see cref="ShowAliases"/>.</summary>
+    /// <summary>When true, only authors nothing refers to (no credits, no pen names) render.</summary>
+    public bool UnusedOnly { get; set; }
+
+    /// <summary>Text for the page to show after a delete succeeded; null otherwise.</summary>
+    public string? SuccessMessage { get; private set; }
+
+    /// <summary>Filter applied to <see cref="Authors"/> using <see cref="SearchTerm"/>,
+    /// <see cref="ShowAliases"/> and <see cref="UnusedOnly"/>.</summary>
     public IEnumerable<AuthorRow> FilteredAuthors
     {
         get
         {
             IEnumerable<AuthorRow> q = Authors;
+
+            if (UnusedOnly)
+            {
+                q = q.Where(a => a.IsUnused);
+            }
 
             if (!ShowAliases)
             {
@@ -51,5 +63,37 @@ public class AuthorListViewModel(IDispatcher dispatcher) : DispatchingViewModel
         Loading = true;
         Authors = await dispatcher.Query(new GetAuthorList());
         Loading = false;
+    }
+
+    public async Task DeleteAsync(int id)
+    {
+        SuccessMessage = null;
+        var result = await DispatchAsync(() => dispatcher.Send(new DeleteAuthor(id)));
+        if (result?.ErrorMessage is { } message) Error = message;
+        SuccessMessage = result?.SuccessMessage;
+        await LoadAsync();
+    }
+
+    /// <summary>Deletes every unused row currently shown (so the search term and
+    /// alias toggle apply), then reloads once. Refusals are joined into
+    /// <see cref="Error"/>; the count of deleted authors goes into <see cref="SuccessMessage"/>.</summary>
+    public async Task DeleteAllShownAsync()
+    {
+        SuccessMessage = null;
+        Error = null;
+        var targets = FilteredAuthors.Where(a => a.IsUnused).Select(a => a.Id).ToList();
+        var errors = new List<string>();
+        var deleted = 0;
+        foreach (var id in targets)
+        {
+            var result = await DispatchAsync(() => dispatcher.Send(new DeleteAuthor(id)));
+            if (result is { Success: true }) deleted++;
+            else if (result?.ErrorMessage is { } message) errors.Add(message);
+            else if (Error is { } refused) errors.Add(refused);
+        }
+
+        SuccessMessage = deleted == 0 ? null : $"Deleted {deleted} unused author{(deleted == 1 ? "" : "s")}.";
+        Error = errors.Count == 0 ? null : string.Join(" ", errors);
+        await LoadAsync();
     }
 }
