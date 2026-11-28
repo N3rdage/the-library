@@ -1,0 +1,78 @@
+name: Infra scripts
+
+# The PowerShell under infra/ runs against production with wide rights, and the agents that
+# write it cannot run it: their container has no PowerShell. This checks what can be checked
+# without Azure: every file parses, and the Pester tests under infra/tests pass. It signs in to
+# nothing and holds no secret.
+on:
+  pull_request:
+    paths:
+      - 'infra/**'
+      - '.github/workflows/infra-scripts.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - '.github/workflows/infra-scripts.yml'
+
+permissions:
+  contents: read
+
+env:
+  # Used only if the runner image carries no Pester 5; then exactly this version is installed.
+  PESTER_VERSION: '5.7.1'
+
+jobs:
+  infra-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every PowerShell file under infra parses
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem -Path infra -Recurse -File | Where-Object { $_.Extension -in '.ps1', '.psm1', '.psd1' })
+          $bad = 0
+          foreach ($f in $files) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($e in $errors) {
+              $bad++
+              $relative = [System.IO.Path]::GetRelativePath($PWD.Path, $f.FullName)
+              Write-Host "::error file=$relative,line=$($e.Extent.StartLineNumber)::$($e.Message)"
+            }
+          }
+          Write-Host "$($files.Count) file(s) parsed, $bad error(s)."
+          if ($files.Count -eq 0) { Write-Host '::error::No PowerShell files were found under infra; the check is looking in the wrong place.'; exit 1 }
+          if ($bad -gt 0) { exit 1 }
+
+      - name: Pester tests under infra/tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(Get-ChildItem -Path infra/tests -Recurse -File -Filter *.Tests.ps1 -ErrorAction SilentlyContinue)
+          if ($tests.Count -eq 0) {
+            Write-Host 'No *.Tests.ps1 under infra/tests; nothing to run.'
+            exit 0
+          }
+          $pester = Get-Module -ListAvailable -Name Pester | Where-Object { $_.Version.Major -ge 5 } | Sort-Object Version -Descending | Select-Object -First 1
+          if (-not $pester) {
+            Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -SkipPublisherCheck -Repository PSGallery
+            $pester = Get-Module -ListAvailable -Name Pester | Where-Object { $_.Version -eq [version]$env:PESTER_VERSION }
+            if (-not $pester) { throw "Pester $env:PESTER_VERSION is not installed" }
+          }
+          Import-Module Pester -RequiredVersion $pester.Version
+          Write-Host "Pester $($pester.Version), $($tests.Count) test file(s)."
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'infra/tests'
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'Detailed'
+          $result = Invoke-Pester -Configuration $config
+          # A run that found no tests proves nothing; treat it as a failure, not a pass.
+          if ($result.TotalCount -eq 0) { Write-Host '::error::Pester ran no tests.'; exit 1 }
+          if ($result.FailedCount -gt 0 -or $result.FailedBlocksCount -gt 0 -or $result.FailedContainersCount -gt 0) { exit 1 }
