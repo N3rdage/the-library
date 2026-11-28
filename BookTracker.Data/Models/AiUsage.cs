@@ -35,4 +35,9 @@ public class AiUsage
     public int InputTokens { get; set; }
 
     public int OutputTokens { get; set; }
+
+    // The tidy-up run that made the call, so a run's spend is counted from its
+    // own rows; null for every other call. A plain indexed column with no
+    // relation, like the rest of this bookkeeping.
+    public int? TidyRunId { get; set; }
 }
