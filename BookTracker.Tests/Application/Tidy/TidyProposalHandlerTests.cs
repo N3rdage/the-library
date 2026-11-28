@@ -230,11 +230,25 @@ public class TidyProposalHandlerTests
 
         var result = await AcceptAsync(id, applier);
 
-        Assert.Equal(TidyDecisionResult.Failure(id, "The change could not be applied. Nothing was changed on the book, and the proposal is still waiting."), result);
+        Assert.Equal(TidyDecisionResult.Failure(id, TidyDecisionResult.ApplyFailed), result);
         Assert.Single(applier.Applied);
         var row = await LoadAsync(id);
         Assert.Equal(TidyProposalState.Waiting, row.State);
         Assert.Null(row.DecidedAt);
+    }
+
+    [Fact]
+    public async Task Accept_applierRefusesWithADomainRule_failsWithItsMessage_andStaysWaiting()
+    {
+        var runId = await SeedRunAsync();
+        var id = await SeedProposalAsync(runId);
+        var applier = new FakeApplier(TidyProposalKind.BookGenres, new DomainRuleException("Genre 4 no longer exists."));
+
+        var result = await AcceptAsync(id, applier);
+
+        Assert.Equal(TidyDecisionResult.Failure(id, "Genre 4 no longer exists."), result);
+        var row = await LoadAsync(id);
+        Assert.Equal(TidyProposalState.Waiting, row.State);
     }
 
     [Fact]
