@@ -1,9 +1,8 @@
 name: Swap staging to production
 
-# The `production` GitHub Environment (Settings -> Environments) gates this
-# job: 2-minute wait timer (cancellable window for fat-finger dispatches) and
-# Deployment branches restricted to `main`. Required-reviewer approval is a
-# future step, blocked on having a collaborator (TODO.md #22).
+# The `swap` job runs in the `production` GitHub Environment (Settings -> Environments), which
+# has no wait timer and no required reviewer on purpose: starting this workflow is the approval.
+# The job runs only from `main`, whatever branch the workflow is dispatched on.
 on:
   workflow_dispatch:
 
@@ -23,8 +22,7 @@ concurrency:
 # `id-token` permission and is outside the `production` environment, so nothing that runs there
 # can sign in to Azure. `swap` holds the production identity and compiles nothing: it downloads
 # the migration bundle `package` produced and runs only that and the Azure steps. Keep it that
-# way: no `dotnet build`, `restore` or `publish` may be added to `swap`. The environment's wait
-# timer starts when `swap` is reached, after `package` has finished.
+# way: no `dotnet build`, `restore` or `publish` may be added to `swap`.
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -71,6 +69,9 @@ jobs:
 
   swap:
     needs: package
+    # The production identity must never run a bundle built from another branch; say so here
+    # rather than rely on the environment's branch policy or on sign-in failing.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     permissions:
