@@ -148,7 +148,7 @@ public class BookDetailViewModel(
     public LendDialogViewModel.LendCopyOption? LendOptionFor(int copyId)
     {
         if (Book is null || Find(copyId) is not var (edition, copy) || !copy.IsOwned) return null;
-        return new(copy.Id, Book.Title, EditionLabels.For(edition.Format, edition.Isbn), copy.Condition);
+        return new(copy.Id, Book.Title, EditionLabels.For(edition.Format, edition.Isbn), copy.Condition, copy.Label);
     }
 
     /// <summary>"Dune · Hardcover · 9780441013593": names the copy in the remove

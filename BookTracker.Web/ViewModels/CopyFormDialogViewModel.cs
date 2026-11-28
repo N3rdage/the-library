@@ -13,7 +13,7 @@ public enum CopyFormOutcome { Restored, RemoveRequested }
 // the remove dialog).
 public class CopyFormDialogViewModel(IDispatcher dispatcher) : DispatchingViewModel
 {
-    private (BookCondition Condition, DateTime? DateAcquired, string? Notes) _loaded;
+    private (BookCondition Condition, DateTime? DateAcquired, string? Notes, string? Label) _loaded;
     private bool _isOwned = true;
     private bool _isLent;
 
@@ -25,6 +25,7 @@ public class CopyFormDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
     public BookCondition Condition { get; set; } = BookCondition.Good;
     public DateTime? DateAcquired { get; set; }
     public string? Notes { get; set; }
+    public string? Label { get; set; }
 
     /// <summary>"Donated · 3 Nov 2026" when the copy has left the collection;
     /// null while it is owned.</summary>
@@ -32,8 +33,10 @@ public class CopyFormDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
 
     /// <summary>True when the form differs from the copy as loaded.</summary>
     public bool IsDirty =>
-        !IsNew && (Condition, DateAcquired, string.IsNullOrEmpty(Notes) ? null : Notes)
-            != (_loaded.Condition, _loaded.DateAcquired, _loaded.Notes);
+        !IsNew && (Condition, DateAcquired, NullIfEmpty(Notes), NullIfEmpty(Label))
+            != (_loaded.Condition, _loaded.DateAcquired, _loaded.Notes, _loaded.Label);
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     /// <summary>Remove is offered for an existing, owned copy that is not on loan.</summary>
     public bool CanRemove => !IsNew && !NotFound && _isOwned && !_isLent;
@@ -61,7 +64,8 @@ public class CopyFormDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
         Condition = copy.Condition;
         DateAcquired = copy.DateAcquired;
         Notes = copy.Notes;
-        _loaded = (Condition, DateAcquired, string.IsNullOrEmpty(Notes) ? null : Notes);
+        Label = copy.Label;
+        _loaded = (Condition, DateAcquired, NullIfEmpty(Notes), NullIfEmpty(Label));
         _isOwned = copy.Disposition == CopyDisposition.Owned;
         _isLent = copy.IsLent;
         RemovalLabel = _isOwned
@@ -87,11 +91,11 @@ public class CopyFormDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
         {
             if (EditionId is not int eid) return null;
             return await DispatchAsync<int?>(async () =>
-                await dispatcher.Send(new AddCopyToEdition(eid, Condition, DateAcquired, Notes)));
+                await dispatcher.Send(new AddCopyToEdition(eid, Condition, DateAcquired, Notes, Label)));
         }
 
         if (CopyId is not int cid) return null;
-        return await DispatchAsync(() => dispatcher.Send(new UpdateCopy(cid, Condition, DateAcquired, Notes)))
+        return await DispatchAsync(() => dispatcher.Send(new UpdateCopy(cid, Condition, DateAcquired, Notes, Label)))
             ? cid
             : null;
     }

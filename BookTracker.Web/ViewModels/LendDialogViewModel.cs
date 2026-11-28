@@ -16,9 +16,11 @@ public class LendDialogViewModel(IDispatcher dispatcher, TimeProvider clock) : D
 {
     /// <summary>A copy on the lend list, or a candidate offered by the
     /// "Add another book" search.</summary>
-    public record LendCopyOption(int CopyId, string Title, string EditionLabel, BookCondition Condition)
+    public record LendCopyOption(int CopyId, string Title, string EditionLabel, BookCondition Condition, string? Label = null)
     {
-        public string Display => $"{Title} — {EditionLabel} ({ConditionLabel(Condition)})";
+        public string Display => Label is null
+            ? $"{Title} — {EditionLabel} ({ConditionLabel(Condition)})"
+            : $"{Title} — {EditionLabel} ({ConditionLabel(Condition)}, {Label})";
     }
 
     public string? BorrowerName { get; set; }
@@ -68,7 +70,7 @@ public class LendDialogViewModel(IDispatcher dispatcher, TimeProvider clock) : D
         var books = await dispatcher.Query(new SearchLendableBooks(query), ct);
         var chosen = Copies.Select(c => c.CopyId).ToHashSet();
         return books
-            .SelectMany(b => b.Copies.Select(c => new LendCopyOption(c.CopyId, b.Title, c.EditionLabel, c.Condition)))
+            .SelectMany(b => b.Copies.Select(c => new LendCopyOption(c.CopyId, b.Title, c.EditionLabel, c.Condition, c.Label)))
             .Where(o => !chosen.Contains(o.CopyId))
             .ToList();
     }

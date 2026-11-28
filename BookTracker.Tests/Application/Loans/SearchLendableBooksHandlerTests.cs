@@ -55,6 +55,16 @@ public class SearchLendableBooksHandlerTests
         new SearchLendableBooksHandler(_factory).HandleAsync(new SearchLendableBooks(query));
 
     [Fact]
+    public async Task CarriesTheCopyLabel()
+    {
+        await SeedAsync("Dune", [TestEditions.Edition(copies: [TestEditions.Copy(label: "signed")])]);
+
+        var row = Assert.Single(await Search("dune"));
+
+        Assert.Equal("signed", Assert.Single(row.Copies).Label);
+    }
+
+    [Fact]
     public async Task ProjectsTheBook_WithItsFreeCopiesOnly()
     {
         var free = TestEditions.Copy(BookCondition.VeryGood);
