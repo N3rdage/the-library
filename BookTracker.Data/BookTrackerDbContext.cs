@@ -23,6 +23,8 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
     public DbSet<CoverMirrorState> CoverMirrorStates => Set<CoverMirrorState>();
     public DbSet<AiUsage> AiUsages => Set<AiUsage>();
     public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<TidyRun> TidyRuns => Set<TidyRun>();
+    public DbSet<TidyProposal> TidyProposals => Set<TidyProposal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -335,9 +337,62 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
         modelBuilder.Entity<AiUsage>()
             .Property(u => u.OccurredAt)
             .HasConversion(UtcOnRead);
+
+        // TidyRun: the runs list reads newest first, so StartedAt is indexed;
+        // same Kind=Utc-on-read converter as the other bookkeeping times.
+        modelBuilder.Entity<TidyRun>()
+            .HasIndex(r => r.StartedAt);
+        modelBuilder.Entity<TidyRun>()
+            .Property(r => r.StartedAt)
+            .HasConversion(UtcOnRead);
+        modelBuilder.Entity<TidyRun>()
+            .Property(r => r.FinishedAt)
+            .HasConversion(NullableUtcOnRead);
+
+        // TidyProposal: Restrict, not Cascade, on the run. A decided proposal
+        // is what stops the same suggestion coming back, so deleting a run
+        // must not take its proposals with it.
+        modelBuilder.Entity<TidyProposal>()
+            .HasOne<TidyRun>()
+            .WithMany()
+            .HasForeignKey(p => p.RunId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Unique on (Kind, Fingerprint): the same suggestion is recorded once,
+        // whatever became of it. The fingerprint is hex, so a fixed-length
+        // non-Unicode column.
+        modelBuilder.Entity<TidyProposal>()
+            .Property(p => p.Fingerprint)
+            .IsUnicode(false)
+            .IsFixedLength();
+        modelBuilder.Entity<TidyProposal>()
+            .HasIndex(p => new { p.Kind, p.Fingerprint })
+            .IsUnique();
+
+        // At most one waiting proposal per kind and subject; decided ones stay
+        // as history. State 0 is TidyProposalState.Waiting.
+        modelBuilder.Entity<TidyProposal>()
+            .HasIndex(p => new { p.Kind, p.SubjectKey })
+            .IsUnique()
+            .HasFilter("[State] = 0")
+            .HasDatabaseName("IX_TidyProposals_Kind_SubjectKey_Waiting");
+
+        // The review list filters on kind and state.
+        modelBuilder.Entity<TidyProposal>()
+            .HasIndex(p => new { p.Kind, p.State });
+        modelBuilder.Entity<TidyProposal>()
+            .Property(p => p.CreatedAt)
+            .HasConversion(UtcOnRead);
+        modelBuilder.Entity<TidyProposal>()
+            .Property(p => p.DecidedAt)
+            .HasConversion(NullableUtcOnRead);
     }
 
     private static readonly ValueConverter<DateTime, DateTime> UtcOnRead = new(
         v => v,
         v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    private static readonly ValueConverter<DateTime?, DateTime?> NullableUtcOnRead = new(
+        v => v,
+        v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
 }

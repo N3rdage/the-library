@@ -1,3 +1,4 @@
+using BookTracker.Application.Tidy;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BookTracker.Application;
@@ -14,7 +15,8 @@ public static class DependencyInjection
         [typeof(ICommandHandler<>), typeof(ICommandHandler<,>), typeof(IQueryHandler<,>)];
 
     /// <summary>
-    /// Registers the dispatcher and every command/query handler in this assembly.
+    /// Registers the dispatcher, every command/query handler and every
+    /// tidy-up proposal applier in this assembly.
     /// </summary>
     /// <remarks>
     /// Handlers register by convention: any concrete type implementing
@@ -25,6 +27,9 @@ public static class DependencyInjection
     /// already the marker) and no MediatR. Everything is Scoped to match the
     /// DbContextFactory's per-operation context lifetime. Find every handler
     /// with <c>grep ": ICommandHandler&lt;"</c> / <c>": IQueryHandler&lt;"</c>.
+    /// Tidy-up appliers register the same way: every concrete
+    /// <see cref="ITidyProposalApplier"/> is added as one, so the accept
+    /// handlers receive them all as an enumerable and pick by kind.
     /// </remarks>
     public static IServiceCollection AddApplicationLayer(this IServiceCollection services)
     {
@@ -32,10 +37,15 @@ public static class DependencyInjection
 
         foreach (var type in typeof(DependencyInjection).Assembly.GetTypes()
                      .Where(t => t is { IsAbstract: false, IsInterface: false }))
+        {
             foreach (var iface in type.GetInterfaces()
                          .Where(i => i.IsGenericType
                                      && HandlerInterfaces.Contains(i.GetGenericTypeDefinition())))
                 services.AddScoped(iface, type);
+
+            if (typeof(ITidyProposalApplier).IsAssignableFrom(type))
+                services.AddScoped(typeof(ITidyProposalApplier), type);
+        }
 
         return services;
     }
