@@ -1,6 +1,7 @@
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BookTracker.Application.Tidy;
 
@@ -23,8 +24,8 @@ internal static class TidyProposalAcceptance
     /// Runs the applier for proposal <paramref name="id"/>'s kind and, only
     /// when it returns, marks the proposal accepted. A proposal already decided
     /// or with no applier for its kind is a failure result and nothing is
-    /// called; an applier that throws gives a failure result with its message,
-    /// and the proposal stays waiting to be tried again or rejected.
+    /// called; an applier that throws is logged and gives a failure result with a
+    /// plain message, and the proposal stays waiting to be tried again or rejected.
     /// Cancellation is not a failure and propagates. Null when there is no
     /// such proposal.
     /// </summary>
@@ -37,6 +38,7 @@ internal static class TidyProposalAcceptance
     public static async Task<TidyDecisionResult?> AcceptAsync(
         IDbContextFactory<BookTrackerDbContext> dbFactory,
         IReadOnlyDictionary<TidyProposalKind, ITidyProposalApplier> appliers,
+        ILogger logger,
         int id,
         CancellationToken ct)
     {
@@ -57,13 +59,19 @@ internal static class TidyProposalAcceptance
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return TidyDecisionResult.Failure(id, ex.Message);
+            logger.LogError(ex, "Applying tidy-up proposal {ProposalId} ({Kind}) failed", proposal.Id, proposal.Kind);
+            return TidyDecisionResult.Failure(id, ApplyFailed);
         }
 
         proposal.Accept(DateTime.UtcNow);
         await db.SaveChangesAsync(ct);
         return TidyDecisionResult.Success(id);
     }
+
+    // What the page shows when an applier throws: the exception is logged and
+    // never shown, since it can be a database error.
+    private const string ApplyFailed =
+        "The change could not be applied. Nothing was changed on the book, and the proposal is still waiting.";
 
     public static string AlreadyDecided(TidyProposalState state) =>
         $"This proposal has already been {state.ToString().ToLowerInvariant()}.";

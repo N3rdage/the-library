@@ -1,6 +1,7 @@
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BookTracker.Application.Tidy;
 
@@ -14,13 +15,14 @@ public sealed record AcceptTidyProposal(int Id) : ICommand<TidyDecisionResult>;
 
 public sealed class AcceptTidyProposalHandler(
     IDbContextFactory<BookTrackerDbContext> dbFactory,
-    IEnumerable<ITidyProposalApplier> appliers)
+    IEnumerable<ITidyProposalApplier> appliers,
+    ILogger<AcceptTidyProposalHandler> logger)
     : ICommandHandler<AcceptTidyProposal, TidyDecisionResult>
 {
     private readonly IReadOnlyDictionary<TidyProposalKind, ITidyProposalApplier> _appliers =
         TidyProposalAcceptance.ByKind(appliers);
 
     public async Task<TidyDecisionResult> HandleAsync(AcceptTidyProposal command, CancellationToken ct = default) =>
-        await TidyProposalAcceptance.AcceptAsync(dbFactory, _appliers, command.Id, ct)
+        await TidyProposalAcceptance.AcceptAsync(dbFactory, _appliers, logger, command.Id, ct)
         ?? throw new NotFoundException($"Tidy-up proposal {command.Id} not found.");
 }

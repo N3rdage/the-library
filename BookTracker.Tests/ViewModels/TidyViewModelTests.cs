@@ -1,0 +1,216 @@
+using BookTracker.Application;
+using BookTracker.Application.Tidy;
+using BookTracker.Data;
+using BookTracker.Data.Models;
+using BookTracker.Web.ViewModels;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+namespace BookTracker.Tests.ViewModels;
+
+// Unit tests for the /tidy VM: the default filter, re-querying on a filter
+// change, accept and reject, and "accept all shown" with a partial failure.
+[Trait("Category", TestCategories.Unit)]
+public class TidyViewModelTests
+{
+    private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
+
+    private static TidyProposalRow Row(
+        int id,
+        TidyProposalKind kind = TidyProposalKind.BookGenres,
+        TidyProposalState state = TidyProposalState.Waiting) =>
+        new(id, 1, kind, $"book:{id}", $"Book {id}", "Science Fiction", "Space Opera", "A reason.", 70,
+            state, new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc), null);
+
+    private void StubRows(params TidyProposalRow[] rows) =>
+        _dispatcher.Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>()).Returns(rows);
+
+    private async Task<TidyViewModel> LoadedVm(params TidyProposalRow[] rows)
+    {
+        StubRows(rows);
+        var vm = new TidyViewModel(_dispatcher);
+        await vm.LoadAsync();
+        return vm;
+    }
+
+    [Fact]
+    public async Task LoadAsync_queriesWaitingOfAllKinds_byDefault()
+    {
+        var vm = await LoadedVm(Row(1), Row(2));
+
+        Assert.True(vm.Loaded);
+        Assert.Equal([1, 2], vm.Rows.Select(r => r.Id));
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetTidyProposals>(q => q.Kind == null && q.State == TidyProposalState.Waiting),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetKindAsync_requeriesWithTheKind_andKeepsTheState()
+    {
+        var vm = await LoadedVm(Row(1));
+
+        await vm.SetKindAsync(TidyProposalKind.Cover);
+
+        Assert.Equal(TidyProposalKind.Cover, vm.KindFilter);
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetTidyProposals>(q => q.Kind == TidyProposalKind.Cover && q.State == TidyProposalState.Waiting),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetStateAsync_requeriesWithTheState_andNullMeansAll()
+    {
+        var vm = await LoadedVm(Row(1));
+
+        await vm.SetStateAsync(null);
+
+        Assert.Null(vm.StateFilter);
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetTidyProposals>(q => q.Kind == null && q.State == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetKindAsync_clearsRowErrors()
+    {
+        var vm = await LoadedVm(Row(1));
+        _dispatcher.Send(Arg.Any<AcceptTidyProposal>(), Arg.Any<CancellationToken>())
+            .Returns(TidyDecisionResult.Failure(1, "No."));
+        await vm.AcceptAsync(1);
+
+        await vm.SetKindAsync(TidyProposalKind.Cover);
+
+        Assert.Empty(vm.RowErrors);
+    }
+
+    [Fact]
+    public async Task AcceptAsync_success_reloadsTheList()
+    {
+        var vm = await LoadedVm(Row(1), Row(2));
+        _dispatcher.Send(Arg.Any<AcceptTidyProposal>(), Arg.Any<CancellationToken>())
+            .Returns(TidyDecisionResult.Success(1));
+        StubRows(Row(2));
+
+        await vm.AcceptAsync(1);
+
+        Assert.Equal([2], vm.Rows.Select(r => r.Id));
+        Assert.Empty(vm.RowErrors);
+        await _dispatcher.Received(1).Send(Arg.Is<AcceptTidyProposal>(c => c.Id == 1), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AcceptAsync_failure_showsTheErrorOnThatRow_andTheRowStays()
+    {
+        var vm = await LoadedVm(Row(1), Row(2));
+        _dispatcher.Send(Arg.Any<AcceptTidyProposal>(), Arg.Any<CancellationToken>())
+            .Returns(TidyDecisionResult.Failure(1, "The change could not be applied."));
+
+        await vm.AcceptAsync(1);
+
+        Assert.Equal([1, 2], vm.Rows.Select(r => r.Id));
+        Assert.Equal("The change could not be applied.", vm.RowErrors[1]);
+        Assert.False(vm.RowErrors.ContainsKey(2));
+        await _dispatcher.Received(1).Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AcceptAsync_proposalGone_showsTheMessage_andReloads()
+    {
+        var vm = await LoadedVm(Row(1));
+        _dispatcher.Send(Arg.Any<AcceptTidyProposal>(), Arg.Any<CancellationToken>())
+            .Throws(new NotFoundException("Tidy-up proposal 1 not found."));
+        StubRows();
+
+        await vm.AcceptAsync(1);
+
+        Assert.Equal("Tidy-up proposal 1 not found.", vm.Error);
+        Assert.Empty(vm.Rows);
+    }
+
+    [Fact]
+    public async Task RejectAsync_success_reloadsTheList()
+    {
+        var vm = await LoadedVm(Row(1), Row(2));
+        _dispatcher.Send(Arg.Any<RejectTidyProposal>(), Arg.Any<CancellationToken>())
+            .Returns(TidyDecisionResult.Success(2));
+        StubRows(Row(1));
+
+        await vm.RejectAsync(2);
+
+        Assert.Equal([1], vm.Rows.Select(r => r.Id));
+        await _dispatcher.Received(1).Send(Arg.Is<RejectTidyProposal>(c => c.Id == 2), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RejectAsync_failure_showsTheErrorOnThatRow()
+    {
+        var vm = await LoadedVm(Row(1));
+        _dispatcher.Send(Arg.Any<RejectTidyProposal>(), Arg.Any<CancellationToken>())
+            .Returns(TidyDecisionResult.Failure(1, "This proposal has already been accepted."));
+
+        await vm.RejectAsync(1);
+
+        Assert.Equal("This proposal has already been accepted.", vm.RowErrors[1]);
+        Assert.Single(vm.Rows);
+    }
+
+    [Fact]
+    public async Task AcceptAllShownAsync_dispatchesExactlyTheWaitingIdsShown()
+    {
+        var vm = await LoadedVm(Row(1), Row(2, state: TidyProposalState.Rejected), Row(3));
+        _dispatcher.Send(Arg.Any<AcceptTidyProposals>(), Arg.Any<CancellationToken>())
+            .Returns(new[] { TidyDecisionResult.Success(1), TidyDecisionResult.Success(3) });
+        StubRows(Row(2, state: TidyProposalState.Rejected));
+
+        var accepted = await vm.AcceptAllShownAsync();
+
+        Assert.Equal(2, accepted);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AcceptTidyProposals>(c => c.Ids.SequenceEqual(new[] { 1, 3 })), Arg.Any<CancellationToken>());
+        Assert.Empty(vm.RowErrors);
+    }
+
+    [Fact]
+    public async Task AcceptAllShownAsync_partialFailure_showsErrorsForTheFailedRowsOnly()
+    {
+        var vm = await LoadedVm(Row(1), Row(2), Row(3));
+        _dispatcher.Send(Arg.Any<AcceptTidyProposals>(), Arg.Any<CancellationToken>())
+            .Returns(new[]
+            {
+                TidyDecisionResult.Success(1),
+                TidyDecisionResult.Failure(2, "The change could not be applied."),
+                TidyDecisionResult.Success(3),
+            });
+        StubRows(Row(2));
+
+        var accepted = await vm.AcceptAllShownAsync();
+
+        Assert.Equal(2, accepted);
+        Assert.Equal([2], vm.Rows.Select(r => r.Id));
+        Assert.Equal([2], vm.RowErrors.Keys);
+        Assert.Equal("The change could not be applied.", vm.RowErrors[2]);
+    }
+
+    [Fact]
+    public async Task AcceptAllShownAsync_nothingWaiting_dispatchesNothing()
+    {
+        var vm = await LoadedVm(Row(1, state: TidyProposalState.Accepted));
+
+        var accepted = await vm.AcceptAllShownAsync();
+
+        Assert.Equal(0, accepted);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AcceptTidyProposals>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void Labels_areReadable()
+    {
+        Assert.Equal("Book genres", TidyViewModel.KindLabel(TidyProposalKind.BookGenres));
+        Assert.Equal("Genre merge", TidyViewModel.KindLabel(TidyProposalKind.GenreMerge));
+        Assert.Equal("Genre rename", TidyViewModel.KindLabel(TidyProposalKind.GenreRename));
+        Assert.Equal("Missing works", TidyViewModel.KindLabel(TidyProposalKind.MissingWorks));
+        Assert.Equal("Cover", TidyViewModel.KindLabel(TidyProposalKind.Cover));
+        Assert.Equal("70%", TidyViewModel.ConfidenceLabel(70));
+    }
+}

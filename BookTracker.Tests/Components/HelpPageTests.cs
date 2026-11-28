@@ -11,7 +11,7 @@ public class HelpPageTests : ComponentTestBase
     private static readonly string[] SurfaceHrefs =
     [
         "", "books", "books/add", "books/bulk-add", "series", "shelf-order", "authors",
-        "publishers", "wishlist", "loans", "bookshop", "assistant", "duplicates", "privacy", "manual",
+        "publishers", "wishlist", "loans", "bookshop", "assistant", "tidy", "duplicates", "privacy", "manual",
     ];
 
     [Fact]
