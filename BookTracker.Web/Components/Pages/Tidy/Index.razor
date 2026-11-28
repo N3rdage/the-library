@@ -1,0 +1,132 @@
+@page "/tidy"
+@using BookTracker.Application.Tidy
+@using BookTracker.Data.Models
+@inject TidyViewModel VM
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Tidy-up - Bookcase</PageTitle>
+
+@* The AI's suggested changes, one row each. Accepting makes the change; a
+   change that cannot be made shows its reason on its own row. *@
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-3">
+
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-3">
+        <MudText Typo="Typo.h4" Class="flex-grow-1">Tidy-up</MudText>
+        <MudButton OnClick="ConfirmAcceptAllAsync"
+                   Disabled="@(VM.WaitingShown.Count == 0 || VM.AcceptingAll)"
+                   Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.DoneAll">
+            Accept all shown
+        </MudButton>
+    </MudStack>
+
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
+        <MudSelect T="TidyProposalKind?"
+                   Value="@VM.KindFilter"
+                   ValueChanged="@VM.SetKindAsync"
+                   Label="Kind"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Dense="true"
+                   Style="min-width: 12rem;">
+            <MudSelectItem T="TidyProposalKind?" Value="@null">All kinds</MudSelectItem>
+            @foreach (var kind in Enum.GetValues<TidyProposalKind>())
+            {
+                <MudSelectItem T="TidyProposalKind?" Value="@kind">@TidyViewModel.KindLabel(kind)</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="TidyProposalState?"
+                   Value="@VM.StateFilter"
+                   ValueChanged="@VM.SetStateAsync"
+                   Label="State"
+                   Variant="Variant.Outlined"
+                   Margin="Margin.Dense"
+                   Dense="true"
+                   Style="min-width: 12rem;">
+            <MudSelectItem T="TidyProposalState?" Value="@null">All states</MudSelectItem>
+            @foreach (var state in Enum.GetValues<TidyProposalState>())
+            {
+                <MudSelectItem T="TidyProposalState?" Value="@state">@TidyViewModel.StateLabel(state)</MudSelectItem>
+            }
+        </MudSelect>
+    </MudStack>
+
+    <ActionError Message="@VM.Error" />
+
+    @if (!VM.Loaded)
+    {
+        <MudStack AlignItems="AlignItems.Center" Class="py-5">
+            <MudProgressCircular Indeterminate="true" />
+        </MudStack>
+    }
+    else if (VM.Rows.Count == 0)
+    {
+        <MudText Color="Color.Secondary" Class="py-3">No suggestions match these filters.</MudText>
+    }
+    else
+    {
+        @foreach (var row in VM.Rows)
+        {
+            <MudPaper Elevation="1" Class="pa-3 mb-3" data-testid="tidy-row">
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
+                    <MudText Typo="Typo.h6" Class="flex-grow-1">@row.SubjectLabel</MudText>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.KindLabel(row.Kind)</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.StateLabel(row.State)</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.ConfidenceLabel(row.Confidence)</MudChip>
+                </MudStack>
+                <MudGrid Spacing="2">
+                    <MudItem xs="12" md="6">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Current</MudText>
+                        <MudText>@row.CurrentValue</MudText>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Proposed</MudText>
+                        <MudText>@row.ProposedValue</MudText>
+                    </MudItem>
+                </MudGrid>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">@row.Reason</MudText>
+                @if (VM.RowErrors.TryGetValue(row.Id, out var rowError))
+                {
+                    <ActionError Message="@rowError" />
+                }
+                @if (row.State == TidyProposalState.Waiting)
+                {
+                    <MudStack Row="true" Spacing="2" Class="mt-2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                   Disabled="@(VM.DecidingIds.Contains(row.Id) || VM.AcceptingAll)"
+                                   OnClick="@(() => VM.AcceptAsync(row.Id))">
+                            Accept
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
+                                   Disabled="@(VM.DecidingIds.Contains(row.Id) || VM.AcceptingAll)"
+                                   OnClick="@(() => VM.RejectAsync(row.Id))">
+                            Reject
+                        </MudButton>
+                    </MudStack>
+                }
+            </MudPaper>
+        }
+    }
+
+</MudContainer>
+
+@code {
+    protected override Task OnInitializedAsync() => VM.LoadAsync();
+
+    private async Task ConfirmAcceptAllAsync()
+    {
+        var count = VM.WaitingShown.Count;
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            $"Accept {count} suggestion{(count == 1 ? "" : "s")}?",
+            $"The {count} waiting suggestion{(count == 1 ? "" : "s")} shown will be applied to your library. Any that cannot be applied stay waiting and show why.",
+            yesText: "Accept all",
+            cancelText: "Cancel");
+        if (confirmed != true) return;
+
+        var accepted = await VM.AcceptAllShownAsync();
+        Snackbar.Add($"{accepted} of {count} accepted.", accepted == count ? Severity.Success : Severity.Warning);
+    }
+}

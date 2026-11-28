@@ -330,10 +330,13 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
             .HasConversion(UtcOnRead);
 
         // AiUsage: the summary query filters on OccurredAt (this month vs all
-        // time), so it is indexed; same Kind=Utc-on-read converter so the
-        // month boundary is compared in one kind.
+        // time) and a tidy-up run's spend on TidyRunId, so both are indexed;
+        // same Kind=Utc-on-read converter so the month boundary is compared in
+        // one kind.
         modelBuilder.Entity<AiUsage>()
             .HasIndex(u => u.OccurredAt);
+        modelBuilder.Entity<AiUsage>()
+            .HasIndex(u => u.TidyRunId);
         modelBuilder.Entity<AiUsage>()
             .Property(u => u.OccurredAt)
             .HasConversion(UtcOnRead);

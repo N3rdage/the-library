@@ -26,7 +26,7 @@ Bookcase is a web app for the books you own. You record each book once, then sea
 
 ## Navigation
 
-The top bar lists, in order: Home, Library, Add book, Bulk add, Series, Shelf order, Authors, Publishers, Wishlist, On loan, Bookshop, AI Assistant, Duplicates, Privacy, Manual and Help. On a narrow screen the bar collapses into a menu button. The brand name Bookcase links back to Home.
+The top bar lists, in order: Home, Library, Add book, Bulk add, Series, Shelf order, Authors, Publishers, Wishlist, On loan, Bookshop, AI Assistant, Tidy-up, Duplicates, Privacy, Manual and Help. On a narrow screen the bar collapses into a menu button. The brand name Bookcase links back to Home.
 
 ## Home
 
@@ -225,6 +225,15 @@ AI Assistant uses an AI provider to look at your library. At the top right, the 
 - **Genre cleanup.** **Load books** lists books that need better genres. **Suggest** asks for genres for one book. Suggested genres that the book lacks are marked "(new)". **Accept N new** adds only those. **Accept all** applies the whole suggestion. **Dismiss** discards it.
 - **Collection helper.** **Suggest groupings** proposes series or collections for books that have none. **Create** makes one from a suggestion. **Dismiss** clears the list and **Refresh** asks again.
 - **Shopping suggestions.** **What should I look for?** proposes books to buy based on your library. **+ List** adds one to your wishlist. **Dismiss** and **Refresh** work as above.
+
+## Tidy-up
+
+Tidy-up lists changes the AI has suggested to your library. Each row names what it is about, then shows the current value beside the proposed one, the reason, and a confidence as a percentage. Nothing changes until you accept.
+
+- **Kind** and **State** filter the list. Kind starts on all kinds: book genres, genre merge, genre rename, missing works and cover. State starts on Waiting; choose Accepted, Rejected or All to see what you decided before.
+- **Accept** makes the change on that row. **Reject** keeps the library as it is, and the same suggestion does not come back.
+- If a change cannot be made, the reason shows on that row, the row stays waiting, and you can try again or reject it.
+- **Accept all shown** asks you to confirm, naming how many, then accepts every waiting suggestion in the list. Rows that fail show why; the rest go through. It is off when nothing shown is waiting.
 
 ## Duplicates
 

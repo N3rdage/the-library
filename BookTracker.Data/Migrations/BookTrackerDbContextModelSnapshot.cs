@@ -69,9 +69,14 @@ namespace BookTracker.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<int?>("TidyRunId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OccurredAt");
+
+                    b.HasIndex("TidyRunId");
 
                     b.ToTable("AiUsages");
                 });
