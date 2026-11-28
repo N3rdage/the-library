@@ -1,6 +1,7 @@
 using BookTracker.Application;
 using BookTracker.Application.Tidy;
 using BookTracker.Data.Models;
+using BookTracker.Web.Services.Tidy;
 using BookTracker.Web.ViewModels;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,8 +11,9 @@ using TidyIndex = BookTracker.Web.Components.Pages.Tidy.Index;
 
 namespace BookTracker.Tests.Components;
 
-// The /tidy page: a proposal row's fields, and the accept-all confirm that
-// names the count before anything is dispatched.
+// The /tidy page: a proposal row's fields, the accept-all confirm that names
+// the count before anything is dispatched, and the start-a-run panel with the
+// run history.
 [Trait("Category", TestCategories.Component)]
 public class TidyPageTests : ComponentTestBase
 {
@@ -21,6 +23,71 @@ public class TidyPageTests : ComponentTestBase
     {
         Services.AddSingleton(_dispatcher);
         Services.AddTransient<TidyViewModel>();
+        _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyRunRow>());
+    }
+
+    private void AddStrategy(TidyProposalKind kind)
+    {
+        var strategy = Substitute.For<ITidyStrategy>();
+        strategy.Kind.Returns(kind);
+        Services.AddSingleton(strategy);
+    }
+
+    private static TidyRunRow Run(int id, TidyRunState state, string? stopReason = null) =>
+        new(id, TidyProposalKind.BookGenres, new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc), null,
+            2.00m, 50, 12, 0.42m, state, stopReason);
+
+    private static AngleSharp.Dom.IElement Button(IRenderedComponent<TidyIndex> cut, string text) =>
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == text);
+
+    [Fact]
+    public void StartPanel_withNoStrategies_saysSo_andOffersNoStart()
+    {
+        _dispatcher.Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyProposalRow>());
+        Render<MudPopoverProvider>();
+
+        var cut = Render<TidyIndex>();
+
+        var panel = cut.Find("[data-testid=tidy-start]");
+        Assert.Contains("No tidy-up kinds are available yet.", panel.TextContent);
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Trim() == "Start");
+    }
+
+    [Fact]
+    public void StartPanel_aKindNeverRun_offersAPilotOf50Books_andStartIsEnabled()
+    {
+        AddStrategy(TidyProposalKind.BookGenres);
+        _dispatcher.Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyProposalRow>());
+        Render<MudPopoverProvider>();
+
+        var cut = Render<TidyIndex>();
+
+        Assert.Contains(cut.FindAll("input"), i => i.GetAttribute("value") == "50");
+        Assert.False(Button(cut, "Start").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public async Task RunningRun_showsItsProgress_disablesStart_andStopDispatches()
+    {
+        AddStrategy(TidyProposalKind.BookGenres);
+        _dispatcher.Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyProposalRow>());
+        _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>())
+            .Returns(new[] { Run(2, TidyRunState.Running), Run(1, TidyRunState.Stopped, "Dollar limit reached") });
+        Render<MudPopoverProvider>();
+
+        var cut = Render<TidyIndex>();
+
+        var runs = cut.FindAll("[data-testid=tidy-run]");
+        Assert.Equal(2, runs.Count);
+        Assert.Contains("Running", runs[0].TextContent);
+        Assert.Contains("12 of 50 books", runs[0].TextContent);
+        Assert.Contains("$0.42 of $2.00", runs[0].TextContent);
+        Assert.Contains("Dollar limit reached", runs[1].TextContent);
+        Assert.True(Button(cut, "Start").HasAttribute("disabled"));
+
+        await cut.InvokeAsync(() => Button(cut, "Stop").Click());
+
+        await _dispatcher.Received(1).Send(Arg.Is<StopTidyRun>(c => c.RunId == 2), Arg.Any<CancellationToken>());
     }
 
     private static TidyProposalRow Row(int id, string label) =>
