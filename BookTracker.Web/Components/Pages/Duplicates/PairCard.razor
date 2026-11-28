@@ -1,6 +1,7 @@
 @* Side-by-side card used on the /duplicates page. Left + Right slots hold
-   the per-entity info panels; footer shows either [Dismiss] for active pairs
-   or [Un-ignore] for dismissed pairs (discriminated by the Dismissed param). *@
+   the per-entity info panels; footer shows either [Merge] + [Dismiss] (or the
+   Actions fragment in their place) for active pairs, or [Un-ignore] for
+   dismissed pairs (discriminated by the Dismissed param). *@
 
 @using BookTracker.Application.Duplicates
 
@@ -19,7 +20,11 @@
         </div>
     </div>
     <div class="card-footer d-flex gap-2 justify-content-end">
-        @if (Dismissed is null)
+        @if (Dismissed is null && Actions is not null)
+        {
+            @Actions
+        }
+        else if (Dismissed is null)
         {
             @if (!string.IsNullOrEmpty(MergeHref))
             {
@@ -42,4 +47,7 @@
     [Parameter] public EventCallback OnDismiss { get; set; }
     [Parameter] public EventCallback OnUnignore { get; set; }
     [Parameter] public string? MergeHref { get; set; }
+
+    /// <summary>Replaces the Merge and Dismiss buttons of an active pair.</summary>
+    [Parameter] public RenderFragment? Actions { get; set; }
 }

@@ -1,5 +1,6 @@
 using BookTracker.Application;
 using BookTracker.Application.Books;
+using BookTracker.Application.Duplicates;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -124,6 +125,6 @@ public class DispatcherTests
         Assert.Contains(services, d => d.ServiceType == typeof(IDispatcher));
         Assert.Contains(services, d => d.ServiceType == typeof(ICommandHandler<RateBook>));              // void command
         Assert.Contains(services, d => d.ServiceType == typeof(ICommandHandler<AddEditionToBook, int>)); // result command
-        Assert.Contains(services, d => d.ServiceType == typeof(IQueryHandler<GetBookMergePreview, BookMergeLoadResult>)); // query
+        Assert.Contains(services, d => d.ServiceType == typeof(IQueryHandler<GetDuplicateReport, DuplicateReport>)); // query
     }
 }

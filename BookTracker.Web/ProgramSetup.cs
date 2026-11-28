@@ -132,8 +132,8 @@ public static class ProgramSetup
                 new System.Text.Json.Serialization.JsonStringEnumConverter());
         });
 
-        // MudBlazor — pilot on Home + MergeBook pages. Coexists with Bootstrap
-        // (both stylesheets loaded in App.razor) for the duration of the pilot.
+        // MudBlazor — used by the converted pages. Coexists with Bootstrap
+        // (both stylesheets loaded in App.razor).
         builder.Services.AddMudServices();
 
         // Increase SignalR max message size for photo ISBN capture (base64 images).
@@ -261,7 +261,6 @@ public static class ProgramSetup
         builder.Services.AddTransient<AuthorMergeViewModel>();
         builder.Services.AddTransient<WorkMergeViewModel>();
         builder.Services.AddTransient<EditionMergeViewModel>();
-        builder.Services.AddTransient<BookMergeViewModel>();
         builder.Services.AddScoped<AIAssistantViewModel>();
     }
 

@@ -12,9 +12,10 @@
         Authors match either on normalised full name or on shared surname + first-name
         initial (so "Doug Preston" / "Douglas Preston" / "D Preston" surface together).
         Works, Books, and Editions need an exact match after normalisation — edit a
-        name or title to line them up if one you expect is missing. Merge actions
-        arrive in the next release; for now you can dismiss false positives (and
-        un-ignore them later).
+        name or title to line them up if one you expect is missing. Author, work and
+        edition pairs can be merged or dismissed. A book pair has four outcomes:
+        captured twice by mistake, the same book with two copies, different
+        editions, or not the same book. A dismissed pair can be un-ignored later.
     </p>
 </CollapsibleSubtitle>
 
@@ -131,9 +132,8 @@ else
             }
             @foreach (var pair in VM.ActiveBookPairs)
             {
-                <PairCard MatchReason="@pair.MatchReason"
-                          OnDismiss="() => VM.DismissAsync(DuplicateEntityType.Book, pair.Lower.Id, pair.Higher.Id)"
-                          MergeHref="@($"/duplicates/merge/book/{pair.Lower.Id}/{pair.Higher.Id}")">
+                <PairCard @key="(pair.Lower.Id, pair.Higher.Id)" MatchReason="@pair.MatchReason">
+                    <Actions><BookPairActions VM="VM" Pair="pair" /></Actions>
                     <Left><BookSide Snap="pair.Lower" /></Left>
                     <Right><BookSide Snap="pair.Higher" /></Right>
                 </PairCard>
@@ -233,14 +233,6 @@ else
     [SupplyParameterFromQuery(Name = "copiesReassigned")] public int? CopiesReassigned { get; set; }
     [SupplyParameterFromQuery(Name = "editionFieldsAutoFilled")] public int? EditionFieldsAutoFilled { get; set; }
 
-    // Book merge redirect.
-    [SupplyParameterFromQuery(Name = "mergedBookWinner")] public string? MergedBookWinner { get; set; }
-    [SupplyParameterFromQuery(Name = "mergedBookLoser")] public string? MergedBookLoser { get; set; }
-    [SupplyParameterFromQuery(Name = "editionsReassigned")] public int? EditionsReassigned { get; set; }
-    [SupplyParameterFromQuery(Name = "worksUnioned")] public int? WorksUnioned { get; set; }
-    [SupplyParameterFromQuery(Name = "tagsUnioned")] public int? TagsUnioned { get; set; }
-    [SupplyParameterFromQuery(Name = "bookFieldsAutoFilled")] public int? BookFieldsAutoFilled { get; set; }
-
     protected override async Task OnInitializedAsync()
     {
         await VM.LoadAsync();
@@ -274,20 +266,6 @@ else
             var autoFilled = EditionFieldsAutoFilled ?? 0;
             var msg = $"Merged \"{MergedEditionLoser}\" into \"{MergedEditionWinner}\" — "
                 + $"{copies} cop{(copies == 1 ? "y" : "ies")} reassigned";
-            if (autoFilled > 0) msg += $", {autoFilled} field{(autoFilled == 1 ? "" : "s")} auto-filled from loser";
-            VM.SuccessMessage = msg + ".";
-        }
-        else if (!string.IsNullOrEmpty(MergedBookWinner) && !string.IsNullOrEmpty(MergedBookLoser))
-        {
-            VM.ActiveTab = DuplicateEntityType.Book;
-            var editions = EditionsReassigned ?? 0;
-            var works = WorksUnioned ?? 0;
-            var tags = TagsUnioned ?? 0;
-            var autoFilled = BookFieldsAutoFilled ?? 0;
-            var msg = $"Merged \"{MergedBookLoser}\" into \"{MergedBookWinner}\" — "
-                + $"{editions} edition{(editions == 1 ? "" : "s")} reassigned";
-            if (works > 0) msg += $", {works} work{(works == 1 ? "" : "s")} added";
-            if (tags > 0) msg += $", {tags} tag{(tags == 1 ? "" : "s")} added";
             if (autoFilled > 0) msg += $", {autoFilled} field{(autoFilled == 1 ? "" : "s")} auto-filled from loser";
             VM.SuccessMessage = msg + ".";
         }
