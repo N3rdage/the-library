@@ -230,11 +230,16 @@ AI Assistant uses an AI provider to look at your library. At the top right, the 
 
 Duplicates finds pairs that may be the same thing. Four tabs, **Authors**, **Works**, **Books** and **Editions**, each show a count. Authors match on a normalised full name, or on the same surname and first initial. The other three need an exact match after normalising. Each pair shows why it matched.
 
-- **Merge** opens a page where you pick the winner with **Make ... the winner**. A summary says what moves. The loser is deleted and a merge cannot be undone. Empty fields on the winner, such as notes or cover, are filled from the loser. Press **Merge** to confirm, or **Cancel**. Some pairs cannot be merged directly, and the page says why.
-- **Dismiss** hides a pair that is not a real duplicate.
+- **Merge** (authors, works and editions) opens a page where you pick the winner with **Make ... the winner**. A summary says what moves. The loser is deleted and a merge cannot be undone. Empty fields on the winner, such as notes or cover, are filled from the loser. Press **Merge** to confirm, or **Cancel**. Some pairs cannot be merged directly, and the page says why.
+- **Dismiss** (authors, works and editions) hides a pair that is not a real duplicate.
+- **A pair of books** shows each book's editions: format, edition number, publisher, date printed, ISBN and the labels of its owned copies. Four buttons say what happened. Each opens a confirmation with one line saying what will happen, and for the first three a choice of which book stays. **Confirm** does it and **Cancel** backs out. Deleting or merging cannot be undone.
+  - **Captured twice by mistake** deletes the other book. It refuses if a copy of it is lent out.
+  - **Same book, two copies** merges the other book into the one that stays, so there is one book. Editions that are the same printing become one edition with both copies. The line says how many merge and how many stay separate. Two editions are the same printing when the format matches and no ISBN, publisher or date printed disagrees; a blank counts as not disagreeing.
+  - **Different editions** merges the other book into the one that stays and keeps the editions apart. Edition pairs that would look like duplicates are dismissed, so they do not come back on the Editions tab.
+  - **Not the same book** dismisses the pair, like Dismiss.
 - **Show dismissed ...** at the foot of each tab lists dismissed pairs with the date. **Un-ignore** brings one back.
 
-What a merge moves: an author merge moves works and aliases. A work merge moves the books it appears in. An edition merge moves copies. A book merge moves editions, works and tags.
+What a merge moves: an author merge moves works and aliases. A work merge moves the books it appears in. An edition merge moves copies. Merging two books moves editions, works and tags.
 
 ## Privacy
 
