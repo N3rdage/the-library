@@ -9,8 +9,9 @@ namespace BookTracker.Application.Authors;
 //
 // Counts come from the shared SQL-side AuthorRollups (close-out consolidation):
 // canonical rows read the canonical rollup (own + aliases), alias rows read their
-// own. The list page does its own free-text / show-aliases filtering in-memory
-// over these rows.
+// own. IsUnused means no work credits the author in any role and no pen name
+// points at it, so the page can offer to delete it. The list page does its own
+// free-text / show-aliases / unused filtering in-memory over these rows.
 public sealed record GetAuthorList : IQuery<IReadOnlyList<AuthorRow>>;
 
 public record AuthorRow(
@@ -21,7 +22,8 @@ public record AuthorRow(
     IReadOnlyList<string> AliasNames,
     int WorkCount,
     int BookCount,
-    int SeriesCount);
+    int SeriesCount,
+    bool IsUnused);
 
 public sealed class GetAuthorListHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<GetAuthorList, IReadOnlyList<AuthorRow>>
@@ -43,6 +45,7 @@ public sealed class GetAuthorListHandler(IDbContextFactory<BookTrackerDbContext>
                 a.CanonicalAuthorId,
                 CanonicalName = a.CanonicalAuthor == null ? null : a.CanonicalAuthor.Name,
                 AliasNames = a.Aliases.Select(al => al.Name).ToList(),
+                IsUnused = !a.WorkAuthors.Any() && !a.Aliases.Any(),
             })
             .ToListAsync(ct);
 
@@ -68,7 +71,8 @@ public sealed class GetAuthorListHandler(IDbContextFactory<BookTrackerDbContext>
                 a.AliasNames.OrderBy(n => n).ToList(),
                 counts?.WorkCount ?? 0,
                 counts?.BookCount ?? 0,
-                counts?.SeriesCount ?? 0));
+                counts?.SeriesCount ?? 0,
+                a.IsUnused));
         }
 
         return rows;

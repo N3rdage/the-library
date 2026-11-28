@@ -213,6 +213,25 @@ public sealed class GetDuplicateReportHandler(IDbContextFactory<BookTrackerDbCon
                 EditionCount = b.Editions.Count,
                 CopyCount = b.Editions.SelectMany(e => e.Copies).Count(),
                 WorkIds = b.Works.Select(w => w.Id).ToList(),
+                Editions = b.Editions
+                    .OrderBy(e => e.Id)
+                    .Select(e => new
+                    {
+                        e.Id,
+                        e.Isbn,
+                        e.Format,
+                        e.PublisherId,
+                        PublisherName = e.Publisher != null ? e.Publisher.Name : null,
+                        e.DatePrinted,
+                        e.DatePrintedPrecision,
+                        e.EditionNumber,
+                        CopyLabels = e.Copies
+                            .Where(c => c.Disposition == CopyDisposition.Owned)
+                            .OrderBy(c => c.Id)
+                            .Select(c => c.Label)
+                            .ToList()
+                    })
+                    .ToList(),
                 FirstAuthorId = b.Works
                     .SelectMany(w => w.WorkAuthors.Where(wa => wa.Role == AuthorRole.Author).OrderBy(wa => wa.Order).Select(wa => (int?)wa.AuthorId))
                     .FirstOrDefault(),
@@ -226,20 +245,21 @@ public sealed class GetDuplicateReportHandler(IDbContextFactory<BookTrackerDbCon
         var seen = new HashSet<(int, int)>();
         var pairs = new List<BookDuplicatePair>();
 
-        void Emit(int lowerId, int higherId, string reason, Func<int, (int, string, string?, int, int, DateTime)> get)
+        void Emit(int lowerId, int higherId, string reason, Func<int, DuplicateBookView> get)
         {
             if (!seen.Add((lowerId, higherId))) return;
-            var l = get(lowerId);
-            var h = get(higherId);
-            var snapL = new DuplicateBookView(l.Item1, l.Item2, l.Item3, l.Item4, l.Item5, l.Item6);
-            var snapH = new DuplicateBookView(h.Item1, h.Item2, h.Item3, h.Item4, h.Item5, h.Item6);
-            pairs.Add(new BookDuplicatePair(snapL, snapH, LookupDismissal(ignored, lowerId, higherId), reason));
+            pairs.Add(new BookDuplicatePair(get(lowerId), get(higherId), LookupDismissal(ignored, lowerId, higherId), reason));
         }
 
-        (int, string, string?, int, int, DateTime) Snapshot(int bookId)
+        DuplicateBookView Snapshot(int bookId)
         {
             var b = books.First(x => x.Id == bookId);
-            return (b.Id, b.Title, b.FirstAuthorName, b.EditionCount, b.CopyCount, b.DateAdded);
+            var editions = b.Editions
+                .Select(e => new DuplicateBookEdition(
+                    e.Id, e.Isbn, e.Format, e.PublisherId, e.PublisherName, e.DatePrinted,
+                    e.DatePrintedPrecision, e.EditionNumber, e.CopyLabels))
+                .ToList();
+            return new DuplicateBookView(b.Id, b.Title, b.FirstAuthorName, b.EditionCount, b.CopyCount, b.DateAdded, editions);
         }
 
         // Strategy 1: same first-author + normalised title
@@ -311,13 +331,15 @@ public sealed class GetDuplicateReportHandler(IDbContextFactory<BookTrackerDbCon
                 }
             }
 
-            foreach (var metaGroup in bookGroup
-                .Where(e => string.IsNullOrWhiteSpace(e.Isbn))
-                .GroupBy(e => (e.Format, e.PublisherId, e.DatePrinted)))
+            var withoutIsbn = bookGroup.Where(e => !EditionPrintingMatch.HasIsbn(e)).OrderBy(e => e.Id).ToList();
+            for (var i = 0; i < withoutIsbn.Count; i++)
             {
-                if (metaGroup.Count() >= 2)
+                for (var j = i + 1; j < withoutIsbn.Count; j++)
                 {
-                    EmitEditionPairs(metaGroup.ToList(), "Same Book, no ISBN, matching format + publisher + date", ignored, pairs);
+                    if (EditionPrintingMatch.IsReportedDuplicate(withoutIsbn[i], withoutIsbn[j]))
+                    {
+                        EmitEditionPair(withoutIsbn[i], withoutIsbn[j], "Same Book, no ISBN, matching format + publisher + date", ignored, pairs);
+                    }
                 }
             }
         }
@@ -336,15 +358,23 @@ public sealed class GetDuplicateReportHandler(IDbContextFactory<BookTrackerDbCon
         {
             for (var j = i + 1; j < ordered.Count; j++)
             {
-                var a = ordered[i];
-                var b = ordered[j];
-                output.Add(new EditionDuplicatePair(
-                    Lower: ToSnapshot(a),
-                    Higher: ToSnapshot(b),
-                    Dismissed: LookupDismissal(ignored, a.Id, b.Id),
-                    MatchReason: reason));
+                EmitEditionPair(ordered[i], ordered[j], reason, ignored, output);
             }
         }
+    }
+
+    private static void EmitEditionPair(
+        EditionProjection a,
+        EditionProjection b,
+        string reason,
+        Dictionary<(int Lower, int Higher), DismissalInfo>? ignored,
+        List<EditionDuplicatePair> output)
+    {
+        output.Add(new EditionDuplicatePair(
+            Lower: ToSnapshot(a),
+            Higher: ToSnapshot(b),
+            Dismissed: LookupDismissal(ignored, a.Id, b.Id),
+            MatchReason: reason));
 
         static DuplicateEditionView ToSnapshot(EditionProjection e) => new(
             e.Id, e.Isbn, e.Format, e.PublisherName, e.DatePrinted, e.CopyCount, e.BookId, e.BookTitle);
@@ -359,5 +389,5 @@ public sealed class GetDuplicateReportHandler(IDbContextFactory<BookTrackerDbCon
         DateOnly? DatePrinted,
         int CopyCount,
         int BookId,
-        string BookTitle);
+        string BookTitle) : IEditionPrinting;
 }

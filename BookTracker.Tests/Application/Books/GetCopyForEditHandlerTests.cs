@@ -51,6 +51,22 @@ public class GetCopyForEditHandlerTests
     }
 
     [Fact]
+    public async Task LoadsTheLabel()
+    {
+        var copy = TestEditions.Copy(label: "signed");
+        using (var db = _factory.CreateDbContext())
+        {
+            db.Books.Add(TestBooks.Book(
+                "B",
+                works: [TestWorks.Work("B", Author.Create("A"))],
+                editions: [TestEditions.Edition(copies: [copy])]));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal("signed", (await Load(copy.Id))!.Label);
+    }
+
+    [Fact]
     public async Task IsLent_trueOnlyWhileALoanIsOpen()
     {
         var lent = TestEditions.Copy();

@@ -1,7 +1,10 @@
 @page "/authors"
+@using BookTracker.Application.Authors
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @inject AuthorListViewModel VM
 @inject NavigationManager Nav
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
 
 <PageTitle>Authors - Bookcase</PageTitle>
 
@@ -20,7 +23,7 @@
             (top-authors stats, author filter) roll the totals together. Stephen King's tally includes
             his Bachman titles when you mark Bachman as an alias of King. Click any row to open the
             detail view where you can rename, link or unlink aliases, and browse the author's works
-            or books.
+            or books. Switch on Unused only to find authors with no works and no pen names, and delete them.
         </MudText>
     </CollapsibleSubtitle>
 
@@ -45,9 +48,16 @@
                            ValueChanged="@OnShowAliasesChanged"
                            Color="Color.Primary"
                            Label="Show alias rows" />
+                <MudSwitch T="bool"
+                           Value="@VM.UnusedOnly"
+                           ValueChanged="@OnUnusedOnlyChanged"
+                           Color="Color.Primary"
+                           Label="Unused only" />
             </MudItem>
         </MudGrid>
     </MudPaper>
+
+    <ActionError Message="@VM.Error" />
 
     @if (VM.Loading)
     {
@@ -76,6 +86,18 @@
         }
         else
         {
+            @if (VM.UnusedOnly)
+            {
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Error"
+                           Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.DeleteSweep"
+                           Class="mb-2"
+                           OnClick="@(() => ConfirmDeleteAllAsync(filtered.Count))">
+                    Delete all shown (@filtered.Count)
+                </MudButton>
+            }
+
             <MudPaper Elevation="1">
                 <Virtualize Items="filtered" Context="author" ItemSize="64">
                     <ItemContent>
@@ -109,6 +131,18 @@
                                 @author.SeriesCount series
                             </MudText>
 
+                            @if (author.IsUnused)
+                            {
+                                <span @onclick:stopPropagation="true">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                                   Size="Size.Small"
+                                                   Color="Color.Error"
+                                                   aria-label="@($"Delete {author.Name}")"
+                                                   title="Delete this unused author"
+                                                   OnClick="@(() => ConfirmDeleteAsync(author))" />
+                                </span>
+                            }
+
                             <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Color="Color.Secondary" />
                         </MudStack>
                     </ItemContent>
@@ -134,5 +168,41 @@
     private void OnShowAliasesChanged(bool value)
     {
         VM.ShowAliases = value;
+    }
+
+    private void OnUnusedOnlyChanged(bool value)
+    {
+        VM.UnusedOnly = value;
+    }
+
+    private async Task ConfirmDeleteAsync(AuthorRow author)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete this author?",
+            $"\"{author.Name}\" is not credited on any work and has no pen names. It will be deleted. This can't be undone.",
+            yesText: "Delete",
+            cancelText: "Cancel");
+        if (confirmed != true) return;
+
+        await VM.DeleteAsync(author.Id);
+        ShowOutcome();
+    }
+
+    private async Task ConfirmDeleteAllAsync(int count)
+    {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            $"Delete {count} unused author{(count == 1 ? "" : "s")}?",
+            "None of them is credited on a work or has a pen name. They will be deleted. This can't be undone.",
+            yesText: "Delete",
+            cancelText: "Cancel");
+        if (confirmed != true) return;
+
+        await VM.DeleteAllShownAsync();
+        ShowOutcome();
+    }
+
+    private void ShowOutcome()
+    {
+        if (VM.SuccessMessage is { } message) Snackbar.Add(message, Severity.Success);
     }
 }

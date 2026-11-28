@@ -1,4 +1,5 @@
 @using BookTracker.Application.Duplicates
+@using BookTracker.Application.Formatting
 
 <div>
     <div class="fw-semibold mb-1">
@@ -14,8 +15,40 @@
         added @Snap.DateAdded.ToLocalTime().ToString("d MMM yyyy") ·
         id @Snap.Id
     </div>
+    @if (Snap.Editions.Count > 0)
+    {
+        <ul class="list-unstyled small mb-0 mt-2">
+            @foreach (var e in Snap.Editions)
+            {
+                <li class="border-top pt-1 mt-1">
+                    <div>@EditionTitle(e)</div>
+                    <div class="text-muted">@EditionDetail(e)</div>
+                    <div class="text-muted">@CopyText(e)</div>
+                </li>
+            }
+        </ul>
+    }
 </div>
 
 @code {
     [Parameter, EditorRequired] public DuplicateBookView Snap { get; set; } = null!;
+
+    private static string EditionTitle(DuplicateBookEdition e) =>
+        e.EditionNumber is int n ? $"{e.Format} · edition {n}" : e.Format.ToString();
+
+    private static string EditionDetail(DuplicateBookEdition e)
+    {
+        var parts = new List<string> { e.PublisherName ?? "unknown publisher" };
+        if (e.DatePrinted.HasValue) parts.Add(PartialDateParser.Format(e.DatePrinted, e.DatePrintedPrecision));
+        parts.Add(string.IsNullOrWhiteSpace(e.Isbn) ? "no ISBN" : $"ISBN {e.Isbn}");
+        return string.Join(" · ", parts);
+    }
+
+    private static string CopyText(DuplicateBookEdition e)
+    {
+        var count = e.CopyLabels.Count;
+        var text = $"{count} owned cop{(count == 1 ? "y" : "ies")}";
+        var labels = e.CopyLabels.Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
+        return labels.Count == 0 ? text : $"{text}: {string.Join(", ", labels)}";
+    }
 }

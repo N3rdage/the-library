@@ -1,0 +1,90 @@
+@* Footer actions for an active book pair: four outcomes. Choosing one opens an
+   inline confirmation with a one-line description of what will happen and, for
+   the outcomes that keep one book, a choice of which book survives. The page's
+   view model is passed in (a transient VM injected here would be a new, empty one). *@
+
+@using BookTracker.Application.Duplicates
+@using BookTracker.Web.ViewModels
+
+<div class="w-100">
+    <div class="d-flex flex-wrap gap-2 justify-content-end">
+        <button type="button" class="btn btn-sm btn-outline-danger" disabled="@_busy"
+                @onclick="() => Choose(BookPairOutcome.CapturedTwice)">Captured twice by mistake</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy"
+                @onclick="() => Choose(BookPairOutcome.SameBookTwoCopies)">Same book, two copies</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy"
+                @onclick="() => Choose(BookPairOutcome.DifferentEditions)">Different editions</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy"
+                @onclick="() => Choose(BookPairOutcome.NotSameBook)">Not the same book</button>
+    </div>
+
+    @if (_outcome is { } outcome)
+    {
+        <div class="border rounded p-2 mt-2 bg-body-tertiary" role="group" aria-label="Confirm">
+            @if (outcome != BookPairOutcome.NotSameBook)
+            {
+                <div class="small fw-semibold mb-1">Which book stays?</div>
+                @foreach (var book in new[] { Pair.Lower, Pair.Higher })
+                {
+                    var id = book.Id;
+                    <div class="form-check small">
+                        <input class="form-check-input" type="radio" id="@($"survivor-{Pair.Lower.Id}-{Pair.Higher.Id}-{id}")"
+                               name="@($"survivor-{Pair.Lower.Id}-{Pair.Higher.Id}")"
+                               checked="@(_survivorId == id)"
+                               @onchange="() => _survivorId = id" />
+                        <label class="form-check-label" for="@($"survivor-{Pair.Lower.Id}-{Pair.Higher.Id}-{id}")">
+                            “@book.Title” (id @id, added @book.DateAdded.ToLocalTime().ToString("d MMM yyyy"))
+                        </label>
+                    </div>
+                }
+            }
+            <p class="small mb-2 mt-2">@Description(outcome)</p>
+            <div class="d-flex gap-2 justify-content-end">
+                <button type="button" class="btn btn-sm btn-primary" disabled="@_busy" @onclick="ConfirmAsync">Confirm</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="Cancel">Cancel</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DuplicatesViewModel VM { get; set; } = null!;
+    [Parameter, EditorRequired] public BookDuplicatePair Pair { get; set; } = null!;
+
+    private BookPairOutcome? _outcome;
+    private int _survivorId;
+    private bool _busy;
+
+    private DuplicateBookView Survivor => _survivorId == Pair.Higher.Id ? Pair.Higher : Pair.Lower;
+    private DuplicateBookView Other => _survivorId == Pair.Higher.Id ? Pair.Lower : Pair.Higher;
+
+    private string Description(BookPairOutcome outcome) =>
+        DuplicatesViewModel.DescribeBookPairOutcome(outcome, Survivor, Other);
+
+    // A survivor or an open confirmation chosen for another pair never carries over.
+    protected override void OnParametersSet()
+    {
+        if (_survivorId == Pair.Lower.Id || _survivorId == Pair.Higher.Id) return;
+        _survivorId = Pair.Lower.Id;
+        _outcome = null;
+    }
+
+    private void Choose(BookPairOutcome outcome) => _outcome = outcome;
+
+    private void Cancel() => _outcome = null;
+
+    private async Task ConfirmAsync()
+    {
+        if (_outcome is not { } outcome) return;
+        _busy = true;
+        try
+        {
+            await VM.ResolveBookPairAsync(Pair, outcome, _survivorId);
+        }
+        finally
+        {
+            _busy = false;
+            _outcome = null;
+        }
+    }
+}

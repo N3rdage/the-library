@@ -82,6 +82,21 @@ public class LoanQueryHandlersTests
         Assert.Equal("Sam", row.BorrowerName);
         Assert.Equal(Lent, row.LentOn);
         Assert.Equal(Lent.AddDays(14), row.DueOn);
+        Assert.Null(row.CopyLabel);
+    }
+
+    [Fact]
+    public async Task GetOpenLoans_and_GetBookDetail_carryTheCopyLabel()
+    {
+        var copy = TestEditions.Copy(label: "reading copy");
+        copy.LendTo("Sam", Lent, null);
+        var book = await SeedAsync("Dune", "Frank Herbert", [copy]);
+
+        var row = Assert.Single(await OpenLoans());
+        var detail = await new GetBookDetailHandler(_factory).HandleAsync(new GetBookDetail(book.Id));
+
+        Assert.Equal("reading copy", row.CopyLabel);
+        Assert.Equal("reading copy", Assert.Single(Assert.Single(detail!.Editions).Copies).Label);
     }
 
     [Fact]

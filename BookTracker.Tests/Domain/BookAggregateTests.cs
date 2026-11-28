@@ -319,7 +319,7 @@ public class BookAggregateTests
     public void Edition_AddCopy_appendsAndTrimsNotes()
     {
         var edition = TestEditions.Edition();
-        var copy = edition.AddCopy(BookCondition.Good, null, "  note  ");
+        var copy = edition.AddCopy(BookCondition.Good, null, "  note  ", null);
 
         Assert.Single(edition.Copies);
         Assert.Equal("note", copy.Notes);
@@ -329,10 +329,78 @@ public class BookAggregateTests
     public void Copy_UpdateDetails_setsFields_andNullsBlankNotes()
     {
         var copy = TestEditions.Copy(condition: BookCondition.Good, notes: "old");
-        copy.UpdateDetails(BookCondition.Poor, null, "  ");
+        copy.UpdateDetails(BookCondition.Poor, null, "  ", null);
 
         Assert.Equal(BookCondition.Poor, copy.Condition);
         Assert.Null(copy.Notes);
+    }
+
+    [Fact]
+    public void Copy_UpdateDetails_trimsLabel()
+    {
+        var copy = TestEditions.Copy();
+        copy.UpdateDetails(BookCondition.Good, null, null, "  reading copy  ");
+
+        Assert.Equal("reading copy", copy.Label);
+    }
+
+    [Fact]
+    public void Copy_UpdateDetails_blankLabel_storesNull()
+    {
+        var copy = TestEditions.Copy();
+        copy.UpdateDetails(BookCondition.Good, null, null, "signed");
+
+        copy.UpdateDetails(BookCondition.Good, null, null, "   ");
+
+        Assert.Null(copy.Label);
+    }
+
+    [Fact]
+    public void Copy_UpdateDetails_labelAtMaxLength_isKept()
+    {
+        var copy = TestEditions.Copy();
+        var label = new string('x', Copy.LabelMaxLength);
+
+        copy.UpdateDetails(BookCondition.Good, null, null, $" {label} ");
+
+        Assert.Equal(label, copy.Label);
+    }
+
+    [Fact]
+    public void Copy_UpdateDetails_labelTooLong_isRefused_andNothingChanges()
+    {
+        var copy = TestEditions.Copy(condition: BookCondition.Good, notes: "old");
+
+        var ex = Assert.Throws<DomainRuleException>(() =>
+            copy.UpdateDetails(BookCondition.Poor, null, "new", new string('x', Copy.LabelMaxLength + 1)));
+
+        Assert.Contains($"at most {Copy.LabelMaxLength} characters", ex.Message);
+        Assert.Equal(BookCondition.Good, copy.Condition);
+        Assert.Equal("old", copy.Notes);
+        Assert.Null(copy.Label);
+    }
+
+    [Fact]
+    public void Edition_AddCopy_trimsLabel_andNullsBlank()
+    {
+        var edition = TestEditions.Edition();
+
+        var labelled = edition.AddCopy(BookCondition.Good, null, null, "  Dad's  ");
+        var blank = edition.AddCopy(BookCondition.Good, null, null, "  ");
+
+        Assert.Equal("Dad's", labelled.Label);
+        Assert.Null(blank.Label);
+    }
+
+    [Fact]
+    public void Edition_AddCopy_labelTooLong_isRefused_andNoCopyIsAdded()
+    {
+        var edition = TestEditions.Edition();
+
+        Assert.Throws<DomainRuleException>(() =>
+            edition.AddCopy(BookCondition.Good, null, null, new string('x', Copy.LabelMaxLength + 1)));
+
+        Assert.Empty(edition.Copies);
     }
 
     [Fact]

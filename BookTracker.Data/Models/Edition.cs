@@ -93,10 +93,12 @@ public class Edition
     public IReadOnlyCollection<Copy> Copies => _copies;
     private readonly List<Copy> _copies = [];
 
-    /// <summary>Adds a Copy to this Edition. Returns the new Copy.</summary>
-    public Copy AddCopy(BookCondition condition, DateTime? dateAcquired, string? notes)
+    /// <summary>Adds a Copy to this Edition with optional notes and label
+    /// (trimmed, blank stored as null). Throws when the label is longer than
+    /// <see cref="Copy.LabelMaxLength"/> characters. Returns the new Copy.</summary>
+    public Copy AddCopy(BookCondition condition, DateTime? dateAcquired, string? notes, string? label)
     {
-        var copy = new Copy(condition, dateAcquired, notes.TrimToNull());
+        var copy = new Copy(condition, dateAcquired, notes.TrimToNull(), Copy.CheckedLabel(label));
         _copies.Add(copy);
         return copy;
     }

@@ -437,7 +437,7 @@ public class BookAddViewModel(
         try
         {
             await DispatchAsync(() => dispatcher.Send(new AddCopyToEdition(
-                ExistingBook.EditionId, CopyInput.Condition, DateAcquired: null, Notes: null)));
+                ExistingBook.EditionId, CopyInput.Condition, DateAcquired: null, Notes: null, Label: null)));
             AddCopyRefused = Error is not null;
             return Error is null ? ExistingBook.BookId : null;
         }

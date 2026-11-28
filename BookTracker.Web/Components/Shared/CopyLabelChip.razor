@@ -1,0 +1,11 @@
+@* A copy's label ("signed", "reading copy") as a small chip beside the copy
+   wherever copies are listed. Renders nothing when the copy has no label. *@
+
+@if (!string.IsNullOrEmpty(Label))
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0">@Label</MudChip>
+}
+
+@code {
+    [Parameter] public string? Label { get; set; }
+}

@@ -1,5 +1,5 @@
 @* Modal dialog for Add Copy (against an existing Edition) and Edit Copy.
-   IsNew picks between flows. Fields: condition, date acquired, notes. *@
+   IsNew picks between flows. Fields: condition, date acquired, label, notes. *@
 
 @inject CopyFormDialogViewModel VM
 
@@ -35,6 +35,15 @@
                                Clearable="true" />
 
                 <MudTextField T="string"
+                              @bind-Value="VM.Label"
+                              Label="Label"
+                              HelperText="e.g. signed, reading copy, Dad's"
+                              MaxLength="@Copy.LabelMaxLength"
+                              Counter="@Copy.LabelMaxLength"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense" />
+
+                <MudTextField T="string"
                               @bind-Value="VM.Notes"
                               Label="Notes"
                               Lines="3"
@@ -48,7 +57,11 @@
     <DialogActions>
         @if (VM.CanRestore)
         {
-            <MudButton OnClick="RestoreAsync" Disabled="@saving" Color="Color.Primary">Restore</MudButton>
+            <MudButton OnClick="RestoreAsync" Disabled="@(saving || VM.IsDirty)" Color="Color.Primary">Restore</MudButton>
+            @if (VM.IsDirty)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Save your changes before restoring.</MudText>
+            }
         }
         @if (VM.CanRemove)
         {

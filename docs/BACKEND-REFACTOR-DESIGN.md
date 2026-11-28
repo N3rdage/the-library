@@ -266,7 +266,11 @@ These are binding for all Application-layer work.
   `UpdateEdition` (plus a find-or-created Publisher), `AddTagToBook` (plus a find-or-created Tag).
   The five merges (`MergeBooks`, `MergeWorks`, `MergeAuthors`, `MergeEditions`,
   `MergePublishers`) also open an explicit `BeginTransactionAsync` around their single save. No
-  handler dispatches another command or saves twice.
+  handler dispatches another command or saves twice, with one named exception: `AcceptTidyProposal`
+  (and `AcceptTidyProposals`, per id) calls the proposal kind's `ITidyProposalApplier`, which
+  dispatches the existing commands for the change, and then saves the proposal as accepted. The
+  change and the decision are two transactions; the decision is saved only after the change
+  succeeds, so a failure leaves the proposal waiting.
 - **Exception → UI mapping.** Handlers throw `NotFoundException` when the root they mutate is
   gone; the aggregates (`Book`, `Work`, `Copy`, `Series`, `WishlistItem`, `Author`), the handlers
   `CreateBook` and `AttachWorksToBook`, and `SeriesNameGuard` throw `DomainRuleException` for a

@@ -18,7 +18,8 @@ public record CopyForEdit(
     CopyDisposition Disposition = CopyDisposition.Owned,
     DateOnly? RemovedOn = null,
     // An open loan exists, so the copy cannot be removed until it is returned.
-    bool IsLent = false);
+    bool IsLent = false,
+    string? Label = null);
 
 public sealed class GetCopyForEditHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<GetCopyForEdit, CopyForEdit?>
@@ -30,7 +31,7 @@ public sealed class GetCopyForEditHandler(IDbContextFactory<BookTrackerDbContext
             .AsNoTracking()
             .Where(c => c.Id == query.CopyId)
             .Select(c => new CopyForEdit(c.Id, c.EditionId, c.Condition, c.DateAcquired, c.Notes,
-                c.Disposition, c.RemovedOn, c.Loans.Any(l => l.ReturnedOn == null)))
+                c.Disposition, c.RemovedOn, c.Loans.Any(l => l.ReturnedOn == null), c.Label))
             .FirstOrDefaultAsync(ct);
     }
 }
