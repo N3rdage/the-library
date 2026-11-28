@@ -47,7 +47,7 @@
                     }
                 </MudSelect>
                 <MudNumericField T="decimal" @bind-Value="VM.StartDollarLimit" Label="Dollar limit"
-                                 Min="0.01m" Step="0.50m" Format="0.00" Adornment="Adornment.Start" AdornmentText="$"
+                                 Min="0.01m" Max="TidyRun.MaxDollarLimit" Step="0.50m" Format="0.00" Adornment="Adornment.Start" AdornmentText="$"
                                  Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 10rem;" />
                 <MudNumericField T="int" @bind-Value="VM.StartBookLimit" Label="Book limit" Min="1"
                                  Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 10rem;" />
