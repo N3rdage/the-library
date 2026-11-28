@@ -150,6 +150,7 @@ Authors lists every author with work, book and series counts, and a chip: **cano
 
 - **Search** matches author names and pen names, so typing a pen name finds the real author.
 - **Show alias rows** is off by default. Switch it on to list pen names as their own rows.
+- **Unused only** shows authors with no works (in any role) and no pen names. Press the bin on a row to delete that author, or **Delete all shown (N)** to delete every unused author in the list. Both ask first. An author credited on a work, or with a pen name linked to it, cannot be deleted. Deleting a book never deletes its authors.
 - Click a row to open the author.
 
 ### Alias resolution
