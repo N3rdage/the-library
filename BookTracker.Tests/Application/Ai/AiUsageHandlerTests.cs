@@ -49,6 +49,23 @@ public class AiUsageHandlerTests
     }
 
     [Fact]
+    public async Task RecordAiUsage_insideATidyRunScope_carriesTheRunId_andOutsideDoesNot()
+    {
+        var handler = new RecordAiUsageHandler(_factory);
+
+        using (AiUsageScope.BeginTidyRun(42))
+        {
+            await handler.HandleAsync(new RecordAiUsage("Anthropic", "claude-sonnet-4-6", "SuggestGenres", 10, 1));
+        }
+        await handler.HandleAsync(new RecordAiUsage("Anthropic", "claude-sonnet-4-6", "AssessBook", 20, 2));
+
+        await using var db = _factory.CreateDbContext();
+        var rows = await db.AiUsages.OrderBy(u => u.Id).Select(u => new { u.Operation, u.TidyRunId }).ToListAsync();
+        Assert.Equal(42, rows[0].TidyRunId);
+        Assert.Null(rows[1].TidyRunId);
+    }
+
+    [Fact]
     public async Task Summary_splitsThisMonthFromAllTime_atTheUtcMonthStart()
     {
         var now = DateTime.UtcNow;

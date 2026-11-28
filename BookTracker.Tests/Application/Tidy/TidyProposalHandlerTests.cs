@@ -3,6 +3,7 @@ using BookTracker.Application.Tidy;
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BookTracker.Tests.Application.Tidy;
@@ -29,6 +30,18 @@ public class TidyProposalHandlerTests
             Applied.Add(proposal);
             return failure is null ? Task.CompletedTask : Task.FromException(failure);
         }
+    }
+
+    private sealed class ListLogger : ILogger<AcceptTidyProposalHandler>
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception), exception));
     }
 
     private async Task<int> SeedRunAsync(
@@ -235,6 +248,23 @@ public class TidyProposalHandlerTests
         var row = await LoadAsync(id);
         Assert.Equal(TidyProposalState.Waiting, row.State);
         Assert.Null(row.DecidedAt);
+    }
+
+    [Fact]
+    public async Task Accept_applierThrows_logsTheErrorWithTheException()
+    {
+        var runId = await SeedRunAsync();
+        var id = await SeedProposalAsync(runId);
+        var failure = new InvalidOperationException("Cannot insert duplicate key in object dbo.Books.");
+        var logger = new ListLogger();
+
+        await new AcceptTidyProposalHandler(_factory, [new FakeApplier(TidyProposalKind.BookGenres, failure)], logger)
+            .HandleAsync(new AcceptTidyProposal(id));
+
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Same(failure, entry.Exception);
+        Assert.Contains($"proposal {id}", entry.Message);
     }
 
     [Fact]
