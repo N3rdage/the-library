@@ -3,6 +3,7 @@ using BookTracker.Application.Tidy;
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BookTracker.Tests.Application.Tidy;
 
@@ -69,7 +70,7 @@ public class TidyProposalHandlerTests
         new RecordTidyProposalsHandler(_factory).HandleAsync(new RecordTidyProposals(runId, proposals));
 
     private Task<TidyDecisionResult> AcceptAsync(int id, params ITidyProposalApplier[] appliers) =>
-        new AcceptTidyProposalHandler(_factory, appliers).HandleAsync(new AcceptTidyProposal(id));
+        new AcceptTidyProposalHandler(_factory, appliers, NullLogger<AcceptTidyProposalHandler>.Instance).HandleAsync(new AcceptTidyProposal(id));
 
     private Task<TidyDecisionResult> RejectAsync(int id) =>
         new RejectTidyProposalHandler(_factory).HandleAsync(new RejectTidyProposal(id));
@@ -221,7 +222,23 @@ public class TidyProposalHandlerTests
     }
 
     [Fact]
-    public async Task Accept_applierThrows_failsWithItsMessage_andStaysWaiting()
+    public async Task Accept_applierThrows_failsWithAPlainMessage_andStaysWaiting()
+    {
+        var runId = await SeedRunAsync();
+        var id = await SeedProposalAsync(runId);
+        var applier = new FakeApplier(TidyProposalKind.BookGenres, new InvalidOperationException("Cannot insert duplicate key in object dbo.Books."));
+
+        var result = await AcceptAsync(id, applier);
+
+        Assert.Equal(TidyDecisionResult.Failure(id, TidyDecisionResult.ApplyFailed), result);
+        Assert.Single(applier.Applied);
+        var row = await LoadAsync(id);
+        Assert.Equal(TidyProposalState.Waiting, row.State);
+        Assert.Null(row.DecidedAt);
+    }
+
+    [Fact]
+    public async Task Accept_applierRefusesWithADomainRule_failsWithItsMessage_andStaysWaiting()
     {
         var runId = await SeedRunAsync();
         var id = await SeedProposalAsync(runId);
@@ -230,10 +247,8 @@ public class TidyProposalHandlerTests
         var result = await AcceptAsync(id, applier);
 
         Assert.Equal(TidyDecisionResult.Failure(id, "Genre 4 no longer exists."), result);
-        Assert.Single(applier.Applied);
         var row = await LoadAsync(id);
         Assert.Equal(TidyProposalState.Waiting, row.State);
-        Assert.Null(row.DecidedAt);
     }
 
     [Fact]
@@ -309,7 +324,7 @@ public class TidyProposalHandlerTests
         var last = await SeedProposalAsync(runId, subjectKey: "book:4");
         var applier = new FakeApplier(TidyProposalKind.BookGenres);
 
-        var results = await new AcceptTidyProposalsHandler(_factory, [applier])
+        var results = await new AcceptTidyProposalsHandler(_factory, [applier], NullLogger<AcceptTidyProposalsHandler>.Instance)
             .HandleAsync(new AcceptTidyProposals([first, 404, decided, noApplier, last]));
 
         Assert.Equal([first, 404, decided, noApplier, last], results.Select(r => r.Id));

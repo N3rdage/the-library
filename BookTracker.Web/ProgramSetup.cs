@@ -258,6 +258,7 @@ public static class ProgramSetup
         builder.Services.AddTransient<WishlistViewModel>();
         builder.Services.AddTransient<LoansViewModel>();
         builder.Services.AddTransient<DuplicatesViewModel>();
+        builder.Services.AddTransient<TidyViewModel>();
         builder.Services.AddTransient<AuthorMergeViewModel>();
         builder.Services.AddTransient<WorkMergeViewModel>();
         builder.Services.AddTransient<EditionMergeViewModel>();
