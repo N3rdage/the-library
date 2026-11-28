@@ -47,9 +47,12 @@
                     <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
                         <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                             <MudText Typo="Typo.body2" Style="word-break: break-word;">@copy.Title</MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                @copy.EditionLabel · @LendDialogViewModel.ConditionLabel(copy.Condition)
-                            </MudText>
+                            <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @copy.EditionLabel · @LendDialogViewModel.ConditionLabel(copy.Condition)
+                                </MudText>
+                                <CopyLabelChip Label="@copy.Label" />
+                            </MudStack>
                         </MudStack>
                         <MudIconButton Icon="@Icons.Material.Filled.Close"
                                        Size="Size.Small"
@@ -78,9 +81,12 @@
                 <ItemTemplate Context="o">
                     <MudStack Spacing="0" Style="min-width: 0;">
                         <MudText Typo="Typo.body2" Style="word-break: break-word;">@o.Title</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
-                            @o.EditionLabel · @LendDialogViewModel.ConditionLabel(o.Condition)
-                        </MudText>
+                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                @o.EditionLabel · @LendDialogViewModel.ConditionLabel(o.Condition)
+                            </MudText>
+                            <CopyLabelChip Label="@o.Label" />
+                        </MudStack>
                     </MudStack>
                 </ItemTemplate>
             </MudAutocomplete>

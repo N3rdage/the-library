@@ -215,6 +215,50 @@ public class CopyFormDialogViewModelTests
     }
 
     [Fact]
+    public async Task InitializeForEditAsync_LoadsLabel_AndChangingItMakesTheFormDirty()
+    {
+        GivenCopy(new CopyForEdit(CopyId, EditionId, BookCondition.Good, null, null, Label: "signed"));
+        var vm = new CopyFormDialogViewModel(_dispatcher);
+
+        await vm.InitializeForEditAsync(CopyId);
+
+        Assert.Equal("signed", vm.Label);
+        Assert.False(vm.IsDirty);
+        vm.Label = "reading copy";
+        Assert.True(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task SaveAsync_Edit_SendsTheLabel()
+    {
+        GivenCopy(new CopyForEdit(CopyId, EditionId, BookCondition.Good, null, null));
+        var vm = new CopyFormDialogViewModel(_dispatcher);
+        await vm.InitializeForEditAsync(CopyId);
+        vm.Label = "Dad's";
+
+        await vm.SaveAsync();
+
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateCopy>(c => c!.CopyId == CopyId && c.Label == "Dad's"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveAsync_Add_SendsTheLabel()
+    {
+        _dispatcher.Send(Arg.Any<AddCopyToEdition>(), Arg.Any<CancellationToken>()).Returns(99);
+        var vm = new CopyFormDialogViewModel(_dispatcher);
+        vm.InitializeForAdd(EditionId);
+        vm.Label = "reading copy";
+
+        await vm.SaveAsync();
+
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddCopyToEdition>(c => c!.EditionId == EditionId && c.Label == "reading copy"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task SaveAsync_NotFound_IsNoOp()
     {
         GivenCopy(null);

@@ -122,6 +122,20 @@ public class LendDialogViewModelTests
     }
 
     [Fact]
+    public async Task SearchCopiesAsync_LabelledCopy_CarriesTheLabelIntoTheOption()
+    {
+        GivenBooks(
+            new LendableBook(1, "Dune", "Frank Herbert",
+                [new LendableCopy(13, "Hardcover · 9780441013593", BookCondition.Good, "signed")]));
+        var vm = InitializedVm();
+
+        var option = Assert.Single(await vm.SearchCopiesAsync("dune", CancellationToken.None));
+
+        Assert.Equal("signed", option.Label);
+        Assert.Equal("Dune — Hardcover · 9780441013593 (Good, signed)", option.Display);
+    }
+
+    [Fact]
     public async Task SearchCopiesAsync_BlankQuery_DoesNotQuery()
     {
         var vm = InitializedVm();

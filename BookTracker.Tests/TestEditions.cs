@@ -46,10 +46,11 @@ public static class TestEditions
         DateTime? dateAcquired = null,
         string? notes = null,
         Edition? edition = null,
-        int? editionId = null)
+        int? editionId = null,
+        string? label = null)
     {
         // Fully qualified: inside this class the simple name Copy is the method.
-        var copy = new global::BookTracker.Data.Models.Copy(condition, dateAcquired, notes);
+        var copy = new global::BookTracker.Data.Models.Copy(condition, dateAcquired, notes, label);
 
         if (edition is not null) copy.Edition = edition;
         if (editionId is not null) copy.MoveToEdition(editionId.Value);

@@ -157,6 +157,24 @@ public class LendEntryPointTests : ComponentTestBase
     }
 
     [Fact]
+    public void Detail_labelledCopy_showsItsLabelAsAChip()
+    {
+        var labelled = new CopyDetail(12, BookCondition.Good, null, null, Label: "signed");
+
+        var cut = RenderDetail(Free(11), labelled);
+
+        Assert.Single(cut.FindAll(".mud-chip"), c => c.TextContent.Trim() == "signed");
+    }
+
+    [Fact]
+    public void Loans_labelledCopy_showsItsLabelAsAChip()
+    {
+        var cut = RenderLoans(new OpenLoanRow(1, 10, 100, "Dune", "Frank Herbert", null, "Sam", Lent, null, CopyLabel: "reading copy"));
+
+        Assert.Single(cut.FindAll(".mud-chip"), c => c.TextContent.Trim() == "reading copy");
+    }
+
+    [Fact]
     public void Detail_noCopies_hasNoLendButton()
     {
         var cut = RenderDetail();

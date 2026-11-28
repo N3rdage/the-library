@@ -61,7 +61,9 @@ public record CopyDetail(
     // and the optional note.
     CopyDisposition Disposition = CopyDisposition.Owned,
     DateOnly? RemovedOn = null,
-    string? RemovalNote = null)
+    string? RemovalNote = null,
+    // The short name that tells this copy apart from the others; null when none.
+    string? Label = null)
 {
     public bool IsOwned => Disposition == CopyDisposition.Owned;
 }
@@ -138,6 +140,7 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                         c.Condition,
                         c.DateAcquired,
                         c.Notes,
+                        c.Label,
                         c.Disposition,
                         c.RemovedOn,
                         c.RemovalNote,
@@ -195,7 +198,7 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                         c.OpenLoan is null
                             ? null
                             : new CopyLoanDetail(c.OpenLoan.Id, c.OpenLoan.BorrowerName, c.OpenLoan.LentOn, c.OpenLoan.DueOn),
-                        c.Disposition, c.RemovedOn, c.RemovalNote))
+                        c.Disposition, c.RemovedOn, c.RemovalNote, c.Label))
                     .ToList(),
                 e.EditionNumber))
             .ToList();

@@ -18,7 +18,7 @@ public sealed record SearchLendableBooks(string Query) : IQuery<IReadOnlyList<Le
 
 public record LendableBook(int BookId, string Title, string? Author, IReadOnlyList<LendableCopy> Copies);
 
-public record LendableCopy(int CopyId, string EditionLabel, BookCondition Condition);
+public record LendableCopy(int CopyId, string EditionLabel, BookCondition Condition, string? Label = null);
 
 public sealed class SearchLendableBooksHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<SearchLendableBooks, IReadOnlyList<LendableBook>>
@@ -58,7 +58,7 @@ public sealed class SearchLendableBooksHandler(IDbContextFactory<BookTrackerDbCo
                     e.DatePrinted,
                     Copies = e.Copies
                         .Where(c => !c.Loans.Any(l => l.ReturnedOn == null))
-                        .Select(c => new { c.Id, c.Condition, c.DateAcquired })
+                        .Select(c => new { c.Id, c.Condition, c.DateAcquired, c.Label })
                         .ToList(),
                 }).ToList(),
             })
@@ -75,7 +75,7 @@ public sealed class SearchLendableBooksHandler(IDbContextFactory<BookTrackerDbCo
                     .SelectMany(e => e.Copies
                         .OrderBy(c => c.DateAcquired ?? DateTime.MaxValue)
                         .ThenBy(c => c.Id)
-                        .Select(c => new LendableCopy(c.Id, EditionLabels.For(e.Format, e.Isbn), c.Condition)))
+                        .Select(c => new LendableCopy(c.Id, EditionLabels.For(e.Format, e.Isbn), c.Condition, c.Label)))
                     .ToList()))
             .ToList();
     }

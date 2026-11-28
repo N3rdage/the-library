@@ -457,9 +457,12 @@
                                             var copyId = copy.Id;
                                             var confirming = confirmingDeleteCopyId == copyId;
                                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Wrap="Wrap.Wrap">
-                                                <MudText Typo="Typo.body2" Style="min-width: 70px;">
-                                                    <b>Copy @(idx + 1)</b>
-                                                </MudText>
+                                                <MudStack Spacing="1" AlignItems="AlignItems.Start" Style="min-width: 70px;">
+                                                    <MudText Typo="Typo.body2">
+                                                        <b>Copy @(idx + 1)</b>
+                                                    </MudText>
+                                                    <CopyLabelChip Label="@copy.Label" />
+                                                </MudStack>
                                                 <MudStack Spacing="0" Class="flex-grow-1">
                                                     <MudText Typo="Typo.body2" Style="@(copy.IsOwned ? null : "text-decoration: line-through;")">@ConditionLabel(copy.Condition)</MudText>
                                                     @if (!copy.IsOwned)

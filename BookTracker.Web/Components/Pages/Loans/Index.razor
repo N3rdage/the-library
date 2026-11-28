@@ -81,6 +81,7 @@
                         <div class="flex-grow-1 min-width-0">
                             <MudLink Href="@($"/books/{loan.BookId}")" Underline="Underline.Hover" Color="Color.Inherit"
                                      Style="font-weight: 500;">@loan.Title</MudLink>
+                            <CopyLabelChip Label="@loan.CopyLabel" />
                             @if (!string.IsNullOrWhiteSpace(loan.Author))
                             {
                                 <MudText Typo="Typo.body2" Color="Color.Secondary">@loan.Author</MudText>

@@ -14,7 +14,9 @@ public sealed record GetOpenLoans : IQuery<IReadOnlyList<OpenLoanRow>>;
 
 public record OpenLoanRow(
     int LoanId, int CopyId, int BookId, string Title, string? Author, string? CoverUrl,
-    string BorrowerName, DateOnly LentOn, DateOnly? DueOn);
+    string BorrowerName, DateOnly LentOn, DateOnly? DueOn,
+    // The lent copy's label ("signed", "reading copy"); null when it has none.
+    string? CopyLabel = null);
 
 public sealed class GetOpenLoansHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<GetOpenLoans, IReadOnlyList<OpenLoanRow>>
@@ -46,7 +48,8 @@ public sealed class GetOpenLoansHandler(IDbContextFactory<BookTrackerDbContext> 
                 l.Copy.Edition.CoverUrl ?? l.Copy.Edition.Book.DefaultCoverArtUrl,
                 l.BorrowerName,
                 l.LentOn,
-                l.DueOn))
+                l.DueOn,
+                l.Copy.Label))
             .ToListAsync(ct);
     }
 }

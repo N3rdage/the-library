@@ -126,7 +126,7 @@ public class BookUpdatedAtInterceptorTests
             var copy = await db.Copies
                 .Include(c => c.Edition).ThenInclude(e => e.Book)
                 .FirstAsync();
-            copy.UpdateDetails(BookCondition.VeryGood, copy.DateAcquired, copy.Notes);
+            copy.UpdateDetails(BookCondition.VeryGood, copy.DateAcquired, copy.Notes, copy.Label);
             await db.SaveChangesAsync();
         }
 

@@ -279,7 +279,7 @@ public class Book
             coverUrl.TrimToNull(),
             isUserSupplied: false,
             publisher);
-        edition.AddCopy(firstCopyCondition, null, null);
+        edition.AddCopy(firstCopyCondition, null, null, null);
         _editions.Add(edition);
         return edition;
     }

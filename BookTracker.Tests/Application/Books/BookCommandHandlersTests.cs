@@ -192,7 +192,7 @@ public class BookCommandHandlersTests
         var editionId = await SeedEditionAsync(id);
 
         var copyId = await new AddCopyToEditionHandler(_factory).HandleAsync(
-            new AddCopyToEdition(editionId, BookCondition.Poor, null, "spare"));
+            new AddCopyToEdition(editionId, BookCondition.Poor, null, "spare", null));
 
         await using var db = _factory.CreateDbContext();
         var copies = await db.Copies.Where(c => c.EditionId == editionId).ToListAsync();
@@ -225,7 +225,7 @@ public class BookCommandHandlersTests
         await using (var seed = _factory.CreateDbContext())
             copyId = (await seed.Copies.FirstAsync(c => c.EditionId == editionId)).Id;
 
-        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Fair, null, "worn"));
+        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Fair, null, "worn", null));
 
         await using var db = _factory.CreateDbContext();
         var copy = await db.Copies.FindAsync(copyId);
@@ -254,7 +254,7 @@ public class BookCommandHandlersTests
     {
         var id = await SeedBookAsync();
         var editionId = await SeedEditionAsync(id);
-        await new AddCopyToEditionHandler(_factory).HandleAsync(new AddCopyToEdition(editionId, BookCondition.Good, null, null));
+        await new AddCopyToEditionHandler(_factory).HandleAsync(new AddCopyToEdition(editionId, BookCondition.Good, null, null, null));
         int firstCopyId;
         await using (var seed = _factory.CreateDbContext())
             firstCopyId = (await seed.Copies.Where(c => c.EditionId == editionId).OrderBy(c => c.Id).FirstAsync()).Id;
@@ -374,7 +374,7 @@ public class BookCommandHandlersTests
         var editionId = await SeedEditionAsync(id);
 
         var copyId = await new AddCopyToEditionHandler(_factory).HandleAsync(
-            new AddCopyToEdition(editionId, BookCondition.Fine, null, "  signed  "));
+            new AddCopyToEdition(editionId, BookCondition.Fine, null, "  signed  ", null));
 
         await using var db = _factory.CreateDbContext();
         Assert.Equal("signed", (await db.Copies.FindAsync(copyId))!.Notes);
@@ -388,13 +388,63 @@ public class BookCommandHandlersTests
         int copyId;
         await using (var seed = _factory.CreateDbContext())
             copyId = (await seed.Copies.FirstAsync(c => c.EditionId == editionId)).Id;
-        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Good, null, "old"));
+        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Good, null, "old", null));
 
-        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Fair, null, ""));
+        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Fair, null, "", null));
 
         await using var db = _factory.CreateDbContext();
         var copy = await db.Copies.FindAsync(copyId);
         Assert.Equal(BookCondition.Fair, copy!.Condition);
         Assert.Null(copy.Notes);
+    }
+
+    [Fact]
+    public async Task AddCopyToEdition_savesTrimmedLabel()
+    {
+        var id = await SeedBookAsync();
+        var editionId = await SeedEditionAsync(id);
+
+        var copyId = await new AddCopyToEditionHandler(_factory).HandleAsync(
+            new AddCopyToEdition(editionId, BookCondition.Fine, null, null, "  signed  "));
+
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal("signed", (await db.Copies.FindAsync(copyId))!.Label);
+    }
+
+    [Fact]
+    public async Task UpdateCopy_savesLabel_andBlankClearsIt()
+    {
+        var id = await SeedBookAsync();
+        var editionId = await SeedEditionAsync(id);
+        int copyId;
+        await using (var seed = _factory.CreateDbContext())
+            copyId = (await seed.Copies.FirstAsync(c => c.EditionId == editionId)).Id;
+
+        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Good, null, null, "Dad's"));
+        await using (var afterSave = _factory.CreateDbContext())
+            Assert.Equal("Dad's", (await afterSave.Copies.FindAsync(copyId))!.Label);
+
+        await new UpdateCopyHandler(_factory).HandleAsync(new UpdateCopy(copyId, BookCondition.Good, null, null, "  "));
+
+        await using var db = _factory.CreateDbContext();
+        Assert.Null((await db.Copies.FindAsync(copyId))!.Label);
+    }
+
+    [Fact]
+    public async Task UpdateCopy_labelTooLong_isRefused_andNothingChanges()
+    {
+        var id = await SeedBookAsync();
+        var editionId = await SeedEditionAsync(id);
+        int copyId;
+        await using (var seed = _factory.CreateDbContext())
+            copyId = (await seed.Copies.FirstAsync(c => c.EditionId == editionId)).Id;
+
+        await Assert.ThrowsAsync<DomainRuleException>(() => new UpdateCopyHandler(_factory).HandleAsync(
+            new UpdateCopy(copyId, BookCondition.Poor, null, null, new string('x', Copy.LabelMaxLength + 1))));
+
+        await using var db = _factory.CreateDbContext();
+        var copy = await db.Copies.FindAsync(copyId);
+        Assert.Null(copy!.Label);
+        Assert.NotEqual(BookCondition.Poor, copy.Condition);
     }
 }
