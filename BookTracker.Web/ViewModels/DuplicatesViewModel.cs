@@ -52,15 +52,19 @@ public class DuplicatesViewModel(IDispatcher dispatcher) : DispatchingViewModel
         {
             BookPairOutcome.CapturedTwice =>
                 $"Deletes the other book (id {other.Id}, {Plural(other.EditionCount, "edition")}, {Plural(other.CopyCount, "copy", "copies")}) and keeps “{survivor.Title}” as it is.",
-            BookPairOutcome.SameBookTwoCopies => DescribeSameBook(survivor, other, plan),
+            BookPairOutcome.SameBookTwoCopies => $"{DescribeSameBook(survivor, other, plan)} {MergeFillsIn}",
             BookPairOutcome.DifferentEditions =>
                 $"Keeps “{survivor.Title}” and moves the other book's {Plural(other.EditionCount, "edition")} onto it as separate editions"
                 + (plan.Dismissals.Count == 0
                     ? "."
-                    : $"; {Plural(plan.Dismissals.Count, "pair")} that look alike will be marked as different so they are not flagged again."),
+                    : $"; {Plural(plan.Dismissals.Count, "pair")} that look alike will be marked as different so they are not flagged again.")
+                + $" {MergeFillsIn}",
             _ => "Marks the pair as not the same book; both stay as they are. You can un-ignore it later."
         };
     }
+
+    private const string MergeFillsIn =
+        "The other book's works and tags are added, and its notes, cover, rating and series fill any of those the kept book has blank.";
 
     private static string DescribeSameBook(DuplicateBookView survivor, DuplicateBookView other, BookPairPlan plan)
     {
@@ -129,18 +133,13 @@ public class DuplicatesViewModel(IDispatcher dispatcher) : DispatchingViewModel
                 return;
             }
 
+            if (!await DismissEditionPairsAsync(plan.DismissalsAfterMerges)) return;
+
             SuccessMessage = $"Merged “{other.Title}” into “{survivor.Title}”; {Plural(plan.Merges.Count, "edition")} merged.";
         }
         else
         {
-            foreach (var d in plan.Dismissals)
-            {
-                if (await DispatchAsync(() => dispatcher.Send(
-                        new DismissDuplicatePair(DuplicateEntityType.Edition, d.WinnerEditionId, d.LoserEditionId, KeptAsDifferentEditionsNote))))
-                    continue;
-                await ReloadKeepingErrorAsync();
-                return;
-            }
+            if (!await DismissEditionPairsAsync(plan.Dismissals)) return;
 
             SuccessMessage = $"Merged “{other.Title}” into “{survivor.Title}”; the editions are kept apart.";
         }
@@ -149,6 +148,22 @@ public class DuplicatesViewModel(IDispatcher dispatcher) : DispatchingViewModel
     }
 
     private const string KeptAsDifferentEditionsNote = "Kept as different editions";
+
+    // Dismisses each edition pair; on a refusal reloads keeping the error and
+    // returns false so the caller stops.
+    private async Task<bool> DismissEditionPairsAsync(IReadOnlyList<EditionPairing> pairs)
+    {
+        foreach (var d in pairs)
+        {
+            if (await DispatchAsync(() => dispatcher.Send(
+                    new DismissDuplicatePair(DuplicateEntityType.Edition, d.WinnerEditionId, d.LoserEditionId, KeptAsDifferentEditionsNote))))
+                continue;
+            await ReloadKeepingErrorAsync();
+            return false;
+        }
+
+        return true;
+    }
 
     // The books are already merged when a later step refuses, so the page still
     // needs the fresh report, and the reload's own dispatches must not wipe the error.

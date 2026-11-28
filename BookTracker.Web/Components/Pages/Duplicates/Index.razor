@@ -132,7 +132,7 @@ else
             }
             @foreach (var pair in VM.ActiveBookPairs)
             {
-                <PairCard MatchReason="@pair.MatchReason">
+                <PairCard @key="(pair.Lower.Id, pair.Higher.Id)" MatchReason="@pair.MatchReason">
                     <Actions><BookPairActions VM="VM" Pair="pair" /></Actions>
                     <Left><BookSide Snap="pair.Lower" /></Left>
                     <Right><BookSide Snap="pair.Higher" /></Right>

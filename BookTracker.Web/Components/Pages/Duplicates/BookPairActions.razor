@@ -61,11 +61,15 @@
     private string Description(BookPairOutcome outcome) =>
         DuplicatesViewModel.DescribeBookPairOutcome(outcome, Survivor, Other);
 
-    private void Choose(BookPairOutcome outcome)
+    // A survivor or an open confirmation chosen for another pair never carries over.
+    protected override void OnParametersSet()
     {
-        if (_survivorId == 0) _survivorId = Pair.Lower.Id;
-        _outcome = outcome;
+        if (_survivorId == Pair.Lower.Id || _survivorId == Pair.Higher.Id) return;
+        _survivorId = Pair.Lower.Id;
+        _outcome = null;
     }
+
+    private void Choose(BookPairOutcome outcome) => _outcome = outcome;
 
     private void Cancel() => _outcome = null;
 

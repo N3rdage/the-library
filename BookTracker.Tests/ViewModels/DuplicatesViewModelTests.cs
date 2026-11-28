@@ -250,6 +250,23 @@ public class DuplicatesViewModelTests
     }
 
     [Fact]
+    public async Task SameBookTwoCopies_dismisses_lookalike_editions_it_does_not_merge()
+    {
+        var vm = LoadedVm();
+        var pair = new BookDuplicatePair(
+            BookView(1, Edition(10, 5) with { EditionNumber = 1 }),
+            BookView(2, Edition(20, 5) with { EditionNumber = 2 }),
+            null, "test");
+
+        await vm.ResolveBookPairAsync(pair, BookPairOutcome.SameBookTwoCopies, survivorId: 1);
+
+        await _dispatcher.DidNotReceive().Send(Arg.Any<MergeEditions>(), Arg.Any<CancellationToken>());
+        await _dispatcher.Received(1).Send(
+            new DismissDuplicatePair(DuplicateEntityType.Edition, 10, 20, "Kept as different editions"), Arg.Any<CancellationToken>());
+        Assert.NotNull(vm.SuccessMessage);
+    }
+
+    [Fact]
     public async Task SameBookTwoCopies_with_the_higher_book_surviving_merges_into_it()
     {
         var vm = LoadedVm();
@@ -338,9 +355,10 @@ public class DuplicatesViewModelTests
 
         var text = DuplicatesViewModel.DescribeBookPairOutcome(BookPairOutcome.SameBookTwoCopies, pair.Lower, pair.Higher);
 
-        Assert.Equal(
+        Assert.StartsWith(
             "Keeps “Book 1”; its 1 edition and the other's 1 edition become one edition with 2 copies. 1 edition stays separate because it is a different printing.",
             text);
+        Assert.EndsWith("its notes, cover, rating and series fill any of those the kept book has blank.", text);
     }
 
     [Fact]

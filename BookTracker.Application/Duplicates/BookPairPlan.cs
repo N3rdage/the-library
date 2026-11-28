@@ -25,11 +25,14 @@ public static class EditionPrintingMatch
         && a.PublisherId == b.PublisherId
         && a.DatePrinted == b.DatePrinted;
 
-    /// <summary>True when the two editions can be one printing: the format is
-    /// equal and none of ISBN, publisher and date printed conflict (each is equal,
-    /// or blank on at least one side).</summary>
-    public static bool IsSamePrinting(IEditionPrinting a, IEditionPrinting b) =>
+    /// <summary>True when the two editions can be one printing: the format and
+    /// the edition number are equal (a blank edition number matches only a blank
+    /// one, because merging editions does not carry the number across), and none
+    /// of ISBN, publisher and date printed conflict (each is equal, or blank on at
+    /// least one side).</summary>
+    public static bool IsSamePrinting(DuplicateBookEdition a, DuplicateBookEdition b) =>
         a.Format == b.Format
+        && a.EditionNumber == b.EditionNumber
         && Compatible(HasIsbn(a) ? a.Isbn!.Trim() : null, HasIsbn(b) ? b.Isbn!.Trim() : null)
         && Compatible(a.PublisherId, b.PublisherId)
         && Compatible(a.DatePrinted, b.DatePrinted);
@@ -57,6 +60,13 @@ public sealed record BookPairPlan(
     IReadOnlyList<EditionPairing> Merges,
     IReadOnlyList<EditionPairing> Dismissals)
 {
+    /// <summary>Edition pairs to dismiss after the merges of "same book, two copies":
+    /// the report-flagged pairs whose edition of the other book is not merged away
+    /// (they look alike but are not the same printing, e.g. a different edition
+    /// number).</summary>
+    public IReadOnlyList<EditionPairing> DismissalsAfterMerges =>
+        Dismissals.Where(d => Merges.All(m => m.LoserEditionId != d.LoserEditionId)).ToList();
+
     public static BookPairPlan For(DuplicateBookView survivor, DuplicateBookView other)
     {
         var winners = survivor.Editions.OrderBy(e => e.Id).ToList();
@@ -72,12 +82,12 @@ public sealed record BookPairPlan(
         var merges = new List<EditionPairing>();
         var usedWinners = new HashSet<int>();
         var usedLosers = new HashSet<int>();
-        Match(EditionPrintingMatch.IsReportedDuplicate);
+        Match((a, b) => EditionPrintingMatch.IsReportedDuplicate(a, b) && EditionPrintingMatch.IsSamePrinting(a, b));
         Match(EditionPrintingMatch.IsSamePrinting);
 
         return new BookPairPlan(merges, dismissals);
 
-        void Match(Func<IEditionPrinting, IEditionPrinting, bool> isMatch)
+        void Match(Func<DuplicateBookEdition, DuplicateBookEdition, bool> isMatch)
         {
             foreach (var w in winners.Where(w => !usedWinners.Contains(w.Id)))
             {
