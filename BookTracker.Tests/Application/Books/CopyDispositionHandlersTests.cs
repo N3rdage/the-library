@@ -116,7 +116,7 @@ public class CopyDispositionHandlersTests
         await using (var db = _factory.CreateDbContext())
         {
             var edition = await db.Editions.SingleAsync(e => e.BookId == bookId);
-            edition.AddCopy(BookCondition.Good, null, null);
+            edition.AddCopy(BookCondition.Good, null, null, null);
             await db.SaveChangesAsync();
         }
         await Remove(copyId, CopyDisposition.Sold, "eBay");

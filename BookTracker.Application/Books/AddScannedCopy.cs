@@ -21,7 +21,7 @@ public sealed class AddScannedCopyHandler(IDbContextFactory<BookTrackerDbContext
             .FirstOrDefaultAsync(e => e.Isbn == command.Isbn, ct);
         if (edition is null) return null;
 
-        var copy = edition.AddCopy(BookCondition.Good, null, null);
+        var copy = edition.AddCopy(BookCondition.Good, null, null, null);
         await TagResolver.AttachToBookAsync(db, edition.Book, command.TagNames, ct);
 
         await db.SaveChangesAsync(ct);

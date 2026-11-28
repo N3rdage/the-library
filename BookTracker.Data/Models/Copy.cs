@@ -13,17 +13,20 @@ namespace BookTracker.Data.Models;
 public class Copy
 {
     public const int RemovalNoteMaxLength = 500;
+    public const int LabelMaxLength = 50;
 
     // EF materialisation.
     private Copy() { }
 
     /// <summary>Stores exactly the values given (<see cref="Edition.AddCopy"/>
-    /// trims the notes before calling).</summary>
-    internal Copy(BookCondition condition, DateTime? dateAcquired, string? notes)
+    /// trims the notes and label and checks the label's length before
+    /// calling).</summary>
+    internal Copy(BookCondition condition, DateTime? dateAcquired, string? notes, string? label)
     {
         Condition = condition;
         DateAcquired = dateAcquired;
         Notes = notes;
+        Label = label;
     }
 
     public int Id { get; set; }
@@ -40,6 +43,11 @@ public class Copy
     public DateTime? DateAcquired { get; private set; }
 
     public string? Notes { get; private set; }
+
+    /// <summary>A short name that tells this copy apart from others of the
+    /// same book ("signed", "reading copy"); null when there is none.</summary>
+    [MaxLength(LabelMaxLength)]
+    public string? Label { get; private set; }
 
     public CopyDisposition Disposition { get; private set; } = CopyDisposition.Owned;
 
@@ -63,11 +71,26 @@ public class Copy
     /// shelf. Computed from <see cref="Loans"/>; not mapped.</summary>
     public Loan? OpenLoan => Loans.FirstOrDefault(l => l.IsOpen);
 
-    public void UpdateDetails(BookCondition condition, DateTime? dateAcquired, string? notes)
+    /// <summary>Sets the condition, acquired date, notes and label (notes and
+    /// label trimmed, blank stored as null). Throws when the label is longer
+    /// than <see cref="LabelMaxLength"/> characters.</summary>
+    public void UpdateDetails(BookCondition condition, DateTime? dateAcquired, string? notes, string? label)
     {
+        var checkedLabel = CheckedLabel(label);
         Condition = condition;
         DateAcquired = dateAcquired;
         Notes = notes.TrimToNull();
+        Label = checkedLabel;
+    }
+
+    /// <summary><paramref name="label"/> trimmed, null when blank. Throws when
+    /// it is longer than <see cref="LabelMaxLength"/> characters.</summary>
+    internal static string? CheckedLabel(string? label)
+    {
+        var trimmed = label.TrimToNull();
+        if (trimmed?.Length > LabelMaxLength)
+            throw new DomainRuleException($"The label must be at most {LabelMaxLength} characters.");
+        return trimmed;
     }
 
     /// <summary>Re-points this Copy at Edition <paramref name="editionId"/> by key.
