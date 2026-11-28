@@ -98,6 +98,16 @@ IgnoredDuplicate
   DismissedAt, Note — records user-dismissed duplicate pairs for /duplicates.
   Polymorphic across four entity types (no FK); orphaned rows swept on detect.
 
+TidyRun
+  Kind, StartedAt, FinishedAt, DollarLimit, BookLimit, BooksExamined,
+  SpentUsd, State (Running/Finished/Stopped/Failed), StopReason
+  — one AI tidy-up pass; bookkeeping outside every aggregate.
+  └── TidyProposal (1-to-many via RunId, restrict on delete)
+        Kind, SubjectKey, SubjectLabel, CurrentValue, ProposedValue,
+        Payload (JSON), Reason, Confidence (0-100),
+        State (Waiting/Accepted/Rejected), CreatedAt, DecidedAt,
+        Fingerprint (unique per Kind; one waiting proposal per Kind + SubjectKey)
+
 GenreSeed
   Static seed data — 48+ curated genres in a hierarchical taxonomy
 ```
@@ -293,6 +303,8 @@ Multi-provider architecture with runtime switching via `AIProviderFactory`.
 **Shared logic:** `AiPromptContext` renders those read models into the prompt text, and `SharedParsers` holds the prompt templates and the JSON parsing; all three providers use both.
 
 **Usage and cost:** after every successful call each provider dispatches `RecordAiUsage` (`Application/Ai/`), which writes one `AiUsage` row: provider name, model (the model id for Anthropic, the deployment name for Azure OpenAI and Microsoft Foundry), operation (`SuggestGenres`, `SuggestCollections`, `SuggestShoppingList`, `AssessBook`, `ExtractIsbn`) and the input and output token counts the provider reported, stamped with the UTC time. A response with no usage block records nothing (one warning per service instance), and a failure while recording is logged and never fails the AI call. `GetAiUsageSummary` groups the rows in SQL by provider and model, once for the current UTC month and once for all time, and prices each line from `AI:Prices` (US dollars per million input and output tokens, keyed by model string, case-insensitive; `AiUsageCost.Compute`); a model with no price shows its tokens with a null cost. `/assistant` shows one line of this month's totals across providers ("This month: 12 calls, 84,210 in / 6,120 out tokens, about $0.35", plus a count of models without a price), loaded with the page and refreshed after each AI action; the per-circuit `CallCount` chip in `AIProviderToggle` is unchanged. `AiUsage` is bookkeeping outside every aggregate, so a usage row never bumps `Book.UpdatedAt`.
+
+**Tidy-up proposals:** the AI tidy-up pass keeps its runs in `TidyRun` (kind, start and finish, dollar and book limits, books examined, dollars spent, state and stop reason) and its suggestions in `TidyProposal` (kind, a subject key such as `book:12`, display label, current and proposed values as display text, a JSON payload, a one-line reason, a 0–100 confidence, `Waiting` / `Accepted` / `Rejected` with the decision time). Both are bookkeeping outside every aggregate, so neither bumps `Book.UpdatedAt`. `TidyProposal.Create` validates the fields and computes the fingerprint, the hex SHA-256 of kind, subject key and payload; `Accept` and `Reject` work only on a waiting proposal. The commands and queries live in `Application/Tidy/`. `RecordTidyProposals` adds a run's suggestions and returns how many it kept: it skips a fingerprint already on record for the kind in any state (so a rejected suggestion never returns), a subject that already has a waiting proposal of the kind, and repeats of a subject within the batch; a unique index on `(Kind, Fingerprint)` and a filtered unique index on `(Kind, SubjectKey) WHERE State = Waiting` back both rules. `AcceptTidyProposal` hands the proposal to the `ITidyProposalApplier` for its kind (every implementer in the Application assembly is registered by `AddApplicationLayer()`), which makes the change by dispatching the existing commands, and marks it accepted only when the applier returns; already decided, no applier for the kind, or an applier that throws give a failed `TidyDecisionResult` and leave the proposal waiting. `AcceptTidyProposals` does the same for a list, one result per id, carrying on past failures. `RejectTidyProposal` marks a waiting proposal rejected. `GetTidyProposals` lists proposals by optional kind and state, ordered by kind then subject label, without the payload or fingerprint; `GetTidyRuns` lists runs newest first.
 
 | Method | Speed | Purpose |
 |--------|-------|---------|

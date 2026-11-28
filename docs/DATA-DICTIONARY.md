@@ -320,6 +320,52 @@ No relation to any aggregate; not in the JSON snapshot. A usage row never bumps 
 
 ---
 
+## TidyRun
+
+One pass of the AI tidy-up over the library for one kind of proposal.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `Id` | int (PK) | |
+| `Kind` | enum `TidyProposalKind` | The kind of proposal the run makes (see `TidyProposal`). |
+| `StartedAt` | DateTime (UTC, indexed) | |
+| `FinishedAt` | DateTime? (UTC) | Null while the run is going. |
+| `DollarLimit` | decimal (10,2) | The most the run may spend, US dollars. |
+| `BookLimit` | int | The most books the run may examine. |
+| `BooksExamined` | int | |
+| `SpentUsd` | decimal (12,6) | US dollars spent; six places because one call costs fractions of a cent. |
+| `State` | enum `TidyRunState` | `Running` / `Finished` / `Stopped` / `Failed`. |
+| `StopReason` | string? (≤500) | Why the run stopped or failed. |
+
+No relation to any aggregate; not in the JSON snapshot. Never bumps `Book.UpdatedAt`.
+
+---
+
+## TidyProposal
+
+One change the AI tidy-up suggests, waiting for a yes or no on `/tidy`.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `Id` | int (PK) | |
+| `RunId` | int (FK → TidyRun) | Required. Restrict on delete: a run cannot be deleted while it has proposals. |
+| `Kind` | enum `TidyProposalKind` | `BookGenres` / `GenreMerge` / `GenreRename` / `MissingWorks` / `Cover`. |
+| `SubjectKey` | string (≤100, required) | What the proposal changes, as `type:id` (`book:12`, `genre:4`). |
+| `SubjectLabel` | string (≤300, required) | The subject as the reviewer sees it (a book title, a genre name). |
+| `CurrentValue` | string (≤2000) | The subject as it stands, display text; empty when there is nothing yet. |
+| `ProposedValue` | string (≤2000, required) | The suggested value, display text. |
+| `Payload` | string (MAX, required) | JSON for the kind's applier. |
+| `Reason` | string (≤500, required) | One line. |
+| `Confidence` | int 0–100 | How sure the model was. |
+| `State` | enum `TidyProposalState` | `Waiting` / `Accepted` / `Rejected`. |
+| `CreatedAt` | DateTime (UTC) | |
+| `DecidedAt` | DateTime? (UTC) | When accepted or rejected. |
+| `Fingerprint` | char(64) | Hex SHA-256 of kind, subject key and payload. Unique per `Kind`, so a suggestion is recorded once whatever became of it. |
+
+At most one `Waiting` proposal per `Kind` and `SubjectKey` (filtered unique index). No relation to any aggregate; not in the JSON snapshot. Never bumps `Book.UpdatedAt`.
+
+---
+
 ## IgnoredDuplicate
 
 User-dismissed duplicate-candidate pairs so `/duplicates` doesn't keep resurfacing false positives.
