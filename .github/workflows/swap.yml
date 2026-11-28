@@ -193,3 +193,51 @@ jobs:
             --name "$AZURE_APP_NAME" \
             --slot "$AZURE_SLOT_NAME" \
             --target-slot production
+
+      - name: Check the SQL firewall is closed
+        # The close step above never fails the job, so that what follows a migration still runs.
+        # This last step is where a clean-up that did not happen is made loud: it reads the
+        # server's state, tries the clean-up once more if needed, and fails the run if the
+        # temporary rule is still there or public network access was not put back.
+        if: always() && steps.sql-fw.outputs.rule_name != ''
+        env:
+          AZURE_RG: ${{ secrets.AZURE_RG || vars.AZURE_RG }}
+          SQL_SERVER: ${{ steps.sql-fw.outputs.sql_server }}
+          RULE_NAME: ${{ steps.sql-fw.outputs.rule_name }}
+          PUBLIC_ACCESS_WAS: ${{ steps.sql-fw.outputs.public_access_was }}
+        run: |
+          set -uo pipefail
+          rule_left() {
+            az sql server firewall-rule list \
+              --resource-group "$AZURE_RG" --server "$SQL_SERVER" \
+              --query "length([?name=='$RULE_NAME'])" -o tsv 2>/dev/null || echo unknown
+          }
+          access_now() {
+            az sql server show \
+              --resource-group "$AZURE_RG" --name "$SQL_SERVER" \
+              --query "publicNetworkAccess" -o tsv 2>/dev/null || echo unknown
+          }
+          if [ "$(rule_left)" != "0" ] || [ "$(access_now)" != "$PUBLIC_ACCESS_WAS" ]; then
+            echo "::warning::The SQL firewall was not closed by the first attempt; trying once more"
+            az sql server firewall-rule delete \
+              --resource-group "$AZURE_RG" --server "$SQL_SERVER" \
+              --name "$RULE_NAME" --output none || true
+            if [ "$PUBLIC_ACCESS_WAS" != "Enabled" ]; then
+              az sql server update \
+                --resource-group "$AZURE_RG" --name "$SQL_SERVER" \
+                --set publicNetworkAccess="$PUBLIC_ACCESS_WAS" \
+                --output none || true
+            fi
+          fi
+          FAILED=0
+          RULE_LEFT=$(rule_left)
+          if [ "$RULE_LEFT" != "0" ]; then
+            echo "::error::The temporary SQL firewall rule is still in place, or the rule list could not be read (got '$RULE_LEFT'). Remove it by hand."
+            FAILED=1
+          fi
+          ACCESS_NOW=$(access_now)
+          if [ "$ACCESS_NOW" != "$PUBLIC_ACCESS_WAS" ]; then
+            echo "::error::The SQL server's public network access is '$ACCESS_NOW' and was '$PUBLIC_ACCESS_WAS' before this run. Put it back by hand."
+            FAILED=1
+          fi
+          exit "$FAILED"
