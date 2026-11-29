@@ -4,6 +4,7 @@ using BookTracker.Application.Tidy.Works;
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BookTracker.Tests.Application.Tidy.Works;
 
@@ -122,6 +123,64 @@ public class MissingWorkApplierTests
         Assert.Contains(works, w => w.Id == elsewhere);
         await using var check = _factory.CreateDbContext();
         Assert.Equal(1, await check.Works.CountAsync(w => w.Title == "Gramma"));
+    }
+
+    // A different author from the seed's, so each order is its own Author row.
+    [Theory]
+    [InlineData("Le Guin, Ursula K.", "Ursula K. Le Guin")]
+    [InlineData("Ursula K. Le Guin", "Le Guin, Ursula K.")]
+    public async Task Apply_workOwnedElsewhereUnderTheOtherNameOrder_isAttachedNotCreated(string owned, string payloadAuthor)
+    {
+        var s = await SeedAsync();
+        int elsewhere;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var other = TestBooks.Book("Night Shift", works: [TestWorks.Work("Gramma", Author.Create(owned))]);
+            db.Books.Add(other);
+            await db.SaveChangesAsync();
+            elsewhere = other.Works.Single().Id;
+        }
+
+        await ApplyAsync(s.BookId, "Gramma", [payloadAuthor], 1984);
+
+        Assert.Contains(await WorksOnAsync(s.BookId), w => w.Id == elsewhere);
+        await using var check = _factory.CreateDbContext();
+        Assert.Equal(1, await check.Works.CountAsync(w => w.Title == "Gramma"));
+    }
+
+    // The applier's not-found, end to end through the accept: the proposal stays
+    // waiting. A book gone between the read and the write is covered in
+    // MissingWorkApplierWriteTests.
+    [Fact]
+    public async Task Accept_bookDeletedBeforeTheRead_leavesTheProposalWaitingWithANotFoundMessage()
+    {
+        int bookId;
+        int proposalId;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = TestBooks.Book("Gone", works: [TestWorks.Work("The Mist", Author.Create("Stephen King"))],
+                deletedAt: DateTime.UtcNow);
+            var run = new TidyRun(TidyProposalKind.MissingWorks, DateTime.UtcNow, dollarLimit: 2.00m, bookLimit: 50);
+            db.Books.Add(book);
+            db.TidyRuns.Add(run);
+            await db.SaveChangesAsync();
+            bookId = book.Id;
+            var proposal = TidyProposal.Create(
+                run.Id, TidyProposalKind.MissingWorks, MissingWorksSubject.Key(bookId, "Gramma"), "Gone", "", "Gramma",
+                MissingWorkPayload.Serialize(new MissingWorkPayload("Gramma", ["Stephen King"], null)),
+                "A reason.", 70, DateTime.UtcNow);
+            db.TidyProposals.Add(proposal);
+            await db.SaveChangesAsync();
+            proposalId = proposal.Id;
+        }
+
+        var result = await new AcceptTidyProposalHandler(_factory, [_applier], NullLogger<AcceptTidyProposalHandler>.Instance)
+            .HandleAsync(new AcceptTidyProposal(proposalId));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal($"Book {bookId} not found.", result.Error);
+        await using var check = _factory.CreateDbContext();
+        Assert.Equal(TidyProposalState.Waiting, (await check.TidyProposals.AsNoTracking().SingleAsync(p => p.Id == proposalId)).State);
     }
 
     [Fact]

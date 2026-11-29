@@ -11,7 +11,9 @@ namespace BookTracker.Application.Tidy.Works;
 /// with <see cref="AttachWorkToBook"/>; otherwise a new one is made with
 /// <see cref="CreateWorkOnBook"/>, credited to the payload's authors (the
 /// book's first work's when it has none), dated to the year when given, and
-/// carrying the first work's genres.</summary>
+/// carrying the first work's genres. No author to credit is a domain refusal,
+/// and a book or work that is gone by the time of the write is a not-found, so
+/// nothing is reported as added that was not.</summary>
 public sealed class MissingWorkApplier(IDispatcher dispatcher) : ITidyProposalApplier
 {
     public TidyProposalKind Kind => TidyProposalKind.MissingWorks;
@@ -35,16 +37,19 @@ public sealed class MissingWorkApplier(IDispatcher dispatcher) : ITidyProposalAp
         var existing = await dispatcher.Query(new FindLibraryWork(payload.Title, authors.FirstOrDefault()), ct);
         if (existing is { } workId)
         {
-            await dispatcher.Send(new AttachWorkToBook(bookId, workId), ct);
+            var attached = await dispatcher.Send(new AttachWorkToBook(bookId, workId), ct);
+            if (attached is null) throw new NotFoundException($"Book {bookId} or work {workId} not found.");
             return;
         }
+
+        if (authors.Count == 0)
+            throw new DomainRuleException("The work could not be added because it has no author to credit.");
 
         var year = payload.Year is >= 1 and <= 9999 ? payload.Year : null;
         var created = await dispatcher.Send(new CreateWorkOnBook(
             bookId, payload.Title.Trim(), null, authors, [],
             year is null ? null : new DateOnly(year.Value, 1, 1), DatePrecision.Year,
             book.FirstWorkGenreIds), ct);
-        if (created is null)
-            throw new DomainRuleException("The work could not be added because it has no author to credit.");
+        if (created is null) throw new NotFoundException($"Book {bookId} not found.");
     }
 }
