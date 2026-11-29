@@ -1,6 +1,7 @@
 using BookTracker.Application;
 using BookTracker.Application.Books;
 using BookTracker.Application.Series;
+using BookTracker.Application.Wishlist;
 using BookTracker.Application.Works;
 using BookTracker.Data.Models;
 using BookTracker.Web.Services;
@@ -45,6 +46,10 @@ public class BookAddViewModel(
 
     /// <summary>Set when the book saved but its cover photo did not; the book stays saved.</summary>
     public string? CoverUploadError { get; private set; }
+
+    /// <summary>What the save did to the wishlist: set when the new book's ISBN matched
+    /// one wishlist item (removed) or several (none removed); null otherwise.</summary>
+    public string? WishlistMessage { get; private set; }
 
     // No-ISBN flow (web only — for pre-1974 books that predate ISBN).
     // Toggling NoIsbnMode swaps the lookup panel from ISBN entry to a
@@ -759,6 +764,7 @@ public class BookAddViewModel(
         // Error.
         Error = null;
         CoverUploadError = null;
+        WishlistMessage = null;
         AddCopyRefused = false;
         if (!CoverFetchPolicy.IsAcceptableCoverUrl(BookInput.DefaultCoverArtUrl)
             || !CoverFetchPolicy.IsAcceptableCoverUrl(EditionInput.CoverUrl))
@@ -803,11 +809,32 @@ public class BookAddViewModel(
             {
                 await AttachCoverPhotoAsync(newBookId, CoverPhoto);
             }
+            await ResolveWishlistAsync(EditionInput.Isbn);
             return bookId;
         }
         finally
         {
             Saving = false;
+        }
+    }
+
+    // The book is already saved when this runs, so a failure is logged and never
+    // undoes or fails the save.
+    private async Task ResolveWishlistAsync(string? isbn)
+    {
+        try
+        {
+            var hit = await dispatcher.Send(new ResolveWishlistHit(isbn));
+            WishlistMessage = hit.Outcome switch
+            {
+                WishlistHitOutcome.Resolved => $"Removed \"{hit.Title}\" from your wishlist: you now own it.",
+                WishlistHitOutcome.Ambiguous => $"This ISBN matches {hit.MatchCount} wishlist items, so none was removed. Check your wishlist.",
+                _ => null,
+            };
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Resolving the wishlist for ISBN {Isbn} failed after the book was saved", isbn);
         }
     }
 
