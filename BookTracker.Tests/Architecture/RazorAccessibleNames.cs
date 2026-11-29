@@ -11,8 +11,8 @@ internal static class RazorAccessibleNames
 {
     private static readonly (string Tag, Regex Required)[] Rules =
     [
-        ("MudIconButton", AttributeNamed("aria-label")),
-        ("MudToggleIconButton", AttributeNamed("aria-label")),
+        ("MudIconButton", NonBlankAttributeNamed("aria-label")),
+        ("MudToggleIconButton", NonBlankAttributeNamed("aria-label")),
         ("img", AttributeNamed("alt")),
         ("MudImage", AttributeNamed("alt")),
     ];
@@ -58,6 +58,12 @@ internal static class RazorAccessibleNames
     private static Regex AttributeNamed(string name) =>
         new($@"\s{Regex.Escape(name)}\s*=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // The value, double or single quoted, must hold a non-blank character:
+    // aria-label="" gives the button no name.
+    private static Regex NonBlankAttributeNamed(string name) =>
+        new($@"\s{Regex.Escape(name)}\s*=\s*(?:""[^""]*[^""\s][^""]*""|'[^']*[^'\s][^']*')",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static bool StartsTag(string text, int index, string tag) =>
         string.CompareOrdinal(text, index + 1, tag, 0, tag.Length) == 0
         && (index + 1 + tag.Length >= text.Length || IsTagNameEnd(text[index + 1 + tag.Length]));
@@ -65,18 +71,22 @@ internal static class RazorAccessibleNames
     private static bool IsTagNameEnd(char c) => char.IsWhiteSpace(c) || c is '>' or '/';
 
     // Index just past the '>' that closes the element, skipping '>' inside
-    // double-quoted values and the '=>' of lambdas.
+    // double- or single-quoted values and the '=>' of lambdas.
     private static int ElementEnd(string text, int from)
     {
-        var inQuotes = false;
+        var quote = '\0';
         for (var i = from; i < text.Length; i++)
         {
             var c = text[i];
-            if (c == '"')
+            if (quote == '\0' && c is '"' or '\'')
             {
-                inQuotes = !inQuotes;
+                quote = c;
             }
-            else if (c == '>' && !inQuotes && text[i - 1] != '=')
+            else if (c == quote)
+            {
+                quote = '\0';
+            }
+            else if (c == '>' && quote == '\0' && text[i - 1] != '=')
             {
                 return i + 1;
             }

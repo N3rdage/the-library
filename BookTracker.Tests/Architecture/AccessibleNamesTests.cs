@@ -41,6 +41,29 @@ public class AccessibleNamesTests
         Assert.Single(offenders);
     }
 
+    [Theory]
+    [InlineData("<MudIconButton Icon=\"x\" aria-label=\"\" />")]
+    [InlineData("<MudIconButton Icon=\"x\" aria-label=\"  \" />")]
+    [InlineData("<MudIconButton Icon=\"x\" aria-label='' />")]
+    public void EmptyAriaLabelIsFlagged(string razor)
+    {
+        Assert.Equal([(1, "MudIconButton")], RazorAccessibleNames.FindOffenders(razor));
+    }
+
+    [Fact]
+    public void SingleQuotedAriaLabelPasses()
+    {
+        Assert.Empty(RazorAccessibleNames.FindOffenders("<MudIconButton Icon='x' aria-label='Remove' />"));
+    }
+
+    [Fact]
+    public void SingleQuotedValueWithArrowAndAngleDoesNotEndTheElementEarly()
+    {
+        const string razor = "<MudIconButton OnClick='@(() => Go(1 > 0))' aria-label='Go' />";
+
+        Assert.Empty(RazorAccessibleNames.FindOffenders(razor));
+    }
+
     [Fact]
     public void MultiLineIconButtonWithAriaLabelPasses()
     {
