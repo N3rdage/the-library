@@ -1,14 +1,14 @@
 # Genre taxonomy
 
-The curated genre tree used by BookTracker, plus where each branch came from.
+The genre tree BookTracker starts with, plus where each branch came from.
 
 For the field-level details of the `Genre` entity (uniqueness, hierarchy mechanics, selection auto-cascading) see [`DATA-DICTIONARY.md`](DATA-DICTIONARY.md) §Genre.
 
 ---
 
-## Source of truth
+## The database is the list
 
-The seed list lives in [`BookTracker.Data/Models/GenreSeed.cs`](../BookTracker.Data/Models/GenreSeed.cs) as a static `IReadOnlyList<Entry>` of `(Name, ParentName)` records. Each migration that extends the taxonomy uses this list to insert new rows — the file is the canonical taxonomy, the DB is the runtime reflection of it.
+The `Genres` table is the genre list. A fresh database gets the starting list by running the migrations, and the list can then change in the database; an in-app genres page to add, rename, merge and delete genres is planned. This document describes the starting list, and the database may differ. [`BookTracker.Data/Migrations/Seeds/GenreSeed.cs`](../BookTracker.Data/Migrations/Seeds/GenreSeed.cs) is the list the `20260414111237_AddGenreHierarchyAndSeed` migration inserts into a fresh database; it exists only for that migration and is never edited.
 
 Branch reference: [fictionary.co/journal/book-genres](https://fictionary.co/journal/book-genres/) — the structural inspiration for the fiction branches.
 
@@ -187,19 +187,14 @@ Media Studies                (top-level, no sub-genres yet)
 | Reference sub-genres (Popular Science / Memoir / Philosophy) + top-level Poetry | Genre-restructure round 2 | `20260522023150_SeedNonFictionSubGenresAndPoetry` |
 | Non-fiction expansion — History / Biography / Science / Psychology & Self-help / Travel Writing / Politics & Current Affairs / Media Studies sub-trees, plus Performing Arts (fiction-side), plus Cookery / Travel Guides / How-to & Instruction (under Reference), plus Music (under Art); re-parent of Memoir under Biography and Popular Science under Science; five `format:*` Tags (`reference` / `notebook` / `script` / `textbook` / `illustrated`) | Non-fiction expansion | `20260522052911_SeedNonFictionExpansion` |
 
-User-added genres (created via the Add page typeahead's free-text fall-through, if that surface allows it — currently the picker is closed-list against `GenreSeed.All`) would *not* be in `GenreSeed.cs` but would live in the DB. If you see a Genre row in the snapshot that's not in this file, it's either a stale row from a withdrawn seed, an out-of-band insert, or this file is behind. The picker is closed-list, so the DB and `GenreSeed.cs` should match exactly.
+A genre added or changed in the database after these migrations is not in the table above. The picker loads whatever `Genres` holds at runtime.
 
 ---
 
-## Branches *not* yet seeded
+## Branches not in the starting list
 
-- **Essays / Letters** — *Letters & Diaries* under Biography covers the *letters* half. A standalone *Essays* branch is deferred — no clear separation from Literary Fiction without a corpus signal.
+- **Essays / Letters** — *Letters & Diaries* under Biography covers the *letters* half. A standalone *Essays* branch is not in the starting list — no clear separation from Literary Fiction without a corpus signal.
 - **Institutional authorship** — Encyclopaedia Britannica, OUP, etc. as Author. Separate concern from this taxonomy work.
-
-If a brainstorming session proposes adding a branch, the addition is:
-1. New `new("Branch Name", null)` (or with parent) entries in `GenreSeed.cs`.
-2. A new EF migration following the pattern of `SeedNonFictionReferenceArtReligion.cs` — `INSERT` rows into `Genres` with explicit IDs continuing from the last seeded row.
-3. No code change in the picker — it loads from `Genres` at runtime.
 
 ---
 
