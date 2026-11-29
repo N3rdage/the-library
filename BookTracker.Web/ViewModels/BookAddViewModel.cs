@@ -35,6 +35,13 @@ public class BookAddViewModel(
     public CopyFormViewModel.CopyFormInput CopyInput { get; set; } = new();
     public List<string> LookupCandidates { get; private set; } = [];
 
+    /// <summary>The new Work's synopsis, prefilled by a lookup and editable. Saved
+    /// with the lookup's provider while the text is as found, as typed by hand
+    /// once it differs, and not at all when blank.</summary>
+    public string? Synopsis { get; set; }
+    private string? foundSynopsis;
+    private SynopsisSource foundSynopsisSource;
+
     public string? LookupIsbn { get; set; }
     public string? LookupMessage { get; private set; }
     public bool LookingUp { get; private set; }
@@ -390,6 +397,11 @@ public class BookAddViewModel(
             {
                 WorkInput.Authors = [result.Author];
             }
+            if (string.IsNullOrWhiteSpace(Synopsis) && result.Description is not null)
+            {
+                Synopsis = foundSynopsis = result.Description;
+                foundSynopsisSource = result.DescriptionSource;
+            }
         }
         if (string.IsNullOrWhiteSpace(EditionInput.Isbn)) EditionInput.Isbn = result.Isbn;
         if (string.IsNullOrWhiteSpace(EditionInput.Publisher)) EditionInput.Publisher = result.Publisher;
@@ -457,6 +469,8 @@ public class BookAddViewModel(
     {
         BookInput = new();
         WorkInput = new();
+        Synopsis = foundSynopsis = null;
+        foundSynopsisSource = SynopsisSource.None;
         EditionInput = new();
         CopyInput = new();
         LookupIsbn = null;
@@ -883,8 +897,19 @@ public class BookAddViewModel(
             firstPub.Precision,
             WorkInput.Authors,
             ToContributorInputs(WorkInput.Contributors),
-            selectedGenreIds);
+            selectedGenreIds,
+            string.IsNullOrWhiteSpace(Synopsis) ? null : Synopsis,
+            SynopsisSourceForSave());
     }
+
+    // The lookup's provider while the text is still as found; anything else
+    // the user typed is Manual, and blank is no synopsis.
+    private SynopsisSource SynopsisSourceForSave() =>
+        string.IsNullOrWhiteSpace(Synopsis) ? SynopsisSource.None
+        : foundSynopsisSource != SynopsisSource.None
+        && string.Equals(Synopsis?.Replace("\r\n", "\n").Trim(), foundSynopsis, StringComparison.Ordinal)
+            ? foundSynopsisSource
+            : SynopsisSource.Manual;
 
     private WorkCollection BuildCollection() => new(
         CollectionWorks.Select(r =>

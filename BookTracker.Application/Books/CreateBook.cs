@@ -45,7 +45,9 @@ public sealed record SingleWork(
     DatePrecision Precision,
     IReadOnlyList<string> Authors,
     IReadOnlyList<ContributorInput> Contributors,
-    IReadOnlyList<int> GenreIds) : NewBookWorks;
+    IReadOnlyList<int> GenreIds,
+    string? Synopsis = null,
+    SynopsisSource SynopsisSource = SynopsisSource.None) : NewBookWorks;
 
 /// <summary>The rows of a collection, each a new Work or an existing one to
 /// attach. Single-author / single-genre modes apply the shared lists to every
@@ -139,8 +141,12 @@ public sealed class CreateBookHandler(IDbContextFactory<BookTrackerDbContext> db
 
         return
         [
-            book => Work.Create(book, work.Title, work.Subtitle, work.FirstPublished, work.Precision, authors, contributors)
-                .SetGenres(genres),
+            book =>
+            {
+                var created = Work.Create(book, work.Title, work.Subtitle, work.FirstPublished, work.Precision, authors, contributors);
+                created.SetGenres(genres);
+                created.SetSynopsis(work.Synopsis, work.SynopsisSource);
+            },
         ];
     }
 
