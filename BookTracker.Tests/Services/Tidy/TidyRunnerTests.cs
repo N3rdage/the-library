@@ -202,4 +202,51 @@ public class TidyRunnerTests
 
         Assert.Equal(TidyRunState.Running, (await LoadAsync(id)).State);
     }
+
+    // Fails the first EndTidyRun(Failed), as a database blip would, and passes
+    // everything else through.
+    private sealed class EndFailsOnceDispatcher(IDispatcher inner) : IDispatcher
+    {
+        private bool _thrown;
+
+        public Task Send(ICommand command, CancellationToken ct = default) => inner.Send(command, ct);
+
+        public Task<TResult> Send<TResult>(ICommand<TResult> command, CancellationToken ct = default)
+        {
+            if (!_thrown && command is EndTidyRun { Outcome: TidyRunState.Failed })
+            {
+                _thrown = true;
+                throw new InvalidOperationException("The database dropped the connection.");
+            }
+            return inner.Send(command, ct);
+        }
+
+        public Task<TResult> Query<TResult>(IQuery<TResult> query, CancellationToken ct = default) => inner.Query(query, ct);
+    }
+
+    [Fact]
+    public async Task ResumedRun_afterEndingItFailed_doesNotRedoTheBooksAlreadyExamined()
+    {
+        var id = await StartAsync();
+        var thrown = false;
+        var strategy = new FakeStrategy(_dispatcher, 5, onExamine: book =>
+        {
+            if (book != 3 || thrown) return Task.CompletedTask;
+            thrown = true;
+            throw new InvalidOperationException("The model answered nonsense.");
+        });
+        var dispatcher = new EndFailsOnceDispatcher(_dispatcher);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            TidyRunner.RunOnceAsync(dispatcher, [strategy], Prices, NullLogger.Instance, CancellationToken.None));
+        var interrupted = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Running, 2), (interrupted.State, interrupted.BooksExamined));
+
+        await TidyRunner.RunOnceAsync(dispatcher, [strategy], Prices, NullLogger.Instance, CancellationToken.None);
+
+        // Books 1 and 2 are examined once; the one that threw is tried again.
+        Assert.Equal([1, 2, 3, 3, 4, 5], strategy.Examined);
+        var run = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Finished, 5), (run.State, run.BooksExamined));
+    }
 }

@@ -26,12 +26,9 @@ public class TidyPageTests : ComponentTestBase
         _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyRunRow>());
     }
 
-    private void AddStrategy(TidyProposalKind kind)
-    {
-        var strategy = Substitute.For<ITidyStrategy>();
-        strategy.Kind.Returns(kind);
-        Services.AddSingleton(strategy);
-    }
+    // Only the registration: the page must not need the strategy itself.
+    private void AddStrategy(TidyProposalKind kind) =>
+        Services.AddSingleton(new TidyStrategyRegistration(kind));
 
     private static TidyRunRow Run(int id, TidyRunState state, string? stopReason = null) =>
         new(id, TidyProposalKind.BookGenres, new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc), null,

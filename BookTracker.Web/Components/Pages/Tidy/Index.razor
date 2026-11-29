@@ -204,9 +204,10 @@
                 });
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
-            // The page was disposed.
+            // The page was disposed: the wait was cancelled, or the next one
+            // reached the token after Dispose had released its source.
         }
         catch (Exception ex)
         {
