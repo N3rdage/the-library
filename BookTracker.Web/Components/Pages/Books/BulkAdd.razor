@@ -222,7 +222,7 @@
                                            Color="Color.Error"
                                            OnClick="@(() => VM.RemoveRow(context))"
                                            title="Remove from grid"
-                                           aria-label="@($"Remove {context.Title ?? context.Isbn} from grid")" />
+                                           aria-label="@($"Remove {(string.IsNullOrWhiteSpace(context.Title) ? context.Isbn : context.Title)} from grid")" />
                         </MudStack>
                     </MudTd>
                 </RowTemplate>
@@ -274,7 +274,7 @@
                                                Color="Color.Error"
                                                OnClick="@(() => VM.RemoveRow(row))"
                                                title="Remove"
-                                               aria-label="@($"Remove {row.Title ?? row.Isbn}")"
+                                               aria-label="@($"Remove {(string.IsNullOrWhiteSpace(row.Title) ? row.Isbn : row.Title)}")"
                                                Class="flex-shrink-0 ms-2" />
                             </div>
                             <div class="mt-2 d-flex flex-wrap gap-1 align-items-center">

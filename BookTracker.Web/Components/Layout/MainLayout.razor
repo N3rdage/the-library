@@ -12,6 +12,8 @@
 <MudPopoverProvider />
 <MudSnackbarProvider />
 
+<a class="skip-link" href="#main-content" @onclick="FocusMainAsync" @onclick:preventDefault>Skip to main content</a>
+
 <header>
     @* navbar-expand-lg: 11 nav items overflow horizontally well before the
        sm breakpoint (576px) was kicking in the hamburger. lg flips to the
@@ -20,7 +22,7 @@
        navbar-dark gives the parchment-on-espresso colour scheme and the
        white toggler-icon SVG for free; navbar-themed (in site.css) layers
        the leather/brass palette on top to match BookTrackerTheme. *@
-    <nav class="navbar navbar-expand-lg navbar-toggleable-lg navbar-dark navbar-themed mb-3">
+    <nav aria-label="Main" class="navbar navbar-expand-lg navbar-toggleable-lg navbar-dark navbar-themed mb-3">
         <div class="container">
             <a class="navbar-brand" href="/">Bookcase</a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
@@ -89,7 +91,7 @@
     </nav>
 </header>
 <div class="container">
-    <main role="main" class="pb-3">
+    <main id="main-content" tabindex="-1" class="pb-3" @ref="main">
         @* Dialogs render in the provider, so it sits inside the boundary: a
            fault in a dialog reaches the boundary too. *@
         <PageErrorBoundary @ref="errorBoundary">
@@ -137,6 +139,11 @@
 
 @code {
     private PageErrorBoundary? errorBoundary;
+    private ElementReference main;
+
+    // A hash link scrolls to the target but does not always move focus there;
+    // focusing it makes the next Tab start inside the content.
+    private async Task FocusMainAsync() => await main.FocusAsync();
 
     protected override void OnInitialized()
     {
