@@ -312,12 +312,12 @@ public class TidyProposalHandlerTests
     public async Task Accept_throughTheDispatcher_withNoAppliersRegistered_failsCleanly()
     {
         var runId = await SeedRunAsync();
-        var id = await SeedProposalAsync(runId, kind: TidyProposalKind.Cover);
+        var id = await SeedProposalAsync(runId, kind: TidyProposalKind.GenreMerge);
 
         var result = await TestDispatcher.For(_factory).Send(new AcceptTidyProposal(id));
 
         Assert.False(result.Succeeded);
-        Assert.Equal("There is no applier for Cover proposals yet.", result.Error);
+        Assert.Equal("There is no applier for GenreMerge proposals yet.", result.Error);
     }
 
     [Theory]
@@ -350,7 +350,7 @@ public class TidyProposalHandlerTests
         var runId = await SeedRunAsync();
         var first = await SeedProposalAsync(runId, subjectKey: "book:1");
         var decided = await SeedProposalAsync(runId, subjectKey: "book:2", state: TidyProposalState.Rejected);
-        var noApplier = await SeedProposalAsync(runId, kind: TidyProposalKind.Cover, subjectKey: "book:3");
+        var noApplier = await SeedProposalAsync(runId, kind: TidyProposalKind.GenreMerge, subjectKey: "book:3");
         var last = await SeedProposalAsync(runId, subjectKey: "book:4");
         var applier = new FakeApplier(TidyProposalKind.BookGenres);
 
@@ -361,7 +361,7 @@ public class TidyProposalHandlerTests
         Assert.Equal([true, false, false, false, true], results.Select(r => r.Succeeded));
         Assert.Equal("Tidy-up proposal 404 not found.", results[1].Error);
         Assert.Equal("This proposal has already been rejected.", results[2].Error);
-        Assert.Equal("There is no applier for Cover proposals yet.", results[3].Error);
+        Assert.Equal("There is no applier for GenreMerge proposals yet.", results[3].Error);
         Assert.Equal([first, last], applier.Applied.Select(a => a.Id));
 
         Assert.Equal(TidyProposalState.Accepted, (await LoadAsync(first)).State);
