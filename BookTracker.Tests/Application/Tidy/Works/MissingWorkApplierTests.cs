@@ -148,8 +148,11 @@ public class MissingWorkApplierTests
         Assert.Equal(1, await check.Works.CountAsync(w => w.Title == "Gramma"));
     }
 
+    // The applier's not-found, end to end through the accept: the proposal stays
+    // waiting. A book gone between the read and the write is covered in
+    // MissingWorkApplierWriteTests.
     [Fact]
-    public async Task Accept_bookDeleted_leavesTheProposalWaitingWithANotFoundMessage()
+    public async Task Accept_bookDeletedBeforeTheRead_leavesTheProposalWaitingWithANotFoundMessage()
     {
         int bookId;
         int proposalId;
