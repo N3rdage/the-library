@@ -44,22 +44,28 @@ public class ThemeContrastTests
 
     [Theory]
     [MemberData(nameof(Pairs))]
-    public void Pair_meets_threshold(string name, double threshold)
+    public void Pair_meets_threshold(string name, double threshold) => AssertPair(name, threshold);
+
+    // Pairs below their threshold, skipped until the palette decision (backlog #612) is made.
+    // Each still asserts, so removing the Skip is the whole change once the palette is settled.
+    [Fact(Skip = "Measured 4.02:1, threshold 4.5:1; palette decision pending, backlog #612")]
+    public void SecondaryContrastText_on_Secondary_meets_text_contrast() =>
+        AssertPair("SecondaryContrastText on Secondary", Text);
+
+    [Fact(Skip = "Measured 3.01:1, threshold 4.5:1 (Warning used as text in Books/Detail.razor); palette decision pending, backlog #612")]
+    public void Warning_on_Background_meets_text_contrast() =>
+        AssertPair("Warning on Background", Text);
+
+    [Fact(Skip = "Measured 3.25:1, threshold 4.5:1 (default white contrast text on the filled Warning chip in Books/BulkAdd.razor); palette decision pending, backlog #612")]
+    public void WarningContrastText_on_Warning_meets_text_contrast() =>
+        AssertPair("WarningContrastText on Warning", Text);
+
+    private static void AssertPair(string name, double threshold)
     {
         var parts = name.Split(" on ");
         var ratio = WcagContrast.Ratio(Get(parts[0]), Get(parts[1]));
         Assert.True(ratio >= threshold, $"{name}: {ratio:0.00}:1 is below {threshold}:1");
     }
-
-    // Pairs below their threshold, held out of the theory until the palette decision is made.
-    [Fact(Skip = "Measured 4.02:1, threshold 4.5:1; awaiting Drew's decision, backlog #611")]
-    public void SecondaryContrastText_on_Secondary_meets_text_contrast() { }
-
-    [Fact(Skip = "Measured 3.01:1, threshold 4.5:1 (Warning used as text in Books/Detail.razor); awaiting Drew's decision, backlog #611")]
-    public void Warning_on_Background_meets_text_contrast() { }
-
-    [Fact(Skip = "Measured 3.25:1, threshold 4.5:1 (default white contrast text on filled Warning chip); awaiting Drew's decision, backlog #611")]
-    public void WarningContrastText_on_Warning_meets_text_contrast() { }
 
     [Fact]
     public void Black_on_white_is_21_to_1() =>
