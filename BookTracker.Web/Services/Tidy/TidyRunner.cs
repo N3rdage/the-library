@@ -112,8 +112,12 @@ public sealed class TidyRunner(
         var spend = await dispatcher.Query(new GetTidyRunSpend(run.Id, prices), ct);
         if (await FailedUnpricedAsync(dispatcher, run.Id, spend, ct)) return;
 
+        // A run picked up again (a tick after an EndTidyRun that itself threw)
+        // already examined its first BooksExamined books, in the strategy's
+        // fixed order, so it carries on after them rather than redoing them
+        // and paying for their calls twice.
         var examined = run.BooksExamined;
-        foreach (var bookId in await strategy.GetBookIdsAsync(ct))
+        foreach (var bookId in (await strategy.GetBookIdsAsync(ct)).Skip(run.BooksExamined))
         {
             var current = await dispatcher.Query(new GetRunningTidyRun(), ct);
             if (current?.Id != run.Id) return;

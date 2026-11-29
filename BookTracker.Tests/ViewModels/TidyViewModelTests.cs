@@ -234,20 +234,13 @@ public class TidyViewModelTests
         new(id, kind, new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc), null, dollarLimit, bookLimit,
             12, 0.004215m, state, state == TidyRunState.Stopped ? "Dollar limit reached" : null);
 
-    private static ITidyStrategy Strategy(TidyProposalKind kind)
-    {
-        var strategy = Substitute.For<ITidyStrategy>();
-        strategy.Kind.Returns(kind);
-        return strategy;
-    }
-
     private void StubRuns(params TidyRunRow[] runs) =>
         _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>()).Returns(runs);
 
     private async Task<TidyViewModel> RunsVm(TidyProposalKind[] kinds, params TidyRunRow[] runs)
     {
         StubRuns(runs);
-        var vm = new TidyViewModel(_dispatcher, kinds.Select(Strategy).ToList());
+        var vm = new TidyViewModel(_dispatcher, kinds.Select(k => new TidyStrategyRegistration(k)).ToList());
         await vm.LoadRunsAsync();
         return vm;
     }

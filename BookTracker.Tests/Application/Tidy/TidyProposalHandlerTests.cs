@@ -312,12 +312,12 @@ public class TidyProposalHandlerTests
     public async Task Accept_throughTheDispatcher_withNoAppliersRegistered_failsCleanly()
     {
         var runId = await SeedRunAsync();
-        var id = await SeedProposalAsync(runId);
+        var id = await SeedProposalAsync(runId, kind: TidyProposalKind.Cover);
 
         var result = await TestDispatcher.For(_factory).Send(new AcceptTidyProposal(id));
 
         Assert.False(result.Succeeded);
-        Assert.Equal("There is no applier for BookGenres proposals yet.", result.Error);
+        Assert.Equal("There is no applier for Cover proposals yet.", result.Error);
     }
 
     [Theory]

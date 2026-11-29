@@ -89,6 +89,15 @@ public class BookUpdatedAtInterceptor : SaveChangesInterceptor
                 continue;
             }
 
+            // A Work whose genres changed stays Unchanged with a modified
+            // collection (Work.SetGenres writes only the skip-navigation).
+            if (entry is { Entity: Work genreWork, State: EntityState.Unchanged }
+                && entry.Collections.Any(c => c.IsModified))
+            {
+                AddOwningBooksForWork(context, genreWork, booksToBump);
+                continue;
+            }
+
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
                 continue;
 
