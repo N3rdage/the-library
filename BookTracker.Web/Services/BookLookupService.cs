@@ -252,6 +252,9 @@ public partial class BookLookupService(
             // here is non-fatal: the result still returns with Series=null and
             // the suggestion banner falls back to local title/author matching.
             var details = await TryFetchOpenLibraryDetailsAsync(isbn, ct);
+            // The edition's own description when it has one, else the work's.
+            var description = details.Description
+                ?? (IsOpenLibraryWorkKey(details.WorkKey) ? await TryFetchOpenLibraryWorkDescriptionAsync(details.WorkKey!, ct) : null);
             return new BookLookupResult(
                 Isbn: isbn,
                 Title: book.Title,
@@ -269,7 +272,9 @@ public partial class BookLookupService(
                 Series: details.Series,
                 SeriesNumber: details.SeriesNumber,
                 SeriesNumberRaw: details.SeriesNumberRaw,
-                WorkKey: details.WorkKey);
+                WorkKey: details.WorkKey,
+                Description: description,
+                DescriptionSource: description is null ? SynopsisSource.None : SynopsisSource.OpenLibrary);
         }
         catch (Exception ex)
         {
@@ -293,7 +298,7 @@ public partial class BookLookupService(
             var workKey = wrapper.Details.Works?
                 .Select(w => w.Key?.Trim())
                 .FirstOrDefault(k => !string.IsNullOrEmpty(k));
-            return new OpenLibraryDetailsHit(name, number, numberRaw, workKey);
+            return new OpenLibraryDetailsHit(name, number, numberRaw, workKey, OpenLibraryDescription(wrapper.Details.Description));
         }
         catch (Exception ex)
         {
@@ -302,9 +307,34 @@ public partial class BookLookupService(
         }
     }
 
-    private sealed record OpenLibraryDetailsHit(string? Series, int? SeriesNumber, string? SeriesNumberRaw, string? WorkKey)
+    // The work record is a second, best-effort call: a failure leaves the
+    // lookup without a description rather than failing it.
+    private async Task<string?> TryFetchOpenLibraryWorkDescriptionAsync(string workKey, CancellationToken ct)
     {
-        public static readonly OpenLibraryDetailsHit None = new(null, null, null, null);
+        try
+        {
+            var work = await http.GetFromJsonAsync<OpenLibraryWorkRecord>($"https://openlibrary.org{workKey}.json", ct);
+            return OpenLibraryDescription(work?.Description ?? default);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Open Library work lookup failed for work {WorkKey}", workKey);
+            return null;
+        }
+    }
+
+    // Open Library gives a description as a plain string or as an object
+    // { "type": "/type/text", "value": "..." }.
+    private static string? OpenLibraryDescription(JsonElement description) => SynopsisCleaner.Clean(description.ValueKind switch
+    {
+        JsonValueKind.String => description.GetString(),
+        JsonValueKind.Object when description.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String => value.GetString(),
+        _ => null,
+    });
+
+    private sealed record OpenLibraryDetailsHit(string? Series, int? SeriesNumber, string? SeriesNumberRaw, string? WorkKey, string? Description)
+    {
+        public static readonly OpenLibraryDetailsHit None = new(null, null, null, null, null);
     }
 
     private async Task<BookLookupResult?> TryGoogleBooksAsync(string isbn, CancellationToken ct)
@@ -333,6 +363,7 @@ public partial class BookLookupService(
                 ?? item.ImageLinks?.SmallThumbnail?.Replace("http://", "https://");
 
             var (gbDate, gbPrecision) = ParseLooseDate(item.PublishedDate);
+            var gbDescription = SynopsisCleaner.Clean(item.Description);
             return new BookLookupResult(
                 Isbn: isbn,
                 Title: item.Title,
@@ -343,7 +374,9 @@ public partial class BookLookupService(
                 DatePrinted: gbDate,
                 CoverUrl: FirstAcceptableCoverUrl("Google Books", isbn, cover),
                 Source: "Google Books",
-                DatePrintedPrecision: gbPrecision);
+                DatePrintedPrecision: gbPrecision,
+                Description: gbDescription,
+                DescriptionSource: gbDescription is null ? SynopsisSource.None : SynopsisSource.GoogleBooks);
         }
         catch (Exception ex)
         {
@@ -389,6 +422,7 @@ public partial class BookLookupService(
                 .Take(10)
                 .ToList();
             var (date, precision) = ParseLooseDate(work.Issued);
+            var troveDescription = SynopsisCleaner.Clean(TroveStringValues(work.Abstract).FirstOrDefault());
 
             return new BookLookupResult(
                 Isbn: isbn,
@@ -400,7 +434,9 @@ public partial class BookLookupService(
                 DatePrinted: date,
                 CoverUrl: null,
                 Source: "Trove",
-                DatePrintedPrecision: precision);
+                DatePrintedPrecision: precision,
+                Description: troveDescription,
+                DescriptionSource: troveDescription is null ? SynopsisSource.None : SynopsisSource.Trove);
         }
         catch (Exception ex)
         {
@@ -551,6 +587,11 @@ public partial class BookLookupService(
         // The edition's works, e.g. [{ "key": "/works/OL45804W" }]; the first
         // becomes BookLookupResult.WorkKey.
         [JsonPropertyName("works")] public List<OpenLibraryWorkRef>? Works { get; set; }
+        [JsonPropertyName("description")] public JsonElement Description { get; set; }
+    }
+    private sealed class OpenLibraryWorkRecord
+    {
+        [JsonPropertyName("description")] public JsonElement? Description { get; set; }
     }
     private sealed class OpenLibraryWorkRef { [JsonPropertyName("key")] public string? Key { get; set; } }
 
@@ -589,6 +630,7 @@ public partial class BookLookupService(
         [JsonPropertyName("publisher")] public string? Publisher { get; set; }
         [JsonPropertyName("categories")] public List<string>? Categories { get; set; }
         [JsonPropertyName("publishedDate")] public string? PublishedDate { get; set; }
+        [JsonPropertyName("description")] public string? Description { get; set; }
         [JsonPropertyName("imageLinks")] public GoogleImageLinks? ImageLinks { get; set; }
     }
     private sealed class GoogleImageLinks
@@ -633,5 +675,6 @@ public partial class BookLookupService(
         // JsonElement lets TroveStringValues normalise both shapes.
         [JsonPropertyName("contributor")] public JsonElement Contributor { get; set; }
         [JsonPropertyName("subject")] public JsonElement Subject { get; set; }
+        [JsonPropertyName("abstract")] public JsonElement Abstract { get; set; }
     }
 }

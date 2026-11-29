@@ -110,6 +110,30 @@ public class MicrosoftFoundryAIAssistantService(
         return SharedParsers.ParseCoverCheck(response.Message?.ToString() ?? "");
     }
 
+    public async Task<SynopsisTidyResult?> TidySynopsisAsync(string title, string author, string synopsis, CancellationToken ct = default)
+    {
+        var response = await CallWithSystemAsync(SharedParsers.SynopsisTidySystemPrompt,
+            SharedParsers.BuildSynopsisTidyUserMessage(title, author, synopsis),
+            options.FastDeployment, SharedParsers.SynopsisTidyMaxTokens, "TidySynopsis", ct);
+        return SharedParsers.ParseSynopsisTidy(response.Message?.ToString() ?? "");
+    }
+
+    public async Task<SynopsisSuggestResult?> SuggestSynopsisAsync(BookTracker.Application.Tidy.Synopsis.SynopsisSuggestWork work, CancellationToken ct = default)
+    {
+        var response = await CallWithSystemAsync(SharedParsers.SynopsisSuggestSystemPrompt,
+            SharedParsers.BuildSynopsisSuggestUserMessage(work),
+            options.FastDeployment, SharedParsers.SynopsisSuggestMaxTokens, "SuggestSynopsis", ct);
+        return SharedParsers.ParseSynopsisSuggest(response.Message?.ToString() ?? "");
+    }
+
+    public async Task<SynopsisSuggestResult?> SuggestBookSynopsisAsync(BookTracker.Application.Tidy.Synopsis.BookSynopsisSuggestBook book, CancellationToken ct = default)
+    {
+        var response = await CallWithSystemAsync(SharedParsers.BookSynopsisSuggestSystemPrompt,
+            SharedParsers.BuildBookSynopsisSuggestUserMessage(book),
+            options.FastDeployment, SharedParsers.SynopsisSuggestMaxTokens, "SuggestBookSynopsis", ct);
+        return SharedParsers.ParseSynopsisSuggest(response.Message?.ToString() ?? "");
+    }
+
     public async Task<GenreSuggestionResult> SuggestGenresAsync(
         string title, string author, string? subtitle,
         IReadOnlyList<string> currentGenres, CancellationToken ct = default)

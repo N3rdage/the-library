@@ -9,6 +9,7 @@ using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Services.Tidy;
 using BookTracker.Web.Services.Tidy.Covers;
 using BookTracker.Web.Services.Tidy.Genres;
+using BookTracker.Web.Services.Tidy.Synopsis;
 using BookTracker.Web.Services.Tidy.Works;
 using BookTracker.Web.Telemetry;
 using BookTracker.Web.ViewModels;
@@ -245,6 +246,10 @@ public static class ProgramSetup
         builder.Services.AddTidyStrategy<GenreRenameTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreRename);
         builder.Services.AddTidyStrategy<MissingWorksTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.MissingWorks);
         builder.Services.AddTidyStrategy<CoverTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.Cover);
+        builder.Services.AddTidyStrategy<WorkSynopsisLookupTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisLookup);
+        builder.Services.AddTidyStrategy<WorkSynopsisTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisTidy);
+        builder.Services.AddTidyStrategy<WorkSynopsisSuggestTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisSuggest);
+        builder.Services.AddTidyStrategy<BookSynopsisSuggestTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.BookSynopsisSuggest);
 
         // The clock ViewModels take "today" from LoanDates.Today; tests pin it.
         builder.Services.AddSingleton(TimeProvider.System);

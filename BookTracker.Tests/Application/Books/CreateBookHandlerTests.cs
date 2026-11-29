@@ -75,6 +75,34 @@ public class CreateBookHandlerTests
     }
 
     [Fact]
+    public async Task SingleWork_synopsisAndSource_persistOnTheWork()
+    {
+        var work = OneWork("The Hobbit", ["J.R.R. Tolkien"]) with
+        {
+            Synopsis = "A hobbit sets out.",
+            SynopsisSource = SynopsisSource.OpenLibrary,
+        };
+
+        var bookId = await CreateAsync(BookTitled("The Hobbit"), work);
+
+        await using var db = _factory.CreateDbContext();
+        var saved = await db.Works.SingleAsync(w => w.Books.Any(b => b.Id == bookId));
+        Assert.Equal("A hobbit sets out.", saved.Synopsis);
+        Assert.Equal(SynopsisSource.OpenLibrary, saved.SynopsisSource);
+    }
+
+    [Fact]
+    public async Task SingleWork_withoutSynopsis_leavesTheWorkWithNone()
+    {
+        var bookId = await CreateAsync(BookTitled("The Hobbit"), OneWork("The Hobbit", ["J.R.R. Tolkien"]));
+
+        await using var db = _factory.CreateDbContext();
+        var saved = await db.Works.SingleAsync(w => w.Books.Any(b => b.Id == bookId));
+        Assert.Null(saved.Synopsis);
+        Assert.Equal(SynopsisSource.None, saved.SynopsisSource);
+    }
+
+    [Fact]
     public async Task NullEditionNumber_leavesColumnNull()
     {
         var bookId = await CreateAsync(BookTitled("Foundation"), OneWork("Foundation", ["Isaac Asimov"]),

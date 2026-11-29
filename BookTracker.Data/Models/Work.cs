@@ -154,6 +154,47 @@ public class Work
     public void SetSynopsis(string? text, SynopsisSource source) =>
         (Synopsis, SynopsisSource) = SynopsisRules.Normalise(text, source);
 
+    /// <summary>Fills an empty synopsis with catalogue text: the source must be
+    /// Open Library, Google Books or Trove. Throws when the Work already has a
+    /// synopsis, whatever its source, so a later hand-typed or AI text is never
+    /// overwritten; otherwise as <see cref="SetSynopsis"/>.</summary>
+    public void FillSynopsisFromCatalogue(string text, SynopsisSource source)
+    {
+        if (source is not (SynopsisSource.OpenLibrary or SynopsisSource.GoogleBooks or SynopsisSource.Trove))
+            throw new DomainRuleException("A catalogue synopsis must come from Open Library, Google Books or Trove.");
+        if (Synopsis is not null)
+            throw new DomainRuleException("This work already has a synopsis.");
+        SetSynopsis(text, source);
+    }
+
+    /// <summary>Replaces catalogue text with a tidied version of it (an AI
+    /// tidy-up's light edit), recorded as Ai. Throws when the current synopsis
+    /// is not from Open Library, Google Books or Trove, so hand-typed and AI
+    /// text are never replaced, and when the new text is blank; otherwise as
+    /// <see cref="SetSynopsis"/>.</summary>
+    public void TidySynopsis(string text)
+    {
+        if (SynopsisSource is not (SynopsisSource.OpenLibrary or SynopsisSource.GoogleBooks or SynopsisSource.Trove))
+            throw new DomainRuleException("Only a synopsis from Open Library, Google Books or Trove can be tidied.");
+        if (string.IsNullOrWhiteSpace(text))
+            throw new DomainRuleException("A tidied synopsis cannot be blank.");
+        SetSynopsis(text, SynopsisSource.Ai);
+    }
+
+    /// <summary>Fills an empty synopsis with one an AI wrote from its own
+    /// knowledge of the work, recorded as Ai. Throws when the Work already has
+    /// a synopsis, whatever its source, so catalogue, hand-typed or earlier AI
+    /// text is never overwritten, and when the text is blank; otherwise as
+    /// <see cref="SetSynopsis"/>.</summary>
+    public void SuggestSynopsis(string text)
+    {
+        if (Synopsis is not null || SynopsisSource != SynopsisSource.None)
+            throw new DomainRuleException("This work already has a synopsis.");
+        if (string.IsNullOrWhiteSpace(text))
+            throw new DomainRuleException("A suggested synopsis cannot be blank.");
+        SetSynopsis(text, SynopsisSource.Ai);
+    }
+
     /// <summary>The synopsis as a person typed it in an editor: recorded as
     /// Manual, unless the text is unchanged from the stored one, which keeps
     /// its source (opening and saving the editor doesn't relabel catalogue or

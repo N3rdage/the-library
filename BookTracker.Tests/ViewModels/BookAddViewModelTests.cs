@@ -927,6 +927,72 @@ public class BookAddViewModelTests
         Assert.Equal("9780345391803", command.Edition.Isbn);
     }
 
+    private async Task<BookAddViewModel> LookedUpWithDescriptionAsync()
+    {
+        _lookup.LookupByIsbnAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new BookLookupResult(
+                "9780345391803", "The Hobbit", null, "J.R.R. Tolkien", null, [], null, null, "Open Library",
+                Description: "A hobbit sets out.", DescriptionSource: SynopsisSource.OpenLibrary));
+        var vm = CreateVm();
+        vm.LookupIsbn = "9780345391803";
+        await vm.LookupAsync();
+        return vm;
+    }
+
+    [Fact]
+    public async Task SaveAsync_LookupDescriptionLeftAlone_SavesItWithTheProvider()
+    {
+        var vm = await LookedUpWithDescriptionAsync();
+
+        Assert.Equal("A hobbit sets out.", vm.Synopsis);
+        await vm.SaveAsync([]);
+
+        var work = Assert.IsType<SingleWork>(SentCreateBook().Works);
+        Assert.Equal("A hobbit sets out.", work.Synopsis);
+        Assert.Equal(SynopsisSource.OpenLibrary, work.SynopsisSource);
+    }
+
+    [Fact]
+    public async Task SaveAsync_LookupDescriptionEdited_SavesItAsManual()
+    {
+        var vm = await LookedUpWithDescriptionAsync();
+        vm.Synopsis = "A hobbit sets out. Dragons follow.";
+
+        await vm.SaveAsync([]);
+
+        var work = Assert.IsType<SingleWork>(SentCreateBook().Works);
+        Assert.Equal("A hobbit sets out. Dragons follow.", work.Synopsis);
+        Assert.Equal(SynopsisSource.Manual, work.SynopsisSource);
+    }
+
+    [Fact]
+    public async Task SaveAsync_LookupDescriptionCleared_SavesNone()
+    {
+        var vm = await LookedUpWithDescriptionAsync();
+        vm.Synopsis = "  ";
+
+        await vm.SaveAsync([]);
+
+        var work = Assert.IsType<SingleWork>(SentCreateBook().Works);
+        Assert.Null(work.Synopsis);
+        Assert.Equal(SynopsisSource.None, work.SynopsisSource);
+    }
+
+    [Fact]
+    public async Task SaveAsync_SynopsisTypedWithoutALookup_SavesItAsManual()
+    {
+        var vm = CreateVm();
+        vm.BookInput.Title = "The Hobbit";
+        vm.WorkInput.Authors = ["J.R.R. Tolkien"];
+        vm.Synopsis = "My own note.";
+
+        await vm.SaveAsync([]);
+
+        var work = Assert.IsType<SingleWork>(SentCreateBook().Works);
+        Assert.Equal("My own note.", work.Synopsis);
+        Assert.Equal(SynopsisSource.Manual, work.SynopsisSource);
+    }
+
     [Fact]
     public async Task SaveAsync_SingleWorkWithoutTitle_FallsBackToBookTitle()
     {

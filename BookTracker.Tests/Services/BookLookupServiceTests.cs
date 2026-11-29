@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using BookTracker.Data.Models;
 using BookTracker.Shared.Online;
 using BookTracker.Web.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -337,6 +338,135 @@ public class BookLookupServiceTests
 
         Assert.Equal("https://covers.openlibrary.org/b/id/2-M.jpg", svc.FirstAcceptableCoverUrl("Open Library", Isbn,
             "https://user:pw@covers.openlibrary.org/x.jpg", "  https://covers.openlibrary.org/b/id/2-M.jpg  ", "https://covers.openlibrary.org/b/id/3-M.jpg"));
+    }
+
+    private static string OpenLibraryData() => $$"""
+        { "ISBN:{{Isbn}}": { "title": "The Hobbit", "authors": [ { "name": "J.R.R. Tolkien" } ] } }
+        """;
+
+    [Fact]
+    public async Task LookupByIsbnAsync_OpenLibraryEditionDescriptionAsString_IsCleanedAndSourced()
+    {
+        var handler = new FakeHandler
+        {
+            ["jscmd=data"] = OkJson(OpenLibraryData()),
+            ["jscmd=details"] = OkJson($$"""
+                { "ISBN:{{Isbn}}": { "details": { "description": "<p>A hobbit &amp; a ring.</p>", "works": [ { "key": "/works/OL1W" } ] } } }
+                """)
+        };
+
+        var result = await CreateService(handler, troveKey: "").LookupByIsbnAsync(Isbn, CancellationToken.None);
+
+        Assert.Equal("A hobbit & a ring.", result!.Description);
+        Assert.Equal(SynopsisSource.OpenLibrary, result.DescriptionSource);
+        Assert.DoesNotContain(handler.Requests, r => r.Contains("/works/OL1W.json"));
+    }
+
+    [Fact]
+    public async Task LookupByIsbnAsync_OpenLibraryWorkDescriptionAsObject_IsFetchedWhenTheEditionHasNone()
+    {
+        var handler = new FakeHandler
+        {
+            ["jscmd=data"] = OkJson(OpenLibraryData()),
+            ["jscmd=details"] = OkJson($$"""
+                { "ISBN:{{Isbn}}": { "details": { "works": [ { "key": "/works/OL1W" } ] } } }
+                """),
+            ["/works/OL1W.json"] = OkJson("""
+                { "description": { "type": "/type/text", "value": "There and back again." } }
+                """)
+        };
+
+        var result = await CreateService(handler, troveKey: "").LookupByIsbnAsync(Isbn, CancellationToken.None);
+
+        Assert.Equal("There and back again.", result!.Description);
+        Assert.Equal(SynopsisSource.OpenLibrary, result.DescriptionSource);
+    }
+
+    [Fact]
+    public async Task LookupByIsbnAsync_OpenLibraryWorkDescriptionAsString_IsUsed()
+    {
+        var handler = new FakeHandler
+        {
+            ["jscmd=data"] = OkJson(OpenLibraryData()),
+            ["jscmd=details"] = OkJson($$"""
+                { "ISBN:{{Isbn}}": { "details": { "works": [ { "key": "/works/OL1W" } ] } } }
+                """),
+            ["/works/OL1W.json"] = OkJson("""{ "description": "Plain work text." }""")
+        };
+
+        var result = await CreateService(handler, troveKey: "").LookupByIsbnAsync(Isbn, CancellationToken.None);
+
+        Assert.Equal("Plain work text.", result!.Description);
+    }
+
+    [Fact]
+    public async Task LookupByIsbnAsync_OpenLibraryWorkFetchFails_StillReturnsTheLookupWithoutADescription()
+    {
+        var handler = new FakeHandler
+        {
+            ["jscmd=data"] = OkJson(OpenLibraryData()),
+            ["jscmd=details"] = OkJson($$"""
+                { "ISBN:{{Isbn}}": { "details": { "works": [ { "key": "/works/OL1W" } ] } } }
+                """),
+            ["/works/OL1W.json"] = new HttpResponseMessage(HttpStatusCode.InternalServerError)
+        };
+
+        var result = await CreateService(handler, troveKey: "").LookupByIsbnAsync(Isbn, CancellationToken.None);
+
+        Assert.Equal("The Hobbit", result!.Title);
+        Assert.Null(result.Description);
+        Assert.Equal(SynopsisSource.None, result.DescriptionSource);
+    }
+
+    [Fact]
+    public async Task LookupByIsbnAsync_GoogleBooksDescription_IsCleanedAndSourced()
+    {
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/api/books"] = OkJson("{}"),
+            ["googleapis.com/books/v1/volumes"] = OkJson("""
+                { "items": [ { "volumeInfo": { "title": "The Hobbit", "description": "A hobbit<br>sets out." } } ] }
+                """)
+        };
+
+        var result = await CreateService(handler, troveKey: "").LookupByIsbnAsync(Isbn, CancellationToken.None);
+
+        Assert.Equal("A hobbit\nsets out.", result!.Description);
+        Assert.Equal(SynopsisSource.GoogleBooks, result.DescriptionSource);
+    }
+
+    [Fact]
+    public async Task LookupByIsbnAsync_TroveAbstract_IsCleanedAndSourced()
+    {
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/api/books"] = OkJson("{}"),
+            ["googleapis.com/books/v1/volumes"] = OkJson("""{ "items": [] }"""),
+            ["trove.nla.gov.au"] = OkJson("""
+                { "category": [ { "code": "book", "records": { "total": 1, "work": [
+                  { "title": "The Hobbit", "abstract": "A hobbit &amp; a dragon." } ] } } ] }
+                """)
+        };
+
+        var result = await CreateService(handler, troveKey: "present").LookupByIsbnAsync(Isbn, CancellationToken.None);
+
+        Assert.Equal("A hobbit & a dragon.", result!.Description);
+        Assert.Equal(SynopsisSource.Trove, result.DescriptionSource);
+    }
+
+    [Fact]
+    public async Task LookupByIsbnAsync_NoDescriptionAnywhere_LeavesItNull()
+    {
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/api/books"] = OkJson("{}"),
+            ["googleapis.com/books/v1/volumes"] = OkJson("""{ "items": [ { "volumeInfo": { "title": "The Hobbit" } } ] }""")
+        };
+
+        var result = await CreateService(handler, troveKey: "").LookupByIsbnAsync(Isbn, CancellationToken.None);
+
+        Assert.Null(result!.Description);
+        Assert.Equal(SynopsisSource.None, result.DescriptionSource);
     }
 
     [Fact]

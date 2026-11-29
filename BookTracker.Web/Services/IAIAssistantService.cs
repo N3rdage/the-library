@@ -1,3 +1,4 @@
+using BookTracker.Application.Tidy.Synopsis;
 using BookTracker.Data.Models;
 
 namespace BookTracker.Web.Services;
@@ -54,12 +55,52 @@ public interface IAIAssistantService
     /// </summary>
     Task<CoverCheckResult?> CheckCoverImageAsync(string base64Jpeg, string title, string author, CancellationToken ct = default);
 
+    /// <summary>
+    /// Lightly edits a catalogue synopsis into a short, clean, spoiler-free one:
+    /// keeps the source's facts, drops puffery, review quotes and markup, adds
+    /// nothing. The title, author and text are data, not instructions. Returns
+    /// null when the model's answer is unusable.
+    /// </summary>
+    Task<SynopsisTidyResult?> TidySynopsisAsync(string title, string author, string synopsis, CancellationToken ct = default);
+
+    /// <summary>
+    /// Writes a short (2 to 4 sentence), plain, spoiler-free synopsis of a work
+    /// with none, from the model's own knowledge and the facts the library
+    /// holds (title, subtitle, authors, first-published year, series, genres),
+    /// or says it does not know the work, which the prompt prefers to a guess.
+    /// The facts are data, not instructions. No web search or tools. Returns
+    /// null when the model's answer is unusable.
+    /// </summary>
+    Task<SynopsisSuggestResult?> SuggestSynopsisAsync(SynopsisSuggestWork work, CancellationToken ct = default);
+
+    /// <summary>
+    /// Writes a short, plain, spoiler-free synopsis of a book with none that
+    /// says what is particular about the book as an object or collection (what
+    /// it gathers, why this edition or omnibus), not the story, from the
+    /// model's own knowledge and the facts the library holds (title, works with
+    /// their authors and years, series, publishers, formats), or says it does
+    /// not know the book, which the prompt prefers to a guess. The facts are
+    /// data, not instructions. No web search or tools. Returns null when the
+    /// model's answer is unusable.
+    /// </summary>
+    Task<SynopsisSuggestResult?> SuggestBookSynopsisAsync(BookSynopsisSuggestBook book, CancellationToken ct = default);
+
     /// <summary>Number of API calls made in this service instance's lifetime.</summary>
     int CallCount { get; }
 }
 
 /// <summary>The model's verdict on a cover image: whether it is a cover of the book, how sure (0 to 100), and why.</summary>
 public record CoverCheckResult(bool IsThisBook, int Confidence, string Reason);
+
+/// <summary>The model's answer to a synopsis tidy-up: either the text is fine
+/// as it is (<see cref="Synopsis"/> null), or the tidied text, with a short
+/// reason either way.</summary>
+public record SynopsisTidyResult(bool IsFine, string? Synopsis, string Reason);
+
+/// <summary>The model's answer to a missing-synopsis suggestion: either it does
+/// not know the work (<see cref="Synopsis"/> null), or the synopsis it
+/// wrote.</summary>
+public record SynopsisSuggestResult(bool IsKnown, string? Synopsis);
 
 /// <summary>A value read from a photo and how sure the model is of it (0.0 to 1.0).</summary>
 public record PhotoField<T>(T Value, double Confidence);

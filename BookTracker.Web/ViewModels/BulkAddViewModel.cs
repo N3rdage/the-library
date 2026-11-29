@@ -97,6 +97,8 @@ public class BulkAddViewModel(
                 row.DatePrinted = result.DatePrinted;
                 row.DatePrintedPrecision = result.DatePrintedPrecision;
                 row.Format = result.Format;
+                row.Description = result.Description;
+                row.DescriptionSource = result.DescriptionSource;
                 // Genres before Found: the grid offers Accept and "Accept all
                 // found" selects on Found, so a row that turned Found first
                 // could be saved with empty genres while the taxonomy query
@@ -194,7 +196,8 @@ public class BulkAddViewModel(
 
         await DispatchAsync(() => dispatcher.Send(new CreateBook(
             new NewBook(bookTitle, BookCategory.Fiction, BookStatus.Unread, 0, null, row.CoverUrl),
-            new SingleWork(bookTitle, row.Subtitle, null, DatePrecision.Day, authorNames, [], row.Genres.Select(g => g.Id).ToList()),
+            new SingleWork(bookTitle, row.Subtitle, null, DatePrecision.Day, authorNames, [], row.Genres.Select(g => g.Id).ToList(),
+                row.Description, row.DescriptionSource),
             new NewEdition(
                 row.Isbn,
                 row.Format ?? BookFormat.TradePaperback,
@@ -300,6 +303,9 @@ public class BulkAddViewModel(
         // path falls back to TradePaperback so manual override still wins
         // pre-save.
         public BookFormat? Format { get; set; }
+        // The lookup's description and its provider; saved on the new Work.
+        public string? Description { get; set; }
+        public SynopsisSource DescriptionSource { get; set; }
         public RowStatus Status { get; set; }
         public RowAction Action { get; set; } = RowAction.Pending;
         public bool IsDuplicate { get; set; }
