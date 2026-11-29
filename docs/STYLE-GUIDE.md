@@ -30,7 +30,7 @@ What this guide is **not**: an exhaustive design system. There's no published co
 
 ## Palette
 
-The library palette — leather spines, brass fixtures, parchment pages, espresso ink. Mirrored from `BookTracker.Web/Theme/BookTrackerTheme.cs:11–52`.
+The library palette — leather spines, brass fixtures, parchment pages, espresso ink. Mirrored from `BookTracker.Web/Theme/BookTrackerTheme.cs:11–53`.
 
 Mobile names the light-mode value of each colour as a token in `BookTracker.Mobile/Resources/Styles/Colors.xaml` (each `…L` token has a `…D` dark-mode partner).
 
@@ -38,7 +38,7 @@ Mobile names the light-mode value of each colour as a token in `BookTracker.Mobi
 |---|---|---|---|---|
 | Leather | `#6B2737` | Primary actions, primary text accent (e.g. panel headings) | `Primary` | `LeatherL`: `PrimaryButton` style background, the "Cached catalog" heading and spinner in `StatusSheetPage.xaml` |
 | Parchment (light) | `#FAF6EC` | Page background, primary-button text | `Background`, `PrimaryContrastText` | `PageBgL` (the `Page` style), `OnLeather` (text on leather buttons and on the Find banner) |
-| Brass | `#A67B3A` | Secondary CTA bg, accent borders, active nav-link colour | `Secondary` | `Brass`: the Scan button fill and the search-field and sync-chip borders in `FindPage.xaml`; `BorderL` (card and outlined-button borders) |
+| Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA bg, accent borders, active nav-link colour | `Secondary` | `Brass`: the Scan button fill and the search-field and sync-chip borders in `FindPage.xaml`; `BorderL` (card and outlined-button borders) |
 | Ink | `#2C2416` | Primary text on parchment / on brass | `TextPrimary`, `SecondaryContrastText` | `TextL` (body text), `InkOnBrass` (Scan button text) |
 | Espresso | `#3E2723` | Top app bar / mobile header banner | `AppbarBackground` | `HeaderL`: the Find banner (`FindPage.xaml`) and the Shell tab bar (`AppShell.xaml`) |
 | Aged parchment | `#F2EADB` | Card / panel surface, drawer bg, espresso text colour | `Surface`, `BackgroundGray`, `AppbarText` | `SurfaceL` (the `Card` style background) |
@@ -47,13 +47,13 @@ Mobile names the light-mode value of each colour as a token in `BookTracker.Mobi
 
 ### Muted status colours
 
-Deliberately muted so they sit inside the palette rather than shouting over it. From `BookTrackerTheme.cs:48–51`:
+Deliberately muted so they sit inside the palette rather than shouting over it. From `BookTrackerTheme.cs:49–52`:
 
 | Name | Hex | When |
 |---|---|---|
 | Success | `#4F6B3D` | Save confirmations, "Catalog loaded ✓"-style positive results |
 | Info | `#3A6B7A` | Neutral informational messages, hint banners |
-| Warning | `#B8861B` | Soft warnings — staleness banners, "consider re-syncing" prompts |
+| Warning | `#896414` | Soft warnings — staleness banners, "consider re-syncing" prompts; text on it is Parchment `#FAF6EC` (`WarningContrastText`) |
 | Error | `#9B3B2E` | Validation errors, exception messages |
 
 ### Brand-mark colours (icon-only)
@@ -94,7 +94,7 @@ Bootstrap-era values still present in `BookTracker.Web/wwwroot/css/site.css` and
 
 ### Font stack
 
-Roboto with sans-serif fallbacks. From `BookTrackerTheme.cs:55–58`:
+Roboto with sans-serif fallbacks. From `BookTrackerTheme.cs:56–59`:
 
 ```csharp
 FontFamily = new[] { "Roboto", "Helvetica", "Arial", "sans-serif" }
@@ -207,7 +207,7 @@ Surface for showing state to the user — cached counts, scan results, status in
 
 **Web** (MudBlazor):
 ```razor
-<MudPaper Class="pa-4" Elevation="0" Style="border: 1px solid #A67B3A; background: #F2EADB; border-radius: 8px;">
+<MudPaper Class="pa-4" Elevation="0" Style="border: 1px solid #B1833E; background: #F2EADB; border-radius: 8px;">
     <!-- content -->
 </MudPaper>
 ```
@@ -351,10 +351,12 @@ Approximate WCAG contrast ratios for the canonical pairings (calculated against 
 | Parchment `#FAF6EC` | Leather `#6B2737` | ≈ 9.4:1 | AAA |
 | Parchment `#FAF6EC` | Espresso `#3E2723` | ≈ 13.4:1 | AAA |
 | Ink `#2C2416` | Parchment `#FAF6EC` | ≈ 13.3:1 | AAA |
-| Ink `#2C2416` | Brass `#A67B3A` | ≈ 4.7:1 | AA (large + UI) |
+| Ink `#2C2416` | Brass `#B1833E` (web `Secondary`) | ≈ 4.5:1 | AA |
 | Ink `#2C2416` | Aged parchment `#F2EADB` | ≈ 12.4:1 | AAA |
 | Faded ink `#6B5D4A` | Parchment `#FAF6EC` | ≈ 4.9:1 | AA |
-| Brass `#A67B3A` | Parchment `#FAF6EC` | ≈ 3.5:1 | Fails for body text (AA needs 4.5); OK for non-text accents only |
+| Brass `#B1833E` | Parchment `#FAF6EC` | ≈ 3.1:1 | Fails for body text (AA needs 4.5); OK for non-text accents only |
+| Warning `#896414` | Aged parchment `#F2EADB` | ≈ 4.5:1 | AA |
+| Parchment `#FAF6EC` | Warning `#896414` | ≈ 5.0:1 | AA |
 
 Implication: never set body text in brass on parchment — brass is for accents, borders, and ink-on-brass button text. Active nav link uses brass on espresso (the navbar's dark surface), where contrast is fine.
 
