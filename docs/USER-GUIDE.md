@@ -180,7 +180,7 @@ Genres shows every genre as a tree: top-level genres by name, with their sub-gen
 
 - **Add genre** at the top adds a genre at the top level, or under the parent you choose.
 - **Rename** changes a genre's name. Names are unique, ignoring case.
-- **Merge into...** finds another genre. A confirm line says how many works and sub-genres move and that the source is deleted. **Confirm merge** does it. **Cancel** backs out. A merge cannot be undone. A genre is never offered as a target for itself or for its own sub-genres.
+- **Merge into...** finds another genre. A confirm line says how many works and sub-genres move and that the source is deleted. **Confirm merge** does it. **Cancel** backs out. A merge cannot be undone. You cannot merge a genre into itself or into one of its own sub-genres.
 - **Delete** appears only on a genre with no works and no sub-genres.
 
 ## Wishlist

@@ -10,8 +10,8 @@ using GenresIndex = BookTracker.Web.Components.Pages.Genres.Index;
 namespace BookTracker.Tests.Components;
 
 // The /genres page: the nested tree with work counts, delete offered only on an
-// unused genre, and a merge confirm that names what moves before anything is
-// dispatched.
+// unused genre, and the add and delete dispatches. The merge targets are covered
+// in GenreListViewModelTests.
 [Trait("Category", TestCategories.Component)]
 public class GenresPageTests : ComponentTestBase
 {
