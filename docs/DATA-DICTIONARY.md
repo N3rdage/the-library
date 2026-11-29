@@ -379,6 +379,20 @@ At most one `Waiting` proposal per `Kind` and `SubjectKey` (filtered unique inde
 
 ---
 
+## CoverImageHash
+
+The SHA-256 of an edition's cover image as the cover tidy-up last downloaded it, so a provider placeholder is caught by its content after the cover mirror has copied it to a per-edition blob.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `EditionId` | int (PK) | Not generated. No FK to `Edition`; rows of a gone edition, or of a soft-deleted book's edition, are swept when a cover tidy-up run starts. |
+| `Url` | string (≤500, required) | The cover URL the image was downloaded from. The hash counts only while the edition still has this URL. |
+| `Sha256` | char(64) (indexed) | Upper-case hex SHA-256 of the downloaded bytes. |
+
+Overwritten each time the edition's cover is downloaded. No relation to any aggregate; not in the JSON snapshot. Never bumps `Book.UpdatedAt`.
+
+---
+
 ## IgnoredDuplicate
 
 User-dismissed duplicate-candidate pairs so `/duplicates` doesn't keep resurfacing false positives.

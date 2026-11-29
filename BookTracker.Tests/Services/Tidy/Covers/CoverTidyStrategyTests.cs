@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BookTracker.Application;
 using BookTracker.Application.Tidy.Covers;
 using BookTracker.Data.Models;
@@ -11,7 +12,8 @@ using SkiaSharp;
 
 namespace BookTracker.Tests.Services.Tidy.Covers;
 
-// Unit tests for the Cover strategy with the dispatcher and the lookup faked.
+// Unit tests for the Cover strategy with the dispatcher, the lookup and the
+// download faked.
 [Trait("Category", TestCategories.Unit)]
 public class CoverTidyStrategyTests
 {
@@ -54,6 +56,7 @@ public class CoverTidyStrategyTests
         _dispatcher.Query(Arg.Any<GetCoverTidyCandidates>(), Arg.Any<CancellationToken>()).Returns(new[] { 3, 9 });
 
         Assert.Equal([3, 9], await _strategy.GetBookIdsAsync(CancellationToken.None));
+        await _dispatcher.Received(1).Send(Arg.Any<SweepCoverImageHashes>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -176,9 +179,112 @@ public class CoverTidyStrategyTests
         return data.ToArray();
     }
 
-    private void StubDownload(byte[]? bytes) =>
-        _downloader.DownloadAsync(CoverUrl, Arg.Any<CancellationToken>())
+    private void StubDownload(byte[]? bytes, string url = CoverUrl) =>
+        _downloader.DownloadAsync(url, Arg.Any<CancellationToken>())
             .Returns(bytes is null ? null : new DownloadedCover(bytes, "image/png"));
+
+    private void StubSameImageBooks(int count) =>
+        _dispatcher.Query(Arg.Any<GetSameCoverImageBookCount>(), Arg.Any<CancellationToken>()).Returns(count);
+
+    [Fact]
+    public async Task Examine_downloadedCover_recordsItsHashWithTheEditionAndUrl()
+    {
+        var bytes = Png(600, 900);
+        StubBook(Unflagged());
+        StubDownload(bytes);
+        var sha256 = Convert.ToHexString(SHA256.HashData(bytes));
+
+        await _strategy.ExamineAsync(7, CancellationToken.None);
+
+        await _dispatcher.Received(1).Send(new RecordCoverImageHash(12, CoverUrl, sha256), Arg.Any<CancellationToken>());
+        await _dispatcher.Received(1).Query(new GetSameCoverImageBookCount(7, sha256), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Examine_sameImageAsOtherBooks_isFlagged_beforeTheSizeCheck_andNeedsAPhotoAt80()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(100, 149));
+        StubSameImageBooks(4);
+        StubIsbn(null);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(80, proposal.Confidence);
+        Assert.Equal("The same image is on 4 other book(s), likely a provider placeholder.", proposal.Reason);
+        Assert.Equal("""{"editionId":12,"url":null}""", proposal.Payload);
+    }
+
+    [Fact]
+    public async Task Examine_sameImage_catalogueCoverThatIsTheSameImage_isPassedOver()
+    {
+        var placeholder = Png(600, 900);
+        StubBook(Unflagged());
+        StubDownload(placeholder);
+        StubSameImageBooks(2);
+        StubIsbn("https://c.test/dune.jpg", "/works/OL1W");
+        StubDownload(placeholder, "https://c.test/dune.jpg");
+        _lookup.GetWorkEditionsAsync("/works/OL1W", Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new OnlineEdition(null, "Dune", "Ace", null, null, "https://c.test/ace.jpg", null),
+        });
+        StubDownload(Png(400, 600), "https://c.test/ace.jpg");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(60, proposal.Confidence);
+        Assert.Equal("""{"editionId":12,"url":"https://c.test/ace.jpg"}""", proposal.Payload);
+    }
+
+    [Fact]
+    public async Task Examine_imageFlag_unsuitableOrUndownloadableCandidates_arePassedOver()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(600, 400));
+        StubIsbn("https://c.test/tiny.jpg", "/works/OL1W");
+        StubDownload(Png(90, 120), "https://c.test/tiny.jpg");
+        _lookup.GetWorkEditionsAsync("/works/OL1W", Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new OnlineEdition(Isbn, "Dune", null, null, null, "https://c.test/missing.jpg", null),
+            new OnlineEdition(null, "Dune", "Ace", null, null, "https://c.test/ace.jpg", null),
+        });
+        StubDownload(Png(400, 600), "https://c.test/ace.jpg");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal("""{"editionId":12,"url":"https://c.test/ace.jpg"}""", proposal.Payload);
+    }
+
+    [Fact]
+    public async Task Examine_imageFlag_downloadsAtMostTheCapOfWorkEditions()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(600, 400));
+        StubIsbn(null, "/works/OL1W");
+        var editions = Enumerable.Range(1, CoverTidyStrategy.MaxCandidateDownloads + 3)
+            .Select(i => new OnlineEdition(null, "Dune", null, null, null, $"https://c.test/{i}.jpg", null))
+            .ToArray();
+        _lookup.GetWorkEditionsAsync("/works/OL1W", Arg.Any<CancellationToken>()).Returns(editions);
+        StubDownload(Png(400, 600), $"https://c.test/{CoverTidyStrategy.MaxCandidateDownloads + 1}.jpg");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal("""{"editionId":12,"url":null}""", proposal.Payload);
+        await _downloader.Received(1 + CoverTidyStrategy.MaxCandidateDownloads)
+            .DownloadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Examine_databaseFlag_candidateIsNotDownloaded()
+    {
+        StubBook(Shared());
+        StubIsbn("https://c.test/dune.jpg");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(90, proposal.Confidence);
+        await _downloader.DidNotReceiveWithAnyArgs().DownloadAsync(default!, default);
+    }
 
     [Fact]
     public async Task Examine_tooSmallCover_isFlaggedWithItsSize_andReplaced()
@@ -186,6 +292,7 @@ public class CoverTidyStrategyTests
         StubBook(Unflagged());
         StubDownload(Png(100, 149));
         StubIsbn("https://c.test/dune.jpg");
+        StubDownload(Png(400, 600), "https://c.test/dune.jpg");
 
         var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
 

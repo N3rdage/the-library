@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BookTracker.Application;
 using BookTracker.Application.Tidy;
 using BookTracker.Application.Tidy.Covers;
@@ -15,17 +16,27 @@ namespace BookTracker.Web.Services.Tidy.Covers;
 ///
 /// Order: the books <see cref="GetCoverTidyCandidates"/> returns, by id.
 ///
+/// Sweep: before the book list is read, the recorded cover hashes of editions
+/// that are gone are deleted (<see cref="SweepCoverImageHashes"/>).
+///
 /// Flags: an edition is flagged when it has no cover, when its cover URL is
 /// one another book's edition also has (a provider's placeholder), or, for an
 /// edition with a cover and neither of those, when the image itself is
-/// unsuitable: the strategy downloads it (<see cref="ICoverImageDownloader"/>,
-/// the cover mirror's safe download) and measures it. A long edge under
+/// unsuitable: the strategy downloads it once (<see cref="ICoverImageDownloader"/>,
+/// the cover mirror's safe download) and records the SHA-256 of the bytes with
+/// the edition and its URL (<see cref="RecordCoverImageHash"/>). The same hash
+/// recorded for another live book's edition, not user-supplied, on that
+/// edition's current URL is <see cref="CoverTidyFlag.SameImage"/>: a provider
+/// placeholder the cover mirror has copied to a per-edition blob, so its URL no
+/// longer matches. This catches duplicates among covers already downloaded; a
+/// pair whose first member was examined after the second is caught by the next
+/// run. Otherwise the image is measured: a long edge under
 /// <see cref="MinLongEdgePixels"/> px is <see cref="CoverTidyFlag.TooSmall"/>;
 /// otherwise a width over height ratio above <see cref="MaxAspectRatio"/> or
 /// below <see cref="MinAspectRatio"/> is <see cref="CoverTidyFlag.WrongShape"/>.
 /// An edition that is not flagged gets no proposal, and neither does one whose
-/// cover cannot be downloaded or decoded (a warning is logged; the run goes
-/// on).
+/// cover cannot be downloaded, or, when it is not the same image, decoded (a
+/// warning is logged; the run goes on).
 ///
 /// Examine: for each flagged edition, in order, the first of these that finds
 /// a cover different from the current one. The catalogue's cover for the
@@ -33,9 +44,13 @@ namespace BookTracker.Web.Services.Tidy.Covers;
 /// Library work with a cover, preferring the edition's own ISBN (confidence
 /// 60); the work comes from the ISBN lookup, or, when that found nothing or
 /// gave no work, from the first title search result whose normalised title is
-/// the book's. Else a "needs a photo" suggestion with no URL, which changes
-/// nothing when accepted (confidence 100 for no cover, 80 for a shared one, 70
-/// for a too small or wrong-shaped one). The payload is
+/// the book's. For an image flag each candidate is downloaded too (the
+/// catalogue's, then at most <see cref="MaxCandidateDownloads"/> other
+/// editions) and passed over when it cannot be downloaded or decoded, is itself too small or the
+/// wrong shape, or is the same image as the current cover. Else a "needs a
+/// photo" suggestion with no URL, which changes nothing when accepted
+/// (confidence 100 for no cover, 80 for a shared URL or the same image, 70 for
+/// a too small or wrong-shaped one). The payload is
 /// <see cref="CoverPayload"/> and the subject <see cref="CoverSubject"/>.
 /// </summary>
 public sealed class CoverTidyStrategy(
@@ -53,6 +68,10 @@ public sealed class CoverTidyStrategy(
     /// <summary>A cover narrower than this width over height is the wrong shape.</summary>
     public const double MinAspectRatio = 0.4;
 
+    /// <summary>For an image flag, at most this many other editions of the work
+    /// are downloaded and checked as replacements.</summary>
+    public const int MaxCandidateDownloads = 5;
+
     private const int ImageNeedsPhotoConfidence = 70;
 
     private const string NeedsPhoto =
@@ -60,8 +79,11 @@ public sealed class CoverTidyStrategy(
 
     public TidyProposalKind Kind => TidyProposalKind.Cover;
 
-    public Task<IReadOnlyList<int>> GetBookIdsAsync(CancellationToken ct) =>
-        dispatcher.Query(new GetCoverTidyCandidates(), ct);
+    public async Task<IReadOnlyList<int>> GetBookIdsAsync(CancellationToken ct)
+    {
+        await dispatcher.Send(new SweepCoverImageHashes(), ct);
+        return await dispatcher.Query(new GetCoverTidyCandidates(), ct);
+    }
 
     public async Task<IReadOnlyList<NewTidyProposal>> ExamineAsync(int bookId, CancellationToken ct)
     {
@@ -84,9 +106,13 @@ public sealed class CoverTidyStrategy(
         return proposals;
     }
 
-    private sealed record FlagReason(CoverTidyFlag Flag, string Reason);
+    // Sha256 is the current cover's hash for an image flag, which also asks
+    // for each replacement candidate to be downloaded and checked; null for a
+    // database flag.
+    private sealed record FlagReason(CoverTidyFlag Flag, string Reason, string? Sha256 = null);
 
-    // Downloads and measures an edition's cover; null (no proposal) when the
+    // Downloads an edition's cover, records its hash, then checks it against
+    // the other books' hashes and measures it; null (no proposal) when the
     // cover is fine or cannot be checked.
     private async Task<FlagReason?> CheckImageAsync(BookCoverEditions book, CoverEdition edition, CancellationToken ct)
     {
@@ -98,6 +124,14 @@ public sealed class CoverTidyStrategy(
             return null;
         }
 
+        var sha256 = Sha256Hex(downloaded.Bytes);
+        await dispatcher.Send(new RecordCoverImageHash(edition.EditionId, edition.CoverUrl!, sha256), ct);
+
+        var others = await dispatcher.Query(new GetSameCoverImageBookCount(book.BookId, sha256), ct);
+        if (others > 0)
+            return new FlagReason(CoverTidyFlag.SameImage,
+                $"The same image is on {others} other book(s), likely a provider placeholder.", sha256);
+
         var size = CoverImageProcessor.Measure(downloaded.Bytes);
         if (size is null)
         {
@@ -107,12 +141,40 @@ public sealed class CoverTidyStrategy(
         }
 
         var (width, height) = (size.Value.Width, size.Value.Height);
+        return ShapeFlag(width, height) switch
+        {
+            CoverTidyFlag.TooSmall => new FlagReason(CoverTidyFlag.TooSmall,
+                $"The cover is {width}x{height} px, too small for a book.", sha256),
+            CoverTidyFlag.WrongShape => new FlagReason(CoverTidyFlag.WrongShape,
+                $"The cover is {width}x{height} px, the wrong shape for a book.", sha256),
+            _ => null,
+        };
+    }
+
+    // TooSmall, WrongShape, or null for an image fit for a book cover.
+    private static CoverTidyFlag? ShapeFlag(int width, int height)
+    {
         var ratio = (double)width / height;
-        if (Math.Max(width, height) < MinLongEdgePixels)
-            return new FlagReason(CoverTidyFlag.TooSmall, $"The cover is {width}x{height} px, too small for a book.");
-        if (ratio > MaxAspectRatio || ratio < MinAspectRatio)
-            return new FlagReason(CoverTidyFlag.WrongShape, $"The cover is {width}x{height} px, the wrong shape for a book.");
+        if (Math.Max(width, height) < MinLongEdgePixels) return CoverTidyFlag.TooSmall;
+        if (ratio > MaxAspectRatio || ratio < MinAspectRatio) return CoverTidyFlag.WrongShape;
         return null;
+    }
+
+    private static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+
+    // A candidate for a database flag is taken as it is. For an image flag it
+    // must download and decode, be neither too small nor the wrong shape, and
+    // not be the current cover's image again.
+    private async Task<bool> IsSuitableAsync(string url, FlagReason found, CancellationToken ct)
+    {
+        if (found.Sha256 is null) return true;
+
+        var downloaded = await downloader.DownloadAsync(url, ct);
+        if (downloaded is null) return false;
+        var size = CoverImageProcessor.Measure(downloaded.Bytes);
+        return size is not null
+            && ShapeFlag(size.Value.Width, size.Value.Height) is null
+            && Sha256Hex(downloaded.Bytes) != found.Sha256;
     }
 
     private async Task<NewTidyProposal> ExamineEditionAsync(
@@ -125,7 +187,8 @@ public sealed class CoverTidyStrategy(
         {
             var isbn = edition.Isbn.Trim();
             isbnResult = await lookup.LookupByIsbnAsync(isbn, ct);
-            if (IsReplacement(isbnResult?.CoverUrl, edition.CoverUrl))
+            if (IsReplacement(isbnResult?.CoverUrl, edition.CoverUrl)
+                && await IsSuitableAsync(isbnResult!.CoverUrl!.Trim(), found, ct))
                 return Replacement(book, edition, isbnResult!.CoverUrl!, 90,
                     $"{flagReason} The {isbnResult.Source} catalogue's cover for ISBN {isbn}.");
         }
@@ -134,7 +197,7 @@ public sealed class CoverTidyStrategy(
         if (string.IsNullOrWhiteSpace(workKey)) workKey = await FindWorkKeyAsync(book, ct);
         if (!string.IsNullOrWhiteSpace(workKey))
         {
-            var other = PickEdition(await lookup.GetWorkEditionsAsync(workKey, ct), edition);
+            var other = await PickEditionAsync(await lookup.GetWorkEditionsAsync(workKey, ct), edition, found, ct);
             if (other is not null)
                 return Replacement(book, edition, other.CoverUrl!, 60,
                     $"{flagReason} {OtherEdition(other)}");
@@ -146,7 +209,7 @@ public sealed class CoverTidyStrategy(
     private static int NeedsPhotoConfidence(CoverTidyFlag flag) => flag switch
     {
         CoverTidyFlag.NoCover => 100,
-        CoverTidyFlag.SharedUrl => 80,
+        CoverTidyFlag.SharedUrl or CoverTidyFlag.SameImage => 80,
         _ => ImageNeedsPhotoConfidence,
     };
 
@@ -157,11 +220,19 @@ public sealed class CoverTidyStrategy(
         return candidates.FirstOrDefault(c => MissingWorksSubject.NormalizeTitle(c.Title) == wanted)?.WorkKey;
     }
 
-    private static OnlineEdition? PickEdition(IReadOnlyList<OnlineEdition> editions, CoverEdition edition)
+    // The first suitable edition with a cover, those with the edition's own
+    // ISBN first.
+    private async Task<OnlineEdition?> PickEditionAsync(
+        IReadOnlyList<OnlineEdition> editions, CoverEdition edition, FlagReason found, CancellationToken ct)
     {
-        var usable = editions.Where(e => IsReplacement(e.CoverUrl, edition.CoverUrl)).ToList();
-        return usable.FirstOrDefault(e => !string.IsNullOrWhiteSpace(edition.Isbn) && e.Isbn == edition.Isbn!.Trim())
-            ?? usable.FirstOrDefault();
+        var ownIsbn = edition.Isbn?.Trim();
+        var usable = editions
+            .Where(e => IsReplacement(e.CoverUrl, edition.CoverUrl))
+            .OrderBy(e => !string.IsNullOrWhiteSpace(ownIsbn) && e.Isbn == ownIsbn ? 0 : 1)
+            .Take(found.Sha256 is null ? int.MaxValue : MaxCandidateDownloads);
+        foreach (var candidate in usable)
+            if (await IsSuitableAsync(candidate.CoverUrl!.Trim(), found, ct)) return candidate;
+        return null;
     }
 
     private static bool IsReplacement(string? url, string? current) =>
