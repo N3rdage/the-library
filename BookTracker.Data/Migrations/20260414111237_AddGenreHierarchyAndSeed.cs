@@ -1,6 +1,6 @@
 using System.Linq;
 using System.Text;
-using BookTracker.Data.Models;
+using BookTracker.Data.Migrations.Seeds;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable

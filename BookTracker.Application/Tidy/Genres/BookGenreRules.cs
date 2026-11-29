@@ -30,8 +30,8 @@ public sealed record BookGenreIssue(BookGenreIssueKind Kind, int? WorkId = null,
 /// </summary>
 public static class BookGenreRules
 {
-    // The seed (GenreSeed) records no fiction or non-fiction flag, only the
-    // tree, so the split is made here by the name of a genre's top-level
+    // The genre list (in the database) records no fiction or non-fiction flag,
+    // only the tree, so the split is made here by the name of a genre's top-level
     // ancestor. Poetry and Performing Arts (plays and screenplays) are in
     // neither set: either kind of book can carry them, so they never flag. A
     // genre whose root is in neither set (one added by hand) is likewise left
