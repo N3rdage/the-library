@@ -12,7 +12,7 @@ namespace BookTracker.Web.Services.Covers;
 //
 // IsManagedUrl tells callers whether a URL is already pointing at our blob,
 // so the background mirror service can skip rows that don't need processing.
-public interface IBookCoverStorage
+public interface IBookCoverStorage : ICoverImageDownloader
 {
     /// <summary>True when the storage backend is configured (connection string present).</summary>
     bool IsEnabled { get; }

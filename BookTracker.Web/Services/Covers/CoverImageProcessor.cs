@@ -46,6 +46,28 @@ public static class CoverImageProcessor
         return AllowedMediaTypes.Contains(mediaType) ? mediaType : null;
     }
 
+    public readonly record struct ImageSize(int Width, int Height);
+
+    /// <summary>
+    /// Reads the pixel width and height from the image header without decoding
+    /// the pixels. Null when the bytes are not an image SkiaSharp recognises.
+    /// </summary>
+    public static ImageSize? Measure(byte[] inputBytes)
+    {
+        try
+        {
+            using var stream = new MemoryStream(inputBytes);
+            using var codec = SKCodec.Create(stream);
+            return codec is null ? null : new ImageSize(codec.Info.Width, codec.Info.Height);
+        }
+        catch
+        {
+            // As in Process: SkiaSharp can throw on bad input as well as return
+            // null; both mean the image cannot be measured.
+            return null;
+        }
+    }
+
     /// <summary>
     /// Decodes the input, resizes to the long-edge cap if larger, re-encodes as
     /// JPEG, and returns the normalised payload.

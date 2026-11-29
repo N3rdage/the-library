@@ -67,11 +67,45 @@ public class BlobBookCoverStorage : IBookCoverStorage
         if (!IsEnabled || string.IsNullOrWhiteSpace(sourceUrl) || IsManagedUrl(sourceUrl))
             return new CoverMirrorResult(sourceUrl, CoverMirrorStatus.AlreadyManaged);
 
+        var (cover, failure) = await FetchAsync(sourceUrl, ct);
+        if (cover is null) return new CoverMirrorResult(sourceUrl, failure);
+
+        try
+        {
+            var processed = CoverImageProcessor.Process(cover.Bytes, cover.MediaType);
+            if (processed is null)
+            {
+                _logger.LogWarning("Cover mirror skipped — {Url} could not be decoded as {MediaType}; the row keeps its upstream URL.",
+                    sourceUrl, cover.MediaType);
+                return Refused(sourceUrl);
+            }
+
+            return new CoverMirrorResult(await StoreAsync(processed, blobKey, ct), CoverMirrorStatus.Mirrored);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cover mirror failed for {Url}", sourceUrl);
+            return Transient(sourceUrl);
+        }
+    }
+
+    public async Task<DownloadedCover?> DownloadAsync(string url, CancellationToken ct)
+    {
+        var (cover, _) = await FetchAsync(url, ct);
+        ct.ThrowIfCancellationRequested();
+        return cover;
+    }
+
+    // The one download path, shared by the mirror and DownloadAsync. Returns
+    // the image, or null with the status the mirror reports for the failure
+    // (PermanentRefusal or TransientFailure). Never throws.
+    private async Task<(DownloadedCover? Cover, CoverMirrorStatus Failure)> FetchAsync(string sourceUrl, CancellationToken ct)
+    {
         var refusal = CoverFetchPolicy.Validate(sourceUrl);
         if (refusal is not null)
         {
             _logger.LogWarning("Cover mirror skipped — {Url} refused: {Reason}.", CoverFetchPolicy.ForLogging(sourceUrl), refusal);
-            return Refused(sourceUrl);
+            return (null, CoverMirrorStatus.PermanentRefusal);
         }
 
         // ResponseHeadersRead means HttpClient.Timeout covers only the status
@@ -85,11 +119,11 @@ public class BlobBookCoverStorage : IBookCoverStorage
         try
         {
             using var response = await GetFollowingRedirectsAsync(sourceUrl, downloadTimeout.Token);
-            if (response is null) return Refused(sourceUrl);
+            if (response is null) return (null, CoverMirrorStatus.PermanentRefusal);
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Cover mirror skipped — upstream returned {Status} for {Url}", (int)response.StatusCode, sourceUrl);
-                return IsPermanentStatus(response.StatusCode) ? Refused(sourceUrl) : Transient(sourceUrl);
+                return (null, IsPermanentStatus(response.StatusCode) ? CoverMirrorStatus.PermanentRefusal : CoverMirrorStatus.TransientFailure);
             }
 
             var declaredType = response.Content.Headers.ContentType?.MediaType;
@@ -98,14 +132,14 @@ public class BlobBookCoverStorage : IBookCoverStorage
             {
                 _logger.LogWarning("Cover mirror skipped — {Url} returned content type {MediaType}, not an allowed raster image type.",
                     sourceUrl, declaredType ?? "(none)");
-                return Refused(sourceUrl);
+                return (null, CoverMirrorStatus.PermanentRefusal);
             }
 
             if (response.Content.Headers.ContentLength > MaxDownloadBytes)
             {
                 _logger.LogWarning("Cover mirror skipped — {Url} declares {ByteCount} bytes, over the {MaxBytes}-byte cap.",
                     sourceUrl, response.Content.Headers.ContentLength, MaxDownloadBytes);
-                return Refused(sourceUrl);
+                return (null, CoverMirrorStatus.PermanentRefusal);
             }
 
             var bytes = await ReadCappedAsync(response.Content, downloadTimeout.Token);
@@ -113,29 +147,21 @@ public class BlobBookCoverStorage : IBookCoverStorage
             {
                 _logger.LogWarning("Cover mirror skipped — {Url} body exceeded the {MaxBytes}-byte cap while reading.",
                     sourceUrl, MaxDownloadBytes);
-                return Refused(sourceUrl);
+                return (null, CoverMirrorStatus.PermanentRefusal);
             }
 
-            var processed = CoverImageProcessor.Process(bytes, mediaType);
-            if (processed is null)
-            {
-                _logger.LogWarning("Cover mirror skipped — {Url} could not be decoded as {MediaType}; the row keeps its upstream URL.",
-                    sourceUrl, mediaType);
-                return Refused(sourceUrl);
-            }
-
-            return new CoverMirrorResult(await StoreAsync(processed, blobKey, ct), CoverMirrorStatus.Mirrored);
+            return (new DownloadedCover(bytes, mediaType), CoverMirrorStatus.Mirrored);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             _logger.LogWarning("Cover mirror skipped — {Url} did not finish downloading within {Timeout}.",
                 sourceUrl, _http.Timeout);
-            return Transient(sourceUrl);
+            return (null, CoverMirrorStatus.TransientFailure);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Cover mirror failed for {Url}", sourceUrl);
-            return Transient(sourceUrl);
+            return (null, CoverMirrorStatus.TransientFailure);
         }
     }
 

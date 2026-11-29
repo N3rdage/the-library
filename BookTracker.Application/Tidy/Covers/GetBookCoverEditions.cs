@@ -5,16 +5,18 @@ using Microsoft.EntityFrameworkCore;
 namespace BookTracker.Application.Tidy.Covers;
 
 /// <summary>One book as the cover tidy-up examines it: its title, the first
-/// work's first Author-role name, its default cover and only the editions
-/// flagged for <see cref="CoverTidyFlag"/> reasons, by id. Null when the book
-/// is gone.</summary>
+/// work's first Author-role name, its default cover and every edition that is
+/// not user-supplied, by id. Null when the book is gone.</summary>
 public sealed record GetBookCoverEditions(int BookId) : IQuery<BookCoverEditions?>;
 
-/// <summary>A flagged edition. <see cref="OtherBooks"/> is how many other live
-/// books have an edition, not user-supplied, with the same cover URL; 0 unless the flag is
+/// <summary>An edition, not user-supplied. <see cref="Flag"/> is
+/// <see cref="CoverTidyFlag.NoCover"/> or <see cref="CoverTidyFlag.SharedUrl"/>
+/// when the database shows that, otherwise null (a cover whose image has yet to
+/// be checked). <see cref="OtherBooks"/> is how many other live books have an
+/// edition, not user-supplied, with the same cover URL; 0 unless the flag is
 /// <see cref="CoverTidyFlag.SharedUrl"/>.</summary>
 public sealed record CoverEdition(
-    int EditionId, string? Isbn, BookFormat Format, string? CoverUrl, CoverTidyFlag Flag, int OtherBooks);
+    int EditionId, string? Isbn, BookFormat Format, string? CoverUrl, CoverTidyFlag? Flag, int OtherBooks);
 
 public sealed record BookCoverEditions(
     int BookId, string Title, string Author, string? DefaultCoverArtUrl, IReadOnlyList<CoverEdition> Editions);
@@ -51,12 +53,12 @@ public sealed class GetBookCoverEditionsHandler(IDbContextFactory<BookTrackerDbC
             .Select(e => new { e.Id, e.Isbn, e.Format, e.CoverUrl })
             .ToListAsync(ct);
 
-        var flagged = new List<CoverEdition>();
+        var result = new List<CoverEdition>();
         foreach (var e in editions)
         {
             if (string.IsNullOrWhiteSpace(e.CoverUrl))
             {
-                flagged.Add(new CoverEdition(e.Id, e.Isbn, e.Format, e.CoverUrl, CoverTidyFlag.NoCover, 0));
+                result.Add(new CoverEdition(e.Id, e.Isbn, e.Format, e.CoverUrl, CoverTidyFlag.NoCover, 0));
                 continue;
             }
 
@@ -66,10 +68,10 @@ public sealed class GetBookCoverEditionsHandler(IDbContextFactory<BookTrackerDbC
                 .Select(o => o.BookId)
                 .Distinct()
                 .CountAsync(ct);
-            if (others > 0)
-                flagged.Add(new CoverEdition(e.Id, e.Isbn, e.Format, e.CoverUrl, CoverTidyFlag.SharedUrl, others));
+            result.Add(new CoverEdition(e.Id, e.Isbn, e.Format, e.CoverUrl,
+                others > 0 ? CoverTidyFlag.SharedUrl : null, others));
         }
 
-        return new BookCoverEditions(query.BookId, book.Title, author ?? "", book.DefaultCoverArtUrl, flagged);
+        return new BookCoverEditions(query.BookId, book.Title, author ?? "", book.DefaultCoverArtUrl, result);
     }
 }
