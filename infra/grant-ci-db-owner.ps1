@@ -33,6 +33,7 @@ foreach ($m in @('Az.Accounts', 'Az.Resources', 'Az.Sql', 'SqlServer')) {
     }
     Import-Module $m -ErrorAction Stop
 }
+Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
 
 Write-Host 'Signing in to Azure...'
 if ($TenantId) { Connect-AzAccount -Tenant $TenantId | Out-Null } else { Connect-AzAccount | Out-Null }
@@ -66,10 +67,7 @@ Write-Host 'Found the SQL server.'
 # ---- Open the firewall for this machine, as deploy.ps1 does -------------------
 $sqlServer = Get-AzSqlServer -ResourceGroupName $rgName -ServerName $serverName
 $publicAccessWas = $sqlServer.PublicNetworkAccess
-$myIp = (Invoke-RestMethod -Uri 'https://api.ipify.org' -TimeoutSec 10).Trim()
-if ($myIp -notmatch '^(\d{1,3}\.){3}\d{1,3}$') {
-    throw 'The address lookup did not return a single IPv4 address.'
-}
+$myIp = Get-PublicIpv4Address
 $tempRuleName = "grant-script-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 
 $results = @()
