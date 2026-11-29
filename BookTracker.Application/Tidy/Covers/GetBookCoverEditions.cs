@@ -11,7 +11,7 @@ namespace BookTracker.Application.Tidy.Covers;
 public sealed record GetBookCoverEditions(int BookId) : IQuery<BookCoverEditions?>;
 
 /// <summary>A flagged edition. <see cref="OtherBooks"/> is how many other live
-/// books have an edition with the same cover URL; 0 unless the flag is
+/// books have an edition, not user-supplied, with the same cover URL; 0 unless the flag is
 /// <see cref="CoverTidyFlag.SharedUrl"/>.</summary>
 public sealed record CoverEdition(
     int EditionId, string? Isbn, BookFormat Format, string? CoverUrl, CoverTidyFlag Flag, int OtherBooks);
@@ -62,7 +62,7 @@ public sealed class GetBookCoverEditionsHandler(IDbContextFactory<BookTrackerDbC
 
             var others = await db.Books.AsNoTracking()
                 .SelectMany(b => b.Editions)
-                .Where(o => o.BookId != query.BookId && o.CoverUrl == e.CoverUrl)
+                .Where(o => o.BookId != query.BookId && !o.IsUserSupplied && o.CoverUrl == e.CoverUrl)
                 .Select(o => o.BookId)
                 .Distinct()
                 .CountAsync(ct);

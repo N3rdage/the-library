@@ -5,8 +5,8 @@ namespace BookTracker.Application.Tidy.Covers;
 
 /// <summary>The books the cover tidy-up looks at, by id ascending: a live book
 /// with at least one edition that is not user-supplied and either has no cover
-/// or has a cover URL (exact string) that an edition of a different live book
-/// also has. Editions of a soft-deleted book are neither flagged nor counted
+/// or has a cover URL that an edition of a different live book also has, not
+/// as a photo of the user's own. Editions of a soft-deleted book are neither flagged nor counted
 /// towards sharing.</summary>
 public sealed record GetCoverTidyCandidates : IQuery<IReadOnlyList<int>>;
 
@@ -22,7 +22,7 @@ public sealed class GetCoverTidyCandidatesHandler(IDbContextFactory<BookTrackerD
             .Where(e => !e.IsUserSupplied
                 && (string.IsNullOrWhiteSpace(e.CoverUrl)
                     || db.Books.SelectMany(o => o.Editions)
-                        .Any(o => o.BookId != e.BookId && o.CoverUrl == e.CoverUrl)))
+                        .Any(o => o.BookId != e.BookId && !o.IsUserSupplied && o.CoverUrl == e.CoverUrl)))
             .Select(e => e.BookId)
             .Distinct()
             .OrderBy(id => id)
