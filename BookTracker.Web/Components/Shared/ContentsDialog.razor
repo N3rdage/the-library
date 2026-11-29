@@ -1,0 +1,146 @@
+@inject ISnackbar Snackbar
+
+@using BookTracker.Application.Works
+@using BookTracker.Web.ViewModels
+
+@* Hand-typed table of contents for a compendium: paste one work per line
+   (optionally "Title / Author"), read the lines into editable rows, fix them,
+   and save them as new Works on the book. Lines already on the book are marked
+   and skipped. The page's VM is passed in (never injected — the dialog VM
+   lifetime trap). *@
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Paste or type the contents, one work per line. Add <b>/ Author</b>
+                to a line when its author differs from the default. List numbers
+                and page numbers are dropped.
+            </MudText>
+
+            <MudTextField T="string"
+                          @bind-Value="defaultAuthor"
+                          Label="Default author"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense" />
+
+            <MudTextField T="string"
+                          @bind-Value="pasted"
+                          Label="Contents"
+                          Variant="Variant.Outlined"
+                          Lines="8"
+                          Sizing="InputSizing.Auto"
+                          MaxLines="20" />
+
+            <div>
+                <MudButton Size="Size.Small"
+                           Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           OnClick="ReadLines">
+                    Read lines
+                </MudButton>
+            </div>
+
+            @foreach (var row in rows)
+            {
+                var current = row;
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="contents-row">
+                    <MudTextField T="string"
+                                  @bind-Value="current.Title"
+                                  Immediate="true"
+                                  Label="Title"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Style="flex: 2 1 12rem;" />
+                    <MudTextField T="string"
+                                  @bind-Value="current.Author"
+                                  Immediate="true"
+                                  Label="Author"
+                                  Placeholder="@DefaultPlaceholder"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense"
+                                  Style="flex: 1 1 9rem;" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                   Size="Size.Small"
+                                   aria-label="Remove line"
+                                   OnClick="@(() => rows.Remove(current))" />
+                    @if (IsOnBook(current))
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default">already on this book</MudChip>
+                    }
+                </MudStack>
+            }
+        </MudStack>
+        <ActionError Message="@VM.Error" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   Disabled="@(saving || NewCount == 0)"
+                   OnClick="SaveAsync">
+            @(saving ? "Saving..." : $"Save {NewCount} work(s)")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    // The page's initialised VM, passed through DialogParameters.
+    [Parameter, EditorRequired] public BookDetailViewModel VM { get; set; } = default!;
+
+    private sealed class Row
+    {
+        public string Title { get; set; } = "";
+        public string? Author { get; set; }
+    }
+
+    private string? defaultAuthor;
+    private string? pasted;
+    private List<Row> rows = [];
+    private bool saving;
+
+    protected override void OnInitialized() => defaultAuthor = VM.SuggestedContentsAuthor;
+
+    private string DefaultPlaceholder => string.IsNullOrWhiteSpace(defaultAuthor) ? "Author" : defaultAuthor;
+
+    private bool IsOnBook(Row row) =>
+        !string.IsNullOrWhiteSpace(row.Title)
+        && VM.WorkTitles.Any(t => string.Equals(t.Trim(), row.Title.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private int NewCount => rows.Count(r => !string.IsNullOrWhiteSpace(r.Title) && !IsOnBook(r));
+
+    private void ReadLines()
+    {
+        VM.Error = null;
+        rows = ContentsParser.Parse(pasted)
+            .Select(l => new Row { Title = l.Title, Author = l.Author })
+            .ToList();
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        try
+        {
+            var lines = rows
+                .Where(r => !string.IsNullOrWhiteSpace(r.Title))
+                .Select(r => new ContentsLine(r.Title.Trim(), r.Author))
+                .ToList();
+            var result = await VM.AddContentsAsync(lines, defaultAuthor);
+            if (result is null) return;
+
+            var message = $"Added {result.Added} work{(result.Added == 1 ? "" : "s")} to the book";
+            if (result.Skipped > 0) message += $", skipped {result.Skipped} already on it";
+            Snackbar.Add(message + ".", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

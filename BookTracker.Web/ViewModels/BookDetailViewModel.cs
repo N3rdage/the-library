@@ -403,6 +403,35 @@ public class BookDetailViewModel(
         return count;
     }
 
+    /// <summary>Titles of the Works already on this Book — the Contents dialog
+    /// marks a line with one of these as already on the book.</summary>
+    public IReadOnlyList<string> WorkTitles => Book?.Works.Select(w => w.Title).ToList() ?? [];
+
+    /// <summary>The author to prefill the Contents dialog with: the first Work's
+    /// author when it has exactly one, else empty.</summary>
+    public string SuggestedContentsAuthor
+    {
+        get
+        {
+            var name = Book?.Works.FirstOrDefault()?.AuthorName;
+            return string.IsNullOrWhiteSpace(name) || name.Contains(" & ") || name.Contains(',') ? "" : name;
+        }
+    }
+
+    /// <summary>Adds the pasted table of contents to this Book, one new Work per
+    /// line not already on it. Returns the result (Added / Skipped), or null with
+    /// <see cref="DispatchingViewModel.Error"/> set when the domain refused it.
+    /// Refreshes the snapshot on success.</summary>
+    public async Task<ContentsSaveResult?> AddContentsAsync(IReadOnlyList<ContentsLine> lines, string? defaultAuthor)
+    {
+        if (Book is null) return null;
+        ArgumentNullException.ThrowIfNull(lines);
+
+        var result = await DispatchAsync(() => dispatcher.Send(new AddContentsToBook(Book.Id, lines, defaultAuthor)));
+        if (result is not null) await InitializeAsync(Book.Id);
+        return result;
+    }
+
     /// <summary>Remove a Work from this Book. If the Work isn'\''t attached
     /// to any other Book it'\''s deleted outright (orphan Works are noise);
     /// otherwise just detaches the join row so the Work continues to live
