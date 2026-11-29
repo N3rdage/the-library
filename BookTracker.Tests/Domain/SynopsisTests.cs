@@ -128,4 +128,42 @@ public class SynopsisTests
         Assert.Null(book.Synopsis);
         Assert.Equal(SynopsisSource.None, book.SynopsisSource);
     }
+
+    [Fact]
+    public void FillSynopsisFromCatalogue_emptyWork_fills()
+    {
+        var work = NewWork();
+
+        work.FillSynopsisFromCatalogue(" Text. ", SynopsisSource.OpenLibrary);
+
+        Assert.Equal("Text.", work.Synopsis);
+        Assert.Equal(SynopsisSource.OpenLibrary, work.SynopsisSource);
+    }
+
+    [Theory]
+    [InlineData(SynopsisSource.Manual)]
+    [InlineData(SynopsisSource.Ai)]
+    [InlineData(SynopsisSource.Trove)]
+    public void FillSynopsisFromCatalogue_existingSynopsis_isRefused(SynopsisSource existing)
+    {
+        var work = NewWork();
+        work.SetSynopsis("Mine.", existing);
+
+        var ex = Assert.Throws<DomainRuleException>(() => work.FillSynopsisFromCatalogue("Text.", SynopsisSource.OpenLibrary));
+
+        Assert.Equal("This work already has a synopsis.", ex.Message);
+        Assert.Equal("Mine.", work.Synopsis);
+    }
+
+    [Theory]
+    [InlineData(SynopsisSource.None)]
+    [InlineData(SynopsisSource.Ai)]
+    [InlineData(SynopsisSource.Manual)]
+    public void FillSynopsisFromCatalogue_nonCatalogueSource_isRefused(SynopsisSource source)
+    {
+        var work = NewWork();
+
+        Assert.Throws<DomainRuleException>(() => work.FillSynopsisFromCatalogue("Text.", source));
+        Assert.Null(work.Synopsis);
+    }
 }
