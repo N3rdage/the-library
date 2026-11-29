@@ -61,8 +61,9 @@ namespace BookTracker.Web.Services.Tidy.Covers;
 /// (<see cref="CoverImageProcessor.Process"/>; no call when it cannot be) and
 /// sent to <see cref="IAIAssistantService.CheckCoverImageAsync"/> with the
 /// book's title and author. No cover and a shared URL are never checked, nor
-/// are later doubtful editions of the same book. An answer under
-/// <see cref="MinCheckConfidence"/>, a null answer, or a failed call leaves the
+/// are later doubtful editions of the same book, even when the first one could
+/// not be converted. An answer under <see cref="MinCheckConfidence"/>, a null
+/// answer, or a failed or timed-out call leaves the
 /// proposal, replacement or needs-a-photo, as it was. "Not a cover of this
 /// book" adds <see cref="NotThisBookBoost"/> to its confidence (at most 100);
 /// "a real cover" takes <see cref="LikelyRealPenalty"/> off (at least
@@ -135,9 +136,9 @@ public sealed class CoverTidyStrategy(
             var proposal = await ExamineEditionAsync(book, edition, found, ct);
             if (found.Image is not null && !asked)
             {
+                asked = true;
                 var check = await CheckCoverAsync(book, edition, found.Image, ct);
-                asked = check.Asked;
-                if (check.Result is not null) proposal = ApplyCheck(proposal, check.Result);
+                if (check is not null) proposal = ApplyCheck(proposal, check);
             }
             proposals.Add(proposal);
         }
@@ -153,9 +154,9 @@ public sealed class CoverTidyStrategy(
     private sealed record FlagReason(CoverTidyFlag Flag, string Reason, string? Sha256 = null, CoverImage? Image = null);
 
     // Asks the AI whether the current cover is a cover of this book: one call,
-    // and only when the bytes convert to a JPEG. Asked says whether a call was
-    // made; Result is the answer when it is usable and sure enough.
-    private async Task<(bool Asked, CoverCheckResult? Result)> CheckCoverAsync(
+    // and only when the bytes convert to a JPEG. The answer when it is usable
+    // and sure enough; null otherwise, a timed-out or failed call included.
+    private async Task<CoverCheckResult?> CheckCoverAsync(
         BookCoverEditions book, CoverEdition edition, CoverImage image, CancellationToken ct)
     {
         var jpeg = CoverImageProcessor.Process(image.Bytes, image.MediaType);
@@ -163,19 +164,19 @@ public sealed class CoverTidyStrategy(
         {
             logger.LogWarning("Cover tidy-up could not convert the cover of edition {EditionId} of book {BookId} for the AI check; skipped.",
                 edition.EditionId, book.BookId);
-            return (false, null);
+            return null;
         }
 
         try
         {
             var result = await ai.CheckCoverImageAsync(Convert.ToBase64String(jpeg.Bytes), book.Title, book.Author ?? "", ct);
-            return (true, result is not null && result.Confidence >= MinCheckConfidence ? result : null);
+            return result is not null && result.Confidence >= MinCheckConfidence ? result : null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Cover tidy-up AI check failed for edition {EditionId} of book {BookId}; the proposal stands as it was.",
                 edition.EditionId, book.BookId);
-            return (true, null);
+            return null;
         }
     }
 

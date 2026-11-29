@@ -450,13 +450,15 @@ public class CoverTidyStrategyTests
     {
         StubBook(Unflagged());
         StubDownload(Png(100, 149));
-        StubSameImageBooks(2);
-        StubIsbn(null);
+        StubSameImageBooks(0);
+        StubIsbn("https://c.test/dune.jpg");
+        StubDownload(Png(400, 600), "https://c.test/dune.jpg");
         StubCheck(false, 90);
 
         var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
 
-        Assert.Equal(95, proposal.Confidence);
+        Assert.Equal(100, proposal.Confidence);
+        Assert.Contains("https://c.test/dune.jpg", proposal.Payload);
     }
 
     [Fact]
@@ -509,6 +511,47 @@ public class CoverTidyStrategyTests
         var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
 
         Assert.Equal(70, proposal.Confidence);
+    }
+
+    [Fact]
+    public async Task Examine_aiCallTimesOut_leavesTheProposalAsItWas()
+    {
+        StubTooSmallCover();
+        _ai.CheckCoverImageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new TaskCanceledException("timeout"));
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(70, proposal.Confidence);
+        Assert.DoesNotContain("AI check", proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_runCancelledDuringAiCall_propagates()
+    {
+        using var cts = new CancellationTokenSource();
+        StubTooSmallCover();
+        _ai.CheckCoverImageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns<CoverCheckResult?>(_ => { cts.Cancel(); throw new OperationCanceledException(cts.Token); });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _strategy.ExamineAsync(7, cts.Token));
+    }
+
+    [Fact]
+    public async Task Examine_firstDoubtfulCoverCannotBeConverted_laterEditionsAreNotAsked()
+    {
+        StubBook(
+            new CoverEdition(12, null, BookFormat.MassMarketPaperback, "https://c.test/a.png", null, 0),
+            new CoverEdition(13, null, BookFormat.Hardcover, "https://c.test/b.png", null, 0));
+        _downloader.DownloadAsync("https://c.test/a.png", Arg.Any<CancellationToken>()).Returns(new DownloadedCover([1, 2, 3], "image/png"));
+        StubDownload(Png(100, 149), "https://c.test/b.png");
+        StubSameImageBooks(2);
+        StubIsbn(null);
+        StubCheck(false, 90);
+
+        var proposals = await _strategy.ExamineAsync(7, CancellationToken.None);
+
+        Assert.Equal(2, proposals.Count);
+        await _ai.DidNotReceiveWithAnyArgs().CheckCoverImageAsync(default!, default!, default!, default);
     }
 
     [Fact]
