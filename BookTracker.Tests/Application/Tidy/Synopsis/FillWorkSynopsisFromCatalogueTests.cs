@@ -81,9 +81,9 @@ public class FillWorkSynopsisFromCatalogueTests
     public async Task Candidates_areLiveSingleWorkBooksWithoutASynopsis_withAnIsbn_byId()
     {
         var a = await SeedAsync("A");
-        await SeedAsync("HasSynopsis", "Text.", SynopsisSource.Manual);
+        await SeedAsync("HasSynopsis", "Text.", SynopsisSource.Manual, isbn: "9780575042957");
         await SeedAsync("NoIsbn", isbn: null);
-        await SeedAsync("Gone", deletedAt: DateTime.UtcNow);
+        await SeedAsync("Gone", isbn: "9780575042964", deletedAt: DateTime.UtcNow);
         await SeedAsync("Collection", isbn: "9780575042933", works: 2);
         var b = await SeedAsync("B", isbn: "9780575042940");
 
