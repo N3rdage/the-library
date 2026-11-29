@@ -11,4 +11,5 @@ public enum TidyProposalKind
     MissingWorks = 3,
     Cover = 4,
     WorkSynopsisLookup = 5,
+    WorkSynopsisTidy = 6,
 }

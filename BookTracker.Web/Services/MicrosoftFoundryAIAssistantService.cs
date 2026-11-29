@@ -110,6 +110,14 @@ public class MicrosoftFoundryAIAssistantService(
         return SharedParsers.ParseCoverCheck(response.Message?.ToString() ?? "");
     }
 
+    public async Task<SynopsisTidyResult?> TidySynopsisAsync(string title, string author, string synopsis, CancellationToken ct = default)
+    {
+        var response = await CallWithSystemAsync(SharedParsers.SynopsisTidySystemPrompt,
+            SharedParsers.BuildSynopsisTidyUserMessage(title, author, synopsis),
+            options.FastDeployment, SharedParsers.SynopsisTidyMaxTokens, "TidySynopsis", ct);
+        return SharedParsers.ParseSynopsisTidy(response.Message?.ToString() ?? "");
+    }
+
     public async Task<GenreSuggestionResult> SuggestGenresAsync(
         string title, string author, string? subtitle,
         IReadOnlyList<string> currentGenres, CancellationToken ct = default)

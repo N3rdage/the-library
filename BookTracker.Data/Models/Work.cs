@@ -167,6 +167,20 @@ public class Work
         SetSynopsis(text, source);
     }
 
+    /// <summary>Replaces catalogue text with a tidied version of it (an AI
+    /// tidy-up's light edit), recorded as Ai. Throws when the current synopsis
+    /// is not from Open Library, Google Books or Trove, so hand-typed and AI
+    /// text are never replaced, and when the new text is blank; otherwise as
+    /// <see cref="SetSynopsis"/>.</summary>
+    public void TidySynopsis(string text)
+    {
+        if (SynopsisSource is not (SynopsisSource.OpenLibrary or SynopsisSource.GoogleBooks or SynopsisSource.Trove))
+            throw new DomainRuleException("Only a synopsis from Open Library, Google Books or Trove can be tidied.");
+        if (string.IsNullOrWhiteSpace(text))
+            throw new DomainRuleException("A tidied synopsis cannot be blank.");
+        SetSynopsis(text, SynopsisSource.Ai);
+    }
+
     /// <summary>The synopsis as a person typed it in an editor: recorded as
     /// Manual, unless the text is unchanged from the stored one, which keeps
     /// its source (opening and saving the editor doesn't relabel catalogue or
