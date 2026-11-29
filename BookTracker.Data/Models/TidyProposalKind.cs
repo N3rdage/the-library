@@ -10,4 +10,5 @@ public enum TidyProposalKind
     GenreRename = 2,
     MissingWorks = 3,
     Cover = 4,
+    WorkSynopsisLookup = 5,
 }

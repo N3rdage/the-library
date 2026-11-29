@@ -154,6 +154,19 @@ public class Work
     public void SetSynopsis(string? text, SynopsisSource source) =>
         (Synopsis, SynopsisSource) = SynopsisRules.Normalise(text, source);
 
+    /// <summary>Fills an empty synopsis with catalogue text: the source must be
+    /// Open Library, Google Books or Trove. Throws when the Work already has a
+    /// synopsis, whatever its source, so a later hand-typed or AI text is never
+    /// overwritten; otherwise as <see cref="SetSynopsis"/>.</summary>
+    public void FillSynopsisFromCatalogue(string text, SynopsisSource source)
+    {
+        if (source is not (SynopsisSource.OpenLibrary or SynopsisSource.GoogleBooks or SynopsisSource.Trove))
+            throw new DomainRuleException("A catalogue synopsis must come from Open Library, Google Books or Trove.");
+        if (Synopsis is not null)
+            throw new DomainRuleException("This work already has a synopsis.");
+        SetSynopsis(text, source);
+    }
+
     /// <summary>The synopsis as a person typed it in an editor: recorded as
     /// Manual, unless the text is unchanged from the stored one, which keeps
     /// its source (opening and saving the editor doesn't relabel catalogue or
