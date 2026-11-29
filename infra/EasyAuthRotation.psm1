@@ -34,8 +34,10 @@ function Test-ReferenceHeld {
 }
 
 function Test-ReferenceConfirmed {
-    # True only when the reference has resolved and App Service reports the new version as
-    # the one it holds. An empty activeVersion proves nothing and is not confirmation.
+    # True when the reference reads Resolved. A versionless Key Vault reference (what
+    # app-config.bicep writes) reports an empty activeVersion even when healthy, so empty
+    # or null counts as confirmed once Resolved; a non-empty activeVersion must still be
+    # the new version. This does not prove the running app has re-read the setting.
     param(
         $Reference,
         [string] $NewVersion
@@ -44,7 +46,7 @@ function Test-ReferenceConfirmed {
     $p = $Reference.properties
     if ($null -eq $p) { return $false }
     if ([string]$p.status -ine 'Resolved') { return $false }
-    if ([string]::IsNullOrEmpty($p.activeVersion)) { return $false }
+    if ([string]::IsNullOrEmpty($p.activeVersion)) { return $true }
     [string]$p.activeVersion -ieq $NewVersion
 }
 

@@ -64,11 +64,11 @@ Describe 'Test-ReferenceConfirmed' {
     It 'does not confirm an older active version' {
         Test-ReferenceConfirmed -Reference (New-Reference -ActiveVersion 'old999') -NewVersion 'abc123' | Should -BeFalse
     }
-    It 'does not confirm an empty or missing active version' {
-        Test-ReferenceConfirmed -Reference (New-Reference -ActiveVersion '') -NewVersion 'abc123' | Should -BeFalse
-        Test-ReferenceConfirmed -Reference (New-Reference -ActiveVersion $null) -NewVersion 'abc123' | Should -BeFalse
+    It 'confirms a resolved reference with an empty or missing active version' {
+        Test-ReferenceConfirmed -Reference (New-Reference -ActiveVersion '') -NewVersion 'abc123' | Should -BeTrue
+        Test-ReferenceConfirmed -Reference (New-Reference -ActiveVersion $null) -NewVersion 'abc123' | Should -BeTrue
     }
-    It 'does not confirm when the new version is empty, even if the active version is too' {
+    It 'does not confirm when the new version is empty' {
         Test-ReferenceConfirmed -Reference (New-Reference -ActiveVersion '') -NewVersion '' | Should -BeFalse
     }
     It 'does not confirm a status other than Resolved, even on the new version' -ForEach @(

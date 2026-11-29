@@ -14,8 +14,8 @@
 #   3. Show Entra accepts the new password with a client-credentials token request,
 #      retried while the password propagates. The token is discarded unread.
 #   4. Ask App Service to refresh its Key Vault references on every target holding the
-#      reference, then poll each until the reference has resolved and reports the new
-#      secret version as its active version.
+#      reference, then poll each until the reference reads Resolved (a versionless
+#      reference reports no active version; if one is reported it must be the new one).
 #   5. Only then remove every other password, and check that exactly one is left, the new one.
 # If step 3 or 4 fails or times out, nothing is removed: the run fails with the steps to
 # finish by hand, and the older passwords stay so the site keeps signing people in.
@@ -64,9 +64,9 @@ $AuthSettingName = 'MICROSOFT_PROVIDER_AUTHENTICATION_SECRET'
 $WebApiVersion = '2022-03-01'
 $EntraAttempts = 18          # 18 x 10 s: about 3 minutes for the new password to propagate
 $EntraIntervalSeconds = 10
-$PickupAttempts = 20         # 20 x 15 s: about 5 minutes for App Service to take the new version
-$PickupIntervalSeconds = 15
-$RefreshAgainAtAttempt = 10  # ask for the refresh once more halfway through
+$PickupAttempts = 8          # 8 x 10 s: about 80 s at most; polling stops as soon as every target reads Resolved
+$PickupIntervalSeconds = 10
+$RefreshAgainAtAttempt = 4   # ask for the refresh once more halfway through
 
 # ---- Helper: remove a password, waiting out Entra's write contention ---------
 # Entra answers 409 Directory_ConcurrencyViolation ("concurrent requests being
@@ -275,7 +275,8 @@ function Confirm-EntraAcceptsNewPassword {
 }
 
 function Wait-ForReferencePickup {
-    # Polls each target until its reference has resolved on the new secret version.
+    # Polls each target until its reference reads Resolved (and, where an active version is
+    # reported, it is the new one).
     # Returns $null when every target is confirmed, or why it failed.
     param([Parameter(Mandatory)] [object[]] $Targets, [Parameter(Mandatory)] [string] $NewVersion)
     $pending = [System.Collections.Generic.List[object]]::new()
@@ -288,14 +289,11 @@ function Wait-ForReferencePickup {
                 Write-Host "  $($t.Label): could not read the reference (HTTP $($ref.StatusCode); attempt $attempt of $PickupAttempts)."
             }
             elseif (Test-ReferenceConfirmed -Reference $ref.Body -NewVersion $NewVersion) {
-                Write-Host "  $($t.Label): confirmed on the new secret."
+                Write-Host "  $($t.Label): reference resolved after the refresh."
                 [void]$pending.Remove($t)
             }
             elseif ((Get-SafeStatus $ref.Body) -ne 'Resolved') {
                 Write-Host "  $($t.Label): not resolved yet (status $(Get-SafeStatus $ref.Body); attempt $attempt of $PickupAttempts)."
-            }
-            elseif ([string]::IsNullOrEmpty($ref.Body.properties.activeVersion)) {
-                Write-Host "  $($t.Label): resolved, but reports no active version (attempt $attempt of $PickupAttempts)."
             }
             else {
                 Write-Host "  $($t.Label): still on an older version (attempt $attempt of $PickupAttempts)."
@@ -310,7 +308,7 @@ function Wait-ForReferencePickup {
             }
         }
     }
-    "Timed out after $($PickupAttempts * $PickupIntervalSeconds) s waiting for $(($pending | ForEach-Object Label) -join ', ') to take the new secret."
+    "Timed out after $($PickupAttempts * $PickupIntervalSeconds) s waiting for $(($pending | ForEach-Object Label) -join ', ') to resolve its reference."
 }
 
 $failure = $null

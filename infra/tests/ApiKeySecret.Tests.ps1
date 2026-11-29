@@ -49,28 +49,23 @@ Describe 'Resolve-ApiKeySecret' {
 }
 
 Describe 'Get-SlotKeyStatus' {
-    It 'says a matching version is current' {
-        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' 'v2') -CurrentVersion 'v2' | Should -Be 'on the current version'
-    }
-    It 'says a different version is older' {
-        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' 'v1') -CurrentVersion 'v2' | Should -Be 'on an older version'
+    It 'says a resolved reference resolves, whatever active version it reports' {
+        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' 'v2') | Should -Be 'reference resolved'
+        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' '') | Should -Be 'reference resolved'
+        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' $null) | Should -Be 'reference resolved'
     }
     It 'reports an unresolved reference with its status' {
-        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Initialized' $null) -CurrentVersion 'v2' | Should -Be 'not resolved (status Initialized)'
-    }
-    It 'reports a resolved reference with no active version' {
-        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' '') -CurrentVersion 'v2' | Should -Be 'resolved, no active version reported'
+        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Initialized' $null) | Should -Be 'not resolved (status Initialized)'
     }
     It 'reports a missing reference' {
-        Get-SlotKeyStatus -StatusCode 404 -Reference $null -CurrentVersion 'v2' | Should -Be 'has no reference for this key'
+        Get-SlotKeyStatus -StatusCode 404 -Reference $null | Should -Be 'has no reference for this key'
     }
     It 'prints an odd status as unknown, never raw' {
-        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'https://kv-test/secrets/x' $null) -CurrentVersion 'v2' | Should -Be 'not resolved (status unknown)'
+        Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'https://kv-test/secrets/x' $null) | Should -Be 'not resolved (status unknown)'
     }
     It 'never includes a version in its output' {
-        $text = Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' 'oldversion111') -CurrentVersion 'newversion222'
+        $text = Get-SlotKeyStatus -StatusCode 200 -Reference (New-Reference 'Resolved' 'oldversion111')
         $text | Should -Not -Match 'oldversion111'
-        $text | Should -Not -Match 'newversion222'
     }
 }
 
