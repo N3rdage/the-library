@@ -150,6 +150,7 @@ var slotStickyAppSettingNames = [
 // NOTE: Easy Auth v2 excludedPaths does EXACT path matching, not prefix.
 // "/icons" does not match "/icons/icon-192.png" — each file must be listed.
 // If you add another icon, add it here too.
+// Mirrored in UserActivityProcessor.EasyAuthExcludedPaths; a test checks they match.
 var publicPaths = [
   '/manifest.webmanifest'
   '/service-worker.js'

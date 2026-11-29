@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using BookTracker.Web.Telemetry;
 using Microsoft.AspNetCore.Http;
 using NSubstitute;
@@ -149,5 +150,74 @@ public class UserActivityProcessorTests
 
         Assert.Null(activity.GetTagItem(UserActivityProcessor.ServerAddressTag));
         Assert.Null(activity.GetTagItem(UserActivityProcessor.UrlSchemeTag));
+    }
+
+    [Theory]
+    [InlineData("/warmup")]
+    [InlineData("/WARMUP")]
+    [InlineData("/icons/icon-192.png")]
+    public void OnEnd_ExcludedPathWithHeader_LeavesEndUserIdTagUnset(string path)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Path = path;
+        ctx.Request.Headers[UserActivityProcessor.PrincipalNameHeader] = "forged@example.com";
+
+        var activity = new Activity("test");
+        ProcessorFor(ctx).OnEnd(activity);
+
+        Assert.Null(activity.GetTagItem(UserActivityProcessor.EndUserIdTag));
+    }
+
+    [Fact]
+    public void OnEnd_ExcludedPathWithAuthenticatedUserAndNoHeader_LeavesEndUserIdTagUnset()
+    {
+        var ctx = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.Name, "user@example.com")],
+                authenticationType: "TestAuth"))
+        };
+        ctx.Request.Path = "/warmup";
+
+        var activity = new Activity("test");
+        ProcessorFor(ctx).OnEnd(activity);
+
+        Assert.Null(activity.GetTagItem(UserActivityProcessor.EndUserIdTag));
+    }
+
+    [Theory]
+    [InlineData("/icons/icon-192.png.bak")]
+    [InlineData("/warmup/x")]
+    public void OnEnd_PathMerelyStartingWithExcludedPath_SetsEndUserIdTag(string path)
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Request.Path = path;
+        ctx.Request.Headers[UserActivityProcessor.PrincipalNameHeader] = "user@example.com";
+
+        var activity = new Activity("test");
+        ProcessorFor(ctx).OnEnd(activity);
+
+        Assert.Equal("user@example.com", activity.GetTagItem(UserActivityProcessor.EndUserIdTag));
+    }
+
+    [Fact]
+    public void EasyAuthExcludedPaths_MatchesPublicPathsInAppConfigBicep()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "BookTracker.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        var bicep = File.ReadAllText(Path.Combine(root.FullName, "infra", "modules", "app-config.bicep"));
+        var block = Regex.Match(bicep, @"var publicPaths = \[(?<body>.*?)\]", RegexOptions.Singleline);
+        Assert.True(block.Success);
+
+        var paths = Regex.Matches(block.Groups["body"].Value, "'(?<path>[^']+)'")
+            .Select(m => m.Groups["path"].Value)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal(paths.Order(), UserActivityProcessor.EasyAuthExcludedPaths.Order());
     }
 }
