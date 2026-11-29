@@ -124,6 +124,13 @@ body {
   min-width: 24px;
 }
 
+/* Every MudIconButton, Size.Small included, is held at the SC 2.5.8
+   minimum target, whatever its size or a dense layout would give it. */
+.mud-icon-button {
+  min-height: 24px;
+  min-width: 24px;
+}
+
 .bookshop #bookshop-tab-scan,
 .bookshop #bookshop-tab-author,
 .bookshop #bookshop-scan-toggle {

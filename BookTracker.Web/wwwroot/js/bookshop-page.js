@@ -249,7 +249,7 @@
                     <div class="text-muted small mt-2">ISBN: <span class="font-monospace">${esc(result.isbn)}</span></div>
                     <div class="mt-3">
                         <a href="/books/${encodeURIComponent(b.id)}" class="btn btn-outline-primary btn-sm"
-                           aria-label="Open ${esc(b.title || '(untitled)')} in app">Open in app <span aria-hidden="true">→</span></a>
+                           aria-label="Open in app: ${esc(b.title || '(untitled)')}">Open in app <span aria-hidden="true">→</span></a>
                     </div>
                 </div>
             </div>`;
@@ -341,7 +341,7 @@
                         <div class="small mt-1">${ratingHtml}${statusBadge}</div>
                         <a href="/books/${encodeURIComponent(b.id)}"
                            class="btn btn-outline-primary btn-sm mt-2"
-                           aria-label="Open ${esc(b.title || '(untitled)')} in app">Open in app <span aria-hidden="true">→</span></a>
+                           aria-label="Open in app: ${esc(b.title || '(untitled)')}">Open in app <span aria-hidden="true">→</span></a>
                     </div>
                 </div>`;
         }).join('');

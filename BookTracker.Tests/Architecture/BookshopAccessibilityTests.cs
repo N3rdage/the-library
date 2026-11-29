@@ -66,7 +66,7 @@ public class BookshopAccessibilityTests
         Assert.Contains("'aria-selected'", js);
         Assert.Contains("tabIndex", js);
         Assert.Contains("'ArrowRight'", js);
-        Assert.Equal(2, Regex.Matches(js, "aria-label=\"Open \\$\\{esc\\(").Count);
+        Assert.Equal(2, Regex.Matches(js, "aria-label=\"Open in app: \\$\\{esc\\(").Count);
     }
 
     [Fact]
@@ -81,17 +81,11 @@ public class BookshopAccessibilityTests
     }
 
     [Fact]
-    public void RowActionIconButtons_KeepTheirDefaultSize()
+    public void Stylesheet_FloorsEveryIconButtonAtTheMinimumTarget()
     {
-        var offenders = new[] { "Components/Pages/Books/BulkAdd.razor", "Components/Shared/ReorderWorksDialog.razor" }
-            .Select(file => Path.Combine(Root, "BookTracker.Web", file))
-            .Where(file => Regex.IsMatch(File.ReadAllText(file), "<MudIconButton[^>]*Size=\"Size\\.Small\"", RegexOptions.Singleline))
-            .Select(file => Path.GetRelativePath(Root, file).Replace('\\', '/'))
-            .ToList();
+        var css = Read("BookTracker.Web", "wwwroot", "css", "site.css");
 
-        Assert.True(offenders.Count == 0,
-            "These row-action MudIconButtons keep their default size so the target stays above 24px:" + Environment.NewLine +
-            string.Join(Environment.NewLine, offenders));
+        Assert.Matches(@"(?m)^\.mud-icon-button\s*\{[^}]*min-height: 24px;[^}]*min-width: 24px;", css);
     }
 
     private static string RepoRoot()
