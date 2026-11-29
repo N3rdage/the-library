@@ -267,4 +267,54 @@ public class SynopsisTests
         Assert.Throws<DomainRuleException>(() => work.SuggestSynopsis(new string('x', SynopsisRules.MaxLength + 1)));
         Assert.Null(work.Synopsis);
     }
+
+    [Fact]
+    public void BookSuggestSynopsis_noSynopsis_isRecordedAsAi()
+    {
+        var book = new Book();
+
+        book.SuggestSynopsis(" The first three Discworld novels in one volume.\r\n ");
+
+        Assert.Equal("The first three Discworld novels in one volume.", book.Synopsis);
+        Assert.Equal(SynopsisSource.Ai, book.SynopsisSource);
+    }
+
+    [Theory]
+    [InlineData(SynopsisSource.OpenLibrary)]
+    [InlineData(SynopsisSource.GoogleBooks)]
+    [InlineData(SynopsisSource.Trove)]
+    [InlineData(SynopsisSource.Ai)]
+    [InlineData(SynopsisSource.Manual)]
+    public void BookSuggestSynopsis_existingSynopsis_isRefusedAndUnchanged(SynopsisSource existing)
+    {
+        var book = new Book();
+        book.SetSynopsis("Already here.", existing);
+
+        var ex = Assert.Throws<DomainRuleException>(() => book.SuggestSynopsis("Suggested."));
+
+        Assert.Equal("This book already has a synopsis.", ex.Message);
+        Assert.Equal("Already here.", book.Synopsis);
+        Assert.Equal(existing, book.SynopsisSource);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void BookSuggestSynopsis_blankText_isRefused(string text)
+    {
+        var book = new Book();
+
+        Assert.Throws<DomainRuleException>(() => book.SuggestSynopsis(text));
+        Assert.Null(book.Synopsis);
+        Assert.Equal(SynopsisSource.None, book.SynopsisSource);
+    }
+
+    [Fact]
+    public void BookSuggestSynopsis_overTheLimit_isRefused()
+    {
+        var book = new Book();
+
+        Assert.Throws<DomainRuleException>(() => book.SuggestSynopsis(new string('x', SynopsisRules.MaxLength + 1)));
+        Assert.Null(book.Synopsis);
+    }
 }

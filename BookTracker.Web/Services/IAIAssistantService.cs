@@ -73,6 +73,18 @@ public interface IAIAssistantService
     /// </summary>
     Task<SynopsisSuggestResult?> SuggestSynopsisAsync(SynopsisSuggestWork work, CancellationToken ct = default);
 
+    /// <summary>
+    /// Writes a short, plain, spoiler-free synopsis of a book with none that
+    /// says what is particular about the book as an object or collection (what
+    /// it gathers, why this edition or omnibus), not the story, from the
+    /// model's own knowledge and the facts the library holds (title, works with
+    /// their authors and years, series, publishers, formats), or says it does
+    /// not know the book, which the prompt prefers to a guess. The facts are
+    /// data, not instructions. No web search or tools. Returns null when the
+    /// model's answer is unusable.
+    /// </summary>
+    Task<SynopsisSuggestResult?> SuggestBookSynopsisAsync(BookSynopsisSuggestBook book, CancellationToken ct = default);
+
     /// <summary>Number of API calls made in this service instance's lifetime.</summary>
     int CallCount { get; }
 }

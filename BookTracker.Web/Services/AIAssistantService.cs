@@ -151,6 +151,14 @@ public class AnthropicAIAssistantService(
         return SharedParsers.ParseSynopsisSuggest(response.Message?.ToString() ?? "");
     }
 
+    public async Task<SynopsisSuggestResult?> SuggestBookSynopsisAsync(BookTracker.Application.Tidy.Synopsis.BookSynopsisSuggestBook book, CancellationToken ct = default)
+    {
+        var response = await CallWithSystemAsync(SharedParsers.BookSynopsisSuggestSystemPrompt,
+            SharedParsers.BuildBookSynopsisSuggestUserMessage(book),
+            options.FastModel, SharedParsers.SynopsisSuggestMaxTokens, "SuggestBookSynopsis", ct);
+        return SharedParsers.ParseSynopsisSuggest(response.Message?.ToString() ?? "");
+    }
+
     public async Task<GenreSuggestionResult> SuggestGenresAsync(
         string title, string author, string? subtitle,
         IReadOnlyList<string> currentGenres, CancellationToken ct = default)

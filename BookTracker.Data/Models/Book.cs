@@ -224,6 +224,20 @@ public class Book
         SetSynopsis(text, SynopsisSource.Manual);
     }
 
+    /// <summary>Fills an empty synopsis with one an AI wrote from its own
+    /// knowledge of the book, recorded as Ai. Throws when the Book already has
+    /// a synopsis, whatever its source, so catalogue, hand-typed or earlier AI
+    /// text is never overwritten, and when the text is blank; otherwise as
+    /// <see cref="SetSynopsis"/>.</summary>
+    public void SuggestSynopsis(string text)
+    {
+        if (Synopsis is not null || SynopsisSource != SynopsisSource.None)
+            throw new DomainRuleException("This book already has a synopsis.");
+        if (string.IsNullOrWhiteSpace(text))
+            throw new DomainRuleException("A suggested synopsis cannot be blank.");
+        SetSynopsis(text, SynopsisSource.Ai);
+    }
+
     /// <summary>Sets the default cover on its own — the cover mirror swapping an
     /// upstream URL for the blob URL, and a merge carrying the loser's cover to a
     /// coverless winner. Trims to null, as <see cref="UpdateDetails"/> does.</summary>
