@@ -341,6 +341,19 @@ No relation to any aggregate; not in the JSON snapshot. Never bumps `Book.Update
 
 ---
 
+## TidyRunExaminedBook
+
+One book a tidy-up run has examined, so a run picked up again skips exactly the books it has already examined.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `TidyRunId` | int (PK, FK → TidyRun) | Cascade on delete. |
+| `BookId` | int (PK) | No FK to `Book`, so the row outlives a deleted book. |
+
+No relation to any aggregate; not in the JSON snapshot. Never bumps `Book.UpdatedAt`.
+
+---
+
 ## TidyProposal
 
 One change the AI tidy-up suggests, waiting for a yes or no on `/tidy`.

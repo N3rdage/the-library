@@ -38,10 +38,13 @@ public class TidyRunnerTests
     {
         public List<int> Examined { get; } = [];
 
+        /// <summary>The list the next GetBookIdsAsync returns, for a test that
+        /// changes it between passes as the library would.</summary>
+        public IReadOnlyList<int> BookIds { get; set; } = Enumerable.Range(1, books).ToList();
+
         public TidyProposalKind Kind => TidyProposalKind.BookGenres;
 
-        public Task<IReadOnlyList<int>> GetBookIdsAsync(CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<int>>(Enumerable.Range(1, books).ToList());
+        public Task<IReadOnlyList<int>> GetBookIdsAsync(CancellationToken ct) => Task.FromResult(BookIds);
 
         public async Task<IReadOnlyList<NewTidyProposal>> ExamineAsync(int bookId, CancellationToken ct)
         {
@@ -248,5 +251,69 @@ public class TidyRunnerTests
         Assert.Equal([1, 2, 3, 3, 4, 5], strategy.Examined);
         var run = await LoadAsync(id);
         Assert.Equal((TidyRunState.Finished, 5), (run.State, run.BooksExamined));
+    }
+
+    [Theory]
+    // Book 1, ahead of the books not yet examined, was deleted.
+    [InlineData(new[] { 2, 3, 4, 5 }, new[] { 3, 4, 5 })]
+    // The list came back in another order.
+    [InlineData(new[] { 5, 4, 3, 2, 1 }, new[] { 5, 4, 3 })]
+    public async Task ResumedRun_afterTheListChanged_examinesEveryBookNotYetExamined_once(
+        int[] listOnResume, int[] examinedOnResume)
+    {
+        var id = await StartAsync();
+        var thrown = false;
+        var strategy = new FakeStrategy(_dispatcher, 5, onExamine: book =>
+        {
+            if (book != 3 || thrown) return Task.CompletedTask;
+            thrown = true;
+            throw new InvalidOperationException("The model answered nonsense.");
+        });
+        var dispatcher = new EndFailsOnceDispatcher(_dispatcher);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            TidyRunner.RunOnceAsync(dispatcher, [strategy], Prices, NullLogger.Instance, CancellationToken.None));
+        Assert.Equal([1, 2, 3], strategy.Examined);
+
+        strategy.BookIds = listOnResume;
+        strategy.Examined.Clear();
+        await TidyRunner.RunOnceAsync(dispatcher, [strategy], Prices, NullLogger.Instance, CancellationToken.None);
+
+        Assert.Equal(examinedOnResume, strategy.Examined);
+        var run = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Finished, 5), (run.State, run.BooksExamined));
+        await using var db = _factory.CreateDbContext();
+        var recorded = await db.TidyRunExaminedBooks.Where(e => e.TidyRunId == id).Select(e => e.BookId).OrderBy(b => b).ToListAsync();
+        Assert.Equal([1, 2, 3, 4, 5], recorded);
+    }
+
+    [Fact]
+    public async Task ResumedRun_skipsExactlyTheRecordedBooks()
+    {
+        var id = await StartAsync();
+        await _dispatcher.Send(new RecordTidyRunProgress(id, 2, 0m));
+        await _dispatcher.Send(new RecordTidyRunProgress(id, 4, 0m));
+        var strategy = new FakeStrategy(_dispatcher, 5);
+
+        await RunOnceAsync(strategy);
+
+        Assert.Equal([1, 3, 5], strategy.Examined);
+        var run = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Finished, 5), (run.State, run.BooksExamined));
+    }
+
+    [Fact]
+    public async Task ResumedRun_countsTheRecordedBooks_towardsTheBookLimit()
+    {
+        var id = await StartAsync(bookLimit: 3);
+        await _dispatcher.Send(new RecordTidyRunProgress(id, 2, 0m));
+        await _dispatcher.Send(new RecordTidyRunProgress(id, 4, 0m));
+        var strategy = new FakeStrategy(_dispatcher, 5);
+
+        await RunOnceAsync(strategy);
+
+        Assert.Equal([1], strategy.Examined);
+        var run = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Stopped, TidyRunner.BookLimitReached, 3), (run.State, run.StopReason, run.BooksExamined));
     }
 }

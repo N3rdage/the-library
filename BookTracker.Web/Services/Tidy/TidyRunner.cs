@@ -113,12 +113,17 @@ public sealed class TidyRunner(
         if (await FailedUnpricedAsync(dispatcher, run.Id, spend, ct)) return;
 
         // A run picked up again (a tick after an EndTidyRun that itself threw)
-        // already examined its first BooksExamined books, in the strategy's
-        // fixed order, so it carries on after them rather than redoing them
-        // and paying for their calls twice.
+        // has a record of every book it examined, so it skips exactly those
+        // rather than paying for their calls twice. The strategy rebuilds its
+        // list on every call, and the library may have changed since, so the
+        // record goes by id, never by position. Each book is added as it is
+        // taken, so an id the list repeats is examined once.
         var examined = run.BooksExamined;
-        foreach (var bookId in (await strategy.GetBookIdsAsync(ct)).Skip(run.BooksExamined))
+        var done = new HashSet<int>(await dispatcher.Query(new GetTidyRunExaminedBookIds(run.Id), ct));
+        foreach (var bookId in await strategy.GetBookIdsAsync(ct))
         {
+            if (!done.Add(bookId)) continue;
+
             var current = await dispatcher.Query(new GetRunningTidyRun(), ct);
             if (current?.Id != run.Id) return;
 
@@ -142,7 +147,7 @@ public sealed class TidyRunner(
 
             examined++;
             spend = await dispatcher.Query(new GetTidyRunSpend(run.Id, prices), ct);
-            await dispatcher.Send(new RecordTidyRunProgress(run.Id, examined, spend.SpentUsd), ct);
+            await dispatcher.Send(new RecordTidyRunProgress(run.Id, bookId, spend.SpentUsd), ct);
             if (await FailedUnpricedAsync(dispatcher, run.Id, spend, ct)) return;
         }
 
