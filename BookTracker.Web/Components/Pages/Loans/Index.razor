@@ -15,7 +15,7 @@
 <MudContainer MaxWidth="MaxWidth.Medium" Class="py-3">
 
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-3">
-        <MudText Typo="Typo.h4" Class="flex-grow-1">On loan</MudText>
+        <MudText Typo="Typo.h4" HtmlTag="h1" Class="flex-grow-1">On loan</MudText>
         <MudButton OnClick="OpenLendDialogAsync"
                    Disabled="@_dialogOpening"
                    Variant="Variant.Filled"
@@ -48,7 +48,7 @@
         {
             <MudPaper Elevation="1" Class="pa-3 mb-3">
                 <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mb-1">
-                    <MudText Typo="Typo.h6">@group.BorrowerName</MudText>
+                    <MudText Typo="Typo.h6" HtmlTag="h2">@group.BorrowerName</MudText>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@BookCountLabel(group.Loans.Count)</MudChip>
                     @if (group.Loans.Any(l => l.DueOn is not null))
                     {
@@ -120,7 +120,7 @@
     <MudExpansionPanels Elevation="1" Class="mt-4">
         <MudExpansionPanel @bind-Expanded:get="_historyOpen" @bind-Expanded:set="OnHistoryExpandedChanged">
             <TitleContent>
-                <MudText Typo="Typo.h6">History</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h2">History</MudText>
             </TitleContent>
             <ChildContent>
                 @if (!VM.HistoryLoaded)

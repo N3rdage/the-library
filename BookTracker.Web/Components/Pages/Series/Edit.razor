@@ -6,9 +6,20 @@
 
 <PageTitle>@(VM.IsNew ? "New series" : "Edit series") - Bookcase</PageTitle>
 
+<div class="d-flex align-items-center gap-2 mb-3">
+    <h1 class="mb-0">@(VM.NotFound ? "Series not found" : VM.IsNew ? "New series" : "Edit series")</h1>
+    @if (!VM.NotFound && VM.Input is not null)
+    {
+        <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline"
+                       Size="Size.Small"
+                       aria-label="Help"
+                       title="Help: series order"
+                       OnClick="ShowHelpAsync" />
+    }
+</div>
+
 @if (VM.NotFound)
 {
-    <h1 class="mb-3">Series not found</h1>
     <p>No series with ID @SeriesId exists.</p>
     <a href="/series" class="btn btn-outline-secondary">Back to series</a>
 }
@@ -22,15 +33,6 @@ else if (VM.Input is null)
 }
 else
 {
-    <div class="d-flex align-items-center gap-2 mb-3">
-        <h1 class="mb-0">@(VM.IsNew ? "New series" : "Edit series")</h1>
-        <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline"
-                       Size="Size.Small"
-                       aria-label="Help"
-                       title="Help: series order"
-                       OnClick="ShowHelpAsync" />
-    </div>
-
     @if (!string.IsNullOrEmpty(VM.SuccessMessage))
     {
         <div class="alert alert-success alert-dismissible fade show" role="alert">

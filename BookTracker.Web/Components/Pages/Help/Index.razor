@@ -3,13 +3,13 @@
 <PageTitle>Help - Bookcase</PageTitle>
 
 @* The app has <base href="/">, so every manual link is "manual#id", never a bare "#id". *@
-<MudText Typo="Typo.h4" Class="mb-2">Help</MudText>
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-2">Help</MudText>
 <MudText Class="mb-4">
     This page tells you where things are and what the main ideas mean.
     For the full details, read the <a href="manual">manual</a>.
 </MudText>
 
-<MudText Typo="Typo.h5" Class="mb-2">Where things are</MudText>
+<MudText Typo="Typo.h5" HtmlTag="h2" Class="mb-2">Where things are</MudText>
 <MudSimpleTable Dense="true" Class="mb-6" id="help-surfaces">
     <tbody>
         @foreach (var s in Surfaces)
@@ -22,7 +22,7 @@
     </tbody>
 </MudSimpleTable>
 
-<MudText Typo="Typo.h5" Class="mb-2">Key concepts</MudText>
+<MudText Typo="Typo.h5" HtmlTag="h2" Class="mb-2">Key concepts</MudText>
 <MudText Class="mb-2">The <a href="manual#key-concepts">manual</a> explains each of these in full.</MudText>
 <MudList T="string" Dense="true" id="help-concepts">
     @foreach (var c in Concepts)

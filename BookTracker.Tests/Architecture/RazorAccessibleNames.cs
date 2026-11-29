@@ -64,34 +64,90 @@ internal static class RazorAccessibleNames
         new($@"\s{Regex.Escape(name)}\s*=\s*(?:""[^""]*[^""\s][^""]*""|'[^']*[^'\s][^']*')",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static bool StartsTag(string text, int index, string tag) =>
+    internal static bool StartsTag(string text, int index, string tag) =>
         string.CompareOrdinal(text, index + 1, tag, 0, tag.Length) == 0
         && (index + 1 + tag.Length >= text.Length || IsTagNameEnd(text[index + 1 + tag.Length]));
 
     private static bool IsTagNameEnd(char c) => char.IsWhiteSpace(c) || c is '>' or '/';
 
     // Index just past the '>' that closes the element, skipping '>' inside
-    // double- or single-quoted values and the '=>' of lambdas.
-    private static int ElementEnd(string text, int from)
+    // quoted values and the '=>' of lambdas. Inside a value only the quote
+    // that opened it closes it (an apostrophe in a double-quoted value is
+    // literal, and the reverse), and an '@(...)' expression is skipped as C#
+    // so the string literals nested in it cannot end the value early.
+    internal static int ElementEnd(string text, int from)
     {
         var quote = '\0';
         for (var i = from; i < text.Length; i++)
         {
             var c = text[i];
-            if (quote == '\0' && c is '"' or '\'')
+            if (quote == '\0')
             {
-                quote = c;
+                if (c is '"' or '\'')
+                {
+                    quote = c;
+                }
+                else if (c == '>' && text[i - 1] != '=')
+                {
+                    return i + 1;
+                }
             }
             else if (c == quote)
             {
                 quote = '\0';
             }
-            else if (c == '>' && quote == '\0' && text[i - 1] != '=')
+            else if (c == '@' && i + 1 < text.Length && text[i + 1] == '(')
             {
-                return i + 1;
+                i = ExpressionEnd(text, i + 1);
             }
         }
 
         return text.Length;
+    }
+
+    // Index of the ')' that closes the '(' at openIndex, skipping C# string
+    // and character literals.
+    private static int ExpressionEnd(string text, int openIndex)
+    {
+        var depth = 0;
+        for (var i = openIndex; i < text.Length; i++)
+        {
+            switch (text[i])
+            {
+                case '(':
+                    depth++;
+                    break;
+                case ')':
+                    if (--depth == 0)
+                    {
+                        return i;
+                    }
+
+                    break;
+                case '"' or '\'':
+                    i = LiteralEnd(text, i);
+                    break;
+            }
+        }
+
+        return text.Length - 1;
+    }
+
+    private static int LiteralEnd(string text, int openIndex)
+    {
+        var quote = text[openIndex];
+        for (var i = openIndex + 1; i < text.Length; i++)
+        {
+            if (text[i] == '\\')
+            {
+                i++;
+            }
+            else if (text[i] == quote)
+            {
+                return i;
+            }
+        }
+
+        return text.Length - 1;
     }
 }

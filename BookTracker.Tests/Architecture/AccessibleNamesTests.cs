@@ -98,6 +98,28 @@ public class AccessibleNamesTests
     }
 
     [Fact]
+    public void ApostropheInANestedStringDoesNotRunPastTheEndOfTheTag()
+    {
+        const string razor = """
+            <MudIconButton Icon="x" aria-label="@($"Bob's")" />
+            <MudIconButton Icon="x" />
+            """;
+
+        Assert.Equal([(2, "MudIconButton")], RazorAccessibleNames.FindOffenders(razor));
+    }
+
+    [Fact]
+    public void ApostropheInADoubleQuotedValueIsLiteral()
+    {
+        const string razor = """
+            <MudIconButton Icon="x" aria-label="Bob's" />
+            <MudIconButton Icon="x" />
+            """;
+
+        Assert.Equal([(2, "MudIconButton")], RazorAccessibleNames.FindOffenders(razor));
+    }
+
+    [Fact]
     public void LambdaArrowInOnClickDoesNotEndTheElementEarly()
     {
         const string razor = """
