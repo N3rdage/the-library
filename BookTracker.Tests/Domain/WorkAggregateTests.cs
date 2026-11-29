@@ -98,7 +98,7 @@ public class WorkAggregateTests
     {
         var author = Author.Create("A");
         var editor = new WorkAuthor(Author.Create("E"), 3, AuthorRole.Editor);
-        var genre = new Genre { Id = 1, Name = "G" };
+        var genre = GenreWithId(1, "G");
 
         var work = new Work("  untrimmed  ", "  ", new DateOnly(1990, 1, 1), DatePrecision.Year,
             [new WorkAuthor(author, 0, AuthorRole.Author), editor], [genre]);
@@ -156,8 +156,8 @@ public class WorkAggregateTests
     [Fact]
     public void SetGenres_replacesTheCollection()
     {
-        var work = TestWorks.Work("T", genres: [new Genre { Id = 1, Name = "Old" }]);
-        var fantasy = new Genre { Id = 2, Name = "Fantasy" };
+        var work = TestWorks.Work("T", genres: [GenreWithId(1, "Old")]);
+        var fantasy = GenreWithId(2, "Fantasy");
         work.SetGenres([fantasy]);
         Assert.Same(fantasy, Assert.Single(work.Genres));
     }
@@ -165,10 +165,10 @@ public class WorkAggregateTests
     [Fact]
     public void AdoptGenresFrom_addsOnlyTheGenresThisWorkLacks()
     {
-        var fantasy = new Genre { Id = 1, Name = "Fantasy" };
-        var horror = new Genre { Id = 2, Name = "Horror" };
+        var fantasy = GenreWithId(1, "Fantasy");
+        var horror = GenreWithId(2, "Horror");
         var winner = TestWorks.Work("W", genres: [fantasy]);
-        var loser = TestWorks.Work("L", genres: [new Genre { Id = 1, Name = "Fantasy" }, horror]);
+        var loser = TestWorks.Work("L", genres: [GenreWithId(1, "Fantasy"), horror]);
 
         var added = winner.AdoptGenresFrom(loser);
 
@@ -264,5 +264,12 @@ public class WorkAggregateTests
         Assert.Single(work.WorkAuthors, wa => wa.Author == pohl && wa.Role == AuthorRole.Editor);
         Assert.Single(work.WorkAuthors, wa => wa.Author == pohl && wa.Role == AuthorRole.Translator);
         Assert.Single(work.WorkAuthors, wa => wa.Role == AuthorRole.Author); // just asimov, no dupe
+    }
+
+    private static Genre GenreWithId(int id, string name)
+    {
+        var genre = Genre.Create(name);
+        genre.Id = id;
+        return genre;
     }
 }

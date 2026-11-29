@@ -90,9 +90,9 @@ public class GetWorkForEditHandlerTests
         int workId, fantasyId, horrorId;
         using (var db = _factory.CreateDbContext())
         {
-            var fantasy = new Genre { Name = "Fantasy" };
-            var horror = new Genre { Name = "Horror" };
-            db.Genres.AddRange(fantasy, horror, new Genre { Name = "Unused" });
+            var fantasy = Genre.Create("Fantasy");
+            var horror = Genre.Create("Horror");
+            db.Genres.AddRange(fantasy, horror, Genre.Create("Unused"));
             var work = TestWorks.Work("w", Author.Create("a"), genres: [fantasy, horror]);
             db.Books.Add(TestBooks.Book("B", works: [work]));
             await db.SaveChangesAsync();

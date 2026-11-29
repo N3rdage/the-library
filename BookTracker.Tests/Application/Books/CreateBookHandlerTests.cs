@@ -153,7 +153,7 @@ public class CreateBookHandlerTests
         int sfId;
         await using (var db = _factory.CreateDbContext())
         {
-            var sf = new Genre { Name = "Science Fiction" };
+            var sf = Genre.Create("Science Fiction");
             db.Genres.Add(sf);
             await db.SaveChangesAsync();
             sfId = sf.Id;
@@ -178,8 +178,8 @@ public class CreateBookHandlerTests
         int sfId, horrorId;
         await using (var db = _factory.CreateDbContext())
         {
-            var sf = new Genre { Name = "Science Fiction" };
-            var horror = new Genre { Name = "Horror" };
+            var sf = Genre.Create("Science Fiction");
+            var horror = Genre.Create("Horror");
             db.Genres.AddRange(sf, horror);
             await db.SaveChangesAsync();
             sfId = sf.Id;
@@ -222,7 +222,7 @@ public class CreateBookHandlerTests
         int sfId;
         await using (var db = _factory.CreateDbContext())
         {
-            var sf = new Genre { Name = "Science Fiction" };
+            var sf = Genre.Create("Science Fiction");
             db.Genres.Add(sf);
             await db.SaveChangesAsync();
             sfId = sf.Id;
@@ -456,8 +456,8 @@ public class CreateBookHandlerTests
         int fantasyId, highFantasyId;
         await using (var seed = _factory.CreateDbContext())
         {
-            var fantasy = new Genre { Name = "Fantasy" };
-            var high = new Genre { Name = "High Fantasy", ParentGenre = fantasy };
+            var fantasy = Genre.Create("Fantasy");
+            var high = Genre.Create("High Fantasy", fantasy);
             seed.Genres.AddRange(fantasy, high);
             await seed.SaveChangesAsync();
             fantasyId = fantasy.Id;

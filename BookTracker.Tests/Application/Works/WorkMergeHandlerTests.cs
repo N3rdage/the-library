@@ -143,8 +143,8 @@ public class WorkMergeHandlerTests
     {
         using var db = _factory.CreateDbContext();
         var author = Author.Create("Shared");
-        var horror = new Genre { Name = "Horror" };
-        var fantasy = new Genre { Name = "Fantasy" };
+        var horror = Genre.Create("Horror");
+        var fantasy = Genre.Create("Fantasy");
         db.Genres.AddRange(horror, fantasy);
         await db.SaveChangesAsync();
 
@@ -215,9 +215,9 @@ public class WorkMergeHandlerTests
     {
         using var db = _factory.CreateDbContext();
         var author = Author.Create("Shared");
-        var horror = new Genre { Name = "Horror" };
-        var fantasy = new Genre { Name = "Fantasy" };
-        var mystery = new Genre { Name = "Mystery" };
+        var horror = Genre.Create("Horror");
+        var fantasy = Genre.Create("Fantasy");
+        var mystery = Genre.Create("Mystery");
         db.Genres.AddRange(horror, fantasy, mystery);
         await db.SaveChangesAsync();
 

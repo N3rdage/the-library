@@ -17,12 +17,12 @@ public class GetGenreOptionsHandlerTests
         int referenceId;
         using (var db = _factory.CreateDbContext())
         {
-            var reference = new Genre { Name = "Reference" };
+            var reference = Genre.Create("Reference");
             db.Genres.AddRange(
                 reference,
-                new Genre { Name = "Dictionaries", ParentGenre = reference },
-                new Genre { Name = "Atlases", ParentGenre = reference },
-                new Genre { Name = "Fantasy" });
+                Genre.Create("Dictionaries", reference),
+                Genre.Create("Atlases", reference),
+                Genre.Create("Fantasy"));
             await db.SaveChangesAsync();
             referenceId = reference.Id;
         }

@@ -24,8 +24,8 @@ public class BookListViewModelTests
         var christie = Author.Create("Agatha Christie");
         db.Authors.AddRange(bachman, christie);
 
-        var horror = new Genre { Name = "Horror" };
-        var mystery = new Genre { Name = "Mystery" };
+        var horror = Genre.Create("Horror");
+        var mystery = Genre.Create("Mystery");
         db.Genres.AddRange(horror, mystery);
 
         var poirot = TestSeries.Series("Hercule Poirot", SeriesType.Collection);
