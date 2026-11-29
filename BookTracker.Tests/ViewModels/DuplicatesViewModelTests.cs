@@ -358,7 +358,7 @@ public class DuplicatesViewModelTests
         Assert.StartsWith(
             "Keeps “Book 1”; its 1 edition and the other's 1 edition become one edition with 2 copies. 1 edition stays separate because it is a different printing.",
             text);
-        Assert.EndsWith("its notes, cover, rating and series fill any of those the kept book has blank.", text);
+        Assert.EndsWith("its notes, cover, synopsis, rating and series fill any of those the kept book has blank.", text);
     }
 
     [Fact]

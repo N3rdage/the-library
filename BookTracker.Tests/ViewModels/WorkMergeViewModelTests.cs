@@ -12,8 +12,24 @@ public class WorkMergeViewModelTests
 
     private WorkMergeViewModel CreateVm() => new(_dispatcher);
 
-    private static WorkMergeDetail Detail(int id, string title) =>
-        new(id, title, null, "A", null, [], 0, [], null);
+    private static WorkMergeDetail Detail(int id, string title, bool hasSynopsis = false) =>
+        new(id, title, null, "A", null, [], 0, [], null, hasSynopsis);
+
+    [Fact]
+    public async Task EnrichmentHints_mentions_synopsis_only_when_loser_has_one_and_winner_does_not()
+    {
+        _dispatcher.Query(Arg.Any<GetWorkMergePreview>(), Arg.Any<CancellationToken>())
+            .Returns(new WorkMergeLoadResult(Detail(1, "A"), Detail(2, "B", hasSynopsis: true), null, 0));
+
+        var vm = CreateVm();
+        await vm.LoadAsync(1, 2);
+
+        vm.SelectedWinnerId = 1;
+        Assert.Equal(["Synopsis"], vm.EnrichmentHints);
+
+        vm.SelectedWinnerId = 2;
+        Assert.Empty(vm.EnrichmentHints);
+    }
 
     [Fact]
     public async Task LoadAsync_populates_details_and_shared_book_count()

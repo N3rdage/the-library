@@ -81,6 +81,30 @@ public class SynopsisTests
     }
 
     [Fact]
+    public void SetSynopsis_normalisesLineEndingsToLf()
+    {
+        var book = new Book();
+
+        book.SetSynopsis("  First.\r\n\r\nSecond.\rThird.  ", SynopsisSource.GoogleBooks);
+
+        Assert.Equal("First.\n\nSecond.\nThird.", book.Synopsis);
+    }
+
+    [Theory]
+    [InlineData("One.\r\nTwo.", "One.\nTwo.")]
+    [InlineData("One.\rTwo.", "One.\nTwo.")]
+    [InlineData("One.\nTwo.", "One.\r\nTwo.")]
+    public void ReviseSynopsis_sameTextWithOtherLineEndings_keepsSource(string stored, string sent)
+    {
+        var book = new Book();
+        book.SetSynopsis(stored, SynopsisSource.OpenLibrary);
+
+        book.ReviseSynopsis(sent);
+
+        Assert.Equal(SynopsisSource.OpenLibrary, book.SynopsisSource);
+    }
+
+    [Fact]
     public void ReviseSynopsis_caseChange_isAnEdit()
     {
         var book = new Book();

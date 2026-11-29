@@ -63,6 +63,10 @@ public class WorkMergeViewModel(IDispatcher dispatcher) : DispatchingViewModel
         {
             hints.Add($"Subtitle \"{loser.Subtitle}\"");
         }
+        if (!winner.HasSynopsis && loser.HasSynopsis)
+        {
+            hints.Add("Synopsis");
+        }
         if (!winner.FirstPublishedYear.HasValue && loser.FirstPublishedYear.HasValue)
         {
             hints.Add($"First-published year {loser.FirstPublishedYear}");
