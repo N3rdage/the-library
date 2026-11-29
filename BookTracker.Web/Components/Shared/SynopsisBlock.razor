@@ -1,11 +1,16 @@
 @* A synopsis as plain text with its paragraph breaks kept (pre-line, never
-   markup), and where it came from as a small caption. Renders nothing when
-   there is no synopsis, so a page never shows an empty box. *@
+   markup), an optional small label above it, and where it came from as a
+   small caption. Renders nothing when there is no synopsis, so a page never
+   shows an empty box. *@
 @using BookTracker.Application.Books
 
 @if (Synopsis is not null)
 {
     <div class="synopsis" data-testid="synopsis">
+        @if (Label is not null)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="synopsis-label">@Label</MudText>
+        }
         <MudText Typo="Typo.body2" Style="white-space: pre-line; overflow-wrap: anywhere;">@Synopsis.Text</MudText>
         @if (Synopsis.Source.Caption() is { } caption)
         {
@@ -16,4 +21,5 @@
 
 @code {
     [Parameter, EditorRequired] public SynopsisDetail? Synopsis { get; set; }
+    [Parameter] public string? Label { get; set; }
 }

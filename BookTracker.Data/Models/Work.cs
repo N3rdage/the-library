@@ -166,9 +166,9 @@ public class Work
 
     /// <summary>Fills this Work's empty fields from <paramref name="other"/>
     /// without overwriting any value this Work already has: the subtitle, and
-    /// the first-published date and its precision as a pair. Values are copied
-    /// as stored. Returns how many of those two were filled (a work merge, where
-    /// this Work is the winner).</summary>
+    /// the first-published date and its precision as a pair, and the synopsis
+    /// and its source as a pair. Values are copied as stored. Returns how many
+    /// of those three were filled (a work merge, where this Work is the winner).</summary>
     public int FillBlanksFrom(Work other)
     {
         var filled = 0;
@@ -183,6 +183,13 @@ public class Work
         {
             FirstPublishedDate = other.FirstPublishedDate;
             FirstPublishedDatePrecision = other.FirstPublishedDatePrecision;
+            filled++;
+        }
+
+        if (Synopsis is null && other.Synopsis is not null)
+        {
+            Synopsis = other.Synopsis;
+            SynopsisSource = other.SynopsisSource;
             filled++;
         }
 

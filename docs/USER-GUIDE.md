@@ -287,7 +287,7 @@ The header shows the cover, title, subtitle and author. For a compendium it read
 
 ### Works
 
-A single-Work book shows a **Details** card with its synopsis (the book's own, or else the Work's), first-published date, series (with position), genres, and **Notes**. A multi-Work book shows **Works in this book** instead, with the book's own synopsis at the top. A small caption under a synopsis says where it came from, such as "Typed by you" or "From Open Library"; nothing is shown when there is no synopsis.
+A single-Work book shows a **Details** card with its synopsis (the book's own, then the Work's; when both are there, the book's is headed "About this book"), first-published date, series (with position), genres, and **Notes**. A multi-Work book shows **Works in this book** instead, with the book's own synopsis at the top. A small caption under a synopsis says where it came from, such as "Typed by you" or "From Open Library"; nothing is shown when there is no synopsis.
 
 - **Notes** is a text box that saves by itself shortly after you stop typing, or when you leave the box. The label beside it shows saving, unsaved or saved.
 - Each Work expands to show its subtitle, date, genres and synopsis, with **Edit work** and **Remove from book**. Remove is offered only when the book has more than one Work. A Work that is in no other book is deleted when removed.

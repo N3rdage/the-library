@@ -13,9 +13,9 @@ using BooksDetail = BookTracker.Web.Components.Pages.Books.Detail;
 
 namespace BookTracker.Tests.Components;
 
-// The synopsis on the book page: the book's own, a single-work book falling back
-// to its work's, each work's with its work, the source as a caption, plain text
-// only, and no box at all when there is nothing to show.
+// The synopsis on the book page: the book's own and each work's with its work
+// (a single-work book shows the book's first, labelled when both show), the
+// source as a caption, plain text only, and no box when there is nothing to show.
 [Trait("Category", TestCategories.Component)]
 public class BookDetailSynopsisTests : ComponentTestBase
 {
@@ -57,16 +57,30 @@ public class BookDetailSynopsisTests : ComponentTestBase
 
         Assert.Equal(["Fog."], Synopses(cut));
         Assert.Equal("From Open Library", cut.Find("[data-testid=synopsis-source]").TextContent);
+        Assert.Empty(cut.FindAll("[data-testid=synopsis-label]"));
     }
 
     [Fact]
-    public void SingleWork_withItsOwn_showsTheBooksSynopsis()
+    public void SingleWork_withBoth_showsTheBooksLabelledFirst_thenTheWorks_eachWithItsSource()
     {
         var cut = RenderDetail(new SynopsisDetail("The book.", SynopsisSource.Manual),
             Work(1, "The Mist", new SynopsisDetail("The work.", SynopsisSource.Ai)));
 
+        Assert.Equal(["The book.", "The work."], Synopses(cut));
+        Assert.Equal(["Typed by you", "Written by AI"],
+            cut.FindAll("[data-testid=synopsis-source]").Select(e => e.TextContent));
+        var label = Assert.Single(cut.FindAll("[data-testid=synopsis-label]"));
+        Assert.Equal("About this book", label.TextContent);
+        Assert.Same(cut.FindAll("[data-testid=synopsis]")[0], label.Closest("[data-testid=synopsis]"));
+    }
+
+    [Fact]
+    public void SingleWork_withOnlyItsOwn_showsTheBooksSynopsis_unlabelled()
+    {
+        var cut = RenderDetail(new SynopsisDetail("The book.", SynopsisSource.Manual), Work(1, "The Mist"));
+
         Assert.Equal(["The book."], Synopses(cut));
-        Assert.Equal("Typed by you", cut.Find("[data-testid=synopsis-source]").TextContent);
+        Assert.Empty(cut.FindAll("[data-testid=synopsis-label]"));
     }
 
     [Fact]

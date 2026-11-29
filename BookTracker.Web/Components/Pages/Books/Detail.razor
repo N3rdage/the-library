@@ -208,7 +208,11 @@
                 </MudCardHeader>
                 <MudCardContent>
                     <MudStack Spacing="2">
-                        <SynopsisBlock Synopsis="VM.BookSynopsis" />
+                        @* The book's own synopsis first, then the work's. The book's
+                           is labelled only when both show, to tell them apart. *@
+                        <SynopsisBlock Synopsis="book.Synopsis"
+                                       Label="@(primary.Synopsis is null ? null : "About this book")" />
+                        <SynopsisBlock Synopsis="primary.Synopsis" />
                         @if (!string.IsNullOrEmpty(primary.FirstPublishedDisplay))
                         {
                             <FieldRow Label="First published" Value="@primary.FirstPublishedDisplay" />
@@ -283,7 +287,7 @@
                                       Class="mb-2" />
                     }
 
-                    @if (VM.BookSynopsis is { } bookSynopsis)
+                    @if (book.Synopsis is { } bookSynopsis)
                     {
                         <div class="mb-3">
                             <SynopsisBlock Synopsis="bookSynopsis" />
