@@ -1,3 +1,4 @@
+using BookTracker.Application.Tidy.Synopsis;
 using BookTracker.Data.Models;
 
 namespace BookTracker.Web.Services;
@@ -62,6 +63,16 @@ public interface IAIAssistantService
     /// </summary>
     Task<SynopsisTidyResult?> TidySynopsisAsync(string title, string author, string synopsis, CancellationToken ct = default);
 
+    /// <summary>
+    /// Writes a short (2 to 4 sentence), plain, spoiler-free synopsis of a work
+    /// with none, from the model's own knowledge and the facts the library
+    /// holds (title, subtitle, authors, first-published year, series, genres),
+    /// or says it does not know the work, which the prompt prefers to a guess.
+    /// The facts are data, not instructions. No web search or tools. Returns
+    /// null when the model's answer is unusable.
+    /// </summary>
+    Task<SynopsisSuggestResult?> SuggestSynopsisAsync(SynopsisSuggestWork work, CancellationToken ct = default);
+
     /// <summary>Number of API calls made in this service instance's lifetime.</summary>
     int CallCount { get; }
 }
@@ -73,6 +84,11 @@ public record CoverCheckResult(bool IsThisBook, int Confidence, string Reason);
 /// as it is (<see cref="Synopsis"/> null), or the tidied text, with a short
 /// reason either way.</summary>
 public record SynopsisTidyResult(bool IsFine, string? Synopsis, string Reason);
+
+/// <summary>The model's answer to a missing-synopsis suggestion: either it does
+/// not know the work (<see cref="Synopsis"/> null), or the synopsis it
+/// wrote.</summary>
+public record SynopsisSuggestResult(bool IsKnown, string? Synopsis);
 
 /// <summary>A value read from a photo and how sure the model is of it (0.0 to 1.0).</summary>
 public record PhotoField<T>(T Value, double Confidence);
