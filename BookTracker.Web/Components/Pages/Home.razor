@@ -119,10 +119,11 @@
         @* Loans with a return date, soonest first; open-ended loans are a count.
            The calendar links are plain downloads (the download attribute keeps
            Blazor's router from intercepting them). *@
+        <section aria-labelledby="home-due-back-heading">
         <MudCard Elevation="2" Class="mb-4">
             <MudCardHeader>
                 <CardHeaderContent>
-                    <MudText Typo="Typo.h6" HtmlTag="h2">Due back</MudText>
+                    <MudText Typo="Typo.h6" HtmlTag="h2" id="home-due-back-heading">Due back</MudText>
                 </CardHeaderContent>
                 <CardHeaderActions>
                     <MudLink Href="/loans" Typo="Typo.body2">See all</MudLink>
@@ -158,14 +159,16 @@
                 </MudStack>
             </MudCardContent>
         </MudCard>
+        </section>
     }
 
     <MudGrid Spacing="4">
         <MudItem xs="12" md="6">
+            <section aria-labelledby="home-top-authors-heading" class="h-100">
             <MudCard Elevation="2" Class="h-100">
                 <MudCardHeader>
                     <CardHeaderContent>
-                        <MudText Typo="Typo.h6" HtmlTag="h2">Top 10 authors</MudText>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" id="home-top-authors-heading">Top 10 authors</MudText>
                     </CardHeaderContent>
                 </MudCardHeader>
                 <MudCardContent>
@@ -193,12 +196,14 @@
                     }
                 </MudCardContent>
             </MudCard>
+            </section>
         </MudItem>
         <MudItem xs="12" md="6">
+            <section aria-labelledby="home-top-genres-heading" class="h-100">
             <MudCard Elevation="2" Class="h-100">
                 <MudCardHeader>
                     <CardHeaderContent>
-                        <MudText Typo="Typo.h6" HtmlTag="h2">Top 10 genres</MudText>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" id="home-top-genres-heading">Top 10 genres</MudText>
                     </CardHeaderContent>
                 </MudCardHeader>
                 <MudCardContent>
@@ -224,6 +229,7 @@
                     }
                 </MudCardContent>
             </MudCard>
+            </section>
         </MudItem>
     </MudGrid>
 
