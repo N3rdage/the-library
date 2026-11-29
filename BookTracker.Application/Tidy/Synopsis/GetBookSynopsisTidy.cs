@@ -6,7 +6,7 @@ namespace BookTracker.Application.Tidy.Synopsis;
 
 /// <summary>One book as the synopsis tidy-up examines it: its title and lead
 /// author, and, in the book's work order, its works whose synopsis is from a
-/// catalogue and whose lowest live book id is this book's (see
+/// catalogue, that have no waiting or rejected synopsis-tidy proposal, and whose lowest live book id is this book's (see
 /// <see cref="GetSynopsisTidyCandidates"/>). Null when the book is gone.</summary>
 public sealed record GetBookSynopsisTidy(int BookId) : IQuery<BookSynopsisTidy?>;
 
@@ -34,6 +34,9 @@ public sealed class GetBookSynopsisTidyHandler(IDbContextFactory<BookTrackerDbCo
                 && (bw.Work.SynopsisSource == SynopsisSource.OpenLibrary
                     || bw.Work.SynopsisSource == SynopsisSource.GoogleBooks
                     || bw.Work.SynopsisSource == SynopsisSource.Trove))
+            .Where(bw => !db.TidyProposals.Any(p => p.Kind == TidyProposalKind.WorkSynopsisTidy
+                && p.SubjectKey == "work:" + bw.WorkId
+                && (p.State == TidyProposalState.Waiting || p.State == TidyProposalState.Rejected)))
             .OrderBy(bw => bw.Order).ThenBy(bw => bw.WorkId)
             .Select(bw => new BookSynopsisTidyWork(
                 bw.WorkId,

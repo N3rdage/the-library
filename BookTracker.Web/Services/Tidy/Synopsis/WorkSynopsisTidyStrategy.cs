@@ -9,7 +9,10 @@ namespace BookTracker.Web.Services.Tidy.Synopsis;
 /// The <see cref="TidyProposalKind.WorkSynopsisTidy"/> strategy: for a work
 /// whose catalogue synopsis looks messy, asks the AI for a lightly edited,
 /// short, clean, spoiler-free version and proposes it with the text it
-/// replaces. Hand-typed (Manual) and AI text is never looked at.
+/// replaces. Hand-typed (Manual) and AI text is never looked at, and neither is
+/// a work that already has a waiting proposal or a rejected one while its
+/// synopsis is still from a catalogue (the queries leave it out, so a rejected
+/// suggestion is not paid for again).
 ///
 /// Order: the first live book (lowest id) of each work
 /// <see cref="GetSynopsisTidyCandidates"/> returns whose text

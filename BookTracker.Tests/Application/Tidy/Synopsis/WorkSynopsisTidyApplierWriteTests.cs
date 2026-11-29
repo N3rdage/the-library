@@ -133,6 +133,47 @@ public class WorkSynopsisTidyApplierWriteTests
         Assert.DoesNotContain(candidates, c => c.WorkId == manual || c.WorkId == none || c.WorkId == deleted);
     }
 
+    private async Task RejectAsync(int proposalId)
+    {
+        await using var db = _factory.CreateDbContext();
+        var proposal = await db.TidyProposals.SingleAsync(p => p.Id == proposalId);
+        proposal.Reject(DateTime.UtcNow);
+        await db.SaveChangesAsync();
+    }
+
+    [Theory]
+    [InlineData(false, "9780575041800")]
+    [InlineData(true, "9780575041817")]
+    public async Task ProposedWork_isNotACandidateInEitherQuery(bool rejected, string isbn)
+    {
+        var (bookId, workId) = await SeedBookAsync("Mort", isbn);
+        var proposalId = await SeedProposalAsync(workId);
+        if (rejected) await RejectAsync(proposalId);
+
+        var candidates = await new GetSynopsisTidyCandidatesHandler(_factory).HandleAsync(new GetSynopsisTidyCandidates());
+        var book = await new GetBookSynopsisTidyHandler(_factory).HandleAsync(new GetBookSynopsisTidy(bookId));
+
+        Assert.DoesNotContain(candidates, c => c.WorkId == workId);
+        Assert.NotNull(book);
+        Assert.Empty(book.Works);
+    }
+
+    [Fact]
+    public async Task WorkWithoutAProposal_isStillACandidateInBothQueries()
+    {
+        var (bookId, workId) = await SeedBookAsync("Mort", "9780575041824");
+        var (_, otherWorkId) = await SeedBookAsync("Eric", "9780575041831");
+        await SeedProposalAsync(otherWorkId);
+
+        var candidates = await new GetSynopsisTidyCandidatesHandler(_factory).HandleAsync(new GetSynopsisTidyCandidates());
+        var book = await new GetBookSynopsisTidyHandler(_factory).HandleAsync(new GetBookSynopsisTidy(bookId));
+
+        Assert.Contains(candidates, c => c.WorkId == workId);
+        Assert.DoesNotContain(candidates, c => c.WorkId == otherWorkId);
+        Assert.NotNull(book);
+        Assert.Equal(workId, Assert.Single(book.Works).WorkId);
+    }
+
     [Fact]
     public async Task BookQuery_listsOnlyCatalogueWorksWhoseFirstBookItIs()
     {
