@@ -247,6 +247,7 @@ public static class ProgramSetup
         builder.Services.AddTidyStrategy<MissingWorksTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.MissingWorks);
         builder.Services.AddTidyStrategy<CoverTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.Cover);
         builder.Services.AddTidyStrategy<WorkSynopsisLookupTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisLookup);
+        builder.Services.AddTidyStrategy<WorkSynopsisTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisTidy);
 
         // The clock ViewModels take "today" from LoanDates.Today; tests pin it.
         builder.Services.AddSingleton(TimeProvider.System);

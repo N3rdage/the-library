@@ -166,4 +166,55 @@ public class SynopsisTests
         Assert.Throws<DomainRuleException>(() => work.FillSynopsisFromCatalogue("Text.", source));
         Assert.Null(work.Synopsis);
     }
+
+    [Theory]
+    [InlineData(SynopsisSource.OpenLibrary)]
+    [InlineData(SynopsisSource.GoogleBooks)]
+    [InlineData(SynopsisSource.Trove)]
+    public void TidySynopsis_catalogueText_becomesAi(SynopsisSource existing)
+    {
+        var work = NewWork();
+        work.SetSynopsis("\"A triumph!\" Death takes an apprentice.", existing);
+
+        work.TidySynopsis(" Death takes an apprentice.\r\n ");
+
+        Assert.Equal("Death takes an apprentice.", work.Synopsis);
+        Assert.Equal(SynopsisSource.Ai, work.SynopsisSource);
+    }
+
+    [Theory]
+    [InlineData(SynopsisSource.Manual)]
+    [InlineData(SynopsisSource.Ai)]
+    public void TidySynopsis_handTypedOrAiText_isRefused(SynopsisSource existing)
+    {
+        var work = NewWork();
+        work.SetSynopsis("Mine.", existing);
+
+        var ex = Assert.Throws<DomainRuleException>(() => work.TidySynopsis("Tidied."));
+
+        Assert.Equal("Only a synopsis from Open Library, Google Books or Trove can be tidied.", ex.Message);
+        Assert.Equal("Mine.", work.Synopsis);
+        Assert.Equal(existing, work.SynopsisSource);
+    }
+
+    [Fact]
+    public void TidySynopsis_noSynopsis_isRefused()
+    {
+        var work = NewWork();
+
+        Assert.Throws<DomainRuleException>(() => work.TidySynopsis("Tidied."));
+        Assert.Null(work.Synopsis);
+        Assert.Equal(SynopsisSource.None, work.SynopsisSource);
+    }
+
+    [Fact]
+    public void TidySynopsis_blankText_isRefusedAndUnchanged()
+    {
+        var work = NewWork();
+        work.SetSynopsis("Catalogue.", SynopsisSource.Trove);
+
+        Assert.Throws<DomainRuleException>(() => work.TidySynopsis("  "));
+        Assert.Equal("Catalogue.", work.Synopsis);
+        Assert.Equal(SynopsisSource.Trove, work.SynopsisSource);
+    }
 }
