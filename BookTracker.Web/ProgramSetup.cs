@@ -7,6 +7,7 @@ using BookTracker.Web.Services;
 
 using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Services.Tidy;
+using BookTracker.Web.Services.Tidy.Genres;
 using BookTracker.Web.Telemetry;
 using BookTracker.Web.ViewModels;
 using Microsoft.AspNetCore.HttpsPolicy;
@@ -233,8 +234,10 @@ public static class ProgramSetup
 
         // AI tidy-up runs, one at a time, carried out by the ITidyStrategy for
         // the run's kind. Strategies register as Scoped ITidyStrategy, one per
-        // kind; /tidy offers only the kinds that have one.
+        // kind, through AddTidyStrategy, which also records the kind for /tidy
+        // to offer without building the strategy.
         builder.Services.AddHostedService<TidyRunner>();
+        builder.Services.AddTidyStrategy<BookGenresTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.BookGenres);
 
         // The clock ViewModels take "today" from LoanDates.Today; tests pin it.
         builder.Services.AddSingleton(TimeProvider.System);

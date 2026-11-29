@@ -16,7 +16,7 @@ namespace BookTracker.Web.ViewModels;
 // started under a dollar and a book limit, a running one can be stopped, and
 // the history shows each run's state, progress and spend. The page refreshes
 // the runs while one is running and reloads the proposals when it ends.
-public class TidyViewModel(IDispatcher dispatcher, IEnumerable<ITidyStrategy> strategies) : DispatchingViewModel
+public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegistration> strategies) : DispatchingViewModel
 {
     /// <summary>The book limit offered for a kind's first run: a pilot.</summary>
     public const int PilotBookLimit = 50;
