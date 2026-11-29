@@ -117,8 +117,8 @@ CoverImageHash
     same-image check; bookkeeping outside every aggregate, swept on a run start.
 
 GenreSeed (BookTracker.Data/Migrations/Seeds/GenreSeed.cs)
-  The starting genre list the 2026-04-14 migration inserted; kept only so
-  that migration compiles. The database owns the genre list.
+  The genre list the 2026-04-14 migration inserts into a fresh database;
+  frozen, used only by that migration. The database owns the genre list.
 ```
 
 Key design decisions:

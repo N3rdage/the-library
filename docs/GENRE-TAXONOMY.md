@@ -8,7 +8,7 @@ For the field-level details of the `Genre` entity (uniqueness, hierarchy mechani
 
 ## The database is the list
 
-The `Genres` table is the genre list. A fresh database gets the starting list by running the migrations, and the list can then change in the database; an in-app genres page to add, rename, merge and delete genres is planned. This document describes the starting list, and the database may differ. The list as it stood before the first genre migration is kept in [`BookTracker.Data/Migrations/Seeds/GenreSeed.cs`](../BookTracker.Data/Migrations/Seeds/GenreSeed.cs) only so that migration compiles; it is never edited.
+The `Genres` table is the genre list. A fresh database gets the starting list by running the migrations, and the list can then change in the database; an in-app genres page to add, rename, merge and delete genres is planned. This document describes the starting list, and the database may differ. [`BookTracker.Data/Migrations/Seeds/GenreSeed.cs`](../BookTracker.Data/Migrations/Seeds/GenreSeed.cs) is the list the `20260414111237_AddGenreHierarchyAndSeed` migration inserts into a fresh database; it exists only for that migration and is never edited.
 
 Branch reference: [fictionary.co/journal/book-genres](https://fictionary.co/journal/book-genres/) — the structural inspiration for the fiction branches.
 

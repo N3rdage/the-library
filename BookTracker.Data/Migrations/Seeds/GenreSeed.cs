@@ -1,8 +1,9 @@
 namespace BookTracker.Data.Migrations.Seeds;
 
-// The starting genre list that the 2026-04-14 migration inserted. It is kept
-// only so that merged migration compiles; never edit it. The database owns the
-// genre list.
+// The genre list that the 2026-04-14 migration (AddGenreHierarchyAndSeed)
+// inserts into a fresh database. It exists only for that merged migration;
+// never edit it, because an edit would change what a fresh database starts
+// with. The database owns the genre list.
 public static class GenreSeed
 {
     public record Entry(string Name, string? ParentName);
