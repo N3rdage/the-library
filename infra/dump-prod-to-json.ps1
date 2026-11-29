@@ -73,6 +73,7 @@ foreach ($m in $required) {
     }
     Import-Module $m -ErrorAction Stop | Out-Null
 }
+Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
 
 Write-Host "Connecting to Azure ($TenantId / $SubscriptionId)..."
 Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
@@ -92,12 +93,13 @@ Write-Host "Prod SQL: $sqlServerFqdn / $ProdDatabaseName"
 
 # ---- Open temp firewall for caller's IP -------------------------------------
 $publicAccessWas = (Get-AzSqlServer -ResourceGroupName $ResourceGroupName -ServerName $sqlServerName).PublicNetworkAccess
+# Checked before the server's public access or firewall changes.
+$myIp = Get-PublicIpv4Address
 if ($publicAccessWas -ne 'Enabled') {
     Write-Host "Temporarily enabling SQL public network access..."
     Set-AzSqlServer -ResourceGroupName $ResourceGroupName -ServerName $sqlServerName -PublicNetworkAccess 'Enabled' | Out-Null
 }
 
-$myIp = (Invoke-RestMethod -Uri 'https://api.ipify.org' -TimeoutSec 10).Trim()
 $tempRuleName = "dump-$([guid]::NewGuid().ToString('N').Substring(0,8))"
 Write-Host "Adding temp firewall rule for $myIp ($tempRuleName)..."
 New-AzSqlServerFirewallRule `
