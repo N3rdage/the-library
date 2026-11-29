@@ -770,6 +770,11 @@
             Snackbar.Add($"Book saved, but the cover photo didn't upload: {VM.CoverUploadError}", Severity.Warning);
         }
 
+        if (VM.WishlistMessage is not null)
+        {
+            Snackbar.Add(VM.WishlistMessage, Severity.Info);
+        }
+
         if (addAnother)
         {
             ResetForNextBook();

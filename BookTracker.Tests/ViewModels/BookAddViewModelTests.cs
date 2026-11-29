@@ -1,6 +1,7 @@
 using BookTracker.Application;
 using BookTracker.Application.Books;
 using BookTracker.Application.Series;
+using BookTracker.Application.Wishlist;
 using BookTracker.Application.Works;
 using BookTracker.Data;
 using BookTracker.Data.Models;
@@ -45,6 +46,8 @@ public class BookAddViewModelTests
         // of a later EnsureSeries setup call would otherwise hit this stub.
         _dispatcher.Send(Arg.Is<CreateBook>(c => c != null), Arg.Any<CancellationToken>())
             .Returns(NewBookId);
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .Returns(WishlistHitResult.NoMatch);
     }
 
     private BookAddViewModel CreateVm() =>
@@ -281,6 +284,80 @@ public class BookAddViewModelTests
         vm.EditionInput.CoverUrl = "https://covers.example.org/mort.jpg";
         vm.CoverPhoto = new CoverPhoto([1, 2, 3], "image/jpeg");
         return vm;
+    }
+
+    private BookAddViewModel CreateSavableVm()
+    {
+        var vm = CreateVm();
+        vm.BookInput.Title = "Mort";
+        vm.WorkInput.Authors = ["Terry Pratchett"];
+        vm.EditionInput.Isbn = "9780552131063";
+        return vm;
+    }
+
+    [Fact]
+    public async Task SaveAsync_ResolvesTheWishlistWithTheEditionIsbn_AndExposesTheMessage()
+    {
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistHitResult(WishlistHitOutcome.Resolved, "Mort", 1));
+        var vm = CreateSavableVm();
+
+        var bookId = await vm.SaveAsync(selectedGenreIds: []);
+
+        Assert.Equal(NewBookId, bookId);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<ResolveWishlistHit>(c => c!.Isbn == "9780552131063"), Arg.Any<CancellationToken>());
+        Assert.Equal("Removed \"Mort\" from your wishlist: you now own it.", vm.WishlistMessage);
+    }
+
+    [Fact]
+    public async Task SaveAsync_AmbiguousWishlistMatch_ExposesTheCheckYourWishlistMessage()
+    {
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistHitResult(WishlistHitOutcome.Ambiguous, null, 2));
+        var vm = CreateSavableVm();
+
+        await vm.SaveAsync(selectedGenreIds: []);
+
+        Assert.Equal("This ISBN matches 2 wishlist items, so none was removed. Check your wishlist.", vm.WishlistMessage);
+    }
+
+    [Fact]
+    public async Task SaveAsync_NoWishlistMatch_HasNoMessage()
+    {
+        var vm = CreateSavableVm();
+
+        await vm.SaveAsync(selectedGenreIds: []);
+
+        Assert.Null(vm.WishlistMessage);
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhenTheSaveFails_DoesNotResolveTheWishlist()
+    {
+        _dispatcher.Send(Arg.Is<CreateBook>(c => c != null), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new DomainRuleException("nope"));
+        var vm = CreateSavableVm();
+
+        var bookId = await vm.SaveAsync(selectedGenreIds: []);
+
+        Assert.Null(bookId);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>());
+        Assert.Null(vm.WishlistMessage);
+    }
+
+    [Fact]
+    public async Task SaveAsync_WhenResolvingTheWishlistThrows_StillReportsTheBookSaved()
+    {
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("boom"));
+        var vm = CreateSavableVm();
+
+        var bookId = await vm.SaveAsync(selectedGenreIds: []);
+
+        Assert.Equal(NewBookId, bookId);
+        Assert.Null(vm.Error);
+        Assert.Null(vm.WishlistMessage);
     }
 
     [Fact]
