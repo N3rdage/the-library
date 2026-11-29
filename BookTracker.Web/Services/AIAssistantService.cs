@@ -116,6 +116,25 @@ public class AnthropicAIAssistantService(
         return SharedParsers.ParseBookPhotoReading(response.Message?.ToString() ?? "");
     }
 
+    public async Task<CoverCheckResult?> CheckCoverImageAsync(string base64Jpeg, string title, string author, CancellationToken ct = default)
+    {
+        var messages = new List<Message>
+        {
+            new()
+            {
+                Role = RoleType.User,
+                Content = new List<ContentBase>
+                {
+                    new ImageContent { Source = new ImageSource { MediaType = "image/jpeg", Data = base64Jpeg } },
+                    new TextContent { Text = SharedParsers.BuildCoverCheckPrompt(title, author) }
+                }
+            }
+        };
+
+        var response = await CallAsync(messages, options.FastModel, 256, "CheckCoverImage", ct);
+        return SharedParsers.ParseCoverCheck(response.Message?.ToString() ?? "");
+    }
+
     public async Task<GenreSuggestionResult> SuggestGenresAsync(
         string title, string author, string? subtitle,
         IReadOnlyList<string> currentGenres, CancellationToken ct = default)

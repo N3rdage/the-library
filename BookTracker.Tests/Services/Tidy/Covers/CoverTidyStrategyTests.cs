@@ -8,6 +8,7 @@ using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Services.Tidy.Covers;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using SkiaSharp;
 
 namespace BookTracker.Tests.Services.Tidy.Covers;
@@ -22,6 +23,7 @@ public class CoverTidyStrategyTests
     private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
     private readonly IBookLookupService _lookup = Substitute.For<IBookLookupService>();
     private readonly ICoverImageDownloader _downloader = Substitute.For<ICoverImageDownloader>();
+    private readonly IAIAssistantService _ai = Substitute.For<IAIAssistantService>();
     private readonly CoverTidyStrategy _strategy;
 
     public CoverTidyStrategyTests()
@@ -30,7 +32,7 @@ public class CoverTidyStrategyTests
             .Returns(Array.Empty<BookSearchCandidate>());
         _lookup.GetWorkEditionsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Array.Empty<OnlineEdition>());
-        _strategy = new CoverTidyStrategy(_dispatcher, _lookup, _downloader, NullLogger<CoverTidyStrategy>.Instance);
+        _strategy = new CoverTidyStrategy(_dispatcher, _lookup, _downloader, _ai, NullLogger<CoverTidyStrategy>.Instance);
     }
 
     private void StubBook(params CoverEdition[] editions) =>
@@ -412,6 +414,158 @@ public class CoverTidyStrategyTests
 
         Assert.Equal(TidyProposal.ReasonMaxLength, proposal.Reason.Length);
         Assert.EndsWith("…", proposal.Reason);
+    }
+
+    // A small cover of a book with no replacement anywhere: needs a photo at 70
+    // before any AI answer.
+    private void StubTooSmallCover()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(100, 149));
+        StubSameImageBooks(0);
+        StubIsbn(null);
+    }
+
+    private void StubCheck(bool isThisBook, int confidence, string reason = "The title is different.") =>
+        _ai.CheckCoverImageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new CoverCheckResult(isThisBook, confidence, reason));
+
+    [Fact]
+    public async Task Examine_aiSaysNotThisBook_raisesConfidenceAndAddsTheReason()
+    {
+        StubTooSmallCover();
+        StubCheck(false, 90);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(85, proposal.Confidence);
+        Assert.Equal("The cover is 100x149 px, too small for a book. AI check: not a cover of this book (The title is different.).",
+            proposal.Reason);
+        await _ai.Received(1).CheckCoverImageAsync(
+            Arg.Is<string>(b => b.Length > 0), "Dune", "Frank Herbert", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Examine_aiSaysNotThisBook_capsConfidenceAt100()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(100, 149));
+        StubSameImageBooks(2);
+        StubIsbn(null);
+        StubCheck(false, 90);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(95, proposal.Confidence);
+    }
+
+    [Fact]
+    public async Task Examine_aiSaysRealCover_lowersConfidenceAndSaysSo()
+    {
+        StubTooSmallCover();
+        StubCheck(true, 80, "It shows the Dune title.");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(40, proposal.Confidence);
+        Assert.EndsWith("AI check: looks like a real cover of this book (It shows the Dune title.).", proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_aiSaysRealCover_appliesToAReplacementProposalToo()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(100, 149));
+        StubSameImageBooks(0);
+        StubIsbn("https://c.test/dune.jpg");
+        StubDownload(Png(400, 600), "https://c.test/dune.jpg");
+        StubCheck(true, 100);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(60, proposal.Confidence);
+        Assert.Contains("https://c.test/dune.jpg", proposal.Payload);
+    }
+
+    [Fact]
+    public async Task Examine_aiAnswersNull_leavesTheProposalAsItWas()
+    {
+        StubTooSmallCover();
+        _ai.CheckCoverImageAsync(default!, default!, default!, default).ReturnsForAnyArgs((CoverCheckResult?)null);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(70, proposal.Confidence);
+        Assert.Equal("The cover is 100x149 px, too small for a book.", proposal.Reason);
+        await _ai.ReceivedWithAnyArgs(1).CheckCoverImageAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Examine_aiThrows_leavesTheProposalAsItWas()
+    {
+        StubTooSmallCover();
+        _ai.CheckCoverImageAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).ThrowsAsync(new InvalidOperationException("boom"));
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(70, proposal.Confidence);
+    }
+
+    [Fact]
+    public async Task Examine_aiAnswerBelowMinimumConfidence_isIgnored()
+    {
+        StubTooSmallCover();
+        StubCheck(false, CoverTidyStrategy.MinCheckConfidence - 1);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(70, proposal.Confidence);
+        Assert.DoesNotContain("AI check", proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_noCoverAndSharedUrl_neverCallTheAi()
+    {
+        StubBook(NoCover(), Shared() with { EditionId = 13 });
+        StubIsbn(null);
+        StubCheck(false, 100);
+
+        var proposals = await _strategy.ExamineAsync(7, CancellationToken.None);
+
+        Assert.Equal(2, proposals.Count);
+        await _ai.DidNotReceiveWithAnyArgs().CheckCoverImageAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Examine_twoDoubtfulEditions_askTheAiOnceAboutTheFirst()
+    {
+        StubBook(
+            new CoverEdition(12, null, BookFormat.MassMarketPaperback, "https://c.test/a.png", null, 0),
+            new CoverEdition(13, null, BookFormat.Hardcover, "https://c.test/b.png", null, 0));
+        StubDownload(Png(100, 149), "https://c.test/a.png");
+        StubDownload(Png(90, 120), "https://c.test/b.png");
+        StubSameImageBooks(0);
+        StubCheck(false, 90);
+
+        var proposals = await _strategy.ExamineAsync(7, CancellationToken.None);
+
+        Assert.Equal([85, 70], proposals.Select(p => p.Confidence));
+        await _ai.ReceivedWithAnyArgs(1).CheckCoverImageAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Examine_coverThatCannotBeConverted_skipsTheCall()
+    {
+        StubBook(Unflagged());
+        _downloader.DownloadAsync(CoverUrl, Arg.Any<CancellationToken>()).Returns(new DownloadedCover([1, 2, 3], "image/png"));
+        StubSameImageBooks(2);
+        StubIsbn(null);
+        StubCheck(false, 90);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(80, proposal.Confidence);
+        await _ai.DidNotReceiveWithAnyArgs().CheckCoverImageAsync(default!, default!, default!, default);
     }
 
     [Fact]
