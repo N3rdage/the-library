@@ -27,11 +27,17 @@ public class ThemeContrastTests
         { "PrimaryContrastText on Primary", Text },
         { "TertiaryContrastText on Tertiary", Text },
         { "DrawerIcon on DrawerBackground", Icon },
-        // Status colours as text on the page: Books/Detail.razor (Error, Warning), Shared/NotesEditor.razor (Success),
-        // Authors/Detail.razor Variant.Text chip (Info).
+        // Primary as text (text buttons, links, icons) across most pages; checked on both page and card surfaces.
+        { "Primary on Background", Text },
+        { "Primary on Surface", Text },
+        // Status colours as text: Books/Detail.razor (Error), Shared/NotesEditor.razor (Success),
+        // Authors/Detail.razor Variant.Text chip (Info). Warning is used the same way but is in the skipped set below.
         { "Success on Background", Text },
+        { "Success on Surface", Text },
         { "Info on Background", Text },
+        { "Info on Surface", Text },
         { "Error on Background", Text },
+        { "Error on Surface", Text },
         // Filled chips/buttons: Books/Add.razor (Success button), Books/List.razor (Info chip),
         // Books/BulkAdd.razor (Warning chip), Loans/Index.razor (Error chip).
         { "SuccessContrastText on Success", Text },
@@ -55,6 +61,19 @@ public class ThemeContrastTests
     [Fact(Skip = "Measured 3.01:1, threshold 4.5:1 (Warning used as text in Books/Detail.razor); palette decision pending, backlog #612")]
     public void Warning_on_Background_meets_text_contrast() =>
         AssertPair("Warning on Background", Text);
+
+    [Fact(Skip = "Measured 2.72:1, threshold 4.5:1 (Warning text on cards and the drawer); palette decision pending, backlog #612")]
+    public void Warning_on_Surface_meets_text_contrast() =>
+        AssertPair("Warning on Surface", Text);
+
+    // Brass Secondary is used as text (Color.Secondary on MudText, text buttons and chips) in about 30 Razor files.
+    [Fact(Skip = "Measured 3.53:1, threshold 4.5:1 (Secondary used as text on the page); palette decision pending, backlog #612")]
+    public void Secondary_on_Background_meets_text_contrast() =>
+        AssertPair("Secondary on Background", Text);
+
+    [Fact(Skip = "Measured 3.19:1, threshold 4.5:1 (Secondary used as text on cards); palette decision pending, backlog #612")]
+    public void Secondary_on_Surface_meets_text_contrast() =>
+        AssertPair("Secondary on Surface", Text);
 
     [Fact(Skip = "Measured 3.25:1, threshold 4.5:1 (default white contrast text on the filled Warning chip in Books/BulkAdd.razor); palette decision pending, backlog #612")]
     public void WarningContrastText_on_Warning_meets_text_contrast() =>
