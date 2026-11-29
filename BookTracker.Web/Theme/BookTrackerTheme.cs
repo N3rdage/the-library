@@ -12,7 +12,7 @@ public static class BookTrackerTheme
         {
             Primary = "#6B2737",
             PrimaryContrastText = "#FAF6EC",
-            Secondary = "#A67B3A",
+            Secondary = "#B1833E",
             SecondaryContrastText = "#2C2416",
             Tertiary = "#3D5A3F",
             TertiaryContrastText = "#FAF6EC",
@@ -47,7 +47,8 @@ public static class BookTrackerTheme
             // Muted status colours so they sit inside the palette rather than shouting over it.
             Success = "#4F6B3D",
             Info = "#3A6B7A",
-            Warning = "#B8861B",
+            Warning = "#896414",
+            WarningContrastText = "#FAF6EC",
             Error = "#9B3B2E",
         },
         Typography = new Typography

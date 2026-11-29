@@ -31,7 +31,7 @@ public class ThemeContrastTests
         { "Primary on Background", Text },
         { "Primary on Surface", Text },
         // Status colours as text: Books/Detail.razor (Error), Shared/NotesEditor.razor (Success),
-        // Authors/Detail.razor Variant.Text chip (Info). Warning is used the same way but is in the skipped set below.
+        // Authors/Detail.razor Variant.Text chip (Info).
         { "Success on Background", Text },
         { "Success on Surface", Text },
         { "Info on Background", Text },
@@ -43,6 +43,12 @@ public class ThemeContrastTests
         { "SuccessContrastText on Success", Text },
         { "InfoContrastText on Info", Text },
         { "ErrorContrastText on Error", Text },
+        { "WarningContrastText on Warning", Text },
+        // Filled Secondary buttons and chips.
+        { "SecondaryContrastText on Secondary", Text },
+        // Warning text in Books/Detail.razor, Shared/NotesEditor.razor, Shared/CopyFormDialog.razor.
+        { "Warning on Background", Text },
+        { "Warning on Surface", Text },
     };
 
     private static MudColor Get(string property) =>
@@ -52,32 +58,16 @@ public class ThemeContrastTests
     [MemberData(nameof(Pairs))]
     public void Pair_meets_threshold(string name, double threshold) => AssertPair(name, threshold);
 
-    // Pairs below their threshold, skipped until the palette decision (backlog #612) is made.
-    // Each still asserts, so removing the Skip is the whole change once the palette is settled.
-    [Fact(Skip = "Measured 4.02:1, threshold 4.5:1; palette decision pending, backlog #612")]
-    public void SecondaryContrastText_on_Secondary_meets_text_contrast() =>
-        AssertPair("SecondaryContrastText on Secondary", Text);
-
-    [Fact(Skip = "Measured 3.01:1, threshold 4.5:1 (Warning used as text in Books/Detail.razor); palette decision pending, backlog #612")]
-    public void Warning_on_Background_meets_text_contrast() =>
-        AssertPair("Warning on Background", Text);
-
-    [Fact(Skip = "Measured 2.72:1, threshold 4.5:1 (Warning text on cards); palette decision pending, backlog #612")]
-    public void Warning_on_Surface_meets_text_contrast() =>
-        AssertPair("Warning on Surface", Text);
-
     // Brass Secondary is used as text (Color.Secondary on MudText, text buttons and chips) in about 30 Razor files.
-    [Fact(Skip = "Measured 3.53:1, threshold 4.5:1 (Secondary used as text on the page); palette decision pending, backlog #612")]
+    // The two pairs below are under their threshold, skipped until the brass-as-text decision is made.
+    // Each still asserts, so removing the Skip is the whole change once the palette is settled.
+    [Fact(Skip = "Measured 3.15:1, threshold 4.5:1 (Secondary used as text on the page); brass-as-text decision pending, backlog #620")]
     public void Secondary_on_Background_meets_text_contrast() =>
         AssertPair("Secondary on Background", Text);
 
-    [Fact(Skip = "Measured 3.19:1, threshold 4.5:1 (Secondary used as text on cards); palette decision pending, backlog #612")]
+    [Fact(Skip = "Measured 2.84:1, threshold 4.5:1 (Secondary used as text on cards); brass-as-text decision pending, backlog #620")]
     public void Secondary_on_Surface_meets_text_contrast() =>
         AssertPair("Secondary on Surface", Text);
-
-    [Fact(Skip = "Measured 3.25:1, threshold 4.5:1 (default white contrast text on the filled Warning chip in Books/BulkAdd.razor); palette decision pending, backlog #612")]
-    public void WarningContrastText_on_Warning_meets_text_contrast() =>
-        AssertPair("WarningContrastText on Warning", Text);
 
     private static void AssertPair(string name, double threshold)
     {
