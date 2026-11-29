@@ -1,0 +1,189 @@
+@page "/genres"
+@using BookTracker.Application.Genres
+@inject GenreListViewModel VM
+
+<PageTitle>Genres - Bookcase</PageTitle>
+
+@* Mirrors the /publishers page, with the genres nested: each top-level genre is
+   followed by its sub-genres, indented. Inline actions cover rename, merge into
+   another genre (never the genre itself or its own sub-genres) and delete, which
+   is offered only when no work and no sub-genre uses the genre. *@
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-3">
+
+    <MudText Typo="Typo.h4" Class="mb-2">Genres</MudText>
+    <CollapsibleSubtitle>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+            Every genre, with sub-genres beneath their parent and the number of works that carry each one.
+            Add a genre, rename it, merge it into another to collapse duplicates, or delete one nothing uses.
+        </MudText>
+    </CollapsibleSubtitle>
+
+    @if (!string.IsNullOrEmpty(VM.SuccessMessage))
+    {
+        <MudAlert Severity="Severity.Success"
+                  ShowCloseIcon="true"
+                  CloseIconClicked="@(() => { VM.SuccessMessage = null; StateHasChanged(); })"
+                  Class="mb-3">@VM.SuccessMessage</MudAlert>
+    }
+
+    <ActionError Message="@VM.Error" />
+
+    @if (VM.Loading)
+    {
+        <MudStack AlignItems="AlignItems.Center" Class="py-5">
+            <MudProgressCircular Indeterminate="true" />
+        </MudStack>
+    }
+    else
+    {
+        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-3" data-testid="genre-add">
+            <MudTextField T="string" @bind-Value="newName" Label="New genre" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 280px;" />
+            <MudSelect T="int?" @bind-Value="newParentId" Label="Under" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="max-width: 240px;">
+                <MudSelectItem T="int?" Value="@((int?)null)">Top level</MudSelectItem>
+                @foreach (var genre in VM.Tree)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)genre.Genre.Id)">@(new string('-', genre.Depth) + genre.Genre.Name)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="AddAsync">Add genre</MudButton>
+        </MudStack>
+
+        @if (VM.Tree.Count == 0)
+        {
+            <MudText Color="Color.Secondary" Class="py-3">No genres yet. Add one above.</MudText>
+        }
+        else
+        {
+            <MudPaper Elevation="1">
+                @foreach (var row in VM.Tree)
+                {
+                    var genre = row.Genre;
+                    <div class="genre-row" data-testid="genre-row">
+                        <MudStack Row="true"
+                                  Spacing="2"
+                                  AlignItems="AlignItems.Center"
+                                  Wrap="Wrap.Wrap"
+                                  Class="pa-3"
+                                  Style="@($"padding-left: {0.75 + row.Depth * 2}rem !important;")">
+                            <MudText Typo="Typo.body1" Class="flex-grow-1" Style="font-weight: 500;">@genre.Name</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Style="min-width: 80px; text-align: right;">
+                                @genre.WorkCount work@(genre.WorkCount == 1 ? "" : "s")
+                            </MudText>
+                        </MudStack>
+
+                        <div class="pb-3" style="@($"padding-left: {0.75 + row.Depth * 2}rem;")">
+                            @if (renamingId == genre.Id)
+                            {
+                                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                                    <MudTextField T="string" @bind-Value="renamingName" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 320px;" />
+                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveRenameAsync(genre.Id))">Save</MudButton>
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => renamingId = null)">Cancel</MudButton>
+                                </MudStack>
+                            }
+                            else if (pendingMergeSourceId == genre.Id && pendingMergeTarget is not null)
+                            {
+                                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" data-testid="genre-merge-confirm">
+                                    <MudText Typo="Typo.body2">
+                                        Merge <strong>@genre.Name</strong> into <strong>@pendingMergeTarget.Name</strong> —
+                                        moves @MoveSummary(genre) and deletes <strong>@genre.Name</strong>. This can't be undone.
+                                    </MudText>
+                                    <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error" OnClick="@(() => ConfirmMergeAsync(genre.Id, pendingMergeTarget.Id))">Confirm merge</MudButton>
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ClearPendingMerge">Cancel</MudButton>
+                                </MudStack>
+                            }
+                            else
+                            {
+                                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Edit"
+                                               OnClick="@(() => StartRename(genre))">Rename</MudButton>
+
+                                    <MudAutocomplete T="GenreListItem"
+                                                     Value="null"
+                                                     ValueChanged="@((GenreListItem? other) => { if (other is not null) StartMerge(genre.Id, other); })"
+                                                     SearchFunc="@((string? value, CancellationToken _) => Task.FromResult(VM.MergeTargets(genre.Id, value)))"
+                                                     ToStringFunc="@(g => g?.Name ?? string.Empty)"
+                                                     Label="Merge into…"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Dense="true"
+                                                     Clearable="true"
+                                                     ResetValueOnEmptyText="true"
+                                                     Style="max-width: 260px;" />
+
+                                    @if (genre.WorkCount == 0 && genre.ChildCount == 0)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete"
+                                                   OnClick="@(() => VM.DeleteAsync(genre.Id))">Delete</MudButton>
+                                    }
+                                </MudStack>
+                            }
+                        </div>
+                    </div>
+                    <MudDivider />
+                }
+            </MudPaper>
+        }
+    }
+
+</MudContainer>
+
+@code {
+    private string newName = "";
+    private int? newParentId;
+
+    private int? renamingId;
+    private string renamingName = "";
+
+    private int? pendingMergeSourceId;
+    private GenreListItem? pendingMergeTarget;
+
+    protected override async Task OnInitializedAsync() => await VM.LoadAsync();
+
+    private async Task AddAsync()
+    {
+        await VM.AddAsync(newName, newParentId);
+        if (VM.SuccessMessage is not null) newName = "";
+    }
+
+    private void StartRename(GenreListItem genre)
+    {
+        renamingId = genre.Id;
+        renamingName = genre.Name;
+        ClearPendingMerge();
+    }
+
+    private async Task SaveRenameAsync(int genreId)
+    {
+        await VM.RenameAsync(genreId, renamingName);
+        renamingId = null;
+    }
+
+    private void StartMerge(int sourceId, GenreListItem target)
+    {
+        pendingMergeSourceId = sourceId;
+        pendingMergeTarget = target;
+        renamingId = null;
+    }
+
+    private static string MoveSummary(GenreListItem genre)
+    {
+        var works = $"{genre.WorkCount} work{(genre.WorkCount == 1 ? "" : "s")}";
+        return genre.ChildCount == 0
+            ? works
+            : $"{works} and {genre.ChildCount} sub-genre{(genre.ChildCount == 1 ? "" : "s")}";
+    }
+
+    private void ClearPendingMerge()
+    {
+        pendingMergeSourceId = null;
+        pendingMergeTarget = null;
+    }
+
+    private async Task ConfirmMergeAsync(int sourceId, int targetId)
+    {
+        await VM.MergeAsync(sourceId, targetId);
+        ClearPendingMerge();
+    }
+}
