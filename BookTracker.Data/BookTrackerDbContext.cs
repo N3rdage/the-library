@@ -21,6 +21,7 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
     public DbSet<WorkAuthor> WorkAuthors => Set<WorkAuthor>();
     public DbSet<IgnoredDuplicate> IgnoredDuplicates => Set<IgnoredDuplicate>();
     public DbSet<CoverMirrorState> CoverMirrorStates => Set<CoverMirrorState>();
+    public DbSet<CoverImageHash> CoverImageHashes => Set<CoverImageHash>();
     public DbSet<AiUsage> AiUsages => Set<AiUsage>();
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<TidyRun> TidyRuns => Set<TidyRun>();
@@ -329,6 +330,22 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
         modelBuilder.Entity<CoverMirrorState>()
             .Property(s => s.NextAttemptUtc)
             .HasConversion(UtcOnRead);
+
+        // CoverImageHash: one row per edition, keyed by the edition id (not
+        // generated; no FK, so the row is swept rather than cascaded). The
+        // same-image check looks rows up by hash, so Sha256 is indexed; it is
+        // hex, so a fixed-length non-Unicode column.
+        modelBuilder.Entity<CoverImageHash>()
+            .HasKey(h => h.EditionId);
+        modelBuilder.Entity<CoverImageHash>()
+            .Property(h => h.EditionId)
+            .ValueGeneratedNever();
+        modelBuilder.Entity<CoverImageHash>()
+            .Property(h => h.Sha256)
+            .IsUnicode(false)
+            .IsFixedLength();
+        modelBuilder.Entity<CoverImageHash>()
+            .HasIndex(h => h.Sha256);
 
         // AiUsage: the summary query filters on OccurredAt (this month vs all
         // time) and a tidy-up run's spend on TidyRunId, so both are indexed;

@@ -230,6 +230,30 @@ namespace BookTracker.Data.Migrations
                     b.ToTable("Copies");
                 });
 
+            modelBuilder.Entity("BookTracker.Data.Models.CoverImageHash", b =>
+                {
+                    b.Property<int>("EditionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("EditionId");
+
+                    b.HasIndex("Sha256");
+
+                    b.ToTable("CoverImageHashes");
+                });
+
             modelBuilder.Entity("BookTracker.Data.Models.CoverMirrorState", b =>
                 {
                     b.Property<int>("Id")
