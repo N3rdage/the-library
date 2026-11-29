@@ -38,8 +38,9 @@ public class TidyRunTests
     [InlineData("0")]
     [InlineData("-1")]
     [InlineData("0.004")]
+    [InlineData("10000.01")]
     [InlineData("100000000")]
-    public void Start_refusesADollarLimitOutsideItsColumn(string limit)
+    public void Start_refusesADollarLimitOutsideItsRange(string limit)
     {
         Assert.Throws<DomainRuleException>(() =>
             TidyRun.Start(TidyProposalKind.Cover, decimal.Parse(limit, System.Globalization.CultureInfo.InvariantCulture), 50, Started));

@@ -1,4 +1,5 @@
 @page "/tidy"
+@implements IDisposable
 @using BookTracker.Application.Tidy
 @using BookTracker.Data.Models
 @inject TidyViewModel VM
@@ -15,13 +16,75 @@
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-3">
         <MudText Typo="Typo.h4" Class="flex-grow-1">Tidy-up</MudText>
         <MudButton OnClick="ConfirmAcceptAllAsync"
-                   Disabled="@(VM.WaitingShown.Count == 0 || VM.AcceptingAll)"
+                   Disabled="@(!VM.CanAcceptAll)"
                    Variant="Variant.Filled"
                    Color="Color.Primary"
                    StartIcon="@Icons.Material.Filled.DoneAll">
             Accept all shown
         </MudButton>
     </MudStack>
+
+    <MudPaper Elevation="1" Class="pa-3 mb-3" data-testid="tidy-start">
+        <MudText Typo="Typo.h6" Class="mb-2">Start a run</MudText>
+        @if (VM.AvailableKinds.Count == 0)
+        {
+            <MudText Color="Color.Secondary">No tidy-up kinds are available yet.</MudText>
+        }
+        else
+        {
+            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+                <MudSelect T="TidyProposalKind?"
+                           Value="@VM.StartKind"
+                           ValueChanged="@(kind => { if (kind is { } k) VM.SetStartKind(k); })"
+                           Label="Kind"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Dense="true"
+                           Style="min-width: 12rem;">
+                    @foreach (var kind in VM.AvailableKinds)
+                    {
+                        <MudSelectItem T="TidyProposalKind?" Value="@kind">@TidyViewModel.KindLabel(kind)</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudNumericField T="decimal" @bind-Value="VM.StartDollarLimit" Label="Dollar limit"
+                                 Min="0.01m" Max="TidyRun.MaxDollarLimit" Step="0.50m" Format="0.00" Adornment="Adornment.Start" AdornmentText="$"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 10rem;" />
+                <MudNumericField T="int" @bind-Value="VM.StartBookLimit" Label="Book limit" Min="1"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 10rem;" />
+                <MudButton OnClick="VM.StartRunAsync"
+                           Disabled="@(!VM.CanStart)"
+                           Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.PlayArrow">
+                    Start
+                </MudButton>
+            </MudStack>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">The run stops at whichever limit comes first.</MudText>
+        }
+        <ActionError Message="@VM.RunError" />
+
+        @foreach (var run in VM.Runs)
+        {
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mt-2" data-testid="tidy-run">
+                <MudText Class="flex-grow-1">@TidyViewModel.KindLabel(run.Kind)</MudText>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.RunStateLabel(run.State)</MudChip>
+                <MudText Typo="Typo.body2">@TidyViewModel.BooksLabel(run)</MudText>
+                <MudText Typo="Typo.body2">@TidyViewModel.SpendLabel(run)</MudText>
+                @if (run.StopReason is { } reason)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">@reason</MudText>
+                }
+                @if (run.State == TidyRunState.Running)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
+                               Disabled="@VM.ChangingRun"
+                               OnClick="@(() => VM.StopRunAsync(run.Id))">
+                        Stop
+                    </MudButton>
+                }
+            </MudStack>
+        }
+    </MudPaper>
 
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
         <MudSelect T="TidyProposalKind?"
@@ -114,7 +177,49 @@
 </MudContainer>
 
 @code {
-    protected override Task OnInitializedAsync() => VM.LoadAsync();
+    // How often the runs are re-read while one is running.
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(3);
+
+    private readonly CancellationTokenSource _disposed = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await VM.LoadRunsAsync();
+        await VM.LoadAsync();
+        _ = RefreshWhileRunningAsync();
+    }
+
+    private async Task RefreshWhileRunningAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_disposed.Token))
+            {
+                if (!VM.RunInProgress) continue;
+                await InvokeAsync(async () =>
+                {
+                    await VM.RefreshRunsAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was disposed.
+        }
+        catch (Exception ex)
+        {
+            // Off the render path, so hand the fault to the error boundary.
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
 
     private async Task ConfirmAcceptAllAsync()
     {

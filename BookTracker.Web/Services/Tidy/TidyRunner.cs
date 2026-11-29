@@ -1,0 +1,156 @@
+using BookTracker.Application;
+using BookTracker.Application.Ai;
+using BookTracker.Application.Tidy;
+using BookTracker.Data.Models;
+using Microsoft.Extensions.Options;
+
+namespace BookTracker.Web.Services.Tidy;
+
+// Hosted service that carries out tidy-up runs, one at a time. On start it
+// fails every run left running by an earlier process (FailInterruptedTidyRuns
+// with this process's start time, so a run started here is never swept); then
+// every PollInterval it picks up the running run, if any, and works through it
+// with the ITidyStrategy for its kind. Everything goes through IDispatcher.
+//
+// Before each book the run is re-read, so a run stopped by hand makes no more
+// calls, and the book and dollar limits are checked. The dollar check uses the
+// spend counted from the run's own AiUsage rows (each examine runs inside
+// AiUsageScope.BeginTidyRun) and priced from AI:Prices; with at most one call
+// per examine, a run overspends by at most one call. A model with no price
+// fails the run, since its spend can no longer be counted. A strategy that
+// throws fails the run with the exception's message; shutdown is not a
+// failure, and the run it interrupts is failed by the next start's sweep.
+public sealed class TidyRunner(
+    IServiceScopeFactory scopeFactory,
+    IOptions<AIOptions> aiOptions,
+    ILogger<TidyRunner> logger) : BackgroundService
+{
+    public const string BookLimitReached = "Book limit reached";
+    public const string DollarLimitReached = "Dollar limit reached";
+
+    /// <summary>How soon a run started on /tidy is picked up.</summary>
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(3);
+
+    // Taken when the host builds the service, before any request can start a
+    // run, so the sweep below never fails a run of this process.
+    private readonly DateTime _processStartedAt = DateTime.UtcNow;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var swept = false;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var dispatcher = scope.ServiceProvider.GetRequiredService<IDispatcher>();
+                if (!swept)
+                {
+                    var failed = await dispatcher.Send(new FailInterruptedTidyRuns(_processStartedAt), stoppingToken);
+                    if (failed > 0) logger.LogWarning("Failed {Count} tidy-up runs interrupted by a restart.", failed);
+                    swept = true;
+                }
+
+                var strategies = scope.ServiceProvider.GetServices<ITidyStrategy>();
+                await RunOnceAsync(dispatcher, strategies, aiOptions.Value.Prices, logger, stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Tidy-up runner tick failed; will retry next interval.");
+            }
+
+            try { await Task.Delay(PollInterval, stoppingToken); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>Works through the running run, if there is one, until it ends
+    /// or is stopped, and returns whether there was one. A failure ends the run
+    /// as failed and is logged; cancellation of <paramref name="ct"/>
+    /// propagates and leaves the run running.</summary>
+    internal static async Task<bool> RunOnceAsync(
+        IDispatcher dispatcher,
+        IEnumerable<ITidyStrategy> strategies,
+        IReadOnlyDictionary<string, AiModelPrice> prices,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        var run = await dispatcher.Query(new GetRunningTidyRun(), ct);
+        if (run is null) return false;
+
+        try
+        {
+            await ProcessAsync(dispatcher, strategies, prices, run, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Tidy-up run {RunId} ({Kind}) failed", run.Id, run.Kind);
+            var reason = string.IsNullOrWhiteSpace(ex.Message) ? ex.GetType().Name : ex.Message;
+            await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Failed, reason), ct);
+        }
+        return true;
+    }
+
+    private static async Task ProcessAsync(
+        IDispatcher dispatcher,
+        IEnumerable<ITidyStrategy> strategies,
+        IReadOnlyDictionary<string, AiModelPrice> prices,
+        TidyRunRow run,
+        CancellationToken ct)
+    {
+        var strategy = strategies.FirstOrDefault(s => s.Kind == run.Kind);
+        if (strategy is null)
+        {
+            await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Failed, $"There is no tidy-up strategy for {run.Kind} yet."), ct);
+            return;
+        }
+
+        var spend = await dispatcher.Query(new GetTidyRunSpend(run.Id, prices), ct);
+        if (await FailedUnpricedAsync(dispatcher, run.Id, spend, ct)) return;
+
+        var examined = run.BooksExamined;
+        foreach (var bookId in await strategy.GetBookIdsAsync(ct))
+        {
+            var current = await dispatcher.Query(new GetRunningTidyRun(), ct);
+            if (current?.Id != run.Id) return;
+
+            if (examined >= run.BookLimit)
+            {
+                await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Stopped, BookLimitReached), ct);
+                return;
+            }
+            if (spend.SpentUsd >= run.DollarLimit)
+            {
+                await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Stopped, DollarLimitReached), ct);
+                return;
+            }
+
+            IReadOnlyList<NewTidyProposal> proposals;
+            using (AiUsageScope.BeginTidyRun(run.Id))
+            {
+                proposals = await strategy.ExamineAsync(bookId, ct);
+            }
+            if (proposals.Count > 0) await dispatcher.Send(new RecordTidyProposals(run.Id, proposals), ct);
+
+            examined++;
+            spend = await dispatcher.Query(new GetTidyRunSpend(run.Id, prices), ct);
+            await dispatcher.Send(new RecordTidyRunProgress(run.Id, examined, spend.SpentUsd), ct);
+            if (await FailedUnpricedAsync(dispatcher, run.Id, spend, ct)) return;
+        }
+
+        await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Finished), ct);
+    }
+
+    private static async Task<bool> FailedUnpricedAsync(IDispatcher dispatcher, int runId, TidyRunSpend spend, CancellationToken ct)
+    {
+        if (spend.UnpricedModels.Count == 0) return false;
+
+        var reason = $"No price in AI:Prices for {string.Join(", ", spend.UnpricedModels)}, so the run's spend cannot be counted.";
+        await dispatcher.Send(new EndTidyRun(runId, TidyRunState.Failed, reason), ct);
+        return true;
+    }
+}

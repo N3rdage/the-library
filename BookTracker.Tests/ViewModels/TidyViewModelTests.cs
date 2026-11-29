@@ -2,6 +2,7 @@ using BookTracker.Application;
 using BookTracker.Application.Tidy;
 using BookTracker.Data;
 using BookTracker.Data.Models;
+using BookTracker.Web.Services.Tidy;
 using BookTracker.Web.ViewModels;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -9,7 +10,8 @@ using NSubstitute.ExceptionExtensions;
 namespace BookTracker.Tests.ViewModels;
 
 // Unit tests for the /tidy VM: the default filter, re-querying on a filter
-// change, accept and reject, and "accept all shown" with a partial failure.
+// change, accept and reject, "accept all shown" with a partial failure, and
+// starting, stopping and refreshing tidy-up runs.
 [Trait("Category", TestCategories.Unit)]
 public class TidyViewModelTests
 {
@@ -28,7 +30,7 @@ public class TidyViewModelTests
     private async Task<TidyViewModel> LoadedVm(params TidyProposalRow[] rows)
     {
         StubRows(rows);
-        var vm = new TidyViewModel(_dispatcher);
+        var vm = new TidyViewModel(_dispatcher, []);
         await vm.LoadAsync();
         return vm;
     }
@@ -201,6 +203,169 @@ public class TidyViewModelTests
 
         Assert.Equal(0, accepted);
         await _dispatcher.DidNotReceive().Send(Arg.Any<AcceptTidyProposals>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AcceptAllShown_waitsForASingleDecisionInFlight()
+    {
+        var vm = await LoadedVm(Row(1), Row(2));
+        var pending = new TaskCompletionSource<TidyDecisionResult>();
+        _dispatcher.Send(Arg.Any<AcceptTidyProposal>(), Arg.Any<CancellationToken>()).Returns(pending.Task);
+
+        var deciding = vm.AcceptAsync(1);
+
+        Assert.False(vm.CanAcceptAll);
+        Assert.Equal(0, await vm.AcceptAllShownAsync());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AcceptTidyProposals>(), Arg.Any<CancellationToken>());
+
+        pending.SetResult(TidyDecisionResult.Success(1));
+        await deciding;
+        Assert.True(vm.CanAcceptAll);
+    }
+
+    // ─── Runs ─────────────────────────────────────────────────────────
+
+    private static TidyRunRow Run(
+        int id,
+        TidyProposalKind kind = TidyProposalKind.BookGenres,
+        TidyRunState state = TidyRunState.Finished,
+        decimal dollarLimit = 2.00m,
+        int bookLimit = 200) =>
+        new(id, kind, new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc), null, dollarLimit, bookLimit,
+            12, 0.004215m, state, state == TidyRunState.Stopped ? "Dollar limit reached" : null);
+
+    private static ITidyStrategy Strategy(TidyProposalKind kind)
+    {
+        var strategy = Substitute.For<ITidyStrategy>();
+        strategy.Kind.Returns(kind);
+        return strategy;
+    }
+
+    private void StubRuns(params TidyRunRow[] runs) =>
+        _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>()).Returns(runs);
+
+    private async Task<TidyViewModel> RunsVm(TidyProposalKind[] kinds, params TidyRunRow[] runs)
+    {
+        StubRuns(runs);
+        var vm = new TidyViewModel(_dispatcher, kinds.Select(Strategy).ToList());
+        await vm.LoadRunsAsync();
+        return vm;
+    }
+
+    [Fact]
+    public async Task LoadRuns_withNoStrategies_offersNothingToStart()
+    {
+        var vm = await RunsVm([], Run(1));
+
+        Assert.Empty(vm.AvailableKinds);
+        Assert.Null(vm.StartKind);
+        Assert.False(vm.CanStart);
+        Assert.Equal([1], vm.Runs.Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task LoadRuns_aKindNeverRun_defaultsToAPilotOf50Books()
+    {
+        var vm = await RunsVm([TidyProposalKind.Cover, TidyProposalKind.BookGenres], Run(1, TidyProposalKind.GenreMerge));
+
+        Assert.Equal([TidyProposalKind.BookGenres, TidyProposalKind.Cover], vm.AvailableKinds);
+        Assert.Equal(TidyProposalKind.BookGenres, vm.StartKind);
+        Assert.Equal(50, vm.StartBookLimit);
+        Assert.Equal(1.00m, vm.StartDollarLimit);
+        Assert.True(vm.CanStart);
+    }
+
+    [Fact]
+    public async Task SetStartKind_aKindThatHasRun_offersItsLastRunsLimits()
+    {
+        var vm = await RunsVm(
+            [TidyProposalKind.BookGenres, TidyProposalKind.Cover],
+            Run(3, TidyProposalKind.Cover, dollarLimit: 5.00m, bookLimit: 400),
+            Run(2, TidyProposalKind.Cover, dollarLimit: 1.00m, bookLimit: 50));
+
+        vm.SetStartKind(TidyProposalKind.Cover);
+
+        Assert.Equal((400, 5.00m), (vm.StartBookLimit, vm.StartDollarLimit));
+    }
+
+    [Fact]
+    public async Task StartRun_dispatchesTheKindAndLimits_andReloadsTheRuns()
+    {
+        var vm = await RunsVm([TidyProposalKind.BookGenres]);
+        vm.StartDollarLimit = 3.50m;
+        vm.StartBookLimit = 20;
+        StubRuns(Run(9, state: TidyRunState.Running));
+
+        await vm.StartRunAsync();
+
+        await _dispatcher.Received(1).Send(
+            Arg.Is<StartTidyRun>(c => c.Kind == TidyProposalKind.BookGenres && c.DollarLimit == 3.50m && c.BookLimit == 20),
+            Arg.Any<CancellationToken>());
+        Assert.True(vm.RunInProgress);
+        Assert.False(vm.CanStart);
+    }
+
+    [Fact]
+    public async Task StartRun_whileARunIsRunning_dispatchesNothing()
+    {
+        var vm = await RunsVm([TidyProposalKind.BookGenres], Run(9, state: TidyRunState.Running));
+
+        await vm.StartRunAsync();
+
+        Assert.False(vm.CanStart);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<StartTidyRun>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task StartRun_refused_showsTheReasonOnTheRunsPanel()
+    {
+        var vm = await RunsVm([TidyProposalKind.BookGenres]);
+        _dispatcher.Send(Arg.Any<StartTidyRun>(), Arg.Any<CancellationToken>())
+            .Throws(new DomainRuleException("A tidy-up run is already running; stop it or let it end first."));
+
+        await vm.StartRunAsync();
+
+        Assert.Equal("A tidy-up run is already running; stop it or let it end first.", vm.RunError);
+        Assert.Null(vm.Error);
+    }
+
+    [Fact]
+    public async Task StopRun_dispatchesTheStop_andReloadsTheRuns()
+    {
+        var vm = await RunsVm([TidyProposalKind.BookGenres], Run(9, state: TidyRunState.Running));
+        StubRuns(Run(9, state: TidyRunState.Stopped));
+
+        await vm.StopRunAsync(9);
+
+        await _dispatcher.Received(1).Send(Arg.Is<StopTidyRun>(c => c.RunId == 9), Arg.Any<CancellationToken>());
+        Assert.False(vm.RunInProgress);
+        Assert.Null(vm.RunError);
+    }
+
+    [Fact]
+    public async Task RefreshRuns_whenTheRunEnds_reloadsTheProposals()
+    {
+        var vm = await RunsVm([TidyProposalKind.BookGenres], Run(9, state: TidyRunState.Running));
+        StubRows(Row(1));
+
+        await vm.RefreshRunsAsync();
+        await _dispatcher.DidNotReceive().Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>());
+
+        StubRuns(Run(9, state: TidyRunState.Finished));
+        await vm.RefreshRunsAsync();
+
+        Assert.Equal([1], vm.Rows.Select(r => r.Id));
+    }
+
+    [Fact]
+    public void RunLabels_showProgressAndSpend()
+    {
+        var run = Run(1, dollarLimit: 2.00m, bookLimit: 50);
+
+        Assert.Equal("12 of 50 books", TidyViewModel.BooksLabel(run));
+        Assert.Equal("$0.0042 of $2.00", TidyViewModel.SpendLabel(run));
+        Assert.Equal("$1.20 of $2.00", TidyViewModel.SpendLabel(run with { SpentUsd = 1.2m }));
+        Assert.Equal("Stopped", TidyViewModel.RunStateLabel(TidyRunState.Stopped));
     }
 
     [Fact]

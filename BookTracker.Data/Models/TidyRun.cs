@@ -18,8 +18,10 @@ public class TidyRun
 {
     public const int StopReasonMaxLength = 500;
 
-    /// <summary>The largest dollar limit decimal(10,2) holds.</summary>
-    public const decimal MaxDollarLimit = 99_999_999.99m;
+    /// <summary>The largest dollar limit a run may have: far below what
+    /// <see cref="SpentUsd"/>'s decimal(12,6) holds, so a run that spends one
+    /// call past its limit still fits the column.</summary>
+    public const decimal MaxDollarLimit = 10_000m;
 
     // EF materialisation.
     private TidyRun() { }
