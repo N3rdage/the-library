@@ -269,6 +269,49 @@ public class BookMergeHandlerTests
     }
 
     [Fact]
+    public async Task Merge_carries_loser_synopsis_with_its_source_to_a_winner_without_one()
+    {
+        using var db = _factory.CreateDbContext();
+        var author = Author.Create("A");
+        var winner = TestBooks.Book("B", works: [TestWorks.Work("T", author)]);
+        var loser = TestBooks.Book("B", works: [TestWorks.Work("T (dup)", author)]);
+        loser.SetSynopsis("Loser's blurb.", SynopsisSource.GoogleBooks);
+        db.Books.AddRange(winner, loser);
+        await db.SaveChangesAsync();
+
+        var result = await Merge(winner.Id, loser.Id);
+
+        Assert.True(result.Success);
+        Assert.Equal(1, result.FieldsAutoFilled);
+        using var verify = _factory.CreateDbContext();
+        var reloaded = verify.Books.First(b => b.Id == winner.Id);
+        Assert.Equal("Loser's blurb.", reloaded.Synopsis);
+        Assert.Equal(SynopsisSource.GoogleBooks, reloaded.SynopsisSource);
+    }
+
+    [Fact]
+    public async Task Merge_never_overwrites_the_winners_synopsis()
+    {
+        using var db = _factory.CreateDbContext();
+        var author = Author.Create("A");
+        var winner = TestBooks.Book("B", works: [TestWorks.Work("T", author)]);
+        winner.SetSynopsis("Winner's blurb.", SynopsisSource.Manual);
+        var loser = TestBooks.Book("B", works: [TestWorks.Work("T (dup)", author)]);
+        loser.SetSynopsis("Loser's blurb.", SynopsisSource.Trove);
+        db.Books.AddRange(winner, loser);
+        await db.SaveChangesAsync();
+
+        var result = await Merge(winner.Id, loser.Id);
+
+        Assert.True(result.Success);
+        Assert.Equal(0, result.FieldsAutoFilled);
+        using var verify = _factory.CreateDbContext();
+        var reloaded = verify.Books.First(b => b.Id == winner.Id);
+        Assert.Equal("Winner's blurb.", reloaded.Synopsis);
+        Assert.Equal(SynopsisSource.Manual, reloaded.SynopsisSource);
+    }
+
+    [Fact]
     public async Task Merge_treats_winner_rating_zero_as_unrated()
     {
         using var db = _factory.CreateDbContext();
