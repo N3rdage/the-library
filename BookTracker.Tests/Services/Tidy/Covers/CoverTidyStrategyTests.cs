@@ -3,8 +3,11 @@ using BookTracker.Application.Tidy.Covers;
 using BookTracker.Data.Models;
 using BookTracker.Shared.Online;
 using BookTracker.Web.Services;
+using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Services.Tidy.Covers;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using SkiaSharp;
 
 namespace BookTracker.Tests.Services.Tidy.Covers;
 
@@ -16,6 +19,7 @@ public class CoverTidyStrategyTests
 
     private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
     private readonly IBookLookupService _lookup = Substitute.For<IBookLookupService>();
+    private readonly ICoverImageDownloader _downloader = Substitute.For<ICoverImageDownloader>();
     private readonly CoverTidyStrategy _strategy;
 
     public CoverTidyStrategyTests()
@@ -24,7 +28,7 @@ public class CoverTidyStrategyTests
             .Returns(Array.Empty<BookSearchCandidate>());
         _lookup.GetWorkEditionsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Array.Empty<OnlineEdition>());
-        _strategy = new CoverTidyStrategy(_dispatcher, _lookup);
+        _strategy = new CoverTidyStrategy(_dispatcher, _lookup, _downloader, NullLogger<CoverTidyStrategy>.Instance);
     }
 
     private void StubBook(params CoverEdition[] editions) =>
@@ -156,6 +160,125 @@ public class CoverTidyStrategyTests
         Assert.Equal(confidence, proposal.Confidence);
         Assert.StartsWith("Needs a photo:", proposal.ProposedValue);
         Assert.Equal("""{"editionId":12,"url":null}""", proposal.Payload);
+    }
+
+    private const string CoverUrl = "https://c.test/current.png";
+
+    private static CoverEdition Unflagged() =>
+        new(12, Isbn, BookFormat.MassMarketPaperback, CoverUrl, null, 0);
+
+    private static byte[] Png(int width, int height)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        bitmap.Erase(SKColors.Teal);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    private void StubDownload(byte[]? bytes) =>
+        _downloader.DownloadAsync(CoverUrl, Arg.Any<CancellationToken>())
+            .Returns(bytes is null ? null : new DownloadedCover(bytes, "image/png"));
+
+    [Fact]
+    public async Task Examine_tooSmallCover_isFlaggedWithItsSize_andReplaced()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(100, 149));
+        StubIsbn("https://c.test/dune.jpg");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(90, proposal.Confidence);
+        Assert.Equal("The cover is 100x149 px, too small for a book. The Open Library catalogue's cover for ISBN 9780441013593.",
+            proposal.Reason);
+        Assert.Equal(CoverUrl, proposal.CurrentValue);
+    }
+
+    [Fact]
+    public async Task Examine_wrongShapeCover_nothingFound_needsAPhotoAt70()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(600, 400));
+        StubIsbn(null);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(70, proposal.Confidence);
+        Assert.Equal("The cover is 600x400 px, the wrong shape for a book.", proposal.Reason);
+        Assert.Equal("""{"editionId":12,"url":null}""", proposal.Payload);
+    }
+
+    [Fact]
+    public async Task Examine_tooNarrowCover_isWrongShape()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(200, 1000));
+        StubIsbn(null);
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal("The cover is 200x1000 px, the wrong shape for a book.", proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_goodCover_givesNoProposalAndNoLookups()
+    {
+        StubBook(Unflagged());
+        StubDownload(Png(600, 900));
+
+        Assert.Empty(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        await _lookup.DidNotReceiveWithAnyArgs().LookupByIsbnAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Examine_failedDownload_givesNoProposalAndDoesNotThrow()
+    {
+        StubBook(Unflagged());
+        StubDownload(null);
+
+        Assert.Empty(await _strategy.ExamineAsync(7, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Examine_undecodableDownload_givesNoProposal()
+    {
+        StubBook(Unflagged());
+        StubDownload([1, 2, 3]);
+
+        Assert.Empty(await _strategy.ExamineAsync(7, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Examine_flaggedEditions_areNotDownloaded()
+    {
+        StubBook(NoCover());
+        StubIsbn("https://c.test/dune.jpg");
+
+        await _strategy.ExamineAsync(7, CancellationToken.None);
+
+        await _downloader.DidNotReceiveWithAnyArgs().DownloadAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task Examine_isbnFoundButWorkKeyBlank_fallsBackToTitleSearch()
+    {
+        StubBook(NoCover());
+        StubIsbn(null, "  ");
+        _lookup.SearchByTitleAuthorAsync("Dune", "Frank Herbert", Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new BookSearchCandidate("/works/OL1W", "Dune", null, null, null, null, null),
+        });
+        _lookup.GetWorkEditionsAsync("/works/OL1W", Arg.Any<CancellationToken>()).Returns(new[]
+        {
+            new OnlineEdition(null, "Dune", "Ace", null, null, "https://c.test/ace.jpg", null),
+        });
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(7, CancellationToken.None));
+
+        Assert.Equal(60, proposal.Confidence);
+        Assert.Equal("""{"editionId":12,"url":"https://c.test/ace.jpg"}""", proposal.Payload);
     }
 
     [Fact]

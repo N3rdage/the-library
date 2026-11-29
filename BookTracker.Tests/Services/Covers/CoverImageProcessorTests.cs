@@ -141,6 +141,23 @@ public class CoverImageProcessorTests
         Assert.Null(result);
     }
 
+    [Theory]
+    [InlineData(SKEncodedImageFormat.Png)]
+    [InlineData(SKEncodedImageFormat.Jpeg)]
+    public void Measure_ReadsWidthAndHeight(SKEncodedImageFormat format)
+    {
+        var size = CoverImageProcessor.Measure(MakeImage(width: 120, height: 340, format));
+
+        Assert.Equal(new CoverImageProcessor.ImageSize(120, 340), size);
+    }
+
+    [Fact]
+    public void Measure_UndecodableBytes_ReturnsNull()
+    {
+        Assert.Null(CoverImageProcessor.Measure([0x00, 0x01, 0x02, 0x03]));
+        Assert.Null(CoverImageProcessor.Measure([]));
+    }
+
     private static byte[] MakePng(int width, int height) => MakeImage(width, height, SKEncodedImageFormat.Png);
 
     private static byte[] MakeJpeg(int width, int height) => MakeImage(width, height, SKEncodedImageFormat.Jpeg);

@@ -288,6 +288,56 @@ public class BlobBookCoverStorageTests
         AssertNothingUploaded();
     }
 
+    [Fact]
+    public async Task Download_AllowedImage_ReturnsBytesAndMediaType_WithoutStorage()
+    {
+        var storage = new BlobBookCoverStorage(
+            Options.Create(new CoverStorageOptions()), new HttpClient(new FakeHandler(PngResponse())),
+            NullLogger<BlobBookCoverStorage>.Instance, _container);
+
+        var cover = await storage.DownloadAsync(SourceUrl, CancellationToken.None);
+
+        Assert.NotNull(cover);
+        Assert.Equal("image/png", cover.MediaType);
+        Assert.Equal(MakePng(), cover.Bytes);
+        AssertNothingUploaded();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task Download_NonSuccessStatus_ReturnsNull(HttpStatusCode status)
+    {
+        var storage = CreateStorage(new HttpClient(new FakeHandler(new HttpResponseMessage(status))));
+
+        Assert.Null(await storage.DownloadAsync(SourceUrl, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Download_RefusedUrlOrContentType_ReturnsNullWithoutRequest()
+    {
+        var handler = new FakeHandler(PngResponse());
+        var storage = CreateStorage(new HttpClient(handler));
+
+        Assert.Null(await storage.DownloadAsync("http://covers.example.org/a.jpg", CancellationToken.None));
+        Assert.Empty(handler.Requests);
+
+        var html = new ByteArrayContent([1]);
+        html.Headers.ContentType = MediaTypeHeaderValue.Parse("text/html");
+        var htmlStorage = CreateStorage(new HttpClient(new FakeHandler(new HttpResponseMessage(HttpStatusCode.OK) { Content = html })));
+        Assert.Null(await htmlStorage.DownloadAsync(SourceUrl, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Download_CancelledByCaller_Throws()
+    {
+        var storage = CreateStorage(new HttpClient(new FakeHandler(PngResponse())));
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => storage.DownloadAsync(SourceUrl, cts.Token));
+    }
+
     private async Task<CoverMirrorResult> MirrorAsync(HttpContent content, string? contentType, HttpStatusCode status = HttpStatusCode.OK, TimeSpan? timeout = null)
     {
         if (contentType is not null) content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
