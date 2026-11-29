@@ -39,6 +39,30 @@ public class QueryRedactionProcessorTests
     }
 
     [Fact]
+    public void OnEnd_RequestQueryWithoutLeadingQuestionMark_ValueIsRedactedAndNameKept()
+    {
+        using var activity = Process(ActivityKind.Server, "url.query", "borrower=Jane%20Doe&since=2026-01-01T00:00:00Z");
+
+        Assert.Equal("borrower=Redacted&since=2026-01-01T00:00:00Z", activity.GetTagItem("url.query"));
+    }
+
+    [Fact]
+    public void OnEnd_EmptyRequestQuery_IsUntouched()
+    {
+        using var activity = Process(ActivityKind.Server, "url.query", "");
+
+        Assert.Equal("", activity.GetTagItem("url.query"));
+    }
+
+    [Fact]
+    public void OnEnd_FullUrlWithoutQuestionMark_IsUntouched()
+    {
+        using var activity = Process(ActivityKind.Client, "http.url", "https://example.com/a=b");
+
+        Assert.Equal("https://example.com/a=b", activity.GetTagItem("http.url"));
+    }
+
+    [Fact]
     public void OnEnd_SinceIsKeptAndOtherValuesRedacted()
     {
         using var activity = Process(ActivityKind.Server, "url.query", "?since=2026-01-01T00:00:00Z&x=1");
