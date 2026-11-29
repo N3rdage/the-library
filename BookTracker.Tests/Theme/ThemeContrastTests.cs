@@ -62,7 +62,7 @@ public class ThemeContrastTests
     public void Warning_on_Background_meets_text_contrast() =>
         AssertPair("Warning on Background", Text);
 
-    [Fact(Skip = "Measured 2.72:1, threshold 4.5:1 (Warning text on cards and the drawer); palette decision pending, backlog #612")]
+    [Fact(Skip = "Measured 2.72:1, threshold 4.5:1 (Warning text on cards); palette decision pending, backlog #612")]
     public void Warning_on_Surface_meets_text_contrast() =>
         AssertPair("Warning on Surface", Text);
 
