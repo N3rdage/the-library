@@ -79,7 +79,7 @@ public class GenresPageTests : ComponentTestBase
             .Returns(GenreAdminResult.Ok("Added \"Horror\"."));
         var cut = Render<GenresIndex>();
 
-        cut.Find("[data-testid=genre-add] input").Input("Horror");
+        cut.Find("[data-testid=genre-add] input").Change("Horror");
         await cut.InvokeAsync(() => cut.FindAll("[data-testid=genre-add] button")
             .Single(b => b.TextContent.Trim() == "Add genre").Click());
 
