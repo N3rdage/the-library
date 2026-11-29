@@ -64,10 +64,10 @@ All secret App Settings resolve via `@Microsoft.KeyVault(SecretUri=…)` referen
 |---|---|---|
 | `MICROSOFT_PROVIDER_AUTHENTICATION_SECRET` | `AuthClientSecret` | rotated by `deploy.ps1` (2-year expiry) |
 | `AI__AzureOpenAI__ApiKey` | `AIAzureOpenAIApiKey` | written by `ai-services.bicep` via `listKeys()` — never seen by the deploy script |
-| `AI__Anthropic__ApiKey` | `AIAnthropicApiKey` | optional; supplied via `-AnthropicApiKey` |
-| `Trove__ApiKey` | `TroveApiKey` | optional; supplied via `-TroveApiKey` |
+| `AI__Anthropic__ApiKey` | `AIAnthropicApiKey` | optional; set with `infra/set-api-key.ps1` (or `-AnthropicApiKey` on a first deploy) |
+| `Trove__ApiKey` | `TroveApiKey` | optional; set with `infra/set-api-key.ps1` (or `-TroveApiKey` on a first deploy) |
 
-App Service caches resolved KV values; rotating a secret takes effect on the next reference refresh (~24h, or immediate via portal "Refresh Key Vault references").
+App Service caches resolved KV values; a new secret version takes effect on the next reference refresh. `set-api-key.ps1` and the Easy Auth rotation ask production and every slot to refresh at once; otherwise App Service picks up a new version on its next refresh (about a day) or when you press "Refresh Key Vault references" in the portal.
 
 **KV references are always emitted.** Every deploy writes the four KV-reference app settings above regardless of whether `-AnthropicApiKey` / `-TroveApiKey` is supplied on that run. The reference is stable; the *secret* is only written to Key Vault when the corresponding key param is non-empty. A deploy without the key therefore leaves the existing secret (and reference resolution) untouched. An un-provisioned secret resolves as empty to the app, which silently drops the provider from the picker.
 
@@ -263,14 +263,18 @@ The app supports up to three AI providers; only providers with valid config appe
 
 ### Anthropic (direct, public API)
 
-The Anthropic provider hits `api.anthropic.com` directly (no Azure resource needed). To enable it, supply the key on a deploy:
+The Anthropic provider hits `api.anthropic.com` directly (no Azure resource needed). To check, set or change the key, run `./infra/set-api-key.ps1` (it handles the Anthropic and Trove keys and no other secret):
 
 ```powershell
-$anthropicKey = Read-Host -AsSecureString 'Anthropic API key'
-./deploy.ps1 -TenantId … -SubscriptionId … -AnthropicApiKey $anthropicKey
+./infra/set-api-key.ps1 -Key Anthropic -Action Check
+./infra/set-api-key.ps1 -Key Anthropic -Action Set
 ```
 
-The parameter is a `SecureString`, so the key is typed at the prompt rather than on the command line and stays out of PowerShell history and process listings. The script passes the key to Bicep, which writes it to Key Vault as `AIAnthropicApiKey`. The `AI__Anthropic__ApiKey` App Setting becomes a KV reference. Rotate later by re-running the deploy with a new key.
+`Check` says whether the secret `AIAnthropicApiKey` is stored, when it was last set, and whether production and each slot are on its current version. `Set` asks for the key at a hidden prompt, so it stays out of shell history and process listings, stores it as a new version, and asks production and each slot to refresh their Key Vault references at once. The `AI__Anthropic__ApiKey` App Setting is a KV reference. Run `Check` afterwards to see each slot on the new version.
+
+A stored key cannot be read back from a laptop: the vault denies public network access, so the script goes through Azure Resource Manager, which never returns a secret's value. A lost key is replaced at the provider and set again. The decision logic lives in `infra/ApiKeySecret.psm1`, tested by `infra/tests/ApiKeySecret.Tests.ps1` (Pester 5).
+
+`deploy.ps1 -AnthropicApiKey` (a `SecureString` from `Read-Host -AsSecureString`) is for a first deploy or a full redeploy; the script passes the key to Bicep, which writes it to Key Vault.
 
 ## ISBN lookup providers
 
@@ -278,14 +282,13 @@ The parameter is a `SecureString`, so the key is typed at the prompt rather than
 
 ### Trove (optional)
 
-Register at `https://trove.nla.gov.au/about/create-something/using-api` — approvals can take a few days. Once you have the key, provision it the same way as the Anthropic key:
+Register at `https://trove.nla.gov.au/about/create-something/using-api` — approvals can take a few days. Once you have the key, set it the same way as the Anthropic key:
 
 ```powershell
-$troveKey = Read-Host -AsSecureString 'Trove API key'
-./deploy.ps1 -TenantId … -SubscriptionId … -TroveApiKey $troveKey
+./infra/set-api-key.ps1 -Key Trove -Action Set
 ```
 
-The script writes it to Key Vault as `TroveApiKey`; the `Trove__ApiKey` App Setting becomes a KV reference. Without a key, the Trove branch of the lookup chain is skipped silently — Open Library and Google Books continue to work as before.
+`-Action Check` says whether the secret is stored, when it was last set, and whether production and each slot are on its current version. The script writes the key to Key Vault as `TroveApiKey` and asks both slots to refresh; the `Trove__ApiKey` App Setting is a KV reference. A stored key cannot be read back from a laptop (see the Anthropic section). `deploy.ps1 -TroveApiKey` (a `SecureString`) is for a first deploy or a full redeploy. Without a key, the Trove branch of the lookup chain is skipped silently — Open Library and Google Books continue to work as before.
 
 ### Azure OpenAI (gpt-4o, eastus2)
 
