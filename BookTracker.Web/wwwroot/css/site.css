@@ -116,6 +116,27 @@ body {
   border-bottom: none;
 }
 
+/* Bookshop touch targets (WCAG 2.2 SC 2.5.8): every control is at least
+   24x24 CSS px, and the primary in-shop actions are 44px tall. */
+.bookshop .btn,
+.bookshop .list-group-item-action {
+  min-height: 24px;
+  min-width: 24px;
+}
+
+/* Every MudIconButton, Size.Small included, is held at the SC 2.5.8
+   minimum target, whatever its size or a dense layout would give it. */
+.mud-icon-button {
+  min-height: 24px;
+  min-width: 24px;
+}
+
+.bookshop #bookshop-tab-scan,
+.bookshop #bookshop-tab-author,
+.bookshop #bookshop-scan-toggle {
+  min-height: 44px;
+}
+
 /* Barcode scanner — responsive container */
 .scanner-container {
   max-width: 600px;

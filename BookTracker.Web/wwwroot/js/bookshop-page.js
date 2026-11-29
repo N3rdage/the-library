@@ -91,7 +91,13 @@
         const paneAuthor = $('bookshop-mode-author');
         if (!tabScan || !tabAuthor || !paneScan || !paneAuthor) return;
 
-        if (mode === 'scan') {
+        const scan = mode === 'scan';
+        tabScan.setAttribute('aria-selected', String(scan));
+        tabScan.tabIndex = scan ? 0 : -1;
+        tabAuthor.setAttribute('aria-selected', String(!scan));
+        tabAuthor.tabIndex = scan ? -1 : 0;
+
+        if (scan) {
             tabScan.classList.remove('btn-outline-primary'); tabScan.classList.add('btn-primary');
             tabAuthor.classList.remove('btn-primary'); tabAuthor.classList.add('btn-outline-primary');
             paneScan.classList.remove('d-none');
@@ -242,7 +248,8 @@
                     <div class="mt-1">${ratingHtml}${statusBadge}</div>
                     <div class="text-muted small mt-2">ISBN: <span class="font-monospace">${esc(result.isbn)}</span></div>
                     <div class="mt-3">
-                        <a href="/books/${encodeURIComponent(b.id)}" class="btn btn-outline-primary btn-sm">Open in app →</a>
+                        <a href="/books/${encodeURIComponent(b.id)}" class="btn btn-outline-primary btn-sm"
+                           aria-label="Open in app: ${esc(b.title || '(untitled)')}">Open in app <span aria-hidden="true">→</span></a>
                     </div>
                 </div>
             </div>`;
@@ -333,7 +340,8 @@
                         <div class="fw-semibold">${esc(b.title || '(untitled)')}</div>
                         <div class="small mt-1">${ratingHtml}${statusBadge}</div>
                         <a href="/books/${encodeURIComponent(b.id)}"
-                           class="btn btn-outline-primary btn-sm mt-2">Open in app →</a>
+                           class="btn btn-outline-primary btn-sm mt-2"
+                           aria-label="Open in app: ${esc(b.title || '(untitled)')}">Open in app <span aria-hidden="true">→</span></a>
                     </div>
                 </div>`;
         }).join('');
@@ -514,6 +522,22 @@
         if (tabScan) tabScan.addEventListener('click', () => setMode('scan'));
         if (tabAuthor) tabAuthor.addEventListener('click', () => setMode('author'));
 
+        // Tab keyboard pattern: arrows and Home/End move focus and
+        // select, so only the selected tab sits in the tab order.
+        const tablist = tabScan && tabScan.parentElement;
+        if (tablist && tabAuthor) {
+            tablist.addEventListener('keydown', (e) => {
+                const keys = { ArrowLeft: 'scan', ArrowRight: 'author', Home: 'scan', End: 'author' };
+                let mode = keys[e.key];
+                if (!mode) return;
+                if (e.key === 'ArrowLeft' && currentMode === 'scan') mode = 'author';
+                if (e.key === 'ArrowRight' && currentMode === 'author') mode = 'scan';
+                e.preventDefault();
+                setMode(mode);
+                (mode === 'scan' ? tabScan : tabAuthor).focus();
+            });
+        }
+
         // Author search — debounced. The wrapper is created once per
         // init so each call resets its own timer.
         const authorInput = $('bookshop-author-search');
@@ -564,6 +588,7 @@
         // IndexedDB on the same call. Footer reflects new data
         // immediately on success.
         btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
         const idle = btn.querySelector('[data-state="idle"]');
         const busy = btn.querySelector('[data-state="busy"]');
         if (idle) idle.classList.add('d-none');
@@ -589,6 +614,7 @@
             }
         } finally {
             btn.disabled = false;
+            btn.setAttribute('aria-busy', 'false');
             if (idle) idle.classList.remove('d-none');
             if (busy) busy.classList.add('d-none');
         }

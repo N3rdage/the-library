@@ -20,7 +20,7 @@
 
 <PageTitle>Bookshop - Bookcase</PageTitle>
 
-<div class="container-fluid px-2" style="max-width: 600px;">
+<div class="container-fluid px-2 bookshop" style="max-width: 600px;">
     <h1 class="h4 mb-3 mt-2">Bookshop mode</h1>
     <p class="text-muted small mb-3">Look up books from your library — works offline.</p>
 
@@ -29,24 +29,27 @@
        know lookups are coming from cache. Updates on online /
        offline / visibilitychange events. *@
     <div id="bookshop-offline-banner" class="alert alert-secondary py-2 small d-none" role="status">
-        📵 Offline — showing cached data. Lookups still work; refresh and "Open in app" need a connection.
+        <span aria-hidden="true">📵</span> Offline — showing cached data. Lookups still work; refresh and "Open in app" need a connection.
     </div>
 
-    @* Mode toggle. JS swaps btn-primary / btn-outline-primary on
-       click and shows the matching #bookshop-mode-* container. *@
-    <div class="btn-group w-100 mb-3" role="group" aria-label="Bookshop mode">
-        <button id="bookshop-tab-scan" type="button" class="btn btn-primary">Scan ISBN</button>
-        <button id="bookshop-tab-author" type="button" class="btn btn-outline-primary">Author lookup</button>
+    @* Mode tabs. JS swaps btn-primary / btn-outline-primary, aria-selected
+       and the roving tabindex on click or arrow key, and shows the
+       matching #bookshop-mode-* tabpanel. *@
+    <div class="btn-group w-100 mb-3" role="tablist" aria-label="Bookshop mode">
+        <button id="bookshop-tab-scan" type="button" class="btn btn-primary" role="tab"
+                aria-selected="true" aria-controls="bookshop-mode-scan" tabindex="0">Scan ISBN</button>
+        <button id="bookshop-tab-author" type="button" class="btn btn-outline-primary" role="tab"
+                aria-selected="false" aria-controls="bookshop-mode-author" tabindex="-1">Author lookup</button>
     </div>
 
-    <div id="bookshop-mode-scan">
+    <div id="bookshop-mode-scan" role="tabpanel" aria-labelledby="bookshop-tab-scan">
         <div class="card mb-3">
             <div class="card-body">
                 <button id="bookshop-scan-toggle" type="button" class="btn btn-primary w-100">
-                    <span data-state="idle">📷 Scan ISBN</span>
+                    <span data-state="idle"><span aria-hidden="true">📷</span> Scan ISBN</span>
                     <span data-state="active" class="d-none">Stop scanner</span>
                 </button>
-                <div id="bookshop-scanner-error" class="alert alert-warning mt-2 mb-0 py-2 small d-none"></div>
+                <div id="bookshop-scanner-error" class="alert alert-warning mt-2 mb-0 py-2 small d-none" role="alert"></div>
             </div>
         </div>
 
@@ -71,7 +74,7 @@
         <div id="bookshop-result" class="mb-3" aria-live="polite"></div>
     </div>
 
-    <div id="bookshop-mode-author" class="d-none">
+    <div id="bookshop-mode-author" class="d-none" role="tabpanel" aria-labelledby="bookshop-tab-author">
         @* Author search → results list. Tap an author swaps to the
            books-for-author sub-view; the Back button restores the
            list (preserved in the DOM, no re-search needed). *@
@@ -87,27 +90,27 @@
         <div id="bookshop-author-results" class="mb-3" aria-live="polite"></div>
 
         <div id="bookshop-author-books-wrap" class="d-none mb-3">
-            <button id="bookshop-author-back" type="button" class="btn btn-link p-0 mb-2">← Back to authors</button>
+            <button id="bookshop-author-back" type="button" class="btn btn-link mb-2"><span aria-hidden="true">←</span> Back to authors</button>
             <h2 id="bookshop-author-books-title" class="h5 mb-2"></h2>
             <div id="bookshop-author-books"></div>
         </div>
     </div>
 
     <div id="bookshop-footer" class="text-center text-muted small mt-4 mb-3">
-        <div id="bookshop-meta">Loading catalog…</div>
+        <div id="bookshop-meta" role="status" aria-live="polite">Loading catalog…</div>
 
         @* Stale-cache warning — JS reveals when syncedAt is older
            than 7 days. Lenient threshold per design doc: most "do I
            have this?" answers are correct against a week-old
            snapshot, but past that the user should know to refresh. *@
         <div id="bookshop-stale-warning" class="alert alert-warning py-2 mt-2 mb-0 small d-none" role="status">
-            ⚠ Catalog last synced <span id="bookshop-stale-days"></span> days ago. Refresh when online to be sure.
+            <span aria-hidden="true">⚠</span> Catalog last synced <span id="bookshop-stale-days"></span> days ago. Refresh when online to be sure.
         </div>
 
-        <button id="bookshop-refresh" type="button" class="btn btn-outline-secondary btn-sm mt-2">
+        <button id="bookshop-refresh" type="button" class="btn btn-outline-secondary btn-sm mt-2" aria-busy="false">
             <span data-state="idle">Refresh</span>
             <span data-state="busy" class="d-none">
-                <span class="spinner-border spinner-border-sm" role="status"></span>
+                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
                 Refreshing…
             </span>
         </button>
