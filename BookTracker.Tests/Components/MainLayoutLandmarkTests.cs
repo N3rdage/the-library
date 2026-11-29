@@ -20,7 +20,9 @@ public class MainLayoutLandmarkTests : ComponentTestBase
 
         Assert.Equal("Skip to main content", first.TextContent.Trim());
         Assert.Equal("#main-content", first.GetAttribute("href"));
-        Assert.Equal("-1", cut.Find("#main-content").GetAttribute("tabindex"));
+        var target = cut.Find("#main-content");
+        Assert.Equal("MAIN", target.TagName);
+        Assert.Equal("-1", target.GetAttribute("tabindex"));
     }
 
     [Fact]

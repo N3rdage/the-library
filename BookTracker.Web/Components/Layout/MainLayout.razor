@@ -93,7 +93,10 @@
 <div class="container">
     <main id="main-content" tabindex="-1" class="pb-3" @ref="main">
         @* Dialogs render in the provider, so it sits inside the boundary: a
-           fault in a dialog reaches the boundary too. *@
+           fault in a dialog reaches the boundary too. Focus needs no options
+           here: MudBlazor wraps every dialog in a MudFocusTrap, which keeps Tab
+           inside the open dialog and gives focus back to the opener when the
+           dialog closes. *@
         <PageErrorBoundary @ref="errorBoundary">
             <ChildContent>
                 <MudDialogProvider />
