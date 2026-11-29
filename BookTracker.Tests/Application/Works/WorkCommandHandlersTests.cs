@@ -96,7 +96,7 @@ public class WorkCommandHandlersTests
         int genreId;
         await using (var db = _factory.CreateDbContext())
         {
-            var g = new Genre { Name = "Fantasy" };
+            var g = Genre.Create("Fantasy");
             db.Genres.Add(g);
             await db.SaveChangesAsync();
             genreId = g.Id;
@@ -334,8 +334,8 @@ public class WorkCommandHandlersTests
         int horrorId;
         await using (var db = _factory.CreateDbContext())
         {
-            var fantasy = new Genre { Name = "Fantasy" };
-            var horror = new Genre { Name = "Horror" };
+            var fantasy = Genre.Create("Fantasy");
+            var horror = Genre.Create("Horror");
             db.Genres.AddRange(fantasy, horror);
             var work = await db.Works.Include(w => w.Genres).FirstAsync(w => w.Id == workId);
             work.SetGenres([fantasy]); // starts with Fantasy

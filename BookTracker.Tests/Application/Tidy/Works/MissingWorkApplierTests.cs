@@ -27,7 +27,7 @@ public class MissingWorkApplierTests
     private async Task<Seeded> SeedAsync()
     {
         await using var db = _factory.CreateDbContext();
-        var genre = new Genre { Name = "Horror" };
+        var genre = Genre.Create("Horror");
         var king = Author.Create("Stephen King");
         var book = TestBooks.Book("Skeleton Crew", works: [TestWorks.Work("The Mist", king, genres: [genre])]);
         db.Books.Add(book);

@@ -24,11 +24,11 @@ public class AiQueryHandlerTests
     {
         using (var db = _factory.CreateDbContext())
         {
-            var sf = new Genre { Name = "Science Fiction" };
+            var sf = Genre.Create("Science Fiction");
             db.Genres.AddRange(
-                new Genre { Name = "Space Opera", ParentGenre = sf },
+                Genre.Create("Space Opera", sf),
                 sf,
-                new Genre { Name = "Fantasy" });
+                Genre.Create("Fantasy"));
             await db.SaveChangesAsync();
         }
 
@@ -81,8 +81,8 @@ public class AiQueryHandlerTests
         using (var db = _factory.CreateDbContext())
         {
             var author = Author.Create("Ursula K. Le Guin");
-            var fantasy = new Genre { Name = "Fantasy" };
-            var sf = new Genre { Name = "Science Fiction" };
+            var fantasy = Genre.Create("Fantasy");
+            var sf = Genre.Create("Science Fiction");
             var compendium = TestBooks.Book(
                 "Collected",
                 rating: 4,

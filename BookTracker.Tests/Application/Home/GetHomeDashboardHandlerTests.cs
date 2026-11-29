@@ -127,8 +127,8 @@ public class GetHomeDashboardHandlerTests
     {
         using (var db = _factory.CreateDbContext())
         {
-            var fantasy = new Genre { Name = "Fantasy" };
-            var sciFi = new Genre { Name = "Science Fiction" };
+            var fantasy = Genre.Create("Fantasy");
+            var sciFi = Genre.Create("Science Fiction");
             var a = Author.Create("A");
             var b = Author.Create("B");
             var c = Author.Create("C");

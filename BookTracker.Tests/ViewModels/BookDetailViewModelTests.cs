@@ -56,7 +56,7 @@ public class BookDetailViewModelTests
         using (var db = factory.CreateDbContext())
         {
             var author = Author.Create("Ursula K. Le Guin");
-            var genre = new Genre { Name = "Fantasy" };
+            var genre = Genre.Create("Fantasy");
             var book = TestBooks.Book(
                 "A Wizard of Earthsea",
                 status: BookStatus.Read,
@@ -655,7 +655,7 @@ public class BookDetailViewModelTests
         using (var db = factory.CreateDbContext())
         {
             var author = Author.Create("Existing Author");
-            var fantasy = new Genre { Name = "Fantasy" };
+            var fantasy = Genre.Create("Fantasy");
             db.Books.Add(TestBooks.Book(
                 "Compendium",
                 works: [TestWorks.Work("First story", author)]));

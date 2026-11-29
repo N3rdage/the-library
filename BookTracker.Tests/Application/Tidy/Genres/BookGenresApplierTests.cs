@@ -26,9 +26,9 @@ public class BookGenresApplierTests
     private async Task<Seeded> SeedAsync()
     {
         await using var db = _factory.CreateDbContext();
-        var fantasy = new Genre { Name = "Fantasy" };
-        var highFantasy = new Genre { Name = "High (Epic) Fantasy", ParentGenre = fantasy };
-        var history = new Genre { Name = "History" };
+        var fantasy = Genre.Create("Fantasy");
+        var highFantasy = Genre.Create("High (Epic) Fantasy", fantasy);
+        var history = Genre.Create("History");
         var author = Author.Create("Anne Author");
         var workA = TestWorks.Work("Work A", author, genres: [fantasy, highFantasy]);
         var workB = TestWorks.Work("Work B", author, genres: [history]);

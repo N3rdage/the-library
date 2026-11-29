@@ -13,8 +13,8 @@ public class GetShelfOrderHandlerTests
     {
         using (var db = _factory.CreateDbContext())
         {
-            var fiction = new Genre { Name = "GSO Fiction" };
-            var fantasy = new Genre { Name = "GSO Comic Fantasy", ParentGenre = fiction };
+            var fiction = Genre.Create("GSO Fiction");
+            var fantasy = Genre.Create("GSO Comic Fantasy", fiction);
             var pratchett = Author.Create("Terry Pratchett");
             var discworld = Series.Create("Discworld", null, SeriesType.Series, null, null);
             var anotherSeries = Series.Create("Long Earth", null, SeriesType.Series, null, null);

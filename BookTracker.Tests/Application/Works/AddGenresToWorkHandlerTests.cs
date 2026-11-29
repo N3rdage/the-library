@@ -17,13 +17,13 @@ public class AddGenresToWorkHandlerTests
         int bookId;
         await using (var db = _factory.CreateDbContext())
         {
-            var parent = new Genre { Name = "AIA Speculative" };
-            db.Genres.Add(new Genre { Name = "AIA Space Opera", ParentGenre = parent });
+            var parent = Genre.Create("AIA Speculative");
+            db.Genres.Add(Genre.Create("AIA Space Opera", parent));
             var book = TestBooks.Book(
                 "Dune",
                 works:
                 [
-                    TestWorks.Work("Dune", Author.Create("Frank Herbert"), genres: [new Genre { Name = "AIA Adventure" }]),
+                    TestWorks.Work("Dune", Author.Create("Frank Herbert"), genres: [Genre.Create("AIA Adventure")]),
                 ]);
             db.Books.Add(book);
             await db.SaveChangesAsync();

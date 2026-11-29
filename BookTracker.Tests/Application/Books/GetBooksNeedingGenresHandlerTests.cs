@@ -21,8 +21,8 @@ public class GetBooksNeedingGenresHandlerTests
     {
         await using (var db = _factory.CreateDbContext())
         {
-            var fantasy = new Genre { Name = "AIA Fantasy" };
-            var comedy = new Genre { Name = "AIA Comedy" };
+            var fantasy = Genre.Create("AIA Fantasy");
+            var comedy = Genre.Create("AIA Comedy");
             db.Books.AddRange(
                 NewBook("Zeta", Author.Create("Author Z")),
                 NewBook("Alpha", Author.Create("Author A")),
