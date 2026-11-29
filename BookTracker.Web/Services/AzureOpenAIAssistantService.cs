@@ -97,6 +97,14 @@ public class AzureOpenAIAssistantService(
         return SharedParsers.ParseSynopsisTidy(responseText);
     }
 
+    public async Task<SynopsisSuggestResult?> SuggestSynopsisAsync(BookTracker.Application.Tidy.Synopsis.SynopsisSuggestWork work, CancellationToken ct = default)
+    {
+        var responseText = await CallWithSystemAsync(SharedParsers.SynopsisSuggestSystemPrompt,
+            SharedParsers.BuildSynopsisSuggestUserMessage(work),
+            SharedParsers.SynopsisSuggestMaxTokens, "SuggestSynopsis", ct);
+        return SharedParsers.ParseSynopsisSuggest(responseText);
+    }
+
     public async Task<GenreSuggestionResult> SuggestGenresAsync(
         string title, string author, string? subtitle,
         IReadOnlyList<string> currentGenres, CancellationToken ct = default)

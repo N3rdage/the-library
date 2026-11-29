@@ -208,6 +208,7 @@ public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegis
         TidyProposalKind.Cover => "Cover",
         TidyProposalKind.WorkSynopsisLookup => "Synopsis from the catalogues",
         TidyProposalKind.WorkSynopsisTidy => "Tidy catalogue synopses",
+        TidyProposalKind.WorkSynopsisSuggest => "Suggest missing synopses",
         _ => kind.ToString(),
     };
 

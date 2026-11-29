@@ -118,6 +118,14 @@ public class MicrosoftFoundryAIAssistantService(
         return SharedParsers.ParseSynopsisTidy(response.Message?.ToString() ?? "");
     }
 
+    public async Task<SynopsisSuggestResult?> SuggestSynopsisAsync(BookTracker.Application.Tidy.Synopsis.SynopsisSuggestWork work, CancellationToken ct = default)
+    {
+        var response = await CallWithSystemAsync(SharedParsers.SynopsisSuggestSystemPrompt,
+            SharedParsers.BuildSynopsisSuggestUserMessage(work),
+            options.FastDeployment, SharedParsers.SynopsisSuggestMaxTokens, "SuggestSynopsis", ct);
+        return SharedParsers.ParseSynopsisSuggest(response.Message?.ToString() ?? "");
+    }
+
     public async Task<GenreSuggestionResult> SuggestGenresAsync(
         string title, string author, string? subtitle,
         IReadOnlyList<string> currentGenres, CancellationToken ct = default)

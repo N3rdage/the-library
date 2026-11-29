@@ -217,4 +217,54 @@ public class SynopsisTests
         Assert.Equal("Catalogue.", work.Synopsis);
         Assert.Equal(SynopsisSource.Trove, work.SynopsisSource);
     }
+
+    [Fact]
+    public void SuggestSynopsis_noSynopsis_isRecordedAsAi()
+    {
+        var work = NewWork();
+
+        work.SuggestSynopsis(" Death takes an apprentice.\r\n ");
+
+        Assert.Equal("Death takes an apprentice.", work.Synopsis);
+        Assert.Equal(SynopsisSource.Ai, work.SynopsisSource);
+    }
+
+    [Theory]
+    [InlineData(SynopsisSource.OpenLibrary)]
+    [InlineData(SynopsisSource.GoogleBooks)]
+    [InlineData(SynopsisSource.Trove)]
+    [InlineData(SynopsisSource.Ai)]
+    [InlineData(SynopsisSource.Manual)]
+    public void SuggestSynopsis_existingSynopsis_isRefusedAndUnchanged(SynopsisSource existing)
+    {
+        var work = NewWork();
+        work.SetSynopsis("Already here.", existing);
+
+        var ex = Assert.Throws<DomainRuleException>(() => work.SuggestSynopsis("Suggested."));
+
+        Assert.Equal("This work already has a synopsis.", ex.Message);
+        Assert.Equal("Already here.", work.Synopsis);
+        Assert.Equal(existing, work.SynopsisSource);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void SuggestSynopsis_blankText_isRefused(string text)
+    {
+        var work = NewWork();
+
+        Assert.Throws<DomainRuleException>(() => work.SuggestSynopsis(text));
+        Assert.Null(work.Synopsis);
+        Assert.Equal(SynopsisSource.None, work.SynopsisSource);
+    }
+
+    [Fact]
+    public void SuggestSynopsis_overTheLimit_isRefused()
+    {
+        var work = NewWork();
+
+        Assert.Throws<DomainRuleException>(() => work.SuggestSynopsis(new string('x', SynopsisRules.MaxLength + 1)));
+        Assert.Null(work.Synopsis);
+    }
 }
