@@ -25,19 +25,17 @@ function Resolve-ApiKeySecret {
 
 function Get-SlotKeyStatus {
     # A printable status for one site or slot, from the HTTP status of reading its
-    # reference, the reference body and the secret's current version.
+    # reference and the reference body. A versionless reference reports no active version,
+    # so only whether it resolves is known.
     param(
         [Parameter(Mandatory)] [int] $StatusCode,
-        $Reference,
-        [string] $CurrentVersion
+        $Reference
     )
     if ($StatusCode -eq 404) { return 'has no reference for this key' }
     if ($StatusCode -ne 200) { return "could not read the reference (HTTP $StatusCode)" }
-    if (Test-ReferenceConfirmed -Reference $Reference -NewVersion $CurrentVersion) { return 'on the current version' }
     $status = Get-SafeStatus $Reference
     if ($status -ine 'Resolved') { return "not resolved (status $status)" }
-    if ([string]::IsNullOrEmpty($Reference.properties.activeVersion)) { return 'resolved, no active version reported' }
-    'on an older version'
+    'reference resolved'
 }
 
 function Get-SecretPayload {

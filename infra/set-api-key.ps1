@@ -10,10 +10,10 @@
 # asks for it at a hidden prompt, so it stays out of shell history and process listings.
 #
 # Check says whether the secret exists, when it was last set (UTC), and for production
-# and each slot whether the app is on the secret's current version. It shows no part of a
-# value. Set stores a new version of the secret, then asks production and each slot to
-# refresh its Key Vault references at once; it does not wait for them. Run Check
-# afterwards to see each slot on the new version.
+# and each slot whether its Key Vault reference resolves. It shows no part of a value.
+# Set stores a new version of the secret, then asks production and each slot to refresh
+# its Key Vault references at once; it does not wait for them. Run Check afterwards to
+# see that each reference still resolves. Which version a slot holds is not reported.
 #
 # A stored value cannot be read back from a laptop: the vault denies public network
 # access, and Azure Resource Manager, the only route in, never returns a secret's value.
@@ -117,7 +117,6 @@ try {
         }
         if ($r.StatusCode -ne 200) { throw "Reading the secret returned HTTP $($r.StatusCode) ($(Get-ArmErrorCode $r))." }
         $props = ($r.Content | ConvertFrom-Json).properties
-        $currentVersion = Get-SecretVersionFromUri -SecretUriWithVersion $props.secretUriWithVersion
         Write-Host "$($secret.Selector) key: stored."
         if ($props.attributes.updated) {
             $when = [DateTimeOffset]::FromUnixTimeSeconds([int64]$props.attributes.updated).UtcDateTime
@@ -127,7 +126,7 @@ try {
             $ref = Invoke-Arm -Method GET -Path "$($t.Id)/config/configreferences/appsettings/$($secret.SettingName)?api-version=$WebApiVersion"
             $body = $null
             if ($ref.StatusCode -eq 200) { $body = $ref.Content | ConvertFrom-Json }
-            Write-Host "  $($t.Label): $(Get-SlotKeyStatus -StatusCode $ref.StatusCode -Reference $body -CurrentVersion $currentVersion)"
+            Write-Host "  $($t.Label): $(Get-SlotKeyStatus -StatusCode $ref.StatusCode -Reference $body)"
         }
         return
     }
@@ -162,7 +161,7 @@ try {
         else { Write-Host "  $($t.Label): refresh requested." }
     }
     Write-Host ''
-    Write-Host "Done. Run again with -Key $($secret.Selector) -Action Check to see each slot on the new version."
+    Write-Host "Done. Run again with -Key $($secret.Selector) -Action Check to see that each reference resolves."
 }
 catch {
     # Messages thrown above are safe to show; an error from any other source is reported
