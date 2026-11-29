@@ -2,11 +2,17 @@
 # request that touches a path listed here cannot merge without an approval from its owner,
 # whatever other approvals it has. Everything not listed keeps merging on the normal rules.
 #
-# Why these paths (security audit 2026-11-14): `.github/` decides what CI runs, which secrets and
-# which Azure identity a job can reach, and how dependencies arrive; `infra/` is the production
-# Azure footprint and the scripts that grant access to it. A change to either is Drew's to
-# approve, not the autonomous reviewer's. This file is listed too (it lives under `.github/`),
-# so the list cannot be shortened without him.
+# Why these paths: `.github/` decides what CI runs, which secrets and which Azure identity a job
+# can reach, and how dependencies arrive; `infra/` is the production Azure footprint and the
+# scripts that grant access to it. `CLAUDE.md`, `.claude/`, `.claude-memory/` and `audit-rules/`
+# steer every agent session that works in this repo: its settings and permissions, its standing
+# rules and memory, and the security rules a check applies or suppresses. A change to any of
+# them is Drew's to approve, not the autonomous reviewer's. This file is listed too (it lives
+# under `.github/`), so the list cannot be shortened without him.
 
-/.github/ @N3rdage
-/infra/   @N3rdage
+/.github/        @N3rdage
+/infra/          @N3rdage
+/CLAUDE.md       @N3rdage
+/.claude/        @N3rdage
+/.claude-memory/ @N3rdage
+/audit-rules/    @N3rdage
