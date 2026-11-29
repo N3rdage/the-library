@@ -14,7 +14,7 @@
     <MudPaper Elevation="0" Class="pa-4 pa-md-5 mb-4 mud-theme-primary-light hero">
         <MudGrid Spacing="4" Class="align-items-center">
             <MudItem xs="12" md="7">
-                <MudText Typo="Typo.h3" Class="mb-2">Welcome to your library</MudText>
+                <MudText Typo="Typo.h3" HtmlTag="h1" Class="mb-2">Welcome to your library</MudText>
                 <MudText Typo="Typo.subtitle1" Color="Color.Dark">
                     A cozy corner for every book you own, every story you've loved, and every one still waiting on the shelf.
                 </MudText>
@@ -90,10 +90,10 @@
             <MudCard Elevation="2" Class="h-100 clickable-tile" @onclick='@(() => Nav.NavigateTo("/books"))' role="link" tabindex="0">
                 <MudCardContent>
                     <MudStack Row AlignItems="AlignItems.Center" Spacing="3">
-                        <MudText Typo="Typo.h3" Class="mud-text-secondary">📚</MudText>
+                        <MudText Typo="Typo.h3" HtmlTag="div" Class="mud-text-secondary">📚</MudText>
                         <div>
                             <MudText Typo="Typo.overline" Color="Color.Secondary">Books in collection</MudText>
-                            <MudText Typo="Typo.h3">@VM.TotalBooks</MudText>
+                            <MudText Typo="Typo.h3" HtmlTag="div">@VM.TotalBooks</MudText>
                         </div>
                     </MudStack>
                 </MudCardContent>
@@ -103,10 +103,10 @@
             <MudCard Elevation="2" Class="h-100 clickable-tile" @onclick='@(() => Nav.NavigateTo("/authors"))' role="link" tabindex="0">
                 <MudCardContent>
                     <MudStack Row AlignItems="AlignItems.Center" Spacing="3">
-                        <MudText Typo="Typo.h3" Class="mud-text-secondary">✍️</MudText>
+                        <MudText Typo="Typo.h3" HtmlTag="div" Class="mud-text-secondary">✍️</MudText>
                         <div>
                             <MudText Typo="Typo.overline" Color="Color.Secondary">Unique authors</MudText>
-                            <MudText Typo="Typo.h3">@VM.TotalAuthors</MudText>
+                            <MudText Typo="Typo.h3" HtmlTag="div">@VM.TotalAuthors</MudText>
                         </div>
                     </MudStack>
                 </MudCardContent>
@@ -119,10 +119,11 @@
         @* Loans with a return date, soonest first; open-ended loans are a count.
            The calendar links are plain downloads (the download attribute keeps
            Blazor's router from intercepting them). *@
+        <section aria-labelledby="home-due-back-heading">
         <MudCard Elevation="2" Class="mb-4">
             <MudCardHeader>
                 <CardHeaderContent>
-                    <MudText Typo="Typo.h6">Due back</MudText>
+                    <MudText Typo="Typo.h6" HtmlTag="h2" id="home-due-back-heading">Due back</MudText>
                 </CardHeaderContent>
                 <CardHeaderActions>
                     <MudLink Href="/loans" Typo="Typo.body2">See all</MudLink>
@@ -158,14 +159,16 @@
                 </MudStack>
             </MudCardContent>
         </MudCard>
+        </section>
     }
 
     <MudGrid Spacing="4">
         <MudItem xs="12" md="6">
+            <section aria-labelledby="home-top-authors-heading" class="h-100">
             <MudCard Elevation="2" Class="h-100">
                 <MudCardHeader>
                     <CardHeaderContent>
-                        <MudText Typo="Typo.h6">Top 10 authors</MudText>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" id="home-top-authors-heading">Top 10 authors</MudText>
                     </CardHeaderContent>
                 </MudCardHeader>
                 <MudCardContent>
@@ -193,12 +196,14 @@
                     }
                 </MudCardContent>
             </MudCard>
+            </section>
         </MudItem>
         <MudItem xs="12" md="6">
+            <section aria-labelledby="home-top-genres-heading" class="h-100">
             <MudCard Elevation="2" Class="h-100">
                 <MudCardHeader>
                     <CardHeaderContent>
-                        <MudText Typo="Typo.h6">Top 10 genres</MudText>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" id="home-top-genres-heading">Top 10 genres</MudText>
                     </CardHeaderContent>
                 </MudCardHeader>
                 <MudCardContent>
@@ -224,6 +229,7 @@
                     }
                 </MudCardContent>
             </MudCard>
+            </section>
         </MudItem>
     </MudGrid>
 

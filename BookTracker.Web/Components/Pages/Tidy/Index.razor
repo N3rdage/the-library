@@ -14,7 +14,7 @@
 <MudContainer MaxWidth="MaxWidth.Large" Class="py-3">
 
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-3">
-        <MudText Typo="Typo.h4" Class="flex-grow-1">Tidy-up</MudText>
+        <MudText Typo="Typo.h4" HtmlTag="h1" Class="flex-grow-1">Tidy-up</MudText>
         <MudButton OnClick="ConfirmAcceptAllAsync"
                    Disabled="@(!VM.CanAcceptAll)"
                    Variant="Variant.Filled"
@@ -25,7 +25,7 @@
     </MudStack>
 
     <MudPaper Elevation="1" Class="pa-3 mb-3" data-testid="tidy-start">
-        <MudText Typo="Typo.h6" Class="mb-2">Start a run</MudText>
+        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Start a run</MudText>
         @if (VM.AvailableKinds.Count == 0)
         {
             <MudText Color="Color.Secondary">No tidy-up kinds are available yet.</MudText>
@@ -135,7 +135,7 @@
         {
             <MudPaper Elevation="1" Class="pa-3 mb-3" data-testid="tidy-row">
                 <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
-                    <MudText Typo="Typo.h6" Class="flex-grow-1">@row.SubjectLabel</MudText>
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="flex-grow-1">@row.SubjectLabel</MudText>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.KindLabel(row.Kind)</MudChip>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.StateLabel(row.State)</MudChip>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.ConfidenceLabel(row.Confidence)</MudChip>

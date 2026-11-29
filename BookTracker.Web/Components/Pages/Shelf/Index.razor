@@ -8,7 +8,7 @@
    genre, rows in shelving order. No virtualisation so the whole list prints. *@
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="py-3">
-    <MudText Typo="Typo.h4" Class="mb-2">Shelf order</MudText>
+    <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-2">Shelf order</MudText>
 
     @if (VM.Loading || VM.View is null)
     {
@@ -32,7 +32,7 @@
         @foreach (var group in VM.View.Groups)
         {
             <section class="mb-4">
-                <MudText Typo="Typo.h6" Class="mb-1">@group.Genre (@group.Books.Count)</MudText>
+                <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-1">@group.Genre (@group.Books.Count)</MudText>
                 <ol class="ps-4 mb-0">
                     @foreach (var book in group.Books)
                     {
