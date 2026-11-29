@@ -655,6 +655,19 @@ namespace BookTracker.Data.Migrations
                     b.ToTable("TidyRuns");
                 });
 
+            modelBuilder.Entity("BookTracker.Data.Models.TidyRunExaminedBook", b =>
+                {
+                    b.Property<int>("TidyRunId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BookId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TidyRunId", "BookId");
+
+                    b.ToTable("TidyRunExaminedBooks");
+                });
+
             modelBuilder.Entity("BookTracker.Data.Models.WishlistItem", b =>
                 {
                     b.Property<int>("Id")
@@ -906,6 +919,15 @@ namespace BookTracker.Data.Migrations
                         .WithMany()
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("BookTracker.Data.Models.TidyRunExaminedBook", b =>
+                {
+                    b.HasOne("BookTracker.Data.Models.TidyRun", null)
+                        .WithMany()
+                        .HasForeignKey("TidyRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

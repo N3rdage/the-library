@@ -100,17 +100,23 @@ public class TidyRun
         return new TidyRun(kind, now, cents, bookLimit);
     }
 
-    /// <summary>Records how many books the run has examined and what it has
-    /// spent. Allowed whatever the state, because a book examined while the
-    /// run was being stopped was still examined and paid for. Throws when
-    /// either value is negative or the count goes down.</summary>
-    public void RecordProgress(int booksExamined, decimal spentUsd)
+    /// <summary>Counts one more book examined and records what the run has
+    /// spent so far. Allowed whatever the state, because a book examined while
+    /// the run was being stopped was still examined and paid for. Throws when
+    /// the spend is negative.</summary>
+    public void RecordExamined(decimal spentUsd)
     {
-        if (booksExamined < BooksExamined)
-            throw new DomainRuleException("A run's examined books cannot go down.");
+        RecordSpend(spentUsd);
+        BooksExamined++;
+    }
+
+    /// <summary>Records what the run has spent so far, for a book examined
+    /// again that is already counted. Allowed whatever the state. Throws when
+    /// the spend is negative.</summary>
+    public void RecordSpend(decimal spentUsd)
+    {
         if (spentUsd < 0m)
             throw new DomainRuleException("A run's spend cannot be negative.");
-        BooksExamined = booksExamined;
         SpentUsd = spentUsd;
     }
 

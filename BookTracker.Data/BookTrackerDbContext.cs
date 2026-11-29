@@ -25,6 +25,7 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<TidyRun> TidyRuns => Set<TidyRun>();
     public DbSet<TidyProposal> TidyProposals => Set<TidyProposal>();
+    public DbSet<TidyRunExaminedBook> TidyRunExaminedBooks => Set<TidyRunExaminedBook>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -351,6 +352,17 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
         modelBuilder.Entity<TidyRun>()
             .Property(r => r.FinishedAt)
             .HasConversion(NullableUtcOnRead);
+
+        // TidyRunExaminedBook: keyed by run and book, so a book is recorded once
+        // per run; Cascade on the run, since the record means nothing without
+        // it. No FK to Book, so the record outlives a deleted book.
+        modelBuilder.Entity<TidyRunExaminedBook>()
+            .HasKey(e => new { e.TidyRunId, e.BookId });
+        modelBuilder.Entity<TidyRunExaminedBook>()
+            .HasOne<TidyRun>()
+            .WithMany()
+            .HasForeignKey(e => e.TidyRunId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         // TidyProposal: Restrict, not Cascade, on the run. A decided proposal
         // is what stops the same suggestion coming back, so deleting a run

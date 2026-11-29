@@ -56,6 +56,9 @@ public class TidyRunHandlerTests
     private Task<bool> EndAsync(int id, TidyRunState outcome, string? reason = null) =>
         new EndTidyRunHandler(_factory).HandleAsync(new EndTidyRun(id, outcome, reason));
 
+    private Task RecordProgressAsync(int runId, int bookId, decimal spentUsd) =>
+        new RecordTidyRunProgressHandler(_factory).HandleAsync(new RecordTidyRunProgress(runId, bookId, spentUsd));
+
     // ─── StartTidyRun ─────────────────────────────────────────────────
 
     [Fact]
@@ -123,17 +126,56 @@ public class TidyRunHandlerTests
         await Assert.ThrowsAsync<NotFoundException>(() => new StopTidyRunHandler(_factory).HandleAsync(new StopTidyRun(404)));
     }
 
-    // ─── RecordTidyRunProgress / EndTidyRun ───────────────────────────
+    // ─── RecordTidyRunProgress / GetTidyRunExaminedBookIds / EndTidyRun ─
 
     [Fact]
-    public async Task RecordProgress_storesTheCountAndSpend()
+    public async Task RecordProgress_recordsTheBook_countsIt_andStoresTheSpend()
     {
         var id = await SeedRunAsync();
 
-        await new RecordTidyRunProgressHandler(_factory).HandleAsync(new RecordTidyRunProgress(id, 4, 0.012345m));
+        await RecordProgressAsync(id, 17, 0.012345m);
 
         var run = await LoadAsync(id);
-        Assert.Equal((4, 0.012345m), (run.BooksExamined, run.SpentUsd));
+        Assert.Equal((1, 0.012345m), (run.BooksExamined, run.SpentUsd));
+        await using var db = _factory.CreateDbContext();
+        var row = await db.TidyRunExaminedBooks.AsNoTracking().SingleAsync();
+        Assert.Equal((id, 17), (row.TidyRunId, row.BookId));
+    }
+
+    [Fact]
+    public async Task RecordProgress_theSameBookTwice_countsItOnce_andUpdatesTheSpend()
+    {
+        var id = await SeedRunAsync();
+
+        await RecordProgressAsync(id, 17, 0.01m);
+        await RecordProgressAsync(id, 17, 0.02m);
+
+        var run = await LoadAsync(id);
+        Assert.Equal((1, 0.02m), (run.BooksExamined, run.SpentUsd));
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal(1, await db.TidyRunExaminedBooks.CountAsync());
+    }
+
+    [Fact]
+    public async Task RecordProgress_withNoSuchRun_isNotFound()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(() => RecordProgressAsync(404, 17, 0.01m));
+    }
+
+    [Fact]
+    public async Task GetExaminedBookIds_returnsTheRunsOwnIds_only()
+    {
+        var id = await SeedRunAsync();
+        var other = await SeedRunAsync(TidyRunState.Finished, startedAt: Started.AddHours(-1));
+        await RecordProgressAsync(id, 3, 0.01m);
+        await RecordProgressAsync(id, 9, 0.02m);
+        await RecordProgressAsync(other, 5, 0.01m);
+
+        var handler = new GetTidyRunExaminedBookIdsHandler(_factory);
+
+        Assert.Equal([3, 9], (await handler.HandleAsync(new GetTidyRunExaminedBookIds(id))).Order());
+        Assert.Equal([5], await handler.HandleAsync(new GetTidyRunExaminedBookIds(other)));
+        Assert.Empty(await handler.HandleAsync(new GetTidyRunExaminedBookIds(404)));
     }
 
     [Theory]

@@ -3,7 +3,7 @@ using BookTracker.Data.Models;
 
 namespace BookTracker.Tests;
 
-// TidyRun.Start, RecordProgress and the three end transitions, no EF.
+// TidyRun.Start, RecordExamined, RecordSpend and the three end transitions, no EF.
 [Trait("Category", TestCategories.Unit)]
 public class TidyRunTests
 {
@@ -67,35 +67,48 @@ public class TidyRunTests
     }
 
     [Fact]
-    public void RecordProgress_storesTheCountAndSpend()
+    public void RecordExamined_countsOneMoreBook_andStoresTheSpend()
     {
         var run = Running();
 
-        run.RecordProgress(3, 0.004215m);
+        run.RecordExamined(0.001m);
+        run.RecordExamined(0.004215m);
 
-        Assert.Equal(3, run.BooksExamined);
+        Assert.Equal(2, run.BooksExamined);
         Assert.Equal(0.004215m, run.SpentUsd);
     }
 
     [Fact]
-    public void RecordProgress_refusesACountGoingDown_orANegativeSpend()
+    public void RecordSpend_storesTheSpend_withoutCountingABook()
     {
         var run = Running();
-        run.RecordProgress(3, 0.01m);
+        run.RecordExamined(0.01m);
 
-        Assert.Throws<DomainRuleException>(() => run.RecordProgress(2, 0.01m));
-        Assert.Throws<DomainRuleException>(() => run.RecordProgress(4, -0.01m));
+        run.RecordSpend(0.03m);
+
+        Assert.Equal((1, 0.03m), (run.BooksExamined, run.SpentUsd));
     }
 
     [Fact]
-    public void RecordProgress_worksOnARunAlreadyStopped()
+    public void RecordExamined_andRecordSpend_refuseANegativeSpend_andChangeNothing()
+    {
+        var run = Running();
+        run.RecordExamined(0.01m);
+
+        Assert.Throws<DomainRuleException>(() => run.RecordExamined(-0.01m));
+        Assert.Throws<DomainRuleException>(() => run.RecordSpend(-0.01m));
+        Assert.Equal((1, 0.01m), (run.BooksExamined, run.SpentUsd));
+    }
+
+    [Fact]
+    public void RecordExamined_worksOnARunAlreadyStopped()
     {
         var run = Running();
         run.Stop("Stopped by hand", Ended);
 
-        run.RecordProgress(1, 0.02m);
+        run.RecordExamined(0.02m);
 
-        Assert.Equal(1, run.BooksExamined);
+        Assert.Equal((1, 0.02m), (run.BooksExamined, run.SpentUsd));
         Assert.Equal(TidyRunState.Stopped, run.State);
     }
 
