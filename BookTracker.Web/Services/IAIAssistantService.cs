@@ -11,6 +11,14 @@ public interface IAIAssistantService
     Task<GenreSuggestionResult> SuggestGenresAsync(string title, string author, string? subtitle, IReadOnlyList<string> currentGenres, CancellationToken ct = default);
 
     /// <summary>
+    /// Lists the works (stories, novellas, essays, poems) a specific book is
+    /// believed to contain, in order, each with a confidence. An empty list for
+    /// a single novel. Public catalogues rarely list contents, so low confidence
+    /// is expected and honest.
+    /// </summary>
+    Task<ContentsSuggestionResult> SuggestContentsAsync(string title, string author, string? subtitle, IReadOnlyList<string> currentWorks, CancellationToken ct = default);
+
+    /// <summary>
     /// Analyses uncategorised books and suggests series/collection groupings.
     /// </summary>
     Task<CollectionSuggestionResult> SuggestCollectionsAsync(CancellationToken ct = default);
@@ -72,6 +80,13 @@ public record BookPhotoReading(
 
 public record GenreSuggestionResult(
     IReadOnlyList<string> SuggestedGenres,
+    string Reasoning);
+
+/// <summary>One work a book is believed to contain; Confidence is 0 to 100.</summary>
+public record ContentsEntry(string Title, string? Author, int? Year, int Confidence, string? Note);
+
+public record ContentsSuggestionResult(
+    IReadOnlyList<ContentsEntry> Entries,
     string Reasoning);
 
 public record CollectionSuggestionResult(
