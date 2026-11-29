@@ -4,6 +4,7 @@
 # Nothing here writes to the host: error messages name the problem and never a value.
 
 Import-Module (Join-Path $PSScriptRoot 'EasyAuthRotation.psm1')
+Import-Module (Join-Path $PSScriptRoot 'AzureArm.psm1')
 
 # The only keys the script may touch: friendly selector, Key Vault secret name, app setting.
 $script:AllowedKeys = @(
@@ -33,13 +34,9 @@ function Get-SlotKeyStatus {
     if ($StatusCode -eq 404) { return 'has no reference for this key' }
     if ($StatusCode -ne 200) { return "could not read the reference (HTTP $StatusCode)" }
     if (Test-ReferenceConfirmed -Reference $Reference -NewVersion $CurrentVersion) { return 'on the current version' }
-    $p = $Reference.properties
-    $status = "$($p.status)"
-    if ($status -ine 'Resolved') {
-        if ($status -notmatch '^[A-Za-z]{1,40}$') { $status = 'unknown' }
-        return "not resolved (status $status)"
-    }
-    if ([string]::IsNullOrEmpty($p.activeVersion)) { return 'resolved, no active version reported' }
+    $status = Get-SafeStatus $Reference
+    if ($status -ine 'Resolved') { return "not resolved (status $status)" }
+    if ([string]::IsNullOrEmpty($Reference.properties.activeVersion)) { return 'resolved, no active version reported' }
     'on an older version'
 }
 

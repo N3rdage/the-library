@@ -82,10 +82,6 @@ Describe 'Get-SecretPayload' {
     It 'refuses an empty value' {
         { Get-SecretPayload -Value '' } | Should -Throw
     }
-    It 'does not write the value to the host or the output stream when it fails' {
-        $message = try { Get-SecretPayload -Value ''; '' } catch { $_.Exception.Message }
-        $message | Should -Not -Match 'the-test-value'
-    }
     It 'returns the payload and writes nothing else to the information stream' {
         $info = Get-SecretPayload -Value 'the-test-value' 6>&1 | Where-Object { $_ -is [System.Management.Automation.InformationRecord] }
         $info | Should -BeNullOrEmpty

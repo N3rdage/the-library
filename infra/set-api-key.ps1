@@ -49,11 +49,13 @@ $VaultApiVersion = '2023-07-01'
 
 try {
     # ---- Which key, which action ---------------------------------------------
-    if (-not $Key) { $Key = Read-Host 'Which key (Anthropic or Trove)' }
-    $secret = Resolve-ApiKeySecret -Name $Key
-    if (-not $Action) { $Action = Read-Host 'Which action (Check or Set)' }
-    if ($Action -ine 'Check' -and $Action -ine 'Set') { throw 'The action must be Check or Set.' }
-    $Action = if ($Action -ieq 'Set') { 'Set' } else { 'Check' }
+    # Prompted answers go into fresh variables: assigning an off-list answer to the
+    # ValidateSet parameters would fail with PowerShell's error instead of the one below.
+    $keyAnswer = if ($Key) { $Key } else { Read-Host 'Which key (Anthropic or Trove)' }
+    $secret = Resolve-ApiKeySecret -Name $keyAnswer
+    $actionAnswer = if ($Action) { $Action } else { Read-Host 'Which action (Check or Set)' }
+    if ($actionAnswer -ine 'Check' -and $actionAnswer -ine 'Set') { throw 'The action must be Check or Set.' }
+    $chosenAction = if ($actionAnswer -ieq 'Set') { 'Set' } else { 'Check' }
 
     foreach ($m in @('Az.Accounts', 'Az.Resources', 'Az.KeyVault')) {
         if (-not (Get-Module -ListAvailable -Name $m)) {
@@ -106,7 +108,7 @@ try {
 
     $secretPath = "/subscriptions/$subscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.KeyVault/vaults/$vaultName/secrets/$($secret.SecretName)?api-version=$VaultApiVersion"
 
-    if ($Action -eq 'Check') {
+    if ($chosenAction -eq 'Check') {
         # ---- Check -------------------------------------------------------------
         $r = Invoke-Arm -Method GET -Path $secretPath
         if ($r.StatusCode -eq 404) {
