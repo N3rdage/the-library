@@ -241,6 +241,8 @@ public static class ProgramSetup
         // to offer without building the strategy.
         builder.Services.AddHostedService<TidyRunner>();
         builder.Services.AddTidyStrategy<BookGenresTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.BookGenres);
+        builder.Services.AddTidyStrategy<GenreMergeTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreMerge);
+        builder.Services.AddTidyStrategy<GenreRenameTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreRename);
         builder.Services.AddTidyStrategy<MissingWorksTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.MissingWorks);
         builder.Services.AddTidyStrategy<CoverTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.Cover);
 

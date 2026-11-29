@@ -309,7 +309,7 @@ public class TidyProposalHandlerTests
     }
 
     [Fact]
-    public async Task Accept_throughTheDispatcher_withNoAppliersRegistered_failsCleanly()
+    public async Task Accept_throughTheDispatcher_reachesTheKindsConventionRegisteredApplier()
     {
         var runId = await SeedRunAsync();
         var id = await SeedProposalAsync(runId, kind: TidyProposalKind.GenreMerge);
@@ -317,7 +317,8 @@ public class TidyProposalHandlerTests
         var result = await TestDispatcher.For(_factory).Send(new AcceptTidyProposal(id));
 
         Assert.False(result.Succeeded);
-        Assert.Equal("There is no applier for GenreMerge proposals yet.", result.Error);
+        Assert.Equal("This proposal does not name a genre.", result.Error);
+        Assert.Equal(TidyProposalState.Waiting, (await LoadAsync(id)).State);
     }
 
     [Theory]
