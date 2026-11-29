@@ -166,6 +166,14 @@
                                Size="Size.Small">
                         Add multiple works
                     </MudButton>
+                    <MudButton OnClick="OpenContentsDialog"
+                               Disabled="@dialogOpening"
+                               Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.FormatListNumbered"
+                               Size="Size.Small">
+                        Contents
+                    </MudButton>
                     <MudButton OnClick="ConfirmDeleteBookAsync"
                                Disabled="@dialogOpening"
                                Variant="Variant.Text"
@@ -849,6 +857,21 @@
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true };
         var dialog = await DialogService.ShowAsync<AddMultipleWorksDialog>("Add multiple works", parameters, options);
+        await dialog.Result;
+        VM.Error = null;
+    });
+
+    private Task OpenContentsDialog() => OpenDialogGuardedAsync(async () =>
+    {
+        if (VM.Book is null) return;
+        // Same VM-pass-through pattern as the other work dialogs. The dialog
+        // calls VM.AddContentsAsync, which refreshes the page snapshot on success.
+        var parameters = new DialogParameters<ContentsDialog>
+        {
+            { x => x.VM, VM },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true };
+        var dialog = await DialogService.ShowAsync<ContentsDialog>("Contents", parameters, options);
         await dialog.Result;
         VM.Error = null;
     });

@@ -272,7 +272,7 @@ The header shows the cover, title, subtitle and author. For a compendium it read
 - **Lend** or **Returned**, as described under On loan.
 - **Edit book details** edits Title, Category, Cover image URL, and **Series / Collection** with **Order / position**.
 - **Edit work** (single-Work books) edits that Work: Title, Subtitle, Author(s), contributors, First published and Genres.
-- **Add work** and **Add multiple works** attach more Works.
+- **Add work**, **Add multiple works** and **Contents** attach more Works.
 - **Delete book** asks first. It removes the book, its editions, copies and exclusive works. It refuses while a copy is on loan.
 
 ### Works
@@ -287,6 +287,10 @@ A single-Work book shows a **Details** card with first-published date, series (w
 ### Add work
 
 **Add work** has one **Title** box. As you type, Works already in your library appear. Pick one to attach it and close. Otherwise fill in Author(s), contributors, Subtitle, First published and Genre(s), and press **Save (create new)**. A fresh Work needs a title and at least one author or contributor. **Add multiple works** is the collection grid from Add book, with the same switches and **Save N work(s)**.
+
+### Contents
+
+**Contents** is for a book whose table of contents you have in front of you. Paste or type one work per line. Add ` / Author` to a line when its author differs, as in `The Mist / Stephen King`. **Default author** (filled in from the book's first Work when it has one author) covers every line without its own author. Press **Read lines** to see the lines as rows: edit a title or author, or remove a row with the cross. List numbers (`1.`, `-`) and trailing page numbers after a dot leader or two spaces are dropped, and a repeated title is kept once. A row whose title matches a Work already on the book is marked **already on this book** and is skipped. **Save N work(s)** adds the new rows to the end of the book's Works, in line order. Every new Work needs an author, from its line or the default.
 
 ### Editions and copies
 
