@@ -7,6 +7,12 @@ namespace BookTracker.Application.Tidy;
 /// report each one and carry on.</summary>
 public sealed record TidyDecisionResult(int Id, bool Succeeded, string? Error)
 {
+    /// <summary>The error when an applier fails with anything other than a
+    /// domain refusal (whose message is written for the reader): the exception
+    /// is logged and never shown, since it can be a database error.</summary>
+    public const string ApplyFailed =
+        "The change could not be applied, so the proposal is still waiting. The details are in the log.";
+
     public static TidyDecisionResult Success(int id) => new(id, true, null);
 
     public static TidyDecisionResult Failure(int id, string error) => new(id, false, error);

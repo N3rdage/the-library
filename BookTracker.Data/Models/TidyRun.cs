@@ -9,12 +9,19 @@ namespace BookTracker.Data.Models;
 // TidyProposal.RunId.
 //
 // No relation to any aggregate; bookkeeping like AiUsage and CoverMirrorState,
-// so a run never bumps Book.UpdatedAt. The setters are private and EF
-// materialises through them; the internal constructor serves the tests' seed
-// (InternalsVisibleTo), and BookTracker.Application cannot reach it.
+// so a run never bumps Book.UpdatedAt. A run is created only through Start and
+// ended only through Finish, Stop and Fail, each of which works only on a
+// running run. The setters are private and EF materialises through them; the
+// internal constructor serves the tests' seed (InternalsVisibleTo), and
+// BookTracker.Application cannot reach it.
 public class TidyRun
 {
     public const int StopReasonMaxLength = 500;
+
+    /// <summary>The largest dollar limit a run may have: far below what
+    /// <see cref="SpentUsd"/>'s decimal(12,6) holds, so a run that spends one
+    /// call past its limit still fits the column.</summary>
+    public const decimal MaxDollarLimit = 10_000m;
 
     // EF materialisation.
     private TidyRun() { }
@@ -72,4 +79,68 @@ public class TidyRun
     /// finished on its own.</summary>
     [MaxLength(StopReasonMaxLength)]
     public string? StopReason { get; private set; }
+
+    /// <summary>A running run of <paramref name="kind"/> started at
+    /// <paramref name="now"/>. The dollar limit is rounded to the cent, as its
+    /// column stores it. Throws when the kind is not a defined value, the
+    /// rounded dollar limit is not above zero or exceeds
+    /// <see cref="MaxDollarLimit"/>, or the book limit is below one.</summary>
+    public static TidyRun Start(TidyProposalKind kind, decimal dollarLimit, int bookLimit, DateTime now)
+    {
+        if (!Enum.IsDefined(kind))
+            throw new DomainRuleException("Unknown tidy-up kind.");
+        var cents = decimal.Round(dollarLimit, 2, MidpointRounding.AwayFromZero);
+        if (cents <= 0m)
+            throw new DomainRuleException("The dollar limit must be more than zero.");
+        if (cents > MaxDollarLimit)
+            throw new DomainRuleException($"The dollar limit must be at most {MaxDollarLimit:0.00}.");
+        if (bookLimit < 1)
+            throw new DomainRuleException("The book limit must be at least one.");
+
+        return new TidyRun(kind, now, cents, bookLimit);
+    }
+
+    /// <summary>Records how many books the run has examined and what it has
+    /// spent. Allowed whatever the state, because a book examined while the
+    /// run was being stopped was still examined and paid for. Throws when
+    /// either value is negative or the count goes down.</summary>
+    public void RecordProgress(int booksExamined, decimal spentUsd)
+    {
+        if (booksExamined < BooksExamined)
+            throw new DomainRuleException("A run's examined books cannot go down.");
+        if (spentUsd < 0m)
+            throw new DomainRuleException("A run's spend cannot be negative.");
+        BooksExamined = booksExamined;
+        SpentUsd = spentUsd;
+    }
+
+    /// <summary>Ends the run as through its books. Throws unless it is
+    /// running.</summary>
+    public void Finish(DateTime now) => End(TidyRunState.Finished, null, now);
+
+    /// <summary>Ends the run as stopped, at a limit or by hand. Throws unless it
+    /// is running or when the reason is blank; a reason longer than
+    /// <see cref="StopReasonMaxLength"/> is cut to fit.</summary>
+    public void Stop(string reason, DateTime now) => End(TidyRunState.Stopped, Reason(reason), now);
+
+    /// <summary>Ends the run as failed. Throws unless it is running or when the
+    /// reason is blank; a reason longer than <see cref="StopReasonMaxLength"/>
+    /// is cut to fit.</summary>
+    public void Fail(string reason, DateTime now) => End(TidyRunState.Failed, Reason(reason), now);
+
+    private void End(TidyRunState state, string? reason, DateTime now)
+    {
+        if (State != TidyRunState.Running)
+            throw new DomainRuleException($"This run has already {State.ToString().ToLowerInvariant()}.");
+        State = state;
+        StopReason = reason;
+        FinishedAt = now;
+    }
+
+    private static string Reason(string? reason)
+    {
+        var trimmed = reason.TrimToNull()
+            ?? throw new DomainRuleException("A stopped or failed run needs a reason.");
+        return trimmed.Length > StopReasonMaxLength ? trimmed[..StopReasonMaxLength].TrimEnd() : trimmed;
+    }
 }

@@ -7,7 +7,8 @@ namespace BookTracker.Application.Ai;
 /// <summary>Records one successful AI call: the provider and model that
 /// answered, the operation that asked and the token counts the provider
 /// reported. The providers dispatch it after every call; GetAiUsageSummary
-/// reads the rows back. Stamps OccurredAt with the current UTC time.</summary>
+/// reads the rows back. Stamps OccurredAt with the current UTC time, and
+/// TidyRunId with the run of the current <see cref="AiUsageScope"/>.</summary>
 public sealed record RecordAiUsage(string Provider, string Model, string Operation, int InputTokens, int OutputTokens) : ICommand;
 
 public sealed class RecordAiUsageHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
@@ -25,6 +26,7 @@ public sealed class RecordAiUsageHandler(IDbContextFactory<BookTrackerDbContext>
             Operation = command.Operation,
             InputTokens = command.InputTokens,
             OutputTokens = command.OutputTokens,
+            TidyRunId = AiUsageScope.CurrentTidyRunId,
         });
         await db.SaveChangesAsync(ct);
     }
