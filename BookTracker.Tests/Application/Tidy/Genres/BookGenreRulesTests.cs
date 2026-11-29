@@ -116,9 +116,16 @@ public class BookGenreRulesTests
     }
 
     [Fact]
-    public void EverySeededRoot_isClassifiedOrDeliberatelyNeutral()
+    public void EveryStartingRoot_isClassifiedOrDeliberatelyNeutral()
     {
-        var roots = BookTracker.Data.Models.GenreSeed.All.Where(e => e.ParentName is null).Select(e => e.Name).ToList();
+        string[] roots =
+        [
+            "Fantasy", "Romance", "Mystery", "Science Fiction", "Historical Fiction", "Horror", "Thriller",
+            "Adventure", "Literary Fiction", "Coming-of-Age", "Satire", "Dystopian", "Utopian",
+            "Magical Realism", "Biographical Fiction", "Western", "Reference", "Poetry", "Art",
+            "Religion & Spirituality", "History", "Biography", "Science", "Psychology & Self-help",
+            "Travel Writing", "Politics & Current Affairs", "Media Studies", "Performing Arts",
+        ];
         var taxonomy = BookGenreRules.Index(roots.Select((name, i) => new TaxonomyGenre(i + 1, name, null)));
 
         var neutral = taxonomy.Values.Where(g => BookGenreRules.IsNonFiction(g.Id, taxonomy) is null).Select(g => g.Name);

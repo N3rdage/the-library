@@ -116,8 +116,9 @@ CoverImageHash
   — the cover tidy-up's hash of an edition's downloaded cover, for the
     same-image check; bookkeeping outside every aggregate, swept on a run start.
 
-GenreSeed
-  Static seed data — 48+ curated genres in a hierarchical taxonomy
+GenreSeed (BookTracker.Data/Migrations/Seeds/GenreSeed.cs)
+  The starting genre list the 2026-04-14 migration inserted; kept only so
+  that migration compiles. The database owns the genre list.
 ```
 
 Key design decisions:
