@@ -147,6 +147,13 @@ namespace BookTracker.Data.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<string>("Synopsis")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("SynopsisSource")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -784,6 +791,13 @@ namespace BookTracker.Data.Migrations
                     b.Property<string>("Subtitle")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Synopsis")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<int>("SynopsisSource")
+                        .HasColumnType("int");
 
                     b.Property<string>("Title")
                         .IsRequired()

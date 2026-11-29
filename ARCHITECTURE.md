@@ -42,7 +42,7 @@ All projects target `net10.0` except `BookTracker.Mobile`, which targets `net10.
 Book                                                ← physical-object grouping
   Title, Category (Fiction/NonFiction),
   Status (Unread/Reading/Read/Reference), Rating (0-5),
-  Notes, DateAdded, DefaultCoverArtUrl,
+  Notes, DateAdded, DefaultCoverArtUrl, Synopsis + SynopsisSource,
   UpdatedAt (DATETIME2, default GETUTCDATE(), indexed),
   DeletedAt (nullable, filtered index, soft-delete tombstone)
   ├── Series (many-to-1, optional) + SeriesOrder (int sort key)
@@ -51,7 +51,7 @@ Book                                                ← physical-object grouping
   ├── Works (many-to-many via BookWork join)         ← what's actually inside the book
   │     BookWork.Order = per-book display position (0-based, appends on add,
   │       user-reorderable); works render in this order, not alphabetically
-  │     Title, Subtitle, FirstPublishedDate
+  │     Title, Subtitle, FirstPublishedDate, Synopsis + SynopsisSource
   │     ├── WorkAuthors (many-to-many → Author via WorkAuthor join;
   │     │     Role = Author/Editor/Translator/…, Order = display position per role)
   │     └── Genres (many-to-many → Genre)

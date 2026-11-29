@@ -35,6 +35,8 @@ The physical-object grouping. Carries reading state + cover art + series members
 | `Status` | enum `BookStatus` | `Unread` / `Reading` / `Read` / `Reference`. Default `Unread` (the entity, the Add form and Bulk Add all start there; `Book.Create` takes the status from the Add form, `Book.ChangeStatus` sets it from the Book Detail status chips, and the Library quick-set uses `Book.MarkRead` to set `Read`). `Reference` marks reference books (dictionaries, encyclopaedias, atlases), where read-state is meaningless. |
 | `Rating` | int 0–5 | 0 = unrated, 1–5 = stars. |
 | `Notes` | string (nullable, MAX) | Personal reading notes ("recommended by X, finished in two days, didn't love the ending"). High-signal for analysis but personal. |
+| `Synopsis` | string? (≤4000) | Plain-text summary of the book as a whole (a collection's blurb). Trimmed; blank is stored as null. Book Detail shows it, or for a single-Work book without one, the Work's. Not in the catalog snapshot. |
+| `SynopsisSource` | enum `SynopsisSource` (int, default `None`) | Where `Synopsis` came from. `None` exactly when `Synopsis` is null. An editor save records `Manual` unless the text is unchanged, which keeps the source. |
 | `DateAdded` | DateTime (UTC) | When the row was created. |
 | `UpdatedAt` | DateTime (UTC, indexed, default `GETUTCDATE()`) | Auto-bumped by `BookUpdatedAtInterceptor` on **any** change to this Book OR any aggregate child (Edition, Copy, Loan, Work, WorkAuthor, Tag join). Drives delta-sync to Bookshelf. Value converter pins `Kind=Utc` on read. |
 | `DeletedAt` | DateTime? (UTC, filtered index) | Soft-delete tombstone. Non-null = hidden from every normal query via a global EF `HasQueryFilter`. Husk survives only so the catalog snapshot emits the Id in `deletedIds[]` for Bookshelf to drop locally. Aggregate children (Editions / Copies / joins) are *hard*-removed at delete time. The JSON snapshot **excludes** soft-deleted rows. |
@@ -55,6 +57,7 @@ The physical-object grouping. Carries reading state + cover art + series members
 ```
 BookStatus    = { Unread, Reading, Read, Reference }   ← default: Unread
 BookCategory  = { Fiction, NonFiction }                ← default: Fiction
+SynopsisSource = { None, OpenLibrary, GoogleBooks, Trove, Ai, Manual }  ← default: None (shared with Work)
 ```
 
 ---
@@ -70,6 +73,8 @@ The abstract creative unit. Authorship + subtitle + genres live here. (Series me
 | `Subtitle` | string? (≤300) | The Work's subtitle. Edition numbers belong on `Edition.EditionNumber`, not here. |
 | `FirstPublishedDate` | DateOnly? | The Work's first-publish date (distinct from any Edition's `DatePrinted` — *Hamlet* was first published c. 1603 regardless of when the paperback in your hand was printed). |
 | `FirstPublishedDatePrecision` | enum `DatePrecision` | `Day` / `Month` / `Year`. Old works often only have a year. |
+| `Synopsis` | string? (≤4000) | Plain-text summary of the Work. Same rules as `Book.Synopsis`; shown with its Work on Book Detail. Not in the catalog snapshot. |
+| `SynopsisSource` | enum `SynopsisSource` (int, default `None`) | Where `Synopsis` came from; see `Book.SynopsisSource`. |
 | `WorkAuthors` | List | M:N via explicit `WorkAuthor` join with `Order` field — canonical read source for ordered display ("Preston & Child"). |
 | `Authors` | List (skip-nav) | M:N convenience navigation through `WorkAuthor`. **Does not preserve Order** — use `WorkAuthors` for display, this for set-membership semantics. |
 | `Genres` | List | M:N via `GenreWork`. |

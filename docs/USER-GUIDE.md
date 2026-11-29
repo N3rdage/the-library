@@ -280,17 +280,17 @@ The header shows the cover, title, subtitle and author. For a compendium it read
 - **Status** is a row of chips: Unread, Reading, Read, Reference. Click one to set it. The Fiction or Non-Fiction chip is read-only here.
 - **Rating** is the star row.
 - **Lend** or **Returned**, as described under On loan.
-- **Edit book details** edits Title, Category, Cover image URL, and **Series / Collection** with **Order / position**.
-- **Edit work** (single-Work books) edits that Work: Title, Subtitle, Author(s), contributors, First published and Genres.
+- **Edit book details** edits Title, Category, Cover image URL, **Series / Collection** with **Order / position**, and **Synopsis**, a summary of the book as a whole (up to 4000 characters; clear the box to remove it).
+- **Edit work** (single-Work books) edits that Work: Title, Subtitle, Author(s), contributors, First published, Genres and **Synopsis**.
 - **Add work**, **Add multiple works** and **Contents** attach more Works.
 - **Delete book** asks first. It removes the book, its editions, copies and exclusive works. It refuses while a copy is on loan.
 
 ### Works
 
-A single-Work book shows a **Details** card with first-published date, series (with position), genres, and **Notes**. A multi-Work book shows **Works in this book** instead.
+A single-Work book shows a **Details** card with its synopsis (the book's own, or else the Work's), first-published date, series (with position), genres, and **Notes**. A multi-Work book shows **Works in this book** instead, with the book's own synopsis at the top. A small caption under a synopsis says where it came from, such as "Typed by you" or "From Open Library"; nothing is shown when there is no synopsis.
 
 - **Notes** is a text box that saves by itself shortly after you stop typing, or when you leave the box. The label beside it shows saving, unsaved or saved.
-- Each Work expands to show its subtitle, date and genres, with **Edit work** and **Remove from book**. Remove is offered only when the book has more than one Work. A Work that is in no other book is deleted when removed.
+- Each Work expands to show its subtitle, date, genres and synopsis, with **Edit work** and **Remove from book**. Remove is offered only when the book has more than one Work. A Work that is in no other book is deleted when removed.
 - **Reorder** (two or more Works) opens a dialog. Drag a Work, type its position, or use the arrows. Nothing is saved until you press **Save**.
 - A box to filter by title or author appears once there are more than ten Works.
 

@@ -28,8 +28,24 @@ public class BookEditDialogViewModelTests
 
     private static BookEditForm Book(
         string title = "T", BookCategory category = BookCategory.Fiction, string? cover = null,
-        int? seriesId = null, int? seriesOrder = null, string? seriesOrderDisplay = null) =>
-        new(BookId, title, category, cover, seriesId, seriesOrder, seriesOrderDisplay);
+        int? seriesId = null, int? seriesOrder = null, string? seriesOrderDisplay = null,
+        string? synopsis = null) =>
+        new(BookId, title, category, cover, seriesId, seriesOrder, seriesOrderDisplay, synopsis);
+
+    [Fact]
+    public async Task SaveAsync_SendsTheEditedSynopsis()
+    {
+        GivenBook(Book(synopsis: "Old blurb"));
+        GivenSeries();
+        var vm = new BookEditDialogViewModel(_dispatcher);
+        await vm.InitializeAsync(BookId);
+        Assert.Equal("Old blurb", vm.Synopsis);
+
+        vm.Synopsis = "New blurb";
+        await vm.SaveAsync();
+
+        Assert.Equal("New blurb", SentUpdate()!.Synopsis);
+    }
 
     private UpdateBookDetails? SentUpdate() =>
         _dispatcher.ReceivedCalls()

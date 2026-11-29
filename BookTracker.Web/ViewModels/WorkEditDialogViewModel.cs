@@ -7,7 +7,7 @@ namespace BookTracker.Web.ViewModels;
 
 // Dialog-scoped VM for "Edit work" on the View page. Edits a single
 // Work's title, subtitle, author (find-or-create with typeahead), first
-// published date (PartialDateParser), and genres (via MudGenrePicker — PR B).
+// published date (PartialDateParser), genres (via MudGenrePicker) and synopsis.
 // Series membership is a per-Book concept now — edited via BookEditDialog.
 public class WorkEditDialogViewModel(IDispatcher dispatcher) : DispatchingViewModel
 {
@@ -24,6 +24,8 @@ public class WorkEditDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
     public List<ContributorEntry> Contributors { get; set; } = [];
     public string FirstPublishedDate { get; set; } = "";
     public List<int> SelectedGenreIds { get; set; } = [];
+    // The text only; the save records it as Manual unless it is unchanged.
+    public string? Synopsis { get; set; }
 
     public async Task InitializeAsync(int workId)
     {
@@ -43,6 +45,7 @@ public class WorkEditDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
             .ToList();
         FirstPublishedDate = PartialDateParser.Format(work.FirstPublishedDate, work.FirstPublishedDatePrecision);
         SelectedGenreIds = [.. work.GenreIds];
+        Synopsis = work.Synopsis;
     }
 
     /// <summary>True when saved; false when the dialog state is stale or the
@@ -60,6 +63,6 @@ public class WorkEditDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
 
         return await DispatchAsync(() => dispatcher.Send(new UpdateWork(
             WorkId, Title, Subtitle, AuthorNames, contributorInputs,
-            parsed.Date, parsed.Precision, SelectedGenreIds)));
+            parsed.Date, parsed.Precision, SelectedGenreIds, Synopsis)));
     }
 }

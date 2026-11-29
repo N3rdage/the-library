@@ -139,7 +139,7 @@ public class WorkCommandHandlersTests
 
         await new UpdateWorkHandler(_factory).HandleAsync(new UpdateWork(
             workId, "Mort (revised)", null, ["Terry Pratchett"], [],
-            null, DatePrecision.Day, []));
+            null, DatePrecision.Day, [], null));
 
         await using var verify = _factory.CreateDbContext();
         var work = await verify.Works.Include(w => w.WorkAuthors).ThenInclude(wa => wa.Author).FirstAsync(w => w.Id == workId);
@@ -152,7 +152,7 @@ public class WorkCommandHandlersTests
     {
         await Assert.ThrowsAsync<NotFoundException>(() =>
             new UpdateWorkHandler(_factory).HandleAsync(new UpdateWork(
-                424242, "x", null, ["A"], [], null, DatePrecision.Day, [])));
+                424242, "x", null, ["A"], [], null, DatePrecision.Day, [], null)));
     }
 
     [Fact]
@@ -295,7 +295,7 @@ public class WorkCommandHandlersTests
 
         await new UpdateWorkHandler(_factory).HandleAsync(new UpdateWork(
             workId, "  Mort  ", "A Discworld Novel", ["Pratchett"], [],
-            new DateOnly(1987, 1, 1), DatePrecision.Year, []));
+            new DateOnly(1987, 1, 1), DatePrecision.Year, [], null));
 
         await using var verify = _factory.CreateDbContext();
         var work = await verify.Works.FirstAsync(w => w.Id == workId);
@@ -319,7 +319,7 @@ public class WorkCommandHandlersTests
         }
 
         await new UpdateWorkHandler(_factory).HandleAsync(new UpdateWork(
-            workId, "Mort", null, ["Terry Pratchett"], [], null, DatePrecision.Day, []));
+            workId, "Mort", null, ["Terry Pratchett"], [], null, DatePrecision.Day, [], null));
 
         await using var verify = _factory.CreateDbContext();
         var work = await verify.Works.Include(w => w.WorkAuthors).FirstAsync(w => w.Id == workId);
@@ -345,10 +345,54 @@ public class WorkCommandHandlersTests
 
         // Swap selection: drop Fantasy, add Horror.
         await new UpdateWorkHandler(_factory).HandleAsync(new UpdateWork(
-            workId, "Mort", null, ["Pratchett"], [], null, DatePrecision.Day, [horrorId]));
+            workId, "Mort", null, ["Pratchett"], [], null, DatePrecision.Day, [horrorId], null));
 
         await using var verify = _factory.CreateDbContext();
         var saved = await verify.Works.Include(w => w.Genres).FirstAsync(w => w.Id == workId);
         Assert.Equal(horrorId, Assert.Single(saved.Genres).Id);
+    }
+
+    private Task SaveSynopsisAsync(int workId, string? synopsis) =>
+        new UpdateWorkHandler(_factory).HandleAsync(new UpdateWork(
+            workId, "Mort", null, ["Pratchett"], [], null, DatePrecision.Day, [], synopsis));
+
+    [Fact]
+    public async Task UpdateWork_writesSynopsisAsManual_thenClearsIt()
+    {
+        var (_, workId) = await SeedBookWithWorkAsync();
+
+        await SaveSynopsisAsync(workId, "  Death takes an apprentice.  ");
+        await using (var db = _factory.CreateDbContext())
+        {
+            var work = await db.Works.FirstAsync(w => w.Id == workId);
+            Assert.Equal("Death takes an apprentice.", work.Synopsis);
+            Assert.Equal(SynopsisSource.Manual, work.SynopsisSource);
+        }
+
+        await SaveSynopsisAsync(workId, null);
+        await using (var db = _factory.CreateDbContext())
+        {
+            var work = await db.Works.FirstAsync(w => w.Id == workId);
+            Assert.Null(work.Synopsis);
+            Assert.Equal(SynopsisSource.None, work.SynopsisSource);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateWork_unchangedSynopsis_keepsItsSource()
+    {
+        var (_, workId) = await SeedBookWithWorkAsync();
+        await using (var db = _factory.CreateDbContext())
+        {
+            (await db.Works.FirstAsync(w => w.Id == workId)).SetSynopsis("Written by a model.", SynopsisSource.Ai);
+            await db.SaveChangesAsync();
+        }
+
+        await SaveSynopsisAsync(workId, "Written by a model.");
+
+        await using var verify = _factory.CreateDbContext();
+        var saved = await verify.Works.FirstAsync(w => w.Id == workId);
+        Assert.Equal("Written by a model.", saved.Synopsis);
+        Assert.Equal(SynopsisSource.Ai, saved.SynopsisSource);
     }
 }

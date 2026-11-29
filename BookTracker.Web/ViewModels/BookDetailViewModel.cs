@@ -47,6 +47,12 @@ public class BookDetailViewModel(
     public bool NotesSaving { get; private set; }
 
     public bool IsSingleWork => Book is not null && Book.Works.Count == 1;
+
+    // The synopsis shown for the book as a whole: its own, or for a single-work
+    // book without one, its work's (a multi-work book shows each work's with
+    // that work). Null when there is nothing to show.
+    public SynopsisDetail? BookSynopsis =>
+        Book?.Synopsis ?? (IsSingleWork ? Book!.Works[0].Synopsis : null);
     public int TotalEditions => Book?.Editions.Count ?? 0;
     // Copies still in the collection; removed ones are counted apart.
     public int TotalCopies => OwnedCopies.Count();

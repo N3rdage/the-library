@@ -208,6 +208,7 @@
                 </MudCardHeader>
                 <MudCardContent>
                     <MudStack Spacing="2">
+                        <SynopsisBlock Synopsis="VM.BookSynopsis" />
                         @if (!string.IsNullOrEmpty(primary.FirstPublishedDisplay))
                         {
                             <FieldRow Label="First published" Value="@primary.FirstPublishedDisplay" />
@@ -282,6 +283,12 @@
                                       Class="mb-2" />
                     }
 
+                    @if (VM.BookSynopsis is { } bookSynopsis)
+                    {
+                        <div class="mb-3">
+                            <SynopsisBlock Synopsis="bookSynopsis" />
+                        </div>
+                    }
                     <div class="mb-3">
                         <NotesEditor VM="VM" OnSaveRequested="SaveNotesImmediateAsync" OnDirty="OnNotesDirty" />
                     </div>
@@ -333,6 +340,7 @@
                                                         }
                                                     </MudStack>
                                                 }
+                                                <SynopsisBlock Synopsis="w.Synopsis" />
                                                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-1">
                                                     <MudButton OnClick="@(() => OpenWorkEditDialog(w.Id))"
                                                                Disabled="@dialogOpening"

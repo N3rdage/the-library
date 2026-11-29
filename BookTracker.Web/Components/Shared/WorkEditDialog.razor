@@ -1,6 +1,6 @@
 @* Modal dialog for editing a single Work's fields from the View page.
    Covers title, subtitle, author (typeahead), first-published date,
-   series + order, and genres (via MudGenrePicker — PR B). *@
+   genres (via MudGenrePicker) and synopsis. *@
 
 @inject WorkEditDialogViewModel VM
 
@@ -48,6 +48,8 @@
                     <MudGenrePicker SelectedGenreIds="VM.SelectedGenreIds"
                                     SelectedGenreIdsChanged="ids => VM.SelectedGenreIds = ids" />
                 </div>
+                <SynopsisField @bind-Value="VM.Synopsis" HelperText="What the work is about. Leave blank for none." />
+
             </MudStack>
         }
         <ActionError Message="@VM.Error" />

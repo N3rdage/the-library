@@ -56,6 +56,15 @@ public class Book
 
     public string? Notes { get; private set; }
 
+    /// <summary>Plain-text summary of this Book as a whole (a collection's blurb),
+    /// null when there is none. Written only through <see cref="SetSynopsis"/> and
+    /// <see cref="ReviseSynopsis"/>.</summary>
+    [MaxLength(SynopsisRules.MaxLength)]
+    public string? Synopsis { get; private set; }
+
+    /// <summary>Where <see cref="Synopsis"/> came from; None exactly when it is null.</summary>
+    public SynopsisSource SynopsisSource { get; private set; }
+
     /// <summary>Stamped once, at creation; nothing in the app moves it.</summary>
     public DateTime DateAdded { get; private set; } = DateTime.UtcNow;
 
@@ -196,6 +205,23 @@ public class Book
         Title = title.Trim();
         Category = category;
         DefaultCoverArtUrl = coverUrl.TrimToNull();
+    }
+
+    /// <summary>Sets the synopsis and where it came from. The text is trimmed;
+    /// blank clears it (source None). Throws when the text is over
+    /// <see cref="SynopsisRules.MaxLength"/> characters, or non-blank with
+    /// source None.</summary>
+    public void SetSynopsis(string? text, SynopsisSource source) =>
+        (Synopsis, SynopsisSource) = SynopsisRules.Normalise(text, source);
+
+    /// <summary>The synopsis as a person typed it in an editor: recorded as
+    /// Manual, unless the text is unchanged from the stored one, which keeps
+    /// its source (opening and saving the editor doesn't relabel catalogue or
+    /// AI text).</summary>
+    public void ReviseSynopsis(string? text)
+    {
+        if (SynopsisRules.IsUnchanged(Synopsis, text)) return;
+        SetSynopsis(text, SynopsisSource.Manual);
     }
 
     /// <summary>Sets the default cover on its own — the cover mirror swapping an

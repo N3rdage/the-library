@@ -24,9 +24,24 @@ public class WorkEditDialogViewModelTests
     private static WorkForEdit Work(
         string title = "w", string? subtitle = null, string[]? authors = null,
         WorkContributorView[]? contributors = null, DateOnly? firstPublished = null,
-        DatePrecision precision = DatePrecision.Day, int[]? genreIds = null) =>
+        DatePrecision precision = DatePrecision.Day, int[]? genreIds = null,
+        string? synopsis = null) =>
         new(WorkId, title, subtitle, authors ?? ["a"], contributors ?? [],
-            firstPublished, precision, genreIds ?? []);
+            firstPublished, precision, genreIds ?? [], synopsis);
+
+    [Fact]
+    public async Task SaveAsync_SendsTheEditedSynopsis()
+    {
+        GivenWork(Work(synopsis: "Old text"));
+        var vm = new WorkEditDialogViewModel(_dispatcher);
+        await vm.InitializeAsync(WorkId);
+        Assert.Equal("Old text", vm.Synopsis);
+
+        vm.Synopsis = "New text";
+        await vm.SaveAsync();
+
+        Assert.Equal("New text", SentUpdate()!.Synopsis);
+    }
 
     private UpdateWork? SentUpdate() =>
         _dispatcher.ReceivedCalls()
