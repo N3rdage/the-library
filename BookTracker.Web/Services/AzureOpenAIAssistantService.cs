@@ -79,6 +79,16 @@ public class AzureOpenAIAssistantService(
         return SharedParsers.ParseBookPhotoReading(responseText);
     }
 
+    public async Task<CoverCheckResult?> CheckCoverImageAsync(string base64Jpeg, string title, string author, CancellationToken ct = default)
+    {
+        var imageContent = ChatMessageContentPart.CreateImagePart(
+            BinaryData.FromBytes(Convert.FromBase64String(base64Jpeg)), "image/jpeg");
+        var textContent = ChatMessageContentPart.CreateTextPart(SharedParsers.BuildCoverCheckPrompt(title, author));
+
+        var responseText = await CallAsync([new UserChatMessage(imageContent, textContent)], 256, "CheckCoverImage", ct);
+        return SharedParsers.ParseCoverCheck(responseText);
+    }
+
     public async Task<GenreSuggestionResult> SuggestGenresAsync(
         string title, string author, string? subtitle,
         IReadOnlyList<string> currentGenres, CancellationToken ct = default)

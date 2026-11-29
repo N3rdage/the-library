@@ -12,7 +12,8 @@ namespace BookTracker.Web.Services.Tidy.Covers;
 /// <summary>
 /// The <see cref="TidyProposalKind.Cover"/> strategy: one suggestion per
 /// edition whose cover is missing or unsuitable, each accepted or rejected on
-/// its own. Makes no AI call.
+/// its own. Makes at most one AI call per book, a vision check of a doubtful
+/// cover (see AI check below).
 ///
 /// Order: the books <see cref="GetCoverTidyCandidates"/> returns, by id.
 ///
@@ -52,11 +53,28 @@ namespace BookTracker.Web.Services.Tidy.Covers;
 /// (confidence 100 for no cover, 80 for a shared URL or the same image, 70 for
 /// a too small or wrong-shaped one). The payload is
 /// <see cref="CoverPayload"/> and the subject <see cref="CoverSubject"/>.
+///
+/// AI check: a cover flagged by its image (<see cref="CoverTidyFlag.TooSmall"/>,
+/// <see cref="CoverTidyFlag.WrongShape"/>, <see cref="CoverTidyFlag.SameImage"/>)
+/// is doubtful, not certainly wrong, so the first such edition of a book, in
+/// order, has its already downloaded image converted to a JPEG
+/// (<see cref="CoverImageProcessor.Process"/>; no call when it cannot be) and
+/// sent to <see cref="IAIAssistantService.CheckCoverImageAsync"/> with the
+/// book's title and author. No cover and a shared URL are never checked, nor
+/// are later doubtful editions of the same book, even when the first one could
+/// not be converted. An answer under <see cref="MinCheckConfidence"/>, a null
+/// answer, or a failed or timed-out call leaves the
+/// proposal, replacement or needs-a-photo, as it was. "Not a cover of this
+/// book" adds <see cref="NotThisBookBoost"/> to its confidence (at most 100);
+/// "a real cover" takes <see cref="LikelyRealPenalty"/> off (at least
+/// <see cref="MinConfidenceAfterCheck"/>); either way the model's reason is
+/// appended to the proposal's.
 /// </summary>
 public sealed class CoverTidyStrategy(
     IDispatcher dispatcher,
     IBookLookupService lookup,
     ICoverImageDownloader downloader,
+    IAIAssistantService ai,
     ILogger<CoverTidyStrategy> logger) : ITidyStrategy
 {
     /// <summary>A cover whose long edge is under this many pixels is too small.</summary>
@@ -71,6 +89,18 @@ public sealed class CoverTidyStrategy(
     /// <summary>For an image flag, at most this many other editions of the work
     /// are downloaded and checked as replacements.</summary>
     public const int MaxCandidateDownloads = 5;
+
+    /// <summary>An AI check answer with a confidence below this is ignored.</summary>
+    public const int MinCheckConfidence = 50;
+
+    /// <summary>"Not a cover of this book" raises the proposal's confidence by this much, to at most 100.</summary>
+    public const int NotThisBookBoost = 15;
+
+    /// <summary>"A real cover of this book" lowers the proposal's confidence by this much.</summary>
+    public const int LikelyRealPenalty = 30;
+
+    /// <summary>The lowest confidence a proposal has after a "real cover" answer.</summary>
+    public const int MinConfidenceAfterCheck = 10;
 
     private const int ImageNeedsPhotoConfidence = 70;
 
@@ -91,6 +121,7 @@ public sealed class CoverTidyStrategy(
         if (book is null) return [];
 
         var proposals = new List<NewTidyProposal>();
+        var asked = false;
         foreach (var edition in book.Editions)
         {
             var found = edition.Flag switch
@@ -101,15 +132,63 @@ public sealed class CoverTidyStrategy(
                 _ => await CheckImageAsync(book, edition, ct),
             };
             if (found is null) continue;
-            proposals.Add(await ExamineEditionAsync(book, edition, found, ct));
+
+            var proposal = await ExamineEditionAsync(book, edition, found, ct);
+            if (found.Image is not null && !asked)
+            {
+                asked = true;
+                var check = await CheckCoverAsync(book, edition, found.Image, ct);
+                if (check is not null) proposal = ApplyCheck(proposal, check);
+            }
+            proposals.Add(proposal);
         }
         return proposals;
     }
 
-    // Sha256 is the current cover's hash for an image flag, which also asks
-    // for each replacement candidate to be downloaded and checked; null for a
-    // database flag.
-    private sealed record FlagReason(CoverTidyFlag Flag, string Reason, string? Sha256 = null);
+    // The downloaded image behind an image flag, kept for the AI check.
+    private sealed record CoverImage(byte[] Bytes, string MediaType);
+
+    // Sha256 and Image are the current cover's hash and bytes for an image
+    // flag, which also asks for each replacement candidate to be downloaded and
+    // checked; both null for a database flag.
+    private sealed record FlagReason(CoverTidyFlag Flag, string Reason, string? Sha256 = null, CoverImage? Image = null);
+
+    // Asks the AI whether the current cover is a cover of this book: one call,
+    // and only when the bytes convert to a JPEG. The answer when it is usable
+    // and sure enough; null otherwise, a timed-out or failed call included.
+    private async Task<CoverCheckResult?> CheckCoverAsync(
+        BookCoverEditions book, CoverEdition edition, CoverImage image, CancellationToken ct)
+    {
+        var jpeg = CoverImageProcessor.Process(image.Bytes, image.MediaType);
+        if (jpeg is null)
+        {
+            logger.LogWarning("Cover tidy-up could not convert the cover of edition {EditionId} of book {BookId} for the AI check; skipped.",
+                edition.EditionId, book.BookId);
+            return null;
+        }
+
+        try
+        {
+            var result = await ai.CheckCoverImageAsync(Convert.ToBase64String(jpeg.Bytes), book.Title, book.Author ?? "", ct);
+            return result is not null && result.Confidence >= MinCheckConfidence ? result : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Cover tidy-up AI check failed for edition {EditionId} of book {BookId}; the proposal stands as it was.",
+                edition.EditionId, book.BookId);
+            return null;
+        }
+    }
+
+    private static NewTidyProposal ApplyCheck(NewTidyProposal proposal, CoverCheckResult check)
+    {
+        var (confidence, note) = check.IsThisBook
+            ? (Math.Max(MinConfidenceAfterCheck, proposal.Confidence - LikelyRealPenalty),
+                $"AI check: looks like a real cover of this book ({check.Reason}).")
+            : (Math.Min(100, proposal.Confidence + NotThisBookBoost),
+                $"AI check: not a cover of this book ({check.Reason}).");
+        return proposal with { Confidence = confidence, Reason = CleanReason($"{proposal.Reason} {note}") };
+    }
 
     // Downloads an edition's cover, records its hash, then checks it against
     // the other books' hashes and measures it; null (no proposal) when the
@@ -125,12 +204,13 @@ public sealed class CoverTidyStrategy(
         }
 
         var sha256 = Sha256Hex(downloaded.Bytes);
+        var image = new CoverImage(downloaded.Bytes, downloaded.MediaType);
         await dispatcher.Send(new RecordCoverImageHash(edition.EditionId, edition.CoverUrl!, sha256), ct);
 
         var others = await dispatcher.Query(new GetSameCoverImageBookCount(book.BookId, sha256), ct);
         if (others > 0)
             return new FlagReason(CoverTidyFlag.SameImage,
-                $"The same image is on {others} other book(s), likely a provider placeholder.", sha256);
+                $"The same image is on {others} other book(s), likely a provider placeholder.", sha256, image);
 
         var size = CoverImageProcessor.Measure(downloaded.Bytes);
         if (size is null)
@@ -144,9 +224,9 @@ public sealed class CoverTidyStrategy(
         return ShapeFlag(width, height) switch
         {
             CoverTidyFlag.TooSmall => new FlagReason(CoverTidyFlag.TooSmall,
-                $"The cover is {width}x{height} px, too small for a book.", sha256),
+                $"The cover is {width}x{height} px, too small for a book.", sha256, image),
             CoverTidyFlag.WrongShape => new FlagReason(CoverTidyFlag.WrongShape,
-                $"The cover is {width}x{height} px, the wrong shape for a book.", sha256),
+                $"The cover is {width}x{height} px, the wrong shape for a book.", sha256, image),
             _ => null,
         };
     }
@@ -258,8 +338,11 @@ public sealed class CoverTidyStrategy(
             Truncate(string.IsNullOrWhiteSpace(edition.CoverUrl) ? "No cover" : edition.CoverUrl, TidyProposal.ValueMaxLength),
             Truncate(proposed, TidyProposal.ValueMaxLength),
             CoverPayload.Serialize(new CoverPayload(edition.EditionId, url)),
-            Truncate(string.Join(' ', reason.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), TidyProposal.ReasonMaxLength),
+            CleanReason(reason),
             confidence);
+
+    private static string CleanReason(string reason) =>
+        Truncate(string.Join(' ', reason.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), TidyProposal.ReasonMaxLength);
 
     private static string Label(BookCoverEditions book, CoverEdition edition) =>
         string.IsNullOrWhiteSpace(edition.Isbn)

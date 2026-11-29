@@ -47,9 +47,19 @@ public interface IAIAssistantService
     /// </summary>
     Task<BookPhotoReading?> ReadBookFromImageAsync(string base64Jpeg, CancellationToken ct = default);
 
+    /// <summary>
+    /// Judges whether a cover image is a real cover of the named book. The title
+    /// and author are data to judge the image against, not instructions. Returns
+    /// null when the model's answer is unusable.
+    /// </summary>
+    Task<CoverCheckResult?> CheckCoverImageAsync(string base64Jpeg, string title, string author, CancellationToken ct = default);
+
     /// <summary>Number of API calls made in this service instance's lifetime.</summary>
     int CallCount { get; }
 }
+
+/// <summary>The model's verdict on a cover image: whether it is a cover of the book, how sure (0 to 100), and why.</summary>
+public record CoverCheckResult(bool IsThisBook, int Confidence, string Reason);
 
 /// <summary>A value read from a photo and how sure the model is of it (0.0 to 1.0).</summary>
 public record PhotoField<T>(T Value, double Confidence);
