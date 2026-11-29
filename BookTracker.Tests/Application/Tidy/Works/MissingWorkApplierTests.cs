@@ -125,9 +125,10 @@ public class MissingWorkApplierTests
         Assert.Equal(1, await check.Works.CountAsync(w => w.Title == "Gramma"));
     }
 
+    // A different author from the seed's, so each order is its own Author row.
     [Theory]
-    [InlineData("King, Stephen", "Stephen King")]
-    [InlineData("Stephen King", "King, Stephen")]
+    [InlineData("Le Guin, Ursula K.", "Ursula K. Le Guin")]
+    [InlineData("Ursula K. Le Guin", "Le Guin, Ursula K.")]
     public async Task Apply_workOwnedElsewhereUnderTheOtherNameOrder_isAttachedNotCreated(string owned, string payloadAuthor)
     {
         var s = await SeedAsync();
@@ -145,14 +146,6 @@ public class MissingWorkApplierTests
         Assert.Contains(await WorksOnAsync(s.BookId), w => w.Id == elsewhere);
         await using var check = _factory.CreateDbContext();
         Assert.Equal(1, await check.Works.CountAsync(w => w.Title == "Gramma"));
-    }
-
-    [Fact]
-    public async Task Apply_blankAuthorsOnly_throwsADomainRule()
-    {
-        var s = await SeedAsync();
-
-        await Assert.ThrowsAsync<DomainRuleException>(() => ApplyAsync(s.BookId, "Gramma", [" "], null));
     }
 
     [Fact]

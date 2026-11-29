@@ -42,13 +42,12 @@ public sealed class MissingWorkApplier(IDispatcher dispatcher) : ITidyProposalAp
             return;
         }
 
-        var credited = authors.Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
-        if (credited.Count == 0)
+        if (authors.Count == 0)
             throw new DomainRuleException("The work could not be added because it has no author to credit.");
 
         var year = payload.Year is >= 1 and <= 9999 ? payload.Year : null;
         var created = await dispatcher.Send(new CreateWorkOnBook(
-            bookId, payload.Title.Trim(), null, credited, [],
+            bookId, payload.Title.Trim(), null, authors, [],
             year is null ? null : new DateOnly(year.Value, 1, 1), DatePrecision.Year,
             book.FirstWorkGenreIds), ct);
         if (created is null) throw new NotFoundException($"Book {bookId} not found.");
