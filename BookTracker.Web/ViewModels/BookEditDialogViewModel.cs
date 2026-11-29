@@ -10,7 +10,7 @@ namespace BookTracker.Web.ViewModels;
 
 // Dialog-scoped VM for "Edit book details" on the View page. Covers
 // Book-level fields that sit apart from the Work (title, category,
-// cover URL) plus series membership + order — the Book is installment N
+// cover URL, synopsis) plus series membership + order — the Book is installment N
 // of a publication series. Notes have inline auto-save on the View page
 // and are deliberately absent here. Genres live on the Work and are
 // edited via WorkEditDialogViewModel.
@@ -50,6 +50,9 @@ public class BookEditDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
     // override) on save via SeriesOrderParser.
     public string? SeriesOrderInput { get; set; }
 
+    // The text only; the save records it as Manual unless it is unchanged.
+    public string? Synopsis { get; set; }
+
     public IReadOnlyList<SeriesPickerOption> AvailableSeries { get; private set; } = [];
 
     public async Task InitializeAsync(int bookId)
@@ -61,6 +64,7 @@ public class BookEditDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
         Title = book.Title;
         Category = book.Category;
         LoadCoverUrl(book.DefaultCoverArtUrl);
+        Synopsis = book.Synopsis;
         SelectedSeriesId = book.SeriesId;
         // Only surface an order when the book is actually in a series. A series
         // delete SET NULLs SeriesId but leaves SeriesOrder behind, so a stale
@@ -99,6 +103,6 @@ public class BookEditDialogViewModel(IDispatcher dispatcher) : DispatchingViewMo
 
         return await DispatchAsync(() => dispatcher.Send(new UpdateBookDetails(
             BookId, Title, Category, string.IsNullOrWhiteSpace(CoverUrl) ? null : CoverUrl.Trim(),
-            SelectedSeriesId, seriesOrder, seriesOrderDisplay)));
+            SelectedSeriesId, seriesOrder, seriesOrderDisplay, Synopsis)));
     }
 }

@@ -6,9 +6,11 @@ using Microsoft.EntityFrameworkCore;
 namespace BookTracker.Application.Works;
 
 /// <summary>Updates an existing Work's fields (the Work-edit dialog): title,
-/// subtitle, authorship, first-published date, and genres. Dates arrive already
-/// parsed (the VM owns the free-text parsing). Series membership is no longer a
-/// Work concept — it lives on the Book (edited via the Book-edit dialog).</summary>
+/// subtitle, authorship, first-published date, genres, and synopsis. Dates arrive
+/// already parsed (the VM owns the free-text parsing). Series membership is no
+/// longer a Work concept — it lives on the Book (edited via the Book-edit dialog).
+/// The synopsis is the text as typed: it records source Manual unless it is
+/// unchanged from the stored text (see <see cref="Work.ReviseSynopsis"/>).</summary>
 public sealed record UpdateWork(
     int WorkId,
     string Title,
@@ -17,7 +19,8 @@ public sealed record UpdateWork(
     IReadOnlyList<ContributorInput> Contributors,
     DateOnly? FirstPublished,
     DatePrecision Precision,
-    IReadOnlyList<int> GenreIds) : ICommand;
+    IReadOnlyList<int> GenreIds,
+    string? Synopsis) : ICommand;
 
 public sealed class UpdateWorkHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : ICommandHandler<UpdateWork>
@@ -43,6 +46,7 @@ public sealed class UpdateWorkHandler(IDbContextFactory<BookTrackerDbContext> db
         work.AssignAuthorship(authors, contributors);
         work.SetFirstPublished(command.FirstPublished, command.Precision);
         work.SetGenres(await CreateWorkOnBookHandler.ResolveGenresAsync(db, command.GenreIds, ct));
+        work.ReviseSynopsis(command.Synopsis);
 
         await db.SaveChangesAsync(ct);
     }

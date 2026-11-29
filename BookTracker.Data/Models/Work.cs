@@ -75,6 +75,14 @@ public class Work
     /// <summary>How precise <see cref="FirstPublishedDate"/> is — drives display formatting.</summary>
     public DatePrecision FirstPublishedDatePrecision { get; private set; } = DatePrecision.Day;
 
+    /// <summary>Plain-text summary of the Work, null when there is none. Written
+    /// only through <see cref="SetSynopsis"/> and <see cref="ReviseSynopsis"/>.</summary>
+    [MaxLength(SynopsisRules.MaxLength)]
+    public string? Synopsis { get; private set; }
+
+    /// <summary>Where <see cref="Synopsis"/> came from; None exactly when it is null.</summary>
+    public SynopsisSource SynopsisSource { get; private set; }
+
     /// <summary>Written only through <see cref="SetGenres"/> and
     /// <see cref="AdoptGenresFrom"/>.</summary>
     public IReadOnlyCollection<Genre> Genres => _genres;
@@ -139,11 +147,28 @@ public class Work
         FirstPublishedDatePrecision = precision;
     }
 
+    /// <summary>Sets the synopsis and where it came from. The text is trimmed;
+    /// blank clears it (source None). Throws when the text is over
+    /// <see cref="SynopsisRules.MaxLength"/> characters, or non-blank with
+    /// source None.</summary>
+    public void SetSynopsis(string? text, SynopsisSource source) =>
+        (Synopsis, SynopsisSource) = SynopsisRules.Normalise(text, source);
+
+    /// <summary>The synopsis as a person typed it in an editor: recorded as
+    /// Manual, unless the text is unchanged from the stored one, which keeps
+    /// its source (opening and saving the editor doesn't relabel catalogue or
+    /// AI text).</summary>
+    public void ReviseSynopsis(string? text)
+    {
+        if (SynopsisRules.IsUnchanged(Synopsis, text)) return;
+        SetSynopsis(text, SynopsisSource.Manual);
+    }
+
     /// <summary>Fills this Work's empty fields from <paramref name="other"/>
     /// without overwriting any value this Work already has: the subtitle, and
-    /// the first-published date and its precision as a pair. Values are copied
-    /// as stored. Returns how many of those two were filled (a work merge, where
-    /// this Work is the winner).</summary>
+    /// the first-published date and its precision as a pair, and the synopsis
+    /// and its source as a pair. Values are copied as stored. Returns how many
+    /// of those three were filled (a work merge, where this Work is the winner).</summary>
     public int FillBlanksFrom(Work other)
     {
         var filled = 0;
@@ -158,6 +183,13 @@ public class Work
         {
             FirstPublishedDate = other.FirstPublishedDate;
             FirstPublishedDatePrecision = other.FirstPublishedDatePrecision;
+            filled++;
+        }
+
+        if (Synopsis is null && other.Synopsis is not null)
+        {
+            Synopsis = other.Synopsis;
+            SynopsisSource = other.SynopsisSource;
             filled++;
         }
 

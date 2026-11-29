@@ -64,7 +64,7 @@ public class DuplicatesViewModel(IDispatcher dispatcher) : DispatchingViewModel
     }
 
     private const string MergeFillsIn =
-        "The other book's works and tags are added, and its notes, cover, rating and series fill any of those the kept book has blank.";
+        "The other book's works and tags are added, and its notes, cover, synopsis, rating and series fill any of those the kept book has blank.";
 
     private static string DescribeSameBook(DuplicateBookView survivor, DuplicateBookView other, BookPairPlan plan)
     {

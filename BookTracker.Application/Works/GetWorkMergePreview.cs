@@ -31,7 +31,10 @@ public record WorkMergeDetail(
     // Best-effort cover URL — picks the DefaultCoverArtUrl of a Book that
     // contains ONLY this Work (a standalone edition whose cover faithfully
     // represents the Work), falling back to any Book containing it.
-    string? CoverArtUrl);
+    string? CoverArtUrl,
+    // Whether the Work has a synopsis; the merge copies the loser's to a winner
+    // that has none, so the preview only needs to know if one is there.
+    bool HasSynopsis);
 
 public sealed class GetWorkMergePreviewHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<GetWorkMergePreview, WorkMergeLoadResult>
@@ -104,6 +107,7 @@ public sealed class GetWorkMergePreviewHandler(IDbContextFactory<BookTrackerDbCo
                 w.Id,
                 w.Title,
                 w.Subtitle,
+                HasSynopsis = w.Synopsis != null,
                 w.FirstPublishedDate,
                 Contributors = w.WorkAuthors
                     .OrderBy(wa => wa.AuthorId)
@@ -135,7 +139,7 @@ public sealed class GetWorkMergePreviewHandler(IDbContextFactory<BookTrackerDbCo
             work.FirstPublishedDate?.Year,
             work.GenreNames.OrderBy(n => n).ToList(),
             bookCount, sampleBookTitles,
-            fallbackCover);
+            fallbackCover, work.HasSynopsis);
     }
 
     private static async Task<int> CountSharedBooksAsync(BookTrackerDbContext db, int lowerId, int higherId, CancellationToken ct)

@@ -1,0 +1,22 @@
+@* The multi-line synopsis input the work and book editors share: plain text,
+   capped at the stored limit with a live counter. *@
+
+<MudTextField T="string"
+              Value="@Value"
+              ValueChanged="ValueChanged"
+              Label="Synopsis"
+              Variant="Variant.Outlined"
+              Margin="Margin.Dense"
+              Lines="4"
+              Sizing="InputSizing.Auto"
+              MaxLines="12"
+              MaxLength="SynopsisRules.MaxLength"
+              Counter="SynopsisRules.MaxLength"
+              Immediate="true"
+              HelperText="@HelperText" />
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string? HelperText { get; set; }
+}

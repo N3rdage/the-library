@@ -117,7 +117,7 @@ public class BookCommandHandlersTests
     {
         var id = await SeedBookAsync();
         await new UpdateBookDetailsHandler(_factory).HandleAsync(
-            new UpdateBookDetails(id, "New Title", BookCategory.NonFiction, "http://c", null, null, null));
+            new UpdateBookDetails(id, "New Title", BookCategory.NonFiction, "http://c", null, null, null, null));
 
         await using var db = _factory.CreateDbContext();
         var book = await db.Books.FindAsync(id);
@@ -140,7 +140,7 @@ public class BookCommandHandlersTests
 
         // Assign via the Book-edit dialog path.
         await new UpdateBookDetailsHandler(_factory).HandleAsync(
-            new UpdateBookDetails(bookId, "T", BookCategory.Fiction, null, seriesId, 3, null));
+            new UpdateBookDetails(bookId, "T", BookCategory.Fiction, null, seriesId, 3, null, null));
         await using (var db = _factory.CreateDbContext())
         {
             var book = await db.Books.FindAsync(bookId);
@@ -150,7 +150,7 @@ public class BookCommandHandlersTests
 
         // A null SeriesId reconciles membership to "none" — clears the link + order.
         await new UpdateBookDetailsHandler(_factory).HandleAsync(
-            new UpdateBookDetails(bookId, "T", BookCategory.Fiction, null, null, null, null));
+            new UpdateBookDetails(bookId, "T", BookCategory.Fiction, null, null, null, null, null));
         await using (var db = _factory.CreateDbContext())
         {
             var book = await db.Books.FindAsync(bookId);
@@ -349,10 +349,69 @@ public class BookCommandHandlersTests
         var id = await SeedBookAsync();
 
         await new UpdateBookDetailsHandler(_factory).HandleAsync(
-            new UpdateBookDetails(id, "  New title  ", BookCategory.Fiction, null, null, null, null));
+            new UpdateBookDetails(id, "  New title  ", BookCategory.Fiction, null, null, null, null, null));
 
         await using var db = _factory.CreateDbContext();
         Assert.Equal("New title", (await db.Books.FindAsync(id))!.Title);
+    }
+
+    private Task SaveSynopsisAsync(int bookId, string? synopsis) =>
+        new UpdateBookDetailsHandler(_factory).HandleAsync(
+            new UpdateBookDetails(bookId, "Dune", BookCategory.Fiction, null, null, null, null, synopsis));
+
+    [Fact]
+    public async Task UpdateBookDetails_writesSynopsisAsManual_thenClearsIt()
+    {
+        var id = await SeedBookAsync();
+
+        await SaveSynopsisAsync(id, "  Spice.\n\nSand.  ");
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = await db.Books.FindAsync(id);
+            Assert.Equal("Spice.\n\nSand.", book!.Synopsis);
+            Assert.Equal(SynopsisSource.Manual, book.SynopsisSource);
+        }
+
+        await SaveSynopsisAsync(id, "   ");
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = await db.Books.FindAsync(id);
+            Assert.Null(book!.Synopsis);
+            Assert.Equal(SynopsisSource.None, book.SynopsisSource);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateBookDetails_unchangedSynopsis_keepsItsSource_whileACaseChangeIsAnEdit()
+    {
+        var id = await SeedBookAsync();
+        await using (var db = _factory.CreateDbContext())
+        {
+            (await db.Books.FindAsync(id))!.SetSynopsis("A desert planet.", SynopsisSource.OpenLibrary);
+            await db.SaveChangesAsync();
+        }
+
+        await SaveSynopsisAsync(id, "A desert planet.");
+        await using (var db = _factory.CreateDbContext())
+            Assert.Equal(SynopsisSource.OpenLibrary, (await db.Books.FindAsync(id))!.SynopsisSource);
+
+        // The column's collation ignores case; the comparison must not.
+        await SaveSynopsisAsync(id, "A Desert Planet.");
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = await db.Books.FindAsync(id);
+            Assert.Equal("A Desert Planet.", book!.Synopsis);
+            Assert.Equal(SynopsisSource.Manual, book.SynopsisSource);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateBookDetails_overlongSynopsis_isRefused()
+    {
+        var id = await SeedBookAsync();
+
+        await Assert.ThrowsAsync<DomainRuleException>(() =>
+            SaveSynopsisAsync(id, new string('x', SynopsisRules.MaxLength + 1)));
     }
 
     [Fact]

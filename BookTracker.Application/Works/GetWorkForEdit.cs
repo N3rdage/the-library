@@ -6,7 +6,8 @@ namespace BookTracker.Application.Works;
 
 // Read-model that prefills the Edit work dialog: title, subtitle, the Author-
 // role names in chip order, the other contributors (by role, then order), the
-// first-published date raw (date + precision) and the selected genre ids. Null
+// first-published date raw (date + precision), the selected genre ids and the
+// synopsis text (the dialog edits the text; the save decides its source). Null
 // when the work is gone. Relocated from WorkEditDialogViewModel's tracked
 // Include(WorkAuthors).Include(Genres) load (#264).
 public sealed record GetWorkForEdit(int WorkId) : IQuery<WorkForEdit?>;
@@ -19,7 +20,8 @@ public record WorkForEdit(
     IReadOnlyList<WorkContributorView> Contributors,
     DateOnly? FirstPublishedDate,
     DatePrecision FirstPublishedDatePrecision,
-    IReadOnlyList<int> GenreIds);
+    IReadOnlyList<int> GenreIds,
+    string? Synopsis);
 
 public record WorkContributorView(string Name, AuthorRole Role);
 
@@ -43,6 +45,7 @@ public sealed class GetWorkForEditHandler(IDbContextFactory<BookTrackerDbContext
                     .Select(wa => new { wa.Author.Name, wa.Role, wa.Order })
                     .ToList(),
                 GenreIds = w.Genres.Select(g => g.Id).ToList(),
+                w.Synopsis,
             })
             .FirstOrDefaultAsync(ct);
         if (row is null) return null;
@@ -63,6 +66,6 @@ public sealed class GetWorkForEditHandler(IDbContextFactory<BookTrackerDbContext
 
         return new WorkForEdit(
             row.Id, row.Title, row.Subtitle, authorNames, contributors,
-            row.FirstPublishedDate, row.FirstPublishedDatePrecision, row.GenreIds);
+            row.FirstPublishedDate, row.FirstPublishedDatePrecision, row.GenreIds, row.Synopsis);
     }
 }

@@ -147,6 +147,34 @@ public class WorkAggregateTests
     }
 
     [Fact]
+    public void FillBlanksFrom_copiesTheSynopsisWithItsSource_onlyWhenThisWorkHasNone()
+    {
+        var loser = TestWorks.Work("L");
+        loser.SetSynopsis("Loser's text.", SynopsisSource.OpenLibrary);
+
+        var blank = TestWorks.Work("B");
+        Assert.Equal(1, blank.FillBlanksFrom(loser));
+        Assert.Equal("Loser's text.", blank.Synopsis);
+        Assert.Equal(SynopsisSource.OpenLibrary, blank.SynopsisSource);
+
+        var winner = TestWorks.Work("W");
+        winner.SetSynopsis("Kept.", SynopsisSource.Manual);
+        Assert.Equal(0, winner.FillBlanksFrom(loser));
+        Assert.Equal("Kept.", winner.Synopsis);                     // never overwritten
+        Assert.Equal(SynopsisSource.Manual, winner.SynopsisSource);
+    }
+
+    [Fact]
+    public void FillBlanksFrom_loserWithoutSynopsis_leavesTheWinnersNone()
+    {
+        var winner = TestWorks.Work("W");
+
+        Assert.Equal(0, winner.FillBlanksFrom(TestWorks.Work("L")));
+        Assert.Null(winner.Synopsis);
+        Assert.Equal(SynopsisSource.None, winner.SynopsisSource);
+    }
+
+    [Fact]
     public void UpdateDetails_blankTitle_throws()
     {
         var work = TestWorks.Work("old");

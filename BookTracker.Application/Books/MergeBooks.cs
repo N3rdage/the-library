@@ -80,6 +80,12 @@ public sealed class MergeBooksHandler(IDbContextFactory<BookTrackerDbContext> db
             fieldsAutoFilled++;
         }
 
+        if (winner.Synopsis is null && loser.Synopsis is not null)
+        {
+            winner.SetSynopsis(loser.Synopsis, loser.SynopsisSource);
+            fieldsAutoFilled++;
+        }
+
         if (winner.Rating == 0 && loser.Rating > 0)
         {
             // Rate rejects values outside 0–5. A stored rating is always in range

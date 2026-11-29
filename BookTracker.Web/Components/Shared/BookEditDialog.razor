@@ -1,4 +1,5 @@
-@* Modal dialog for editing Book-level fields (title, category, cover URL)
+@* Modal dialog for editing Book-level fields (title, category, cover URL,
+   series, synopsis)
    from the View page. Notes are edited inline on the View page and are
    intentionally absent here. Triggered via IDialogService. *@
 
@@ -57,6 +58,7 @@
                                   Margin="Margin.Dense"
                                   HelperText="Whole number, or '4.5' for an interquel." />
                 }
+                <SynopsisField @bind-Value="VM.Synopsis" HelperText="The book as a whole, such as a collection's blurb. Leave blank for none." />
             </MudStack>
         }
         <ActionError Message="@VM.Error" />

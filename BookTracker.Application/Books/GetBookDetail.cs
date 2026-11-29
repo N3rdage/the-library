@@ -26,7 +26,13 @@ public record BookDetail(
     IReadOnlyList<TagDetail> Tags,
     // Series membership lives on the Book — the Book is installment N of a
     // publication series. Null when the book isn't part of one.
-    SeriesInfo? Series);
+    SeriesInfo? Series,
+    // The book's own synopsis; null when it has none.
+    SynopsisDetail? Synopsis = null);
+
+/// <summary>A synopsis to show, with where it came from. Never empty: a work
+/// or book without one carries null instead.</summary>
+public record SynopsisDetail(string Text, SynopsisSource Source);
 
 public record WorkDetail(
     int Id,
@@ -37,7 +43,8 @@ public record WorkDetail(
     /// <summary>The lead author's Id — used for /authors/{id} deep-links from the BookDetail page.</summary>
     int LeadAuthorId,
     string FirstPublishedDisplay,
-    IReadOnlyList<string> Genres);
+    IReadOnlyList<string> Genres,
+    SynopsisDetail? Synopsis = null);
 
 public record SeriesInfo(int Id, string Name, SeriesType Type, string? OrderLabel);
 
@@ -96,6 +103,8 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                 b.Status,
                 b.Rating,
                 b.Notes,
+                b.Synopsis,
+                b.SynopsisSource,
                 b.DefaultCoverArtUrl,
                 b.DateAdded,
                 b.SeriesOrder,
@@ -114,6 +123,8 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                     bw.Work.Subtitle,
                     bw.Work.FirstPublishedDate,
                     bw.Work.FirstPublishedDatePrecision,
+                    bw.Work.Synopsis,
+                    bw.Work.SynopsisSource,
                     Contributors = bw.Work.WorkAuthors.Select(wa => new
                     {
                         wa.AuthorId,
@@ -176,7 +187,8 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                     .Select(c => c.AuthorId)
                     .FirstOrDefault(),
                 PartialDateParser.Format(w.FirstPublishedDate, w.FirstPublishedDatePrecision),
-                w.Genres.OrderBy(g => g).ToList()))
+                w.Genres.OrderBy(g => g).ToList(),
+                ToSynopsis(w.Synopsis, w.SynopsisSource)))
             .ToList();
 
         var editions = book.Editions
@@ -215,6 +227,10 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
 
         return new BookDetail(
             book.Id, book.Title, book.Category, book.Status, book.Rating,
-            book.Notes, book.DefaultCoverArtUrl, book.DateAdded, works, editions, tags, series);
+            book.Notes, book.DefaultCoverArtUrl, book.DateAdded, works, editions, tags, series,
+            ToSynopsis(book.Synopsis, book.SynopsisSource));
     }
+
+    private static SynopsisDetail? ToSynopsis(string? text, SynopsisSource source) =>
+        string.IsNullOrWhiteSpace(text) ? null : new SynopsisDetail(text, source);
 }

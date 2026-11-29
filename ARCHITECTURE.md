@@ -42,7 +42,7 @@ All projects target `net10.0` except `BookTracker.Mobile`, which targets `net10.
 Book                                                ← physical-object grouping
   Title, Category (Fiction/NonFiction),
   Status (Unread/Reading/Read/Reference), Rating (0-5),
-  Notes, DateAdded, DefaultCoverArtUrl,
+  Notes, DateAdded, DefaultCoverArtUrl, Synopsis + SynopsisSource,
   UpdatedAt (DATETIME2, default GETUTCDATE(), indexed),
   DeletedAt (nullable, filtered index, soft-delete tombstone)
   ├── Series (many-to-1, optional) + SeriesOrder (int sort key)
@@ -51,7 +51,7 @@ Book                                                ← physical-object grouping
   ├── Works (many-to-many via BookWork join)         ← what's actually inside the book
   │     BookWork.Order = per-book display position (0-based, appends on add,
   │       user-reorderable); works render in this order, not alphabetically
-  │     Title, Subtitle, FirstPublishedDate
+  │     Title, Subtitle, FirstPublishedDate, Synopsis + SynopsisSource
   │     ├── WorkAuthors (many-to-many → Author via WorkAuthor join;
   │     │     Role = Author/Editor/Translator/…, Order = display position per role)
   │     └── Genres (many-to-many → Genre)
@@ -280,7 +280,7 @@ Merges two Author rows after user review. Refuses when the two authors resolve t
 
 ### MergeWorks
 *The `MergeWorks` command + `GetWorkMergePreview` query in `BookTracker.Application/Works/`.*
-Merges two Work rows after user review. **Auto-fill-empties** semantics: any winner field that's null/empty gets taken from loser (Subtitle, FirstPublishedDate+Precision pair); Genres are unioned. Fields the winner already has are preserved. The VM's `EnrichmentHints` surfaces exactly what will move so the user can override (by editing the winner) before confirming. Refuses if the two Works credit different author sets (`WorkAuthors`). Transactional: for each Book attached to the loser, adds the winner through `Book.AttachWork` if not already present, then calls `loser.LeaveAllBooks()`, which deletes the `BookWork` rows (the winner's blanks come from `FillBlanksFrom` and its genres from `AdoptGenresFrom`); clears any `IgnoredDuplicate` referencing the loser; deletes the loser Work. The "Book contains both" count is surfaced in preview + result so the UI can flag that those Books will just lose the loser attachment (winner stays).
+Merges two Work rows after user review. **Auto-fill-empties** semantics: any winner field that's null/empty gets taken from loser (Subtitle, FirstPublishedDate+Precision pair, Synopsis+SynopsisSource pair); Genres are unioned. Fields the winner already has are preserved. The VM's `EnrichmentHints` surfaces exactly what will move so the user can override (by editing the winner) before confirming. Refuses if the two Works credit different author sets (`WorkAuthors`). Transactional: for each Book attached to the loser, adds the winner through `Book.AttachWork` if not already present, then calls `loser.LeaveAllBooks()`, which deletes the `BookWork` rows (the winner's blanks come from `FillBlanksFrom` and its genres from `AdoptGenresFrom`); clears any `IgnoredDuplicate` referencing the loser; deletes the loser Work. The "Book contains both" count is surfaced in preview + result so the UI can flag that those Books will just lose the loser attachment (winner stays).
 
 ### MergeEditions
 *The `MergeEditions` command + `GetEditionMergePreview` query in `BookTracker.Application/Books/`.*
@@ -288,7 +288,7 @@ Merges two Edition rows belonging to the same Book after user review. Same shape
 
 ### MergeBooks
 *The `MergeBooks` command in `BookTracker.Application/Books/`; loser-side soft-delete.*
-Merges two Book rows. Reassigns Editions (which carry their Copies) via `Edition.BookId`, unions Works and Tags (dedup by ID), auto-fills empty winner fields (Notes, DefaultCoverArtUrl, Rating — where `Rating == 0` is treated as "unrated" since the stars-1-to-5 UI can't produce an active 0 — and, for a series-less winner, the loser's `SeriesId`, `SeriesOrder` and `SeriesOrderDisplay`). Transactional; clears stale `IgnoredDuplicate` rows; soft-deletes the loser Book with `loser.SoftDelete()` (which sets its `DeletedAt`, so the catalog snapshot reports it in `deletedIds[]`). Every write goes through Book's methods (`UpdateNotes`, `SetCover`, `Rate`, `AssignToSeries`, `AttachWork`, `AdoptTagsFrom`, `MoveEditionsTo`, `SoftDelete`) and `Work.RemoveFrom`. No structural incompatibility path — the Edition unique-ISBN index is global so two Books can never hold editions with overlapping non-null ISBNs. Any resulting no-ISBN Edition duplicates (same format/publisher/date) surface on `/duplicates` for separate cleanup.
+Merges two Book rows. Reassigns Editions (which carry their Copies) via `Edition.BookId`, unions Works and Tags (dedup by ID), auto-fills empty winner fields (Notes, DefaultCoverArtUrl, Synopsis with its SynopsisSource, Rating — where `Rating == 0` is treated as "unrated" since the stars-1-to-5 UI can't produce an active 0 — and, for a series-less winner, the loser's `SeriesId`, `SeriesOrder` and `SeriesOrderDisplay`). Transactional; clears stale `IgnoredDuplicate` rows; soft-deletes the loser Book with `loser.SoftDelete()` (which sets its `DeletedAt`, so the catalog snapshot reports it in `deletedIds[]`). Every write goes through Book's methods (`UpdateNotes`, `SetCover`, `SetSynopsis`, `Rate`, `AssignToSeries`, `AttachWork`, `AdoptTagsFrom`, `MoveEditionsTo`, `SoftDelete`) and `Work.RemoveFrom`. No structural incompatibility path — the Edition unique-ISBN index is global so two Books can never hold editions with overlapping non-null ISBNs. Any resulting no-ISBN Edition duplicates (same format/publisher/date) surface on `/duplicates` for separate cleanup.
 
 ### SearchWorks
 *The `SearchWorks` query in `BookTracker.Application/Works/`.*
