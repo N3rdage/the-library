@@ -31,8 +31,9 @@ param stagingContainerName string = 'book-covers-staging'
 
 // Private container for Bookshelf APKs built on demand by
 // .github/workflows/bookshelf-apk.yml. No anonymous access and no published
-// link: Drew downloads a build with his own Azure login. The workflow also
-// creates the container if it is missing, so it works before this is deployed.
+// link: Drew downloads a build with his own Azure login. This module creates
+// the container; the workflow's upload identity holds one data role on it and can only
+// upload to and prune it, so the container must exist before the first build.
 param bookshelfBuildsContainerName string = 'bookshelf-builds'
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
