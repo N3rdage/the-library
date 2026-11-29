@@ -8,6 +8,7 @@ using BookTracker.Web.Services;
 using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Services.Tidy;
 using BookTracker.Web.Services.Tidy.Genres;
+using BookTracker.Web.Services.Tidy.Works;
 using BookTracker.Web.Telemetry;
 using BookTracker.Web.ViewModels;
 using Microsoft.AspNetCore.HttpsPolicy;
@@ -238,6 +239,7 @@ public static class ProgramSetup
         // to offer without building the strategy.
         builder.Services.AddHostedService<TidyRunner>();
         builder.Services.AddTidyStrategy<BookGenresTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.BookGenres);
+        builder.Services.AddTidyStrategy<MissingWorksTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.MissingWorks);
 
         // The clock ViewModels take "today" from LoanDates.Today; tests pin it.
         builder.Services.AddSingleton(TimeProvider.System);

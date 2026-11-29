@@ -37,6 +37,68 @@ internal static class SharedParsers
         }
     }
 
+    public const int MaxContentsEntries = 60;
+
+    /// <summary>Room for a full list of entries; the default MaxTokens would cut it off.</summary>
+    public const int ContentsMaxTokens = 4096;
+
+    public const string ContentsSystemPrompt = @"You are a librarian listing the works (stories, novellas, novels, essays, poems) contained in one specific book, in the order they appear in it.
+
+Rules:
+- If the book is a single novel or a single work, return an empty list.
+- List only works you believe this book actually contains; do not pad the list with the author's other writing.
+- Be honest about uncertainty. Public catalogues rarely list contents, so give a low confidence (under 40) for any entry you are not sure of, and a low confidence for every entry when you do not recognise the book.
+- confidence is a whole number from 0 to 100; year is the year the work was first published, or null.
+- Respond with valid JSON: {""works"": [{""title"": ""Title"", ""author"": ""Author"", ""year"": 1980, ""confidence"": 70, ""note"": ""Optional remark.""}], ""reasoning"": ""Why.""}";
+
+    public static string BuildContentsUserMessage(string title, string author, string? subtitle, IReadOnlyList<string> currentWorks)
+    {
+        var description = subtitle is not null ? $"\"{title}: {subtitle}\" by {author}" : $"\"{title}\" by {author}";
+        var current = currentWorks.Count > 0
+            ? $"Works already recorded for it: {string.Join("; ", currentWorks)}"
+            : "No works recorded for it yet.";
+        return $"List the works in this book:\n{description}\n\n{current}\n\nRespond with JSON only.";
+    }
+
+    public static ContentsSuggestionResult ParseContentsSuggestion(string responseText)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(StripCodeFences(responseText));
+            var root = doc.RootElement;
+
+            var entries = new List<ContentsEntry>();
+            if (root.TryGetProperty("works", out var works) && works.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var w in works.EnumerateArray())
+                {
+                    if (entries.Count == MaxContentsEntries) break;
+                    var title = Text(w, "title");
+                    if (title is null) continue;
+                    entries.Add(new ContentsEntry(title, Text(w, "author"), Year(w), Confidence(w), Text(w, "note")));
+                }
+            }
+
+            return new ContentsSuggestionResult(entries, Text(root, "reasoning") ?? "");
+        }
+        catch
+        {
+            return new ContentsSuggestionResult([], $"Could not parse AI response: {responseText[..Math.Min(200, responseText.Length)]}");
+        }
+
+        static string? Text(JsonElement e, string name) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v)
+                && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString())
+                ? v.GetString()!.Trim() : null;
+
+        static int? Year(JsonElement e) =>
+            e.TryGetProperty("year", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var y) ? y : null;
+
+        static int Confidence(JsonElement e) =>
+            e.TryGetProperty("confidence", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var c)
+                ? (int)Math.Round(Math.Clamp(c, 0, 100)) : 0;
+    }
+
     public static CollectionSuggestionResult ParseCollectionSuggestion(string responseText)
     {
         try

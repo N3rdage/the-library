@@ -111,6 +111,16 @@ Rules:
         return SharedParsers.ParseGenreSuggestion(responseText, allGenres.Select(g => g.Name).ToHashSet());
     }
 
+    public async Task<ContentsSuggestionResult> SuggestContentsAsync(
+        string title, string author, string? subtitle,
+        IReadOnlyList<string> currentWorks, CancellationToken ct = default)
+    {
+        var responseText = await CallWithSystemAsync(SharedParsers.ContentsSystemPrompt,
+            SharedParsers.BuildContentsUserMessage(title, author, subtitle, currentWorks),
+            SharedParsers.ContentsMaxTokens, "SuggestContents", ct);
+        return SharedParsers.ParseContentsSuggestion(responseText);
+    }
+
     public async Task<CollectionSuggestionResult> SuggestCollectionsAsync(CancellationToken ct = default)
     {
         var uncategorised = await dispatcher.Query(new GetUnseriesedBooksForAi(), ct);
