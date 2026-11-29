@@ -26,7 +26,7 @@ Bookcase is a web app for the books you own. You record each book once, then sea
 
 ## Navigation
 
-The top bar lists, in order: Home, Library, Add book, Bulk add, Series, Shelf order, Authors, Publishers, Wishlist, On loan, Bookshop, AI Assistant, Tidy-up, Duplicates, Privacy, Manual and Help. On a narrow screen the bar collapses into a menu button. The brand name Bookcase links back to Home.
+The top bar lists, in order: Home, Library, Add book, Bulk add, Series, Shelf order, Authors, Publishers, Genres, Wishlist, On loan, Bookshop, AI Assistant, Tidy-up, Duplicates, Privacy, Manual and Help. On a narrow screen the bar collapses into a menu button. The brand name Bookcase links back to Home.
 
 ## Home
 
@@ -173,6 +173,15 @@ Publishers lists every publisher that is attached to an edition, with edition co
 - **Rename** fixes a typo.
 - **Merge into...** finds another publisher. A confirm line says how many editions move and that the source is deleted. **Confirm merge** does it. **Cancel** backs out. A merge cannot be undone.
 - **Delete** appears only on a publisher with no editions.
+
+## Genres
+
+Genres shows every genre as a tree: top-level genres by name, with their sub-genres indented beneath them. Each row shows how many works carry the genre.
+
+- **Add genre** at the top adds a genre at the top level, or under the parent you choose.
+- **Rename** changes a genre's name. Names are unique, ignoring case.
+- **Merge into...** finds another genre. A confirm line says how many works and sub-genres move and that the source is deleted. **Confirm merge** does it. **Cancel** backs out. A merge cannot be undone. You cannot merge a genre into itself or into one of its own sub-genres.
+- **Delete** appears only on a genre with no works and no sub-genres.
 
 ## Wishlist
 

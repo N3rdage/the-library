@@ -269,6 +269,7 @@ public static class ProgramSetup
         builder.Services.AddTransient<AuthorListViewModel>();
         builder.Services.AddTransient<AuthorDetailViewModel>();
         builder.Services.AddTransient<PublisherListViewModel>();
+        builder.Services.AddTransient<GenreListViewModel>();
         builder.Services.AddTransient<WishlistViewModel>();
         builder.Services.AddTransient<LoansViewModel>();
         builder.Services.AddTransient<DuplicatesViewModel>();
