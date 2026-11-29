@@ -11,7 +11,6 @@
 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
     <MudText Typo="Typo.h4" HtmlTag="h1">Bulk add books</MudText>
     <MudIconButton Icon="@Icons.Material.Outlined.HelpOutline"
-                   Size="Size.Small"
                    aria-label="Help"
                    title="Help: bulk add"
                    OnClick="ShowHelpAsync" />
@@ -217,7 +216,7 @@
                     <MudTd>
                         <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
                             @RenderActions(context)
-                            <MudIconButton Size="Size.Small"
+                            <MudIconButton
                                            Icon="@Icons.Material.Filled.Close"
                                            Color="Color.Error"
                                            OnClick="@(() => VM.RemoveRow(context))"
@@ -269,7 +268,7 @@
                                     <div class="font-monospace text-muted" style="font-size: 0.7rem;">@row.Isbn</div>
                                     @RenderGenres(row)
                                 </div>
-                                <MudIconButton Size="Size.Small"
+                                <MudIconButton
                                                Icon="@Icons.Material.Filled.Close"
                                                Color="Color.Error"
                                                OnClick="@(() => VM.RemoveRow(row))"

@@ -41,10 +41,10 @@
                             <MudText Typo="Typo.body2" Style="word-break: break-word;">@context.Title</MudText>
                             <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Author</MudText>
                         </MudStack>
-                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small"
+                        <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward"
                                        Disabled="@(Position(context) == 1)"
                                        OnClick="@(() => Nudge(context, -1))" aria-label="Move up" />
-                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small"
+                        <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward"
                                        Disabled="@(Position(context) == _rows.Count)"
                                        OnClick="@(() => Nudge(context, 1))" aria-label="Move down" />
                     </MudPaper>
