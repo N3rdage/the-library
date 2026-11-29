@@ -167,12 +167,12 @@ public class GenreAppliersTests
     [Fact]
     public async Task Rename_toANameAnotherGenreHasNow_becomesADomainRule()
     {
-        var ids = await SeedAsync("horror", "Horror");
+        var ids = await SeedAsync("horror", "Horror Stories");
 
-        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => RenameAsync(ids["horror"], "horror", "HORROR"));
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() => RenameAsync(ids["horror"], "horror", "Horror Stories"));
 
         Assert.False(string.IsNullOrWhiteSpace(ex.Message));
-        Assert.Equal(["Horror", "horror"], await NamesAsync());
+        Assert.Equal(["horror", "Horror Stories"], await NamesAsync());
     }
 
     [Theory]
