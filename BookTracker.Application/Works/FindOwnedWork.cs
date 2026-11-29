@@ -1,3 +1,4 @@
+using BookTracker.Application.Authors;
 using BookTracker.Application.Duplicates;
 using BookTracker.Data;
 using BookTracker.Data.Models;
@@ -35,7 +36,7 @@ public sealed class FindOwnedWorkHandler(IDbContextFactory<BookTrackerDbContext>
         if (wanted.Length == 0) return null;
 
         var works = db.Works.AsNoTracking();
-        var surname = Surname(query.Author);
+        var surname = AuthorNameForms.Surname(query.Author);
         if (surname is not null)
         {
             works = works.Where(w => w.WorkAuthors
@@ -73,33 +74,6 @@ public sealed class FindOwnedWorkHandler(IDbContextFactory<BookTrackerDbContext>
         return match is null ? null : new OwnedWorkMatch(match.FirstBook!.Id, match.FirstBook.Title, SameEdition: false);
     }
 
-    // Providers send either "Terry Pratchett" or the catalogue form
-    // "Pratchett, Terry, 1948-" (Trove), so the surname is the part before a
-    // comma when there is one, else the last word. Initials alone are too
-    // loose to narrow on.
-    private static string? Surname(string? author)
-    {
-        if (string.IsNullOrWhiteSpace(author)) return null;
-        var comma = author.IndexOf(',');
-        var name = comma >= 0 ? author[..comma] : author;
-        return Words(name).LastOrDefault(w => w.Length > 1);
-    }
-
     private static string? LongestWord(string title) =>
-        Words(title).OrderByDescending(w => w.Length).FirstOrDefault();
-
-    private static IEnumerable<string> Words(string text)
-    {
-        var start = -1;
-        for (var i = 0; i <= text.Length; i++)
-        {
-            var inWord = i < text.Length && char.IsLetterOrDigit(text[i]);
-            if (inWord && start < 0) start = i;
-            else if (!inWord && start >= 0)
-            {
-                yield return text[start..i];
-                start = -1;
-            }
-        }
-    }
+        AuthorNameForms.Words(title).OrderByDescending(w => w.Length).FirstOrDefault();
 }
