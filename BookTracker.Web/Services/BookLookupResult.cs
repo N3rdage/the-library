@@ -27,4 +27,8 @@ public record BookLookupResult(
     string? SeriesNumberRaw = null,
     // Open Library's work key (e.g. "/works/OL45804W") from the edition's
     // `works` in the `jscmd=details` view; null from the other providers.
-    string? WorkKey = null);
+    string? WorkKey = null,
+    // The catalogue's description, already cleaned by SynopsisCleaner, and the
+    // provider it came from (None when there is no description).
+    string? Description = null,
+    SynopsisSource DescriptionSource = SynopsisSource.None);

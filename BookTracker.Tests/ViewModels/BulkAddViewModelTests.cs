@@ -748,4 +748,32 @@ public class BulkAddViewModelTests
         Assert.Equal(2, vm.Rows.Count);
         Assert.Single(Sent<CreateBook>());
     }
+
+    [Fact]
+    public async Task LookupRow_WithADescription_SavesItAsTheNewWorksSynopsis()
+    {
+        _lookup.LookupByIsbnAsync("111", Arg.Any<CancellationToken>())
+            .Returns(new BookLookupResult("111", "The Hobbit", null, "J.R.R. Tolkien", null, [], null, null, "Google Books",
+                Description: "A hobbit sets out.", DescriptionSource: SynopsisSource.GoogleBooks));
+        var vm = CreateVm();
+
+        var row = await AddAndAwaitLookupAsync(vm, "111");
+        await vm.AcceptRowAsync(row);
+
+        var work = Assert.IsType<SingleWork>(Assert.Single(Sent<CreateBook>()).Works);
+        Assert.Equal("A hobbit sets out.", work.Synopsis);
+        Assert.Equal(SynopsisSource.GoogleBooks, work.SynopsisSource);
+    }
+
+    [Fact]
+    public async Task AcceptRowAsync_WithoutADescription_SavesNoSynopsis()
+    {
+        var vm = CreateVm();
+
+        await vm.AcceptRowAsync(FoundRow("111", "The Hobbit", "J.R.R. Tolkien"));
+
+        var work = Assert.IsType<SingleWork>(Assert.Single(Sent<CreateBook>()).Works);
+        Assert.Null(work.Synopsis);
+        Assert.Equal(SynopsisSource.None, work.SynopsisSource);
+    }
 }
