@@ -2112,7 +2112,7 @@ public class BookAddViewModelTests
         var work = new BookSearchCandidate("OL1W", "Mort", "Terry Pratchett", 1987, 40, null, null,
             Publishers: ["Corgi"], EarliestEditionYear: 1987, LatestEditionYear: 1987);
         GivenSearch(work);
-        var vm = CreatePhotoVm(Reading());
+        var vm = CreatePhotoVm(WithoutYear());
         await ReadAsync(vm);
         var untouched = new EditionFormViewModel.EditionFormInput();
 
@@ -2121,6 +2121,39 @@ public class BookAddViewModelTests
         Assert.Null(vm.EditionInput.Publisher);
         Assert.Null(vm.EditionInput.DatePrinted);
         Assert.Equal(untouched.Format, vm.EditionInput.Format);
+    }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_AWorkCandidateStillKeepsWhatThePhotoAndAnswersSaid()
+    {
+        var work = new BookSearchCandidate("OL1W", "Mort", "Terry Pratchett", 1987, 40, null, null,
+            Publishers: ["Corgi"], EarliestEditionYear: 1990, LatestEditionYear: 1990);
+        GivenSearch(work);
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+        vm.SetPhotoFormatAnswer(BookFormat.Hardcover);
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Equal("Gollancz", vm.EditionInput.Publisher);
+        Assert.Equal("1987", vm.EditionInput.DatePrinted);
+        Assert.Equal(BookFormat.Hardcover, vm.EditionInput.Format);
+    }
+
+    [Fact]
+    public async Task ApplyCandidateAsync_AnEditionFromTheSearchPanelFillsTheEditionFields()
+    {
+        var vm = CreateVm();
+        vm.EditionInput.Publisher = "Mine";
+
+        await vm.ApplyCandidateAsync(EditionCandidate("a", 1990, "Hardcover", "Corgi", 3, "9780575041851"));
+
+        Assert.Equal("Mine", vm.EditionInput.Publisher);
+        Assert.Equal("1990", vm.EditionInput.DatePrinted);
+        Assert.Equal(3, vm.EditionInput.EditionNumber);
+        Assert.Equal("9780575041851", vm.EditionInput.Isbn);
+        Assert.Equal(BookFormat.Hardcover, vm.EditionInput.Format);
+        Assert.Equal("Prefilled from Open Library. Check the details against the book in hand.", vm.SearchMessage);
     }
 
     [Fact]

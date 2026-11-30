@@ -585,11 +585,10 @@ public class BookAddViewModel(
     }
 
     // What the photo said and what the user answered outrank the catalogue, so
-    // they go into the blank fields before the catalogue's values do.
-    private void FillEditionFromPhoto(BookSearchCandidate candidate)
+    // they go into the blank fields before the catalogue's values do. They describe
+    // the book in hand, so they fill whichever candidate is taken, a work included.
+    private void FillEditionFromPhoto()
     {
-        if (!candidate.IsEdition) return;
-
         if (string.IsNullOrWhiteSpace(EditionInput.Publisher)) EditionInput.Publisher = _photoHints?.Publisher;
         if (string.IsNullOrWhiteSpace(EditionInput.DatePrinted) && (_photoHints?.Year ?? PhotoYearAnswer) is int year)
         {
@@ -778,7 +777,7 @@ public class BookAddViewModel(
 
     public async Task TakePhotoCandidateAsync(BookSearchCandidate candidate)
     {
-        FillEditionFromPhoto(candidate);
+        FillEditionFromPhoto();
         await ApplyCandidateAsync(candidate);
         FinishPhotoMatch($"Prefilled from {candidate.Source}.");
     }
