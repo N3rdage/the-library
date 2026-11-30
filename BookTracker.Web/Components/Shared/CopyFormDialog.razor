@@ -60,7 +60,7 @@
             <MudButton OnClick="RestoreAsync" Disabled="@(saving || VM.IsDirty)" Color="Color.Primary">Restore</MudButton>
             @if (VM.IsDirty)
             {
-                <MudText Typo="Typo.caption" Color="Color.Secondary">Save your changes before restoring.</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Save your changes before restoring.</MudText>
             }
         }
         @if (VM.CanRemove)
@@ -68,7 +68,7 @@
             <MudButton OnClick="RequestRemove" Disabled="@(saving || VM.IsDirty)">Remove from collection</MudButton>
             @if (VM.IsDirty)
             {
-                <MudText Typo="Typo.caption" Color="Color.Secondary">Save your changes before removing.</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">Save your changes before removing.</MudText>
             }
         }
         <MudSpacer />
