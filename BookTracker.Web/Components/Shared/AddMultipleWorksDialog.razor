@@ -16,7 +16,7 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3" Style="min-width: 360px;">
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
                 Add one or more works to this book. Each title row searches
                 existing Works as you type — pick from the dropdown to attach,
                 or Enter on free text to add another new-work row.
@@ -39,7 +39,7 @@
             @if (singleAuthor)
             {
                 <div>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1">Shared author(s)</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Primary" Class="mb-1">Shared author(s)</MudText>
                     <MudAuthorPicker Authors="sharedAuthors"
                                      AuthorsChanged="list => sharedAuthors = list"
                                      Label="Add author" />
@@ -48,7 +48,7 @@
             @if (singleGenre)
             {
                 <div>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1">Shared genre(s)</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Primary" Class="mb-1">Shared genre(s)</MudText>
                     <MudGenrePicker SelectedGenreIds="sharedGenreIds"
                                     SelectedGenreIdsChanged="ids => sharedGenreIds = ids" />
                 </div>

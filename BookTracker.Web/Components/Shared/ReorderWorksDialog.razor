@@ -14,7 +14,7 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="2" Style="min-width: 340px;">
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
                 Drag a work, type its position, or use the arrows. Nothing is saved until you press Save.
             </MudText>
 
@@ -39,7 +39,7 @@
                                          Style="width: 64px;" />
                         <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                             <MudText Typo="Typo.body2" Style="word-break: break-word;">@context.Title</MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">@context.Author</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@context.Author</MudText>
                         </MudStack>
                         <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small"
                                        Disabled="@(Position(context) == 1)"

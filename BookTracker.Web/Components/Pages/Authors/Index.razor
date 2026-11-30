@@ -18,7 +18,7 @@
 
     <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-2">Authors</MudText>
     <CollapsibleSubtitle>
-        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">
             Each author has its own row. Pen names are linked back to a canonical author so aggregations
             (top-authors stats, author filter) roll the totals together. Stephen King's tally includes
             his Bachman titles when you mark Bachman as an alias of King. Click any row to open the
@@ -68,7 +68,7 @@
     else if (VM.Authors.Count == 0)
     {
         <MudStack AlignItems="AlignItems.Center" Class="py-5">
-            <MudText Color="Color.Secondary" Class="mb-2">No authors yet — add a book to seed the list.</MudText>
+            <MudText Class="mb-2 mud-text-secondary">No authors yet — add a book to seed the list.</MudText>
             <MudButton Href="/books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
                 Add a book
             </MudButton>
@@ -82,7 +82,7 @@
 
         @if (filtered.Count == 0)
         {
-            <MudText Color="Color.Secondary">No authors match the current filter.</MudText>
+            <MudText Class="mud-text-secondary">No authors match the current filter.</MudText>
         }
         else
         {
@@ -121,13 +121,13 @@
                                 <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="d-none d-md-inline-flex">canonical</MudChip>
                             }
 
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Style="min-width: 56px; text-align: right;" Class="d-none d-sm-inline-flex">
+                            <MudText Typo="Typo.body2" Style="min-width: 56px; text-align: right;" Class="d-none d-sm-inline-flex mud-text-secondary">
                                 @author.WorkCount work@(author.WorkCount == 1 ? "" : "s")
                             </MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Style="min-width: 56px; text-align: right;" Class="d-none d-md-inline-flex">
+                            <MudText Typo="Typo.body2" Style="min-width: 56px; text-align: right;" Class="d-none d-md-inline-flex mud-text-secondary">
                                 @author.BookCount book@(author.BookCount == 1 ? "" : "s")
                             </MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Style="min-width: 56px; text-align: right;" Class="d-none d-md-inline-flex">
+                            <MudText Typo="Typo.body2" Style="min-width: 56px; text-align: right;" Class="d-none d-md-inline-flex mud-text-secondary">
                                 @author.SeriesCount series
                             </MudText>
 

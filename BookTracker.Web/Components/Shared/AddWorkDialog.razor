@@ -19,7 +19,7 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="3" Style="min-width: 320px;">
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">
                 Start typing a title — if it's already on the shelf, pick it from the dropdown to attach.
                 Otherwise fill in the rest below and Save to capture as new.
             </MudText>
@@ -56,7 +56,7 @@
                             <MudText Typo="Typo.body2" Style="word-break: break-word;">
                                 @r.Title@(r.FirstPublishedYear is int y ? $" ({y})" : "")
                             </MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                 @r.AuthorName · in @r.BookCount @(r.BookCount == 1 ? "book" : "books")
                             </MudText>
                         </MudStack>
@@ -65,14 +65,14 @@
             </div>
 
             <div>
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1">Author(s) — leave blank for edited works (dictionaries, anthologies, etc.)</MudText>
+                <MudText Typo="Typo.caption" Class="mb-1 mud-text-secondary">Author(s) — leave blank for edited works (dictionaries, anthologies, etc.)</MudText>
                 <MudAuthorPicker Authors="authors"
                                  AuthorsChanged="list => authors = list"
                                  Label="Add author" />
             </div>
 
             <div>
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1">Other contributors — editor, translator, illustrator, etc.</MudText>
+                <MudText Typo="Typo.caption" Class="mb-1 mud-text-secondary">Other contributors — editor, translator, illustrator, etc.</MudText>
                 <MudContributorPicker Contributors="contributors"
                                       ContributorsChanged="list => contributors = list" />
             </div>
@@ -91,7 +91,7 @@
                           Margin="Margin.Dense" />
 
             <div>
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1">Genre(s)</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Primary" Class="mb-1">Genre(s)</MudText>
                 <MudGenrePicker SelectedGenreIds="selectedGenreIds"
                                 SelectedGenreIdsChanged="ids => selectedGenreIds = ids" />
             </div>

@@ -13,7 +13,7 @@
 
     <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-2">Genres</MudText>
     <CollapsibleSubtitle>
-        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">
             Every genre, with sub-genres beneath their parent and the number of works that carry each one.
             Add a genre, rename it, merge it into another to collapse duplicates, or delete one nothing uses.
         </MudText>
@@ -52,7 +52,7 @@
 
         @if (VM.Tree.Count == 0)
         {
-            <MudText Color="Color.Secondary" Class="py-3">No genres yet. Add one above.</MudText>
+            <MudText Class="py-3 mud-text-secondary">No genres yet. Add one above.</MudText>
         }
         else
         {
@@ -68,7 +68,7 @@
                                   Class="pa-3"
                                   Style="@($"padding-left: {0.75 + row.Depth * 2}rem !important;")">
                             <MudText Typo="Typo.body1" Class="flex-grow-1" Style="font-weight: 500;">@genre.Name</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Style="min-width: 80px; text-align: right;">
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="min-width: 80px; text-align: right;">
                                 @genre.WorkCount work@(genre.WorkCount == 1 ? "" : "s")
                             </MudText>
                         </MudStack>
