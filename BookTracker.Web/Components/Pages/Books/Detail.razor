@@ -66,7 +66,7 @@
                         {
                             @if (!string.IsNullOrEmpty(primary.Subtitle) && VM.IsSingleWork)
                             {
-                                <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Style="word-break: break-word;">@primary.Subtitle</MudText>
+                                <MudText Typo="Typo.subtitle2" Class="mud-text-secondary" Style="word-break: break-word;">@primary.Subtitle</MudText>
                             }
                             <MudText Typo="Typo.subtitle1">@primary.AuthorName@(VM.IsSingleWork ? "" : $" (+ {book.Works.Count - 1} more)")</MudText>
                         }
@@ -227,7 +227,7 @@
                         @if (primary.Genres.Count > 0)
                         {
                             <div>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">Genres</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Primary">Genres</MudText>
                                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-1">
                                     @foreach (var g in primary.Genres)
                                     {
@@ -260,7 +260,7 @@
                                         Reorder
                                     </MudButton>
                                 }
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">@book.Works.Count</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">@book.Works.Count</MudText>
                             </MudStack>
                         </MudStack>
                     </CardHeaderContent>
@@ -303,7 +303,7 @@
                     }
                     @if (filtered.Count == 0)
                     {
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">No works match "@workFilter".</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">No works match "@workFilter".</MudText>
                     }
                     else
                     {
@@ -318,7 +318,7 @@
                                             <MudText Typo="Typo.body1" Style="word-break: break-word;">
                                                 @w.Title
                                             </MudText>
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@w.AuthorName</MudText>
+                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@w.AuthorName</MudText>
                                         </MudStack>
                                     </MudStack>
                                     @* stopPropagation so clicks inside the expanded
@@ -387,7 +387,7 @@
                 <CardHeaderContent>
                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                         <MudText Typo="Typo.h6" HtmlTag="h2">Editions &amp; copies</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">
                             @VM.TotalEditions @(VM.TotalEditions == 1 ? "edition" : "editions") · @VM.TotalCopies @(VM.TotalCopies == 1 ? "copy" : "copies")@(VM.RemovedCopies > 0 ? $" · {VM.RemovedCopies} removed" : "")
                         </MudText>
                     </MudStack>
@@ -396,7 +396,7 @@
             <MudCardContent>
                 @if (book.Editions.Count == 0)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">No editions recorded yet.</MudText>
+                    <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">No editions recorded yet.</MudText>
                 }
                 else
                 {
@@ -409,13 +409,13 @@
                                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@edition.FormatDisplay</MudChip>
                                         @if (edition.EditionNumber is int n)
                                         {
-                                            <MudText Typo="Typo.body2" Color="Color.Secondary">@FormatOrdinalEdition(n)</MudText>
+                                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@FormatOrdinalEdition(n)</MudText>
                                         }
                                         <MudText Typo="Typo.body2" Style="font-family: var(--mud-typography-default-family); word-break: break-all;">
                                             @(edition.Isbn ?? "no ISBN")
                                         </MudText>
                                         <MudSpacer />
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                             @{ var ownedCount = edition.Copies.Count(c => c.IsOwned); }
                                             @ownedCount @(ownedCount == 1 ? "copy" : "copies")
                                         </MudText>
@@ -492,18 +492,18 @@
                                                         </MudText>
                                                         @if (!string.IsNullOrEmpty(copy.RemovalNote))
                                                         {
-                                                            <MudText Typo="Typo.caption" Color="Color.Secondary" Style="white-space: pre-wrap;">@copy.RemovalNote</MudText>
+                                                            <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="white-space: pre-wrap;">@copy.RemovalNote</MudText>
                                                         }
                                                     }
                                                     @if (copy.DateAcquired.HasValue)
                                                     {
-                                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                                             Acquired @copy.DateAcquired.Value.ToString("d MMM yyyy")
                                                         </MudText>
                                                     }
                                                     @if (!string.IsNullOrEmpty(copy.Notes))
                                                     {
-                                                        <MudText Typo="Typo.caption" Color="Color.Secondary" Style="white-space: pre-wrap;">@copy.Notes</MudText>
+                                                        <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="white-space: pre-wrap;">@copy.Notes</MudText>
                                                     }
                                                     @if (copy.OpenLoan is { } loan)
                                                     {
@@ -518,7 +518,7 @@
                                                         }
                                                         else
                                                         {
-                                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                                                 @(loan.DueOn is { } due ? $"due {due:d MMM yyyy}" : "no return date")
                                                             </MudText>
                                                         }
@@ -656,7 +656,7 @@
                                  ResetValueOnEmptyText="true"
                                  Adornment="Adornment.Start"
                                  AdornmentIcon="@Icons.Material.Filled.Add" />
-                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1">
+                <MudText Typo="Typo.caption" Class="mt-1 mud-text-secondary">
                     Press Enter or pick a suggestion. New tags are created automatically.
                 </MudText>
             </MudCardContent>

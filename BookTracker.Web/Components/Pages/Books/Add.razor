@@ -68,7 +68,7 @@
                                 Look up
                             </MudButton>
                         </div>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
+                        <MudText Typo="Typo.caption" Class="d-block mt-1 mud-text-secondary">
                             Searches Open Library, then Google Books. Prefills the fields below — you can edit anything before saving.
                         </MudText>
                     }
@@ -104,7 +104,7 @@
                                 </MudButton>
                             </MudItem>
                         </MudGrid>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
+                        <MudText Typo="Typo.caption" Class="d-block mt-1 mud-text-secondary">
                             Searches Open Library by title/author. Pick a candidate to prefill — you'll need to fill format, exact print date, and publisher from the book in hand.
                         </MudText>
 
@@ -129,7 +129,7 @@
                                             }
                                             <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                                                 <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@candidate.Title</MudText>
-                                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                                     @candidate.Author
                                                     @if (candidate.FirstPublishYear.HasValue)
                                                     {
@@ -265,7 +265,7 @@
                                 <MudProgressCircular Size="Size.Small" Indeterminate="true" />
                             }
                         </MudStack>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
+                        <MudText Typo="Typo.caption" Class="d-block mt-1 mud-text-secondary">
                             Photograph the cover or title page. An AI provider reads it and suggests matching books; nothing is saved until you press Save book.
                         </MudText>
 
@@ -287,7 +287,7 @@
                                                     }
                                                     <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                                                         <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@match.Title</MudText>
-                                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                                             @match.Author &middot; ISBN @match.Isbn &middot; @match.Source
                                                         </MudText>
                                                     </MudStack>
@@ -305,7 +305,7 @@
                                                     }
                                                     <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                                                         <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@candidate.Title</MudText>
-                                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                                             @candidate.Author
                                                             @if (candidate.FirstPublishYear.HasValue)
                                                             {
@@ -380,7 +380,7 @@
                         </CardHeaderContent>
                     </MudCardHeader>
                     <MudCardContent>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-2">Genres apply to the work above.</MudText>
+                        <MudText Typo="Typo.caption" Class="d-block mb-2 mud-text-secondary">Genres apply to the work above.</MudText>
                         <MudGenrePicker @ref="genrePicker"
                                         SelectedGenreIds="selectedGenreIds"
                                         SelectedGenreIdsChanged="ids => selectedGenreIds = ids"
@@ -421,7 +421,7 @@
                         @if (VM.SingleAuthor)
                         {
                             <div class="mb-3">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-1">Author(s) for all works in this collection</MudText>
+                                <MudText Typo="Typo.caption" Class="d-block mb-1 mud-text-secondary">Author(s) for all works in this collection</MudText>
                                 <MudAuthorPicker Authors="VM.SharedAuthors"
                                                  AuthorsChanged="list => VM.SharedAuthors = list"
                                                  Label="Add author" />
@@ -431,7 +431,7 @@
                         @if (VM.SingleGenre)
                         {
                             <div class="mb-3">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-1">Genre(s) for all works in this collection</MudText>
+                                <MudText Typo="Typo.caption" Class="d-block mb-1 mud-text-secondary">Genre(s) for all works in this collection</MudText>
                                 <MudGenrePicker SelectedGenreIds="VM.SharedGenreIds"
                                                 SelectedGenreIdsChanged="ids => VM.SharedGenreIds = ids" />
                             </div>
@@ -454,7 +454,7 @@
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" OnClick="VM.AddCollectionWorkRow">
                             + Add another work
                         </MudButton>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">
+                        <MudText Typo="Typo.caption" Class="d-block mt-2 mud-text-secondary">
                             Start typing a title and any matching existing Works appear — Enter on a highlighted match attaches it; press Enter on free text to add the next new row.
                         </MudText>
                     </MudCardContent>
@@ -477,7 +477,7 @@
                        or choose the "Add …" row to create a new one. Creation
                        is an explicit selection (no commit-on-blur guessing).
                        The ISBN-lookup suggestion above fills this same field. *@
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-2">Optional — applies to this book. Pick an existing series, or choose the “Add …” row to create a new one.</MudText>
+                    <MudText Typo="Typo.caption" Class="d-block mb-2 mud-text-secondary">Optional — applies to this book. Pick an existing series, or choose the “Add …” row to create a new one.</MudText>
                     <MudGrid Spacing="3">
                         <MudItem xs="12" md="8">
                             <CreatableAutocomplete Value="@VM.AcceptedSeriesName"

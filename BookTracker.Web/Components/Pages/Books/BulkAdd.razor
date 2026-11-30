@@ -53,7 +53,7 @@
                 Add
             </MudButton>
         </div>
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-1">
+        <MudText Typo="Typo.caption" Class="d-block mt-1 mud-text-secondary">
             Type or paste an ISBN and press Enter, or scan a barcode with your camera.
         </MudText>
 
@@ -96,7 +96,7 @@
     <MudCard Elevation="0" Outlined="true" Class="mb-4">
         <MudCardContent Class="text-center">
             <div id="barcode-reader" class="scanner-container"></div>
-            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">
+            <MudText Typo="Typo.caption" Class="d-block mt-2 mud-text-secondary">
                 Point your camera at the ISBN barcode on the back of the book.
             </MudText>
         </MudCardContent>
@@ -126,7 +126,7 @@
                     }
                 </MudButton>
             </div>
-            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">
+            <MudText Typo="Typo.caption" Class="d-block mt-2 mud-text-secondary">
                 Frame the printed ISBN number and tap Capture.
             </MudText>
             @if (photoError is not null)
@@ -512,7 +512,7 @@
         }
         else if (row.Source is not null)
         {
-            <MudText Typo="Typo.caption" Color="Color.Secondary">@row.Source</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@row.Source</MudText>
         }
     };
 
@@ -551,7 +551,7 @@
 
         @* Comma-separated names; an AI-sourced one carries an "AI" marker so a
            wrong suggestion is visible before Accept. *@
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block text-break">
+        <MudText Typo="Typo.caption" Class="d-block text-break mud-text-secondary">
             <strong>Genres:</strong>
             @for (var i = 0; i < row.Genres.Count; i++)
             {
@@ -647,7 +647,7 @@
         }
         else
         {
-            <MudText Typo="Typo.caption" Color="Color.Secondary">Done</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Done</MudText>
         }
     };
 }

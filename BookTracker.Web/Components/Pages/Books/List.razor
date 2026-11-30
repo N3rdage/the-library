@@ -210,7 +210,7 @@
                 </MudStack>
             }
 
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Align="Align.Center" Class="mb-3">
+            <MudText Typo="Typo.body2" Align="Align.Center" Class="mb-3 mud-text-secondary">
                 Showing @((VM.CurrentPage - 1) * BookListViewModel.PageSize + 1)–@Math.Min(VM.CurrentPage * BookListViewModel.PageSize, VM.TotalCount) of @VM.TotalCount books
             </MudText>
         }
@@ -455,7 +455,7 @@
     private RenderFragment RenderEmptyState =>
     @<text>
         <MudStack AlignItems="AlignItems.Center" Class="py-5">
-            <MudText Color="Color.Secondary" Class="mb-2">No books found.</MudText>
+            <MudText Class="mb-2 mud-text-secondary">No books found.</MudText>
             <MudButton Href="/books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
                 Add your first book
             </MudButton>
@@ -491,7 +491,7 @@
                             else
                             {
                                 <div class="rounded d-flex align-items-center justify-content-center" style="width: 40px; height: 56px; background: rgba(0,0,0,0.05);">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">--</MudText>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">--</MudText>
                                 </div>
                             }
                         </div>
@@ -502,11 +502,11 @@
                         <MudText Style="font-weight: 500;">@context.Title</MudText>
                         @if (!string.IsNullOrWhiteSpace(context.Subtitle))
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">@context.Subtitle</MudText>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@context.Subtitle</MudText>
                         }
                         else if (context.WorkCount > 1)
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">@context.WorkCount works</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@context.WorkCount works</MudText>
                         }
                     </MudTd>
                     <MudTd>@context.Author</MudTd>
@@ -569,17 +569,17 @@
                         else
                         {
                             <div class="rounded d-flex align-items-center justify-content-center" style="width: 48px; height: 68px; background: rgba(0,0,0,0.05);">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">--</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">--</MudText>
                             </div>
                         }
                     </div>
                     <div class="flex-grow-1 min-width-0">
                         @* Title/author are plain selectable text — only the cover navigates. *@
                         <MudText Style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@book.Title</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">@book.Author</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@book.Author</MudText>
                         @if (book.WorkCount > 1)
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">@book.WorkCount works</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@book.WorkCount works</MudText>
                         }
                         <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Class="mt-1" Wrap="Wrap.Wrap">
                             <MudMenu Label="@book.Status.ToString()"
