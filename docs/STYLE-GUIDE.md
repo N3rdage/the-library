@@ -36,11 +36,11 @@ Mobile names the light-mode value of each colour as a token in `BookTracker.Mobi
 
 | Name | Hex | Semantic role | Web token | Mobile token and usage |
 |---|---|---|---|---|
-| Leather | `#6B2737` | Primary actions, primary text accent (e.g. panel headings) | `Primary` | `LeatherL`: `PrimaryButton` style background, the "Cached catalog" heading and spinner in `StatusSheetPage.xaml` |
+| Leather | `#6B2737` | Primary actions, primary text accent (e.g. panel headings), the web keyboard focus ring (`:focus-visible` in `site.css`) | `Primary` | `LeatherL`: `PrimaryButton` style background, the "Cached catalog" heading and spinner in `StatusSheetPage.xaml` |
 | Parchment (light) | `#FAF6EC` | Page background, primary-button text | `Background`, `PrimaryContrastText` | `PageBgL` (the `Page` style), `OnLeather` (text on leather buttons and on the Find banner) |
 | Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA fill, accent borders, icons, active nav link on espresso (never text on parchment or cards) | `Secondary` | `Brass`: the Scan button fill and the search-field and sync-chip borders in `FindPage.xaml`; `BorderL` (card and outlined-button borders) |
 | Ink | `#2C2416` | Primary text on parchment / on brass | `TextPrimary`, `SecondaryContrastText` | `TextL` (body text), `InkOnBrass` (Scan button text) |
-| Espresso | `#3E2723` | Top app bar / mobile header banner | `AppbarBackground` | `HeaderL`: the Find banner (`FindPage.xaml`) and the Shell tab bar (`AppShell.xaml`) |
+| Espresso | `#3E2723` | Top app bar / mobile header banner (its web keyboard focus ring is parchment) | `AppbarBackground` | `HeaderL`: the Find banner (`FindPage.xaml`) and the Shell tab bar (`AppShell.xaml`) |
 | Aged parchment | `#F2EADB` | Card / panel surface, drawer bg, espresso text colour | `Surface`, `BackgroundGray`, `AppbarText` | `SurfaceL` (the `Card` style background) |
 | Faded ink | `#6B5D4A` | Secondary text, drawer icon, status / hint labels | `TextSecondary`, `DrawerIcon`, `ActionDefault` | `TextMutedL`: status and hint labels, `OutlinedButton` text |
 | Green leather | `#3D5A3F` | Tertiary (rare); reserved for state colours / chart accents | `Tertiary` | `GreenL`: the series progress-bar fill in `SeriesGapsPage.xaml.cs` |
@@ -88,7 +88,6 @@ Bootstrap-era values still present in `BookTracker.Web/wwwroot/css/site.css` and
 | `#e6e6e6` | `site.css:66` `.stat-card` border | Replace with `divider` token equivalent when stat tiles get MudBlazor refactor |
 | `#e9ecef` | `site.css:77, 92` mobile card border-bottom | Bootstrap default; replace with theme `Divider` |
 | `#f8f9fa` | `site.css:87` `:active` state | Bootstrap default; replace with theme `BackgroundGray` |
-| `#258cfb` | `site.css:35` focus ring | Browser-blue default; theme replacement deferred — `:focus-visible` tracked in backlog #653 |
 
 ## Typography
 
@@ -363,7 +362,7 @@ Implication: on the web, brass (`Secondary`) is used for fills (filled buttons a
 
 ### Focus & keyboard navigation
 
-Web has a Bootstrap-default focus ring at `site.css:34–36` (white + blue glow). A theme-coloured replacement is deferred — tracked in backlog #653. Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
+Web shows a 2px oxblood `#6B2737` outline with a 2px offset on `:focus-visible` only, so mouse clicks show no ring; on the espresso navbar the ring is parchment `#F2EADB`. Bootstrap's blue glow is removed. Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
 
 ### Screen reader semantics
 
