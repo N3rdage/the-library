@@ -16,7 +16,7 @@
 <div @ref="root">
     @if (!Uploader.IsEnabled)
     {
-        <MudText Typo="Typo.caption" Color="Color.Secondary">Cover storage isn't configured, so a cover photo can't be added.</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">Cover storage isn't configured, so a cover photo can't be added.</MudText>
     }
     else
     {
@@ -47,7 +47,7 @@
 
         @if (cropping)
         {
-            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2 d-block">
+            <MudText Typo="Typo.caption" Class="mt-2 d-block mud-text-secondary">
                 Drag the box to move it and the corner to resize it. Only what is inside the box becomes the cover.
             </MudText>
             <div class="crop-stage">

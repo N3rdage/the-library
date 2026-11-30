@@ -5,10 +5,10 @@
 
 <div>
     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-        <MudText Typo="Typo.caption" Color="Color.Secondary">Notes</MudText>
+        <MudText Typo="Typo.caption" Color="Color.Primary">Notes</MudText>
         @if (VM.NotesSaving)
         {
-            <MudText Typo="Typo.caption" Color="Color.Secondary">— saving…</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">— saving…</MudText>
         }
         else if (VM.NotesDirty)
         {

@@ -9,12 +9,12 @@
     <div class="synopsis" data-testid="synopsis">
         @if (Label is not null)
         {
-            <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="synopsis-label">@Label</MudText>
+            <MudText Typo="Typo.caption" Color="Color.Primary" data-testid="synopsis-label">@Label</MudText>
         }
         <MudText Typo="Typo.body2" Style="white-space: pre-line; overflow-wrap: anywhere;">@Synopsis.Text</MudText>
         @if (Synopsis.Source.Caption() is { } caption)
         {
-            <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="synopsis-source">@caption</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="synopsis-source">@caption</MudText>
         }
     </div>
 }
