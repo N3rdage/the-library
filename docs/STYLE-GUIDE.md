@@ -88,7 +88,7 @@ Bootstrap-era values still present in `BookTracker.Web/wwwroot/css/site.css` and
 | `#e6e6e6` | `site.css:66` `.stat-card` border | Replace with `divider` token equivalent when stat tiles get MudBlazor refactor |
 | `#e9ecef` | `site.css:77, 92` mobile card border-bottom | Bootstrap default; replace with theme `Divider` |
 | `#f8f9fa` | `site.css:87` `:active` state | Bootstrap default; replace with theme `BackgroundGray` |
-| `#258cfb` | `site.css:35` focus ring | Browser-blue default; theme replacement deferred — `:focus-visible` should land with the a11y review (TODO #19) |
+| `#258cfb` | `site.css:35` focus ring | Browser-blue default; theme replacement deferred — `:focus-visible` tracked in backlog #653 |
 
 ## Typography
 
@@ -363,7 +363,7 @@ Implication: on the web, brass (`Secondary`) is used for fills (filled buttons a
 
 ### Focus & keyboard navigation
 
-Web has a Bootstrap-default focus ring at `site.css:34–36` (white + blue glow). A theme-coloured replacement is deferred — pairs with the broader a11y review (TODO #19). Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
+Web has a Bootstrap-default focus ring at `site.css:34–36` (white + blue glow). A theme-coloured replacement is deferred — tracked in backlog #653. Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
 
 ### Screen reader semantics
 

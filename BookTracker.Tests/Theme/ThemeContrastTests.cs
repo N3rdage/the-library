@@ -47,7 +47,7 @@ public class ThemeContrastTests
         // Filled Secondary buttons and chips.
         { "SecondaryContrastText on Secondary", Text },
         // Brass is not text (BrassTextTests holds that); it is icons on the page, which need 3:1.
-        // Brass icons on cards (Surface) measure 2.84:1, under the 3:1 non-text threshold; tracked in backlog #TBD.
+        // Brass icons on cards (Surface) measure 2.84:1, under the 3:1 non-text threshold; decision in backlog #652.
         { "Secondary on Background", Icon },
         // Warning text in Books/Detail.razor, Shared/NotesEditor.razor, Shared/CopyFormDialog.razor.
         { "Warning on Background", Text },
