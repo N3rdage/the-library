@@ -42,11 +42,12 @@ public interface IAIAssistantService
     Task<string?> ExtractIsbnFromImageAsync(string base64Jpeg, CancellationToken ct = default);
 
     /// <summary>
-    /// Reads a book's metadata from a photo of its cover or title page, with a
-    /// confidence per field. Returns null when the model cannot read a book from
-    /// the image or its answer is unusable.
+    /// Reads a book's metadata from one or more photos of the same book (cover,
+    /// title page, copyright page), sent in a single request, with a confidence per
+    /// field. Returns null when the model cannot read a book from the images or its
+    /// answer is unusable.
     /// </summary>
-    Task<BookPhotoReading?> ReadBookFromImageAsync(string base64Jpeg, CancellationToken ct = default);
+    Task<BookPhotoReading?> ReadBookFromImagesAsync(IReadOnlyList<string> base64Jpegs, CancellationToken ct = default);
 
     /// <summary>
     /// Judges whether a cover image is a real cover of the named book. The title

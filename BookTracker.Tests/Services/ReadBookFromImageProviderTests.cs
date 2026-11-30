@@ -24,6 +24,7 @@ public class ReadBookFromImageProviderTests
     });
 
     private static readonly string Photo = Convert.ToBase64String([1, 2, 3]);
+    private static readonly string SecondPhoto = Convert.ToBase64String([4, 5, 6, 7]);
 
     private sealed class CannedHandler(string json) : HttpMessageHandler
     {
@@ -76,12 +77,59 @@ public class ReadBookFromImageProviderTests
             dispatcher, new AnthropicOptions { ApiKey = "k", FastModel = "fast-model" },
             NullLogger<AnthropicAIAssistantService>.Instance, Client(handler));
 
-        AssertReading(await service.ReadBookFromImageAsync(Photo));
+        AssertReading(await service.ReadBookFromImagesAsync([Photo]));
 
         await AssertUsageSent(dispatcher, "Anthropic", "fast-model", 111, 22);
         Assert.Contains(Photo, handler.RequestBody);
         Assert.Equal(1, service.CallCount);
     }
+
+    [Fact]
+    public async Task Anthropic_SeveralPhotos_GoIntoOneRequest()
+    {
+        var dispatcher = Substitute.For<IDispatcher>();
+        var handler = new CannedHandler(AnthropicJson());
+        IAIAssistantService service = new AnthropicAIAssistantService(
+            dispatcher, new AnthropicOptions { ApiKey = "k", FastModel = "fast-model" },
+            NullLogger<AnthropicAIAssistantService>.Instance, Client(handler));
+
+        AssertReading(await service.ReadBookFromImagesAsync([Photo, SecondPhoto]));
+
+        Assert.Equal(1, service.CallCount);
+        Assert.Contains(Photo, handler.RequestBody);
+        Assert.Contains(SecondPhoto, handler.RequestBody);
+        Assert.Equal(2, CountOccurrences(handler.RequestBody!, "\"type\":\"image\""));
+        await AssertUsageSent(dispatcher, "Anthropic", "fast-model", 111, 22);
+    }
+
+    [Fact]
+    public async Task AzureOpenAI_SeveralPhotos_GoIntoOneRequest()
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            id = "chatcmpl-1",
+            @object = "chat.completion",
+            created = 1,
+            model = "gpt-4o",
+            choices = new[] { new { index = 0, message = new { role = "assistant", content = ModelAnswer }, finish_reason = "stop" } },
+            usage = new { prompt_tokens = 111, completion_tokens = 22, total_tokens = 133 },
+        });
+        var handler = new CannedHandler(json);
+        var dispatcher = Substitute.For<IDispatcher>();
+        IAIAssistantService service = new AzureOpenAIAssistantService(
+            dispatcher, new AzureOpenAIOptions { ApiKey = "k", Endpoint = "https://ai.example.test", Deployment = "gpt-dep" },
+            NullLogger<AzureOpenAIAssistantService>.Instance, Client(handler));
+
+        AssertReading(await service.ReadBookFromImagesAsync([Photo, SecondPhoto]));
+
+        Assert.Equal(1, service.CallCount);
+        Assert.Contains(Photo, handler.RequestBody);
+        Assert.Contains(SecondPhoto, handler.RequestBody);
+        await AssertUsageSent(dispatcher, "AzureOpenAI", "gpt-dep", 111, 22);
+    }
+
+    private static int CountOccurrences(string text, string needle) =>
+        (text.Length - text.Replace(needle, "").Length) / needle.Length;
 
     [Fact]
     public async Task Foundry_ReturnsParsedReadingAndRecordsUsage()
@@ -91,7 +139,7 @@ public class ReadBookFromImageProviderTests
             dispatcher, new MicrosoftFoundryOptions { ApiKey = "k", Endpoint = "https://ai.example.test", FastDeployment = "fast-dep" },
             NullLogger<MicrosoftFoundryAIAssistantService>.Instance, Client(new CannedHandler(AnthropicJson())));
 
-        AssertReading(await service.ReadBookFromImageAsync(Photo));
+        AssertReading(await service.ReadBookFromImagesAsync([Photo]));
 
         await AssertUsageSent(dispatcher, "MicrosoftFoundry", "fast-dep", 111, 22);
     }
@@ -113,7 +161,7 @@ public class ReadBookFromImageProviderTests
             dispatcher, new AzureOpenAIOptions { ApiKey = "k", Endpoint = "https://ai.example.test", Deployment = "gpt-dep" },
             NullLogger<AzureOpenAIAssistantService>.Instance, Client(new CannedHandler(json)));
 
-        AssertReading(await service.ReadBookFromImageAsync(Photo));
+        AssertReading(await service.ReadBookFromImagesAsync([Photo]));
 
         await AssertUsageSent(dispatcher, "AzureOpenAI", "gpt-dep", 111, 22);
     }
@@ -127,7 +175,7 @@ public class ReadBookFromImageProviderTests
             dispatcher, new AnthropicOptions { ApiKey = "k", FastModel = "fast-model" },
             NullLogger<AnthropicAIAssistantService>.Instance, Client(new CannedHandler(json)));
 
-        Assert.Null(await service.ReadBookFromImageAsync(Photo));
+        Assert.Null(await service.ReadBookFromImagesAsync([Photo]));
 
         await AssertUsageSent(dispatcher, "Anthropic", "fast-model", 111, 22);
     }

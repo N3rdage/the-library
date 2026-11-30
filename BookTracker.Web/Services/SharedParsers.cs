@@ -524,7 +524,7 @@ Rules:
     // Shared prompt templates
 
     public const string BookPhotoPrompt = """
-        Read this photo of a book's cover or title page. Reply with JSON only, no other text, in exactly this shape:
+        The attached photo or photos all show the same book: its cover, spine, title page, copyright page or similar. Combine what they show into one reading. Reply with JSON only, no other text, in exactly this shape:
 
         {"readable": true,
          "title": {"value": "Title", "confidence": 0.95},
@@ -538,12 +538,12 @@ Rules:
 
         Rules:
         - confidence is 0.0 to 1.0: how sure you are that you read that value correctly.
-        - Use null for any field the image does not show. Never guess a value that is not printed.
+        - Use null for any field the photos do not show. Never guess a value that is not printed.
         - role is one of: Author, Editor, Translator, Illustrator, Adaptor, Compiler, Foreword, Contributor.
         - year is the publication or copyright year as a number. edition_number is the number only ("2nd edition" is 2).
         - isbn is digits only, without hyphens or spaces; an ISBN-10 ending in X keeps the X.
         - reference_work.is_reference_work is true for dictionaries, encyclopaedias, atlases, field guides, thesauruses, almanacs and similar; kind names which.
-        - If the image does not show a book, reply {"readable": false}.
+        - If the photos do not show a book, reply {"readable": false}.
         """;
 
     public static string BuildCollectionSystemPrompt(string seriesText) => $@"You are a librarian helping organise a book collection into series and collections.
