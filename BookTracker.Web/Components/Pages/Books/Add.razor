@@ -244,8 +244,6 @@
                 <MudCard Elevation="0" Outlined="true">
                     <MudCardContent>
                         <MudText Typo="Typo.subtitle2" Class="mb-2">Fill from a photo</MudText>
-                        @* data-file-pick: wwwroot/js/file-pick-replay.js repeats a choice the server missed. *@
-                        <div @ref="photoPickRoot" data-file-pick>
                         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
                             <MudFileUpload T="IBrowserFile"
                                            FilesChanged="OnPhotoChosenAsync"
@@ -267,7 +265,6 @@
                                 <MudProgressCircular Size="Size.Small" Indeterminate="true" />
                             }
                         </MudStack>
-                        </div>
                         <MudText Typo="Typo.caption" Class="d-block mt-1 mud-text-secondary">
                             Photograph the cover or title page. An AI provider reads it and suggests matching books; nothing is saved until you press Save book.
                         </MudText>
@@ -690,7 +687,6 @@
     private const long MaxPhotoBytes = 4 * 1024 * 1024;
 
     private bool photoBusy;
-    private ElementReference photoPickRoot;
     private string? photoError;
     private CoverPhoto? photoSrcOf;
     private string? photoSrc;
@@ -707,19 +703,7 @@
 
     private async Task OnPhotoChosenAsync(IBrowserFile? file)
     {
-        if (file is null || photoBusy) return;
-
-        // Same reason as in CoverPhotoPicker: the browser repeats the choice until it is
-        // claimed, because the camera can cost the phone its connection.
-        try
-        {
-            if (await JS.InvokeAsync<bool>("FilePickReplay.claim", photoPickRoot)) return;
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
-        {
-            return;
-        }
-
+        if (file is null) return;
         photoBusy = true;
         photoError = null;
         try

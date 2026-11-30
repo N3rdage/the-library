@@ -13,7 +13,7 @@
 @inject IJSRuntime JS
 @inject ILogger<CoverPhotoPicker> Logger
 
-<div @ref="root" data-file-pick>
+<div @ref="root">
     @if (!Uploader.IsEnabled)
     {
         <MudText Typo="Typo.caption" Class="mud-text-secondary">Cover storage isn't configured, so a cover photo can't be added.</MudText>
@@ -141,23 +141,9 @@
         }
     }
 
-    private async Task OnFileChosen(IBrowserFile? file)
+    private void OnFileChosen(IBrowserFile? file)
     {
         if (file is null) return;
-
-        // The camera can cost the phone its connection, so the browser sends the choice
-        // again until it is claimed here (wwwroot/js/file-pick-replay.js). A repeat of a
-        // choice already claimed is dropped; if the claim cannot reach the browser, the
-        // next repeat is the one that counts.
-        try
-        {
-            if (await JS.InvokeAsync<bool>("FilePickReplay.claim", root)) return;
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
-        {
-            return;
-        }
-
         error = null;
         cropping = true;
         pendingOpen = true;
