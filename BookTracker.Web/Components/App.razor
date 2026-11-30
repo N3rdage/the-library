@@ -38,7 +38,9 @@
        via _content/MudBlazor. *@
     <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
-    @* Only include scoped styles bundle if scoped .razor.css files exist *@
+    @* Scoped styles from the components' .razor.css files, bundled at build time.
+       ScopedStylesBundleTests fails if a .razor.css file exists and this link does not. *@
+    <link rel="stylesheet" href="@Assets["BookTracker.Web.styles.css"]" />
     <ImportMap />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
