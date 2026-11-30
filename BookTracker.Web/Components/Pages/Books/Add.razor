@@ -715,10 +715,15 @@
     private readonly Dictionary<CoverPhoto, string> photoSrcs = new(ReferenceEqualityComparer.Instance);
 
     // Encoding to base64 on every render would repeat for each thumbnail, so each photo is encoded once.
+    // Photos no longer staged are dropped so a long session does not hold their encodings.
     private string PhotoSrc(CoverPhoto photo)
     {
         if (!photoSrcs.TryGetValue(photo, out var src))
         {
+            foreach (var stale in photoSrcs.Keys.Where(p => !VM.PendingPhotos.Contains(p)).ToList())
+            {
+                photoSrcs.Remove(stale);
+            }
             src = $"data:{photo.ContentType};base64,{Convert.ToBase64String(photo.Bytes)}";
             photoSrcs[photo] = src;
         }
