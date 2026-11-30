@@ -281,6 +281,32 @@
                                                 </MudStack>
                                             </MudPaper>
                                         }
+                                        @if (VM.PhotoAsksYear || VM.PhotoAsksFormat)
+                                        {
+                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">The photo didn't show these. Add them to put the closest printing first, or skip.</MudText>
+                                            <MudStack Row="true" Spacing="2">
+                                                @if (VM.PhotoAsksYear)
+                                                {
+                                                    <MudNumericField T="int?"
+                                                                     Label="Year printed"
+                                                                     Variant="Variant.Outlined"
+                                                                     HideSpinButtons="true"
+                                                                     Value="@VM.PhotoYearAnswer"
+                                                                     ValueChanged="@(v => VM.SetPhotoYearAnswer(v))" />
+                                                }
+                                                <MudSelect T="BookFormat?"
+                                                           Label="Format"
+                                                           Variant="Variant.Outlined"
+                                                           Clearable="true"
+                                                           Value="@VM.PhotoFormatAnswer"
+                                                           ValueChanged="@(v => VM.SetPhotoFormatAnswer(v))">
+                                                    @foreach (var f in Enum.GetValues<BookFormat>())
+                                                    {
+                                                        <MudSelectItem T="BookFormat?" Value="@((BookFormat?)f)">@f.DisplayName()</MudSelectItem>
+                                                    }
+                                                </MudSelect>
+                                            </MudStack>
+                                        }
                                         @foreach (var candidate in VM.PhotoCandidates)
                                         {
                                             <BookSearchCandidateRow Candidate="candidate" OnUse="@(() => TakePhotoCandidateAsync(candidate))" />
