@@ -2,7 +2,8 @@ namespace BookTracker.Web.Services;
 
 // One row in the title/author search results on the Add Book page (the
 // search panel and the photo match list). A candidate is an Open Library
-// work, or one printing of a work (an edition candidate, EditionKey set).
+// work, or one printing (an edition candidate, EditionKey set) from Open
+// Library, Google Books or Trove; Source names the catalogue it came from.
 // A work candidate carries what the work's search row lists about its
 // editions (publishers, the span of publication years, the count) for a
 // human to tell look-alikes apart before taking one; an edition candidate
@@ -26,7 +27,13 @@ public record BookSearchCandidate(
     string? EditionKey = null,
     string? Format = null,
     string? EditionStatement = null,
-    int? EditionNumber = null)
+    int? EditionNumber = null,
+    string? Isbn = null,
+    string Source = BookSearchCandidate.OpenLibrarySource)
 {
+    public const string OpenLibrarySource = "Open Library";
+    public const string GoogleBooksSource = "Google Books";
+    public const string TroveSource = "Trove";
+
     public bool IsEdition => EditionKey is not null;
 }

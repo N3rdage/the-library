@@ -778,6 +778,20 @@ public class BookAddViewModelTests
         Assert.Equal("1939", vm.WorkInput.FirstPublishedDate);
     }
 
+    [Theory]
+    [InlineData("Open Library")]
+    [InlineData("Google Books")]
+    [InlineData("Trove")]
+    public async Task ApplyCandidateAsync_NamesTheCandidatesSourceInTheMessage(string source)
+    {
+        var vm = CreateVm();
+        var candidate = new BookSearchCandidate("", "Mort", "Terry Pratchett", null, null, null, null, Source: source);
+
+        await vm.ApplyCandidateAsync(candidate);
+
+        Assert.StartsWith($"Prefilled from {source}.", vm.SearchMessage);
+    }
+
     [Fact]
     public async Task ApplyCandidateAsync_DoesNotOverwriteUserFilledFields()
     {

@@ -13,10 +13,13 @@ public interface IBookLookupService
         string? title, string? author, CancellationToken ct);
 
     // Add book's search, for pre-ISBN books (pre-1974) where the printing
-    // matters: the editions of the best fitting few works, then the remaining
-    // works, in at most 1 + BookLookupService.EditionWorksCap requests. Hints
-    // (what a photo said) choose which editions of each work are kept;
-    // without them the query's title and author do.
+    // matters: asks Open Library (the editions of the best fitting few works,
+    // then the remaining works, in at most 1 + BookLookupService.EditionWorksCap
+    // requests), Google Books and, when a key is configured, Trove, in
+    // parallel. Duplicates of one edition (same ISBN, or same title, publisher
+    // and year) are dropped, keeping Open Library's, and the rest are ranked
+    // by the hints (what a photo said; without them the query's title and
+    // author). A catalogue that fails adds nothing and the others still show.
     Task<IReadOnlyList<BookSearchCandidate>> SearchEditionCandidatesAsync(
         string? title, string? author, BookCandidateHints? hints, CancellationToken ct);
 
