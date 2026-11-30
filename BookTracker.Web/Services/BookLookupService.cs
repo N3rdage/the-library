@@ -15,6 +15,13 @@ public partial class BookLookupService(
     ILogger<BookLookupService> logger,
     IOptions<TroveOptions> troveOptions) : IBookLookupService
 {
+    // How many of the best fitting works have their editions fetched, which
+    // bounds one search to 1 + this many requests.
+    public const int EditionWorksCap = 3;
+
+    // How many editions of each such work are kept, the best fits to the hints.
+    public const int EditionsPerWork = 5;
+
     public async Task<BookLookupResult?> LookupByIsbnAsync(string isbn, CancellationToken ct)
     {
         var cleanIsbn = new string(isbn.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
@@ -42,7 +49,7 @@ public partial class BookLookupService(
     }
 
     public async Task<IReadOnlyList<BookSearchCandidate>> SearchByTitleAuthorAsync(
-        string? title, string? author, CancellationToken ct)
+        string? title, string? author, CancellationToken ct, BookCandidateHints? hints = null)
     {
         var t = title?.Trim() ?? "";
         var a = author?.Trim() ?? "";
@@ -88,7 +95,7 @@ public partial class BookLookupService(
             var doc = await http.GetFromJsonAsync<OpenLibrarySearchResponse>(url, ct);
             if (doc?.Docs is null) return [];
 
-            return doc.Docs
+            var works = doc.Docs
                 .Where(d => !string.IsNullOrWhiteSpace(d.Title))
                 .Select(d => new BookSearchCandidate(
                     WorkKey: d.Key ?? "",
@@ -103,12 +110,107 @@ public partial class BookLookupService(
                     EarliestEditionYear: d.PublishYear is { Count: > 0 } years ? years.Min() : null,
                     LatestEditionYear: d.PublishYear is { Count: > 0 } latest ? latest.Max() : null))
                 .ToList();
+
+            return await ExpandTopWorksAsync(works, hints ?? new BookCandidateHints(t, a, null, null, null), t, a, ct);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Open Library title/author search failed for title={Title} author={Author}", t, a);
             return [];
         }
+    }
+
+    // Turns the best fitting works into their edition candidates, since a work
+    // cannot match a printing. A work whose editions cannot be fetched or hold
+    // nothing usable stays as its work candidate.
+    private async Task<IReadOnlyList<BookSearchCandidate>> ExpandTopWorksAsync(
+        List<BookSearchCandidate> works, BookCandidateHints hints, string title, string author, CancellationToken ct)
+    {
+        var top = BookCandidateRanker.Rank(works, new BookCandidateHints(title, author, null, null, null))
+            .Where(w => IsOpenLibraryWorkKey(w.WorkKey))
+            .Take(EditionWorksCap)
+            .ToList();
+
+        var expanded = await Task.WhenAll(top.Select(w => EditionCandidatesAsync(w, hints, ct)));
+
+        var result = new List<BookSearchCandidate>();
+        var replaced = new HashSet<string>();
+        for (var i = 0; i < top.Count; i++)
+        {
+            if (expanded[i].Count == 0) continue;
+            result.AddRange(expanded[i]);
+            replaced.Add(top[i].WorkKey);
+        }
+        result.AddRange(works.Where(w => !replaced.Contains(w.WorkKey)));
+        return result;
+    }
+
+    private async Task<IReadOnlyList<BookSearchCandidate>> EditionCandidatesAsync(
+        BookSearchCandidate work, BookCandidateHints hints, CancellationToken ct)
+    {
+        try
+        {
+            var entries = await FetchWorkEditionEntriesAsync(work.WorkKey, ct);
+            var candidates = new List<BookSearchCandidate>();
+            foreach (var entry in entries)
+            {
+                var title = NullIfBlank(entry.Title);
+                var publishers = DistinctPublishers(entry.Publishers?.Where(p => p is not null).Select(p => p!).ToList());
+                var year = ParsePublishYear(entry.PublishDate);
+                if (entry.Key is null || (title is null && publishers.Count == 0 && year is null)) continue;
+
+                var statement = NullIfBlank(entry.EditionName);
+                var coverId = entry.Covers?.FirstOrDefault() ?? 0;
+                candidates.Add(work with
+                {
+                    Title = title ?? work.Title,
+                    Subtitle = NullIfBlank(entry.Subtitle) ?? work.Subtitle,
+                    Publishers = publishers,
+                    EarliestEditionYear = year,
+                    LatestEditionYear = year,
+                    EditionCount = null,
+                    CoverUrl = coverId > 0 ? $"https://covers.openlibrary.org/b/id/{coverId}-M.jpg" : work.CoverUrl,
+                    EditionKey = entry.Key,
+                    Format = NullIfBlank(entry.PhysicalFormat),
+                    EditionStatement = statement,
+                    EditionNumber = EditionStatementParser.ParseNumber(statement),
+                });
+            }
+
+            return BookCandidateRanker.Rank(candidates, hints).Take(EditionsPerWork).ToList();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Open Library editions lookup failed for work {WorkKey}", work.WorkKey);
+            return [];
+        }
+    }
+
+    // The first four-digit year in a publish date such as "1963", "March 1963"
+    // or "Oct 12, 1963"; null when there is none.
+    internal static int? ParsePublishYear(string? publishDate)
+    {
+        if (publishDate is null) return null;
+        foreach (Match m in YearRegex().Matches(publishDate))
+        {
+            var year = int.Parse(m.Value);
+            if (year is >= 1450 and <= 2100) return year;
+        }
+        return null;
+    }
+
+    [GeneratedRegex(@"(?<![0-9])[0-9]{4}(?![0-9])")]
+    private static partial Regex YearRegex();
+
+    // The raw editions of an Open Library work (key of the form /works/OL..W),
+    // shared by Bookshelf's edition list and the title search. Throws on a
+    // provider or transport failure so each caller can log it its own way.
+    private async Task<List<OpenLibraryEditionEntry>> FetchWorkEditionEntriesAsync(string workKey, CancellationToken ct)
+    {
+        var id = workKey["/works/".Length..];
+        var url = $"https://openlibrary.org/works/{id}/editions.json?limit=50";
+        var doc = await http.GetFromJsonAsync<OpenLibraryEditionsResponse>(url, ct);
+        return doc?.Entries ?? [];
     }
 
     // Open Library lists a publisher once per spelling it has seen, so the
@@ -171,16 +273,11 @@ public partial class BookLookupService(
     public async Task<IReadOnlyList<OnlineEdition>> GetWorkEditionsAsync(string workKey, CancellationToken ct)
     {
         if (!IsOpenLibraryWorkKey(workKey)) return [];
-        var id = workKey["/works/".Length..];
 
         try
         {
-            var url = $"https://openlibrary.org/works/{id}/editions.json?limit=50";
-            var doc = await http.GetFromJsonAsync<OpenLibraryEditionsResponse>(url, ct);
-            if (doc?.Entries is null) return [];
-
             var editions = new List<OnlineEdition>();
-            foreach (var entry in doc.Entries)
+            foreach (var entry in await FetchWorkEditionEntriesAsync(workKey, ct))
             {
                 var isbn = FirstCleanIsbn(entry.Isbn13) ?? FirstCleanIsbn(entry.Isbn10);
                 var title = NullIfBlank(entry.Title);
@@ -620,7 +717,10 @@ public partial class BookLookupService(
     }
     private sealed class OpenLibraryEditionEntry
     {
+        [JsonPropertyName("key")] public string? Key { get; set; }
         [JsonPropertyName("title")] public string? Title { get; set; }
+        [JsonPropertyName("subtitle")] public string? Subtitle { get; set; }
+        [JsonPropertyName("edition_name")] public string? EditionName { get; set; }
         [JsonPropertyName("publishers")] public List<string?>? Publishers { get; set; }
         [JsonPropertyName("publish_date")] public string? PublishDate { get; set; }
         [JsonPropertyName("physical_format")] public string? PhysicalFormat { get; set; }

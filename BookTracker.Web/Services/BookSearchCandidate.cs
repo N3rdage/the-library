@@ -2,9 +2,12 @@ namespace BookTracker.Web.Services;
 
 // One row in the title/author search results on the Add Book page (the
 // search panel and the photo match list). A candidate is an Open Library
-// work, not an edition, so it carries what the work's search row lists
-// about its editions (publishers, the span of publication years, the
-// count) for a human to tell look-alikes apart before taking one.
+// work, or one printing of a work (an edition candidate, EditionKey set).
+// A work candidate carries what the work's search row lists about its
+// editions (publishers, the span of publication years, the count) for a
+// human to tell look-alikes apart before taking one; an edition candidate
+// carries its own publisher, year, format and edition statement so a
+// photo's details can be matched against a printing.
 // Pre-1974 books predate ISBN, so this is often all there is to go on.
 // OpenLibraryUrl is the "show all editions" escape hatch when the user
 // isn't sure which printing they're holding.
@@ -19,4 +22,11 @@ public record BookSearchCandidate(
     string? Subtitle = null,
     IReadOnlyList<string>? Publishers = null,
     int? EarliestEditionYear = null,
-    int? LatestEditionYear = null);
+    int? LatestEditionYear = null,
+    string? EditionKey = null,
+    string? Format = null,
+    string? EditionStatement = null,
+    int? EditionNumber = null)
+{
+    public bool IsEdition => EditionKey is not null;
+}

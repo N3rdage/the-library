@@ -687,9 +687,10 @@ public class BookAddViewModel(
 
         try
         {
-            var results = await lookup.SearchByTitleAuthorAsync(title, author, CancellationToken.None);
-            PhotoCandidates = BookCandidateRanker.Rank(results, new BookCandidateHints(
-                title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber)));
+            var hints = new BookCandidateHints(
+                title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber));
+            var results = await lookup.SearchByTitleAuthorAsync(title, author, CancellationToken.None, hints);
+            PhotoCandidates = BookCandidateRanker.Rank(results, hints);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

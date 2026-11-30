@@ -30,13 +30,23 @@
                     <span> &middot; first published @Candidate.FirstPublishYear</span>
                 }
             </MudText>
-            @if (EditionsLine(Candidate) is { } editions)
+            @if (Candidate.IsEdition)
             {
-                <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-editions">@editions</MudText>
+                @if (EditionLine(Candidate) is { } edition)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-edition">@edition</MudText>
+                }
             }
-            @if (PublishersLine(Candidate.Publishers) is { } publishers)
+            else
             {
-                <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-publishers">@publishers</MudText>
+                @if (EditionsLine(Candidate) is { } editions)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-editions">@editions</MudText>
+                }
+                @if (PublishersLine(Candidate.Publishers) is { } publishers)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-publishers">@publishers</MudText>
+                }
             }
             @if (!string.IsNullOrEmpty(Candidate.OpenLibraryUrl))
             {
@@ -81,6 +91,19 @@
             (null, not null) => $"Published {span}",
             _ => null,
         };
+    }
+
+    /// <summary>"Hutchinson · 1963 · Hardcover · 1st edition" for one printing; null when it has none of those.</summary>
+    public static string? EditionLine(BookSearchCandidate candidate)
+    {
+        var parts = new[]
+        {
+            candidate.Publishers is { Count: > 0 } p ? p[0] : null,
+            candidate.EarliestEditionYear?.ToString(),
+            candidate.Format,
+            candidate.EditionStatement,
+        }.Where(part => !string.IsNullOrWhiteSpace(part)).ToList();
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
     }
 
     /// <summary>The first few publishers and a count of the rest; null when none are listed.</summary>
