@@ -30,6 +30,7 @@ public class BookAddViewModelTests
     private readonly IBookLookupService _lookup = Substitute.For<IBookLookupService>();
     private readonly IBookCoverStorage _storage = Substitute.For<IBookCoverStorage>();
     private readonly CoverPhotoUploader _uploader;
+    private readonly IAIAssistantService _photoAi = Substitute.For<IAIAssistantService>();
 
     public BookAddViewModelTests()
     {
@@ -1529,15 +1530,134 @@ public class BookAddViewModelTests
     private BookAddViewModel CreatePhotoVm(BookPhotoReading? reading, AIOptions aiOptions, out AIProviderFactory factory, bool coverStorage = true)
     {
         _storage.IsEnabled.Returns(coverStorage);
-        var ai = Substitute.For<IAIAssistantService>();
-        ai.ReadBookFromImageAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(reading);
+        var ai = _photoAi;
+        ai.ReadBookFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(reading);
         factory = Substitute.For<AIProviderFactory>(_dispatcher, Options.Create(aiOptions), NullLoggerFactory.Instance);
         factory.GetService().Returns(ai);
         return new(_lookup, new SeriesMatchService(_dispatcher), _dispatcher, _uploader, factory, NullLogger<BookAddViewModel>.Instance);
     }
 
+    private static async Task ReadAsync(BookAddViewModel vm, params CoverPhoto[] photos)
+    {
+        foreach (var photo in photos.Length == 0 ? [Photo] : photos)
+        {
+            vm.AddPendingPhoto(photo);
+        }
+        await vm.ReadPhotosAsync();
+    }
+
     [Fact]
-    public async Task ReadPhotoAsync_WhenTheDefaultProviderIsNotConfigured_UsesOneThatIs()
+    public void AddPendingPhoto_RefusesPastTheLimit()
+    {
+        var vm = CreatePhotoVm(Reading());
+
+        for (var i = 0; i < BookAddViewModel.MaxReadingPhotos; i++)
+        {
+            Assert.True(vm.AddPendingPhoto(new CoverPhoto([(byte)i], "image/jpeg")));
+        }
+
+        Assert.False(vm.CanAddPhoto);
+        Assert.False(vm.AddPendingPhoto(new CoverPhoto([42], "image/jpeg")));
+        Assert.Equal(BookAddViewModel.MaxReadingPhotos, vm.PendingPhotos.Count);
+    }
+
+    [Fact]
+    public void RemovePendingPhoto_TakesItOutAndFreesASlot()
+    {
+        var vm = CreatePhotoVm(Reading());
+        var first = new CoverPhoto([1], "image/jpeg");
+        var second = new CoverPhoto([2], "image/jpeg");
+        vm.AddPendingPhoto(first);
+        vm.AddPendingPhoto(second);
+
+        vm.RemovePendingPhoto(first);
+
+        Assert.Same(second, Assert.Single(vm.PendingPhotos));
+        Assert.True(vm.CanAddPhoto);
+    }
+
+    [Fact]
+    public async Task ReadPhotosAsync_SendsEveryStagedPhotoInOneCall_InOrder()
+    {
+        GivenSearch();
+        var vm = CreatePhotoVm(Reading());
+        var first = new CoverPhoto([1], "image/jpeg");
+        var second = new CoverPhoto([2], "image/jpeg");
+
+        await ReadAsync(vm, first, second);
+
+        await _photoAi.Received(1).ReadBookFromImagesAsync(
+            Arg.Is<IReadOnlyList<string>>(l => l.SequenceEqual(new[] { "AQ==", "Ag==" })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ReadPhotosAsync_KeepsThePhotosStaged_SoAnotherCanBeAddedAndReadAgain()
+    {
+        GivenSearch();
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm, new CoverPhoto([1], "image/jpeg"));
+
+        Assert.Single(vm.PendingPhotos);
+        vm.AddPendingPhoto(new CoverPhoto([2], "image/jpeg"));
+        await vm.ReadPhotosAsync();
+
+        await _photoAi.Received(1).ReadBookFromImagesAsync(
+            Arg.Is<IReadOnlyList<string>>(l => l.Count == 2), Arg.Any<CancellationToken>());
+        Assert.Equal(2, vm.PendingPhotos.Count);
+    }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_WithoutACover_HoldsTheFirstStagedPhotoAsTheCover()
+    {
+        GivenSearch(Candidate(null));
+        var vm = CreatePhotoVm(Reading());
+        var first = new CoverPhoto([1], "image/jpeg");
+        await ReadAsync(vm, first, new CoverPhoto([2], "image/jpeg"));
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Same(first, vm.CoverPhoto);
+        Assert.Empty(vm.PendingPhotos);
+    }
+
+    [Fact]
+    public async Task UsePhotoReading_ClearsTheStagedPhotos()
+    {
+        GivenSearch(Candidate(null));
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm, Photo, new CoverPhoto([2], "image/jpeg"));
+
+        vm.UsePhotoReading();
+
+        Assert.Empty(vm.PendingPhotos);
+    }
+
+    [Fact]
+    public async Task DismissPhotoMatch_ClearsTheStagedPhotos()
+    {
+        GivenSearch(Candidate(null));
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm, Photo);
+
+        vm.DismissPhotoMatch();
+
+        Assert.Empty(vm.PendingPhotos);
+        Assert.Null(vm.MatchPhoto);
+    }
+
+    [Fact]
+    public async Task ReadPhotosAsync_WithNothingStaged_DoesNotCallTheProvider()
+    {
+        var vm = CreatePhotoVm(Reading());
+
+        await vm.ReadPhotosAsync();
+
+        await _photoAi.DidNotReceive().ReadBookFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ReadPhotosAsync_WhenTheDefaultProviderIsNotConfigured_UsesOneThatIs()
     {
         var options = new AIOptions
         {
@@ -1547,7 +1667,7 @@ public class BookAddViewModelTests
         var vm = CreatePhotoVm(Reading(), options, out var factory);
         factory.Initialize();
 
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         Assert.Equal(AIProvider.AzureOpenAI, factory.ActiveProvider);
     }
@@ -1559,7 +1679,7 @@ public class BookAddViewModelTests
         var vm = CreatePhotoVm(Reading());
         var chosen = new CoverPhoto([7], "image/jpeg");
         vm.CoverPhoto = chosen;
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
 
@@ -1573,7 +1693,7 @@ public class BookAddViewModelTests
         var vm = CreatePhotoVm(Reading());
         var chosen = new CoverPhoto([7], "image/jpeg");
         vm.CoverPhoto = chosen;
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
 
@@ -1585,7 +1705,7 @@ public class BookAddViewModelTests
     {
         GivenLookup("9780575041851", "Mort", "Terry Pratchett", null, null);
         var vm = CreatePhotoVm(Reading(isbn: "9780575041851"));
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoIsbnMatchAsync();
 
@@ -1602,12 +1722,12 @@ public class BookAddViewModelTests
             .Returns(candidates);
 
     [Fact]
-    public async Task ReadPhotoAsync_WithAnIsbn_LooksItUp_AndOffersTheMatch()
+    public async Task ReadPhotosAsync_WithAnIsbn_LooksItUp_AndOffersTheMatch()
     {
         GivenLookup("9780575041851", "Mort", "Terry Pratchett", null, null);
         var vm = CreatePhotoVm(Reading(isbn: "9780575041851"));
 
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         Assert.Equal("Mort", vm.PhotoIsbnMatch!.Title);
         Assert.Empty(vm.PhotoCandidates);
@@ -1617,12 +1737,12 @@ public class BookAddViewModelTests
     }
 
     [Fact]
-    public async Task ReadPhotoAsync_WithoutAnIsbn_SearchesByTitleAndAuthor()
+    public async Task ReadPhotosAsync_WithoutAnIsbn_SearchesByTitleAndAuthor()
     {
         GivenSearch(Candidate(null));
         var vm = CreatePhotoVm(Reading());
 
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         Assert.Single(vm.PhotoCandidates);
         Assert.Null(vm.PhotoIsbnMatch);
@@ -1632,7 +1752,7 @@ public class BookAddViewModelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ReadPhotoAsync_WhenTheIsbnLookupFindsNothingOrThrows_FallsBackToSearch(bool throws)
+    public async Task ReadPhotosAsync_WhenTheIsbnLookupFindsNothingOrThrows_FallsBackToSearch(bool throws)
     {
         if (throws)
         {
@@ -1645,20 +1765,20 @@ public class BookAddViewModelTests
         GivenSearch(Candidate(null));
         var vm = CreatePhotoVm(Reading(isbn: "9780575041851"));
 
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         Assert.Null(vm.PhotoIsbnMatch);
         Assert.Single(vm.PhotoCandidates);
     }
 
     [Fact]
-    public async Task ReadPhotoAsync_WhenSearchThrows_KeepsThePhotoForNoneOfThese()
+    public async Task ReadPhotosAsync_WhenSearchThrows_KeepsThePhotoForNoneOfThese()
     {
         _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException());
         var vm = CreatePhotoVm(Reading());
 
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
         vm.UsePhotoReading();
 
         Assert.Empty(vm.PhotoCandidates);
@@ -1666,13 +1786,13 @@ public class BookAddViewModelTests
     }
 
     [Fact]
-    public async Task ReadPhotoAsync_WhenTheIsbnIsOwned_ShowsTheExistingBookInstead()
+    public async Task ReadPhotosAsync_WhenTheIsbnIsOwned_ShowsTheExistingBookInstead()
     {
         _dispatcher.Query(Arg.Any<FindEditionByIsbn>(), Arg.Any<CancellationToken>()).Returns(HobbitMatch());
         var vm = CreatePhotoVm(Reading(isbn: "9780575041851"));
         vm.CoverPhoto = new CoverPhoto([1], "image/jpeg");
 
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         Assert.NotNull(vm.ExistingBook);
         Assert.Null(vm.MatchPhoto);
@@ -1681,11 +1801,11 @@ public class BookAddViewModelTests
     }
 
     [Fact]
-    public async Task ReadPhotoAsync_WhenTheAiReadsNothing_ReportsItAndOffersNothing()
+    public async Task ReadPhotosAsync_WhenTheAiReadsNothing_ReportsItAndOffersNothing()
     {
         var vm = CreatePhotoVm(null);
 
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         Assert.Contains("Couldn't read a book", vm.PhotoMessage);
         Assert.Null(vm.MatchPhoto);
@@ -1699,7 +1819,7 @@ public class BookAddViewModelTests
     {
         GivenSearch(Candidate("https://covers.example.org/mort.jpg"));
         var vm = CreatePhotoVm(Reading());
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
 
@@ -1714,7 +1834,7 @@ public class BookAddViewModelTests
     {
         GivenSearch(Candidate(null));
         var vm = CreatePhotoVm(Reading());
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
 
@@ -1726,7 +1846,7 @@ public class BookAddViewModelTests
     {
         GivenSearch(Candidate(null));
         var vm = CreatePhotoVm(Reading(), coverStorage: false);
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
 
@@ -1738,7 +1858,7 @@ public class BookAddViewModelTests
     {
         GivenLookup("9780575041851", "Mort", "Terry Pratchett", null, null);
         var vm = CreatePhotoVm(Reading(isbn: "9780575041851"));
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoIsbnMatchAsync();
 
@@ -1752,7 +1872,7 @@ public class BookAddViewModelTests
     {
         GivenSearch(Candidate(null));
         var vm = CreatePhotoVm(Reading(isbn: "9780575041851"));
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         vm.UsePhotoReading();
 
@@ -1774,7 +1894,7 @@ public class BookAddViewModelTests
     {
         GivenSearch();
         var vm = CreatePhotoVm(Reading(titleConfidence: 0.2));
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         vm.UsePhotoReading();
 
@@ -1791,7 +1911,7 @@ public class BookAddViewModelTests
     {
         GivenSearch(Candidate(null));
         var vm = CreatePhotoVm(Reading(reference: true, kind: kind));
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
 
@@ -1804,7 +1924,7 @@ public class BookAddViewModelTests
     {
         GivenSearch(Candidate(null));
         var vm = CreatePhotoVm(Reading());
-        await vm.ReadPhotoAsync(Photo);
+        await ReadAsync(vm);
 
         await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
 

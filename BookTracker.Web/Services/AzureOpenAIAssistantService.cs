@@ -69,13 +69,13 @@ public class AzureOpenAIAssistantService(
         return cleaned.Length is 10 or 13 ? cleaned : null;
     }
 
-    public async Task<BookPhotoReading?> ReadBookFromImageAsync(string base64Jpeg, CancellationToken ct = default)
+    public async Task<BookPhotoReading?> ReadBookFromImagesAsync(IReadOnlyList<string> base64Jpegs, CancellationToken ct = default)
     {
-        var imageContent = ChatMessageContentPart.CreateImagePart(
-            BinaryData.FromBytes(Convert.FromBase64String(base64Jpeg)), "image/jpeg");
-        var textContent = ChatMessageContentPart.CreateTextPart(SharedParsers.BookPhotoPrompt);
+        var parts = base64Jpegs
+            .Select(data => ChatMessageContentPart.CreateImagePart(BinaryData.FromBytes(Convert.FromBase64String(data)), "image/jpeg"))
+            .Append(ChatMessageContentPart.CreateTextPart(SharedParsers.BookPhotoPrompt));
 
-        var responseText = await CallAsync([new UserChatMessage(imageContent, textContent)], 1024, "ReadBookFromImage", ct);
+        var responseText = await CallAsync([new UserChatMessage(parts)], 1024, "ReadBookFromImage", ct);
         return SharedParsers.ParseBookPhotoReading(responseText);
     }
 

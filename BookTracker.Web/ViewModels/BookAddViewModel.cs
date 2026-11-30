@@ -579,7 +579,20 @@ public class BookAddViewModel(
     /// <summary>True when at least one AI provider is configured, so the photo can be read.</summary>
     public bool PhotoReadAvailable => aiFactory.AvailableProviders.Count > 0;
 
-    /// <summary>The photo being matched; null once a candidate was taken or the panel dismissed.</summary>
+    /// <summary>Most photos one reading takes; a cover plus a title page or two covers the common cases
+    /// without making the request large.</summary>
+    public const int MaxReadingPhotos = 4;
+
+    private readonly List<CoverPhoto> _pendingPhotos = [];
+
+    /// <summary>The photos waiting to be read, in the order they were added. They stay after a reading
+    /// so another can be added; they clear when the match finishes or is cancelled.</summary>
+    public IReadOnlyList<CoverPhoto> PendingPhotos => _pendingPhotos;
+
+    public bool CanAddPhoto => _pendingPhotos.Count < MaxReadingPhotos;
+
+    /// <summary>The first staged photo while its reading is being matched; null once a candidate was
+    /// taken or the panel dismissed.</summary>
     public CoverPhoto? MatchPhoto { get; private set; }
     public BookLookupResult? PhotoIsbnMatch { get; private set; }
     public IReadOnlyList<BookSearchCandidate> PhotoCandidates { get; private set; } = [];
@@ -591,11 +604,25 @@ public class BookAddViewModel(
 
     private BookPhotoReading? _photoReading;
 
-    public async Task ReadPhotoAsync(CoverPhoto photo)
+    /// <summary>Stages a photo for the next reading; false when the limit is reached.</summary>
+    public bool AddPendingPhoto(CoverPhoto photo)
     {
+        if (!CanAddPhoto) return false;
+        _pendingPhotos.Add(photo);
+        return true;
+    }
+
+    public void RemovePendingPhoto(CoverPhoto photo) => _pendingPhotos.Remove(photo);
+
+    /// <summary>Reads every staged photo in one request; the first one is held as the cover when no match has a cover.</summary>
+    public async Task ReadPhotosAsync()
+    {
+        if (_pendingPhotos.Count == 0) return;
+
         ClearPhotoMatch();
         ExistingBook = null;
-        MatchPhoto = photo;
+        MatchPhoto = _pendingPhotos[0];
+        var base64 = _pendingPhotos.Select(p => Convert.ToBase64String(p.Bytes)).ToList();
 
         // The Add page has no provider toggle, so when the default provider is not
         // configured (an Anthropic default with only Azure OpenAI set up), use one that is.
@@ -607,7 +634,7 @@ public class BookAddViewModel(
 
         try
         {
-            _photoReading = await aiFactory.GetService().ReadBookFromImageAsync(Convert.ToBase64String(photo.Bytes));
+            _photoReading = await aiFactory.GetService().ReadBookFromImagesAsync(base64);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -723,6 +750,7 @@ public class BookAddViewModel(
     public void DismissPhotoMatch()
     {
         ClearPhotoMatch();
+        _pendingPhotos.Clear();
         PhotoMessage = null;
     }
 
@@ -733,7 +761,7 @@ public class BookAddViewModel(
     {
         if (CoverPhoto is null && string.IsNullOrWhiteSpace(BookInput.DefaultCoverArtUrl) && coverUploader.IsEnabled)
         {
-            CoverPhoto = MatchPhoto;
+            CoverPhoto = _pendingPhotos.FirstOrDefault();
         }
 
         // The photo card says where the form came from; the ISBN and search
@@ -748,6 +776,7 @@ public class BookAddViewModel(
         }
 
         ClearPhotoMatch(keepGenreHint: true);
+        _pendingPhotos.Clear();
         PhotoMessage = $"{message} Review the form, then save.";
     }
 

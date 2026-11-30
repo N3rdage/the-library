@@ -72,18 +72,17 @@ public class MicrosoftFoundryAIAssistantService(
         return cleaned.Length is 10 or 13 ? cleaned : null;
     }
 
-    public async Task<BookPhotoReading?> ReadBookFromImageAsync(string base64Jpeg, CancellationToken ct = default)
+    public async Task<BookPhotoReading?> ReadBookFromImagesAsync(IReadOnlyList<string> base64Jpegs, CancellationToken ct = default)
     {
         var messages = new List<Message>
         {
             new()
             {
                 Role = RoleType.User,
-                Content = new List<ContentBase>
-                {
-                    new ImageContent { Source = new ImageSource { MediaType = "image/jpeg", Data = base64Jpeg } },
-                    new TextContent { Text = SharedParsers.BookPhotoPrompt }
-                }
+                Content = base64Jpegs
+                    .Select(data => (ContentBase)new ImageContent { Source = new ImageSource { MediaType = "image/jpeg", Data = data } })
+                    .Append(new TextContent { Text = SharedParsers.BookPhotoPrompt })
+                    .ToList()
             }
         };
 

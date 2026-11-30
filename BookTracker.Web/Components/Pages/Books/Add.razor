@@ -236,8 +236,11 @@
             </MudCard>
         </MudItem>
 
-        @* Needs an AI provider. The photo is resized in the browser, read by the AI, and
-           what it read finds candidates; taking one only fills the form below. *@
+        @* Needs an AI provider. The photos are resized in the browser, read by the AI, and
+           what it read finds candidates; taking one only fills the form below. The picker
+           itself has no file limit: choosing more files than it allows throws inside the
+           picker, before the page can say anything, so OnPhotosChosenAsync keeps the first
+           MaxReadingPhotos and says the rest were left out. *@
         @if (VM.PhotoReadAvailable && !VM.IsCollection)
         {
             <MudItem xs="12">
@@ -245,37 +248,61 @@
                     <MudCardContent>
                         <MudText Typo="Typo.subtitle2" Class="mb-2">Fill from a photo</MudText>
                         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
-                            <MudFileUpload T="IBrowserFile"
-                                           FilesChanged="OnPhotoChosenAsync"
+                            <MudFileUpload T="IReadOnlyList<IBrowserFile>"
+                                           FilesChanged="OnPhotosChosenAsync"
                                            Accept="image/*"
-                                           MaximumFileCount="1"
-                                           @attributes="@(new Dictionary<string, object> { ["capture"] = "environment" })">
+                                           MaximumFileCount="@int.MaxValue"
+                                           @attributes="@(new Dictionary<string, object> { ["capture"] = "environment", ["multiple"] = true })">
                                 <CustomContent Context="picker">
                                     <MudButton Variant="Variant.Outlined"
                                                Color="Color.Primary"
                                                StartIcon="@Icons.Material.Filled.CameraAlt"
-                                               Disabled="@photoBusy"
+                                               Disabled="@(photoBusy || !VM.CanAddPhoto)"
                                                OnClick="@(() => picker.OpenFilePickerAsync())">
-                                        Take or choose photo
+                                        Take or choose photos
                                     </MudButton>
                                 </CustomContent>
                             </MudFileUpload>
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
+                                       Disabled="@(photoBusy || VM.PendingPhotos.Count == 0)"
+                                       OnClick="ReadPhotosAsync">
+                                @(VM.MatchPhoto is null ? "Read photos" : "Read again")
+                            </MudButton>
                             @if (photoBusy)
                             {
                                 <MudProgressCircular Size="Size.Small" Indeterminate="true" />
                             }
                         </MudStack>
                         <MudText Typo="Typo.caption" Class="d-block mt-1 mud-text-secondary">
-                            Photograph the cover or title page. An AI provider reads it and suggests matching books; nothing is saved until you press Save book.
+                            Photograph the cover, and the title page if the book has no ISBN. Up to @BookAddViewModel.MaxReadingPhotos photos; an AI provider reads them together and suggests matching books. Nothing is saved until you press Save book.
+                            The first photo becomes the cover photo if no match has one.
                         </MudText>
+
+                        @if (VM.PendingPhotos.Count > 0)
+                        {
+                            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
+                                @for (var i = 0; i < VM.PendingPhotos.Count; i++)
+                                {
+                                    var photo = VM.PendingPhotos[i];
+                                    var position = i + 1;
+                                    <div style="position: relative;">
+                                        <img src="@PhotoSrc(photo)" alt="@($"Photo {position}")" style="height: 72px; width: 72px; object-fit: cover; border-radius: 4px;" />
+                                        <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                                       Size="Size.Small"
+                                                       aria-label="@($"Remove photo {position}")"
+                                                       Disabled="@photoBusy"
+                                                       Style="position: absolute; top: 0; right: 0; background: rgba(255,255,255,0.85);"
+                                                       OnClick="@(() => VM.RemovePendingPhoto(photo))" />
+                                    </div>
+                                }
+                            </MudStack>
+                        }
 
                         @if (VM.MatchPhoto is not null)
                         {
                             <MudGrid Spacing="3" Class="mt-1">
-                                <MudItem xs="12" sm="4" md="3">
-                                    <img src="@PhotoSrc(VM.MatchPhoto)" alt="Photo of the book" style="max-width: 100%; max-height: 260px;" />
-                                </MudItem>
-                                <MudItem xs="12" sm="8" md="9">
+                                <MudItem xs="12">
                                     <MudStack Spacing="2">
                                         @if (VM.PhotoIsbnMatch is { } match)
                                         {
@@ -681,44 +708,72 @@
         }
     }
 
-    // The browser resizes the photo to a JPEG before it crosses SignalR; the same bytes
-    // go to the AI and, when no candidate has a cover, become the pending cover photo.
+    // The browser resizes each photo to a JPEG before it crosses SignalR; the same bytes
+    // go to the AI and, when no candidate has a cover, the first becomes the pending cover photo.
     private const int MaxPhotoEdge = 1600;
     private const long MaxPhotoBytes = 4 * 1024 * 1024;
 
     private bool photoBusy;
     private string? photoError;
-    private CoverPhoto? photoSrcOf;
-    private string? photoSrc;
+    private readonly Dictionary<CoverPhoto, string> photoSrcs = new(ReferenceEqualityComparer.Instance);
 
+    // Encoding to base64 on every render would repeat for each thumbnail, so each photo is encoded once.
+    // Photos no longer staged are dropped so a long session does not hold their encodings.
     private string PhotoSrc(CoverPhoto photo)
     {
-        if (!ReferenceEquals(photoSrcOf, photo))
+        if (!photoSrcs.TryGetValue(photo, out var src))
         {
-            photoSrcOf = photo;
-            photoSrc = $"data:{photo.ContentType};base64,{Convert.ToBase64String(photo.Bytes)}";
+            foreach (var stale in photoSrcs.Keys.Where(p => !VM.PendingPhotos.Contains(p)).ToList())
+            {
+                photoSrcs.Remove(stale);
+            }
+            src = $"data:{photo.ContentType};base64,{Convert.ToBase64String(photo.Bytes)}";
+            photoSrcs[photo] = src;
         }
-        return photoSrc!;
+        return src;
     }
 
-    private async Task OnPhotoChosenAsync(IBrowserFile? file)
+    private async Task OnPhotosChosenAsync(IReadOnlyList<IBrowserFile>? files)
     {
-        if (file is null) return;
+        if (files is null || files.Count == 0) return;
         photoBusy = true;
         photoError = null;
         try
         {
-            var resized = await file.RequestImageFileAsync("image/jpeg", MaxPhotoEdge, MaxPhotoEdge);
-            using var buffer = new MemoryStream();
-            await using (var stream = resized.OpenReadStream(MaxPhotoBytes))
+            foreach (var file in files)
             {
-                await stream.CopyToAsync(buffer);
+                if (!VM.CanAddPhoto)
+                {
+                    photoError = $"Only {BookAddViewModel.MaxReadingPhotos} photos are read at a time; the rest were left out.";
+                    break;
+                }
+
+                var resized = await file.RequestImageFileAsync("image/jpeg", MaxPhotoEdge, MaxPhotoEdge);
+                using var buffer = new MemoryStream();
+                await using (var stream = resized.OpenReadStream(MaxPhotoBytes))
+                {
+                    await stream.CopyToAsync(buffer);
+                }
+                VM.AddPendingPhoto(new CoverPhoto(buffer.ToArray(), "image/jpeg"));
             }
-            await VM.ReadPhotoAsync(new CoverPhoto(buffer.ToArray(), "image/jpeg"));
         }
         catch (Exception ex) when (ex is IOException or JSException or InvalidOperationException)
         {
             photoError = "That file isn't an image this browser can read. Try another photo.";
+        }
+        finally
+        {
+            photoBusy = false;
+        }
+    }
+
+    private async Task ReadPhotosAsync()
+    {
+        photoBusy = true;
+        photoError = null;
+        try
+        {
+            await VM.ReadPhotosAsync();
         }
         finally
         {
