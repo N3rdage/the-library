@@ -2168,4 +2168,60 @@ public class BookAddViewModelTests
 
         Assert.Equal(BookFormat.MassMarketPaperback, vm.EditionInput.Format);
     }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_YearAnswerBeatsTheCatalogueYear()
+    {
+        GivenSearch(EditionCandidate("a", 1990));
+        var vm = CreatePhotoVm(WithoutYear());
+        await ReadAsync(vm);
+        vm.SetPhotoYearAnswer(1963);
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Equal("1963", vm.EditionInput.DatePrinted);
+    }
+
+    [Fact]
+    public async Task UsePhotoReading_FillsTheYearFromTheAnswerWhenTheReadingHadNone()
+    {
+        GivenSearch(EditionCandidate("a", 1990));
+        var vm = CreatePhotoVm(WithoutYear());
+        await ReadAsync(vm);
+        vm.SetPhotoYearAnswer(1963);
+
+        vm.UsePhotoReading();
+
+        Assert.Equal("1963", vm.EditionInput.DatePrinted);
+    }
+
+    [Fact]
+    public async Task UsePhotoReading_FillsTheFormatFromTheAnswerWhenTheFormShowsTheDefault()
+    {
+        GivenSearch(EditionCandidate("a", 1990));
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+        vm.SetPhotoFormatAnswer(BookFormat.MassMarketPaperback);
+
+        vm.UsePhotoReading();
+
+        Assert.Equal(BookFormat.MassMarketPaperback, vm.EditionInput.Format);
+    }
+
+    [Fact]
+    public async Task UsePhotoReading_KeepsAYearAndFormatTheUserTypedOverTheAnswers()
+    {
+        GivenSearch(EditionCandidate("a", 1990));
+        var vm = CreatePhotoVm(WithoutYear());
+        await ReadAsync(vm);
+        vm.SetPhotoYearAnswer(1963);
+        vm.SetPhotoFormatAnswer(BookFormat.MassMarketPaperback);
+        vm.EditionInput.DatePrinted = "2001";
+        vm.EditionInput.Format = BookFormat.Hardcover;
+
+        vm.UsePhotoReading();
+
+        Assert.Equal("2001", vm.EditionInput.DatePrinted);
+        Assert.Equal(BookFormat.Hardcover, vm.EditionInput.Format);
+    }
 }

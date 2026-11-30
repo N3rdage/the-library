@@ -782,7 +782,7 @@ public class BookAddViewModel(
         FinishPhotoMatch($"Prefilled from {candidate.Source}.");
     }
 
-    /// <summary>"None of these": fills the form from what the photo said, keeping anything already typed.</summary>
+    /// <summary>"None of these": fills the form from what the photo said and the year and format the user answered, keeping anything already typed.</summary>
     public void UsePhotoReading()
     {
         if (_photoReading is not { } reading) return;
@@ -791,10 +791,12 @@ public class BookAddViewModel(
         if (string.IsNullOrWhiteSpace(BookInput.Title)) BookInput.Title = title ?? "";
         if (string.IsNullOrWhiteSpace(EditionInput.Isbn)) EditionInput.Isbn = Text(reading.Isbn);
         if (string.IsNullOrWhiteSpace(EditionInput.Publisher)) EditionInput.Publisher = Text(reading.Publisher);
-        if (string.IsNullOrWhiteSpace(EditionInput.DatePrinted) && reading.Year is { Confidence: >= MinPhotoConfidence } year)
+        if (string.IsNullOrWhiteSpace(EditionInput.DatePrinted))
         {
-            EditionInput.DatePrinted = year.Value.ToString();
+            if (reading.Year is { Confidence: >= MinPhotoConfidence } year) EditionInput.DatePrinted = year.Value.ToString();
+            else if (PhotoYearAnswer is int answered) EditionInput.DatePrinted = answered.ToString();
         }
+        if (EditionInput.Format == DefaultFormat && PhotoFormatAnswer is { } answeredFormat) EditionInput.Format = answeredFormat;
         if (EditionInput.EditionNumber is null && reading.EditionNumber is { Confidence: >= MinPhotoConfidence } edition)
         {
             EditionInput.EditionNumber = edition.Value;
