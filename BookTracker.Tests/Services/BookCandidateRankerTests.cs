@@ -80,6 +80,82 @@ public class BookCandidateRankerTests
         Assert.Equal(["a", "b", "c"], Keys(ranked));
     }
 
+    private static BookSearchCandidate Edition(string key, int year, string publisher, int? number = null, string? format = null) =>
+        new("/works/OL1W", "Mort", "Terry Pratchett", 1987, null, null, null,
+            Publishers: [publisher], EarliestEditionYear: year, LatestEditionYear: year,
+            EditionKey: key, Format: format, EditionNumber: number);
+
+    [Fact]
+    public void Rank_OfEditionCandidates_PutsTheFlaps1963HouseEditionAboveLaterPrintings()
+    {
+        var eighties = Edition("e80", 1985, "Corgi");
+        var seventies = Edition("e70", 1978, "Pan Books");
+        var house = Edition("e63", 1963, "Victor Gollancz Ltd");
+
+        var ranked = BookCandidateRanker.Rank([eighties, seventies, house], Hints("Gollancz", 1963));
+
+        Assert.Equal(["e63", "e70", "e80"], ranked.Select(c => c.EditionKey));
+    }
+
+    [Fact]
+    public void Rank_EditionNumberBreaksAYearTie()
+    {
+        var first = Edition("first", 1963, "Gollancz", number: 1);
+        var second = Edition("second", 1963, "Gollancz", number: 2);
+        var unnumbered = Edition("none", 1963, "Gollancz");
+
+        var hints = new BookCandidateHints("Mort", "Terry Pratchett", "Gollancz", 1963, 2);
+
+        Assert.Equal(["second", "first", "none"], BookCandidateRanker.Rank([first, unnumbered, second], hints).Select(c => c.EditionKey));
+        Assert.Equal(["first", "none", "second"], BookCandidateRanker.Rank([first, unnumbered, second], Hints("Gollancz", 1963)).Select(c => c.EditionKey));
+    }
+
+    [Fact]
+    public void Rank_FormatBreaksAnEditionNumberTie()
+    {
+        var paper = Edition("paper", 1963, "Gollancz", format: "Paperback");
+        var hard = Edition("hard", 1963, "Gollancz", format: "Hardcover");
+        var hints = Hints("Gollancz", 1963) with { Format = BookTracker.Data.Models.BookFormat.Hardcover };
+
+        Assert.Equal(["hard", "paper"], BookCandidateRanker.Rank([paper, hard], hints).Select(c => c.EditionKey));
+    }
+
+    [Theory]
+    [InlineData("Pratchett, Terry")]
+    [InlineData("Terry Pratchett")]
+    public void Rank_ReordersASurnameFirstAuthor(string author)
+    {
+        var other = Candidate("other", author: "Someone Else");
+        var match = Candidate("match");
+
+        var ranked = BookCandidateRanker.Rank([other, match], new BookCandidateHints("Mort", author, null, null, null));
+
+        Assert.Equal("match", ranked[0].WorkKey);
+    }
+
+    [Fact]
+    public void Rank_AShortTitleOnlyPartlyMatchesAtWholeWords()
+    {
+        var littleWomen = Candidate("women", title: "Little Women", author: "Louisa May Alcott");
+        var it = Candidate("it", title: "It Follows", author: "Someone");
+
+        var ranked = BookCandidateRanker.Rank([littleWomen, it], new BookCandidateHints("It", null, null, null, null));
+
+        Assert.Equal(["it", "women"], Keys(ranked));
+    }
+
+    [Theory]
+    [InlineData("1st ed.", 1)]
+    [InlineData("2nd edition", 2)]
+    [InlineData("Third Edition", 3)]
+    [InlineData("first edition", 1)]
+    [InlineData("10th printing", 10)]
+    [InlineData("Revised edition", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void EditionStatementParser_ReadsOrdinals(string? statement, int? expected) =>
+        Assert.Equal(expected, EditionStatementParser.ParseNumber(statement));
+
     [Fact]
     public void Rank_OfNothing_IsEmpty() =>
         Assert.Empty(BookCandidateRanker.Rank([], Hints("Gollancz", 1963)));

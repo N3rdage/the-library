@@ -709,7 +709,7 @@ public class BookAddViewModelTests
         await vm.SearchAsync();
 
         Assert.NotNull(vm.SearchMessage);
-        await _lookup.DidNotReceiveWithAnyArgs().SearchByTitleAuthorAsync(default, default, default);
+        await _lookup.DidNotReceiveWithAnyArgs().SearchByTitleAuthorAsync(default, default, default, default);
     }
 
     [Fact]
@@ -728,7 +728,7 @@ public class BookAddViewModelTests
             CoverUrl: "https://covers.openlibrary.org/b/id/12345-M.jpg",
             OpenLibraryUrl: "https://openlibrary.org/works/OL45804W/editions");
 
-        _lookup.SearchByTitleAuthorAsync("Murder on the Orient Express", "Agatha Christie", Arg.Any<CancellationToken>())
+        _lookup.SearchByTitleAuthorAsync("Murder on the Orient Express", "Agatha Christie", Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
             .Returns([candidate]);
 
         await vm.SearchAsync();
@@ -744,7 +744,7 @@ public class BookAddViewModelTests
         var vm = CreateVm();
         vm.SearchTitle = "An obscure title that doesn't exist";
 
-        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
             .Returns(Array.Empty<BookSearchCandidate>());
 
         await vm.SearchAsync();
@@ -1718,7 +1718,7 @@ public class BookAddViewModelTests
         new("OL1W", "Mort", "Terry Pratchett", 1987, 40, coverUrl, null);
 
     private void GivenSearch(params BookSearchCandidate[] candidates) =>
-        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
             .Returns(candidates);
 
     [Fact]
@@ -1732,7 +1732,7 @@ public class BookAddViewModelTests
         Assert.Equal("Mort", vm.PhotoIsbnMatch!.Title);
         Assert.Empty(vm.PhotoCandidates);
         await _lookup.Received(1).LookupByIsbnAsync("9780575041851", Arg.Any<CancellationToken>());
-        await _lookup.DidNotReceive().SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _lookup.DidNotReceive().SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>());
         Assert.True(string.IsNullOrEmpty(vm.BookInput.Title));
     }
 
@@ -1746,7 +1746,20 @@ public class BookAddViewModelTests
 
         Assert.Single(vm.PhotoCandidates);
         Assert.Null(vm.PhotoIsbnMatch);
-        await _lookup.Received(1).SearchByTitleAuthorAsync("Mort", "Terry Pratchett", Arg.Any<CancellationToken>());
+        await _lookup.Received(1).SearchByTitleAuthorAsync("Mort", "Terry Pratchett", Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>());
+    }
+
+    [Fact]
+    public async Task ReadPhotosAsync_PassesWhatThePhotoSaidToTheSearchAsHints()
+    {
+        GivenSearch(Candidate(null));
+        var vm = CreatePhotoVm(Reading());
+
+        await ReadAsync(vm);
+
+        await _lookup.Received(1).SearchByTitleAuthorAsync(
+            "Mort", "Terry Pratchett", Arg.Any<CancellationToken>(),
+            Arg.Is<BookCandidateHints?>(h => h != null && h.Title == "Mort" && h.Author == "Terry Pratchett"));
     }
 
     [Fact]
@@ -1802,7 +1815,7 @@ public class BookAddViewModelTests
     [Fact]
     public async Task ReadPhotosAsync_WhenSearchThrows_KeepsThePhotoForNoneOfThese()
     {
-        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
             .ThrowsAsync(new HttpRequestException());
         var vm = CreatePhotoVm(Reading());
 
@@ -1839,7 +1852,7 @@ public class BookAddViewModelTests
         Assert.Null(vm.MatchPhoto);
         Assert.Null(vm.PhotoIsbnMatch);
         Assert.Empty(vm.PhotoCandidates);
-        await _lookup.DidNotReceive().SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+        await _lookup.DidNotReceive().SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>());
     }
 
     [Fact]

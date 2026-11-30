@@ -592,7 +592,7 @@ public class BookLookupServiceTests
 
         var candidates = await CreateService(handler, troveKey: "").SearchByTitleAuthorAsync("Colour of Magic", "Pratchett", CancellationToken.None);
 
-        var request = Uri.UnescapeDataString(Assert.Single(handler.Requests));
+        var request = Uri.UnescapeDataString(handler.Requests[0]);
         Assert.Contains("fields=key,title,subtitle,author_name,first_publish_year,edition_count,cover_i,publisher,publish_year", request);
         Assert.Equal(2, candidates.Count);
         var detailed = candidates[0];
@@ -607,6 +607,114 @@ public class BookLookupServiceTests
         Assert.Null(bare.EarliestEditionYear);
         Assert.Null(bare.LatestEditionYear);
     }
+
+    private static string SearchDocs(int count) =>
+        "{ \"docs\": [" + string.Join(",", Enumerable.Range(1, count).Select(i =>
+            $"{{ \"key\": \"/works/OL{i}W\", \"title\": \"Mort\", \"author_name\": [\"Terry Pratchett\"], \"first_publish_year\": 1987, \"edition_count\": 9, \"cover_i\": 7 }}")) + "] }";
+
+    [Fact]
+    public async Task SearchByTitleAuthorAsync_FetchesEditionsOfOnlyTheTopThreeWorks()
+    {
+        var handler = new FakeHandler { ["openlibrary.org/search.json"] = OkJson(SearchDocs(5)) };
+        for (var i = 1; i <= 5; i++)
+        {
+            handler[$"/works/OL{i}W/editions.json?limit=50"] = OkJson($$"""{ "entries": [ { "key": "/books/OL{{i}}M", "title": "Mort", "publishers": ["Gollancz"] } ] }""");
+        }
+
+        var candidates = await CreateService(handler, troveKey: "").SearchByTitleAuthorAsync("Mort", "Pratchett", CancellationToken.None);
+
+        Assert.Equal(1 + BookLookupService.EditionWorksCap, handler.Requests.Count);
+        Assert.Equal(["/books/OL1M", "/books/OL2M", "/books/OL3M"], candidates.Where(c => c.IsEdition).Select(c => c.EditionKey));
+        Assert.Equal(["/works/OL4W", "/works/OL5W"], candidates.Where(c => !c.IsEdition).Select(c => c.WorkKey));
+        Assert.All(candidates.Take(3), c => Assert.True(c.IsEdition));
+    }
+
+    [Fact]
+    public async Task SearchByTitleAuthorAsync_MapsAnEditionToACandidate()
+    {
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/search.json"] = OkJson(SearchDocs(1)),
+            ["/works/OL1W/editions.json"] = OkJson("""
+                { "entries": [
+                  { "key": "/books/OL9M", "title": "Mort", "publishers": [" Gollancz ", "gollancz"],
+                    "publish_date": "March 1963", "physical_format": "Hardcover", "edition_name": " 2nd edition ", "covers": [555] },
+                  { "key": "/books/OL10M", "publishers": ["Corgi"], "publish_date": "n.d." },
+                  { "key": "/books/OL11M" }
+                ] }
+                """)
+        };
+
+        var candidates = await CreateService(handler, troveKey: "").SearchByTitleAuthorAsync("Mort", "Pratchett", CancellationToken.None);
+
+        Assert.Equal(2, candidates.Count);
+        var edition = candidates[0];
+        Assert.Equal("/works/OL1W", edition.WorkKey);
+        Assert.Equal("/books/OL9M", edition.EditionKey);
+        Assert.Equal("Mort", edition.Title);
+        Assert.Equal("Terry Pratchett", edition.Author);
+        Assert.Equal(new[] { "Gollancz" }, edition.Publishers);
+        Assert.Equal(1963, edition.EarliestEditionYear);
+        Assert.Equal(1963, edition.LatestEditionYear);
+        Assert.Equal(1987, edition.FirstPublishYear);
+        Assert.Null(edition.EditionCount);
+        Assert.Equal("Hardcover", edition.Format);
+        Assert.Equal("2nd edition", edition.EditionStatement);
+        Assert.Equal(2, edition.EditionNumber);
+        Assert.Equal("https://covers.openlibrary.org/b/id/555-M.jpg", edition.CoverUrl);
+        Assert.Equal("https://openlibrary.org/works/OL1W/editions", edition.OpenLibraryUrl);
+        var noCover = candidates[1];
+        Assert.Equal("Mort", noCover.Title);
+        Assert.Equal("https://covers.openlibrary.org/b/id/7-M.jpg", noCover.CoverUrl);
+        Assert.Null(noCover.EarliestEditionYear);
+    }
+
+    [Fact]
+    public async Task SearchByTitleAuthorAsync_AFailedEditionsRequestLeavesThatWorkAsAWorkCandidate()
+    {
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/search.json"] = OkJson(SearchDocs(2)),
+            ["/works/OL1W/editions.json"] = new HttpResponseMessage(HttpStatusCode.InternalServerError),
+            ["/works/OL2W/editions.json"] = OkJson("""{ "entries": [ { "key": "/books/OL2M", "title": "Mort" } ] }"""),
+        };
+
+        var candidates = await CreateService(handler, troveKey: "").SearchByTitleAuthorAsync("Mort", "Pratchett", CancellationToken.None);
+
+        Assert.Equal(2, candidates.Count);
+        Assert.Equal("/books/OL2M", candidates[0].EditionKey);
+        Assert.False(candidates[1].IsEdition);
+        Assert.Equal("/works/OL1W", candidates[1].WorkKey);
+    }
+
+    [Fact]
+    public async Task SearchByTitleAuthorAsync_KeepsTheBestFiveEditionsForTheHints()
+    {
+        var entries = string.Join(",", Enumerable.Range(1, 8).Select(i =>
+            $"{{ \"key\": \"/books/OL{i}M\", \"title\": \"Mort\", \"publish_date\": \"{(i == 7 ? 1963 : 1970 + i)}\" }}"));
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/search.json"] = OkJson(SearchDocs(1)),
+            ["/works/OL1W/editions.json"] = OkJson($"{{ \"entries\": [{entries}] }}"),
+        };
+        var hints = new BookCandidateHints("Mort", "Terry Pratchett", null, 1963, null);
+
+        var candidates = await CreateService(handler, troveKey: "").SearchByTitleAuthorAsync("Mort", "Pratchett", CancellationToken.None, hints);
+
+        Assert.Equal(BookLookupService.EditionsPerWork, candidates.Count);
+        Assert.Equal("/books/OL7M", candidates[0].EditionKey);
+    }
+
+    [Theory]
+    [InlineData("1963", 1963)]
+    [InlineData("March 1963", 1963)]
+    [InlineData("Oct 12, 1963", 1963)]
+    [InlineData("12345", null)]
+    [InlineData("n.d.", null)]
+    [InlineData("1200", null)]
+    [InlineData(null, null)]
+    public void ParsePublishYear_TakesTheFirstPlausibleYear(string? date, int? expected) =>
+        Assert.Equal(expected, BookLookupService.ParsePublishYear(date));
 
     [Fact]
     public async Task GetAuthorWorksAsync_ProviderError_ReturnsEmpty()
@@ -767,7 +875,7 @@ public class BookLookupServiceTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri?.ToString() ?? "";
-            Requests.Add(url);
+            lock (Requests) Requests.Add(url);
             if (Throws is not null) throw Throws;
             foreach (var (substring, response) in _routes)
             {

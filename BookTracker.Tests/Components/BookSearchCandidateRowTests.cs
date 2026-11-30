@@ -85,6 +85,32 @@ public class BookSearchCandidateRowTests : ComponentTestBase
         Assert.Equal(expected, BookSearchCandidateRow.EditionsLine(Candidate(editionCount: count, earliest: earliest, latest: latest)));
     }
 
+    private static BookSearchCandidate Edition(string? format = "Hardcover", string? statement = "1st edition", int? year = 1963) =>
+        Candidate(publishers: ["Gollancz", "Corgi"], earliest: year, latest: year, editionCount: 9) with
+        {
+            EditionKey = "/books/OL1M",
+            Format = format,
+            EditionStatement = statement,
+        };
+
+    [Fact]
+    public void Row_ofAnEdition_showsOneEditionLine_andNotTheEditionsCountOrPublishers()
+    {
+        var row = Render<BookSearchCandidateRow>(p => p.Add(x => x.Candidate, Edition()));
+
+        Assert.Equal("Gollancz · 1963 · Hardcover · 1st edition", row.Find("[data-test=candidate-edition]").TextContent);
+        Assert.Empty(row.FindAll("[data-test=candidate-editions]"));
+        Assert.Empty(row.FindAll("[data-test=candidate-publishers]"));
+    }
+
+    [Fact]
+    public void EditionLine_omitsMissingParts()
+    {
+        Assert.Equal("Gollancz · 1963", BookSearchCandidateRow.EditionLine(Edition(format: null, statement: " ")));
+        var bare = Candidate() with { EditionKey = "/books/OL1M" };
+        Assert.Null(BookSearchCandidateRow.EditionLine(bare));
+    }
+
     [Fact]
     public void PublishersLine_namesUpToThreeWithoutACount()
     {

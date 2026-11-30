@@ -28,7 +28,7 @@ public class CoverTidyStrategyTests
 
     public CoverTidyStrategyTests()
     {
-        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
             .Returns(Array.Empty<BookSearchCandidate>());
         _lookup.GetWorkEditionsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Array.Empty<OnlineEdition>());
@@ -95,7 +95,7 @@ public class CoverTidyStrategyTests
         Assert.Equal("The same cover URL is on 3 other book(s), likely a provider placeholder. Another edition of this work on Open Library (Ace, 1990).",
             proposal.Reason);
         Assert.Equal("https://p.test/placeholder.jpg", proposal.CurrentValue);
-        await _lookup.DidNotReceiveWithAnyArgs().SearchByTitleAuthorAsync(default, default, default);
+        await _lookup.DidNotReceiveWithAnyArgs().SearchByTitleAuthorAsync(default, default, default, default);
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public class CoverTidyStrategyTests
     public async Task Examine_noIsbn_searchesByTitle_thenReadsWorkEditions()
     {
         StubBook(NoCover(null));
-        _lookup.SearchByTitleAuthorAsync("Dune", "Frank Herbert", Arg.Any<CancellationToken>()).Returns(new[]
+        _lookup.SearchByTitleAuthorAsync("Dune", "Frank Herbert", Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>()).Returns(new[]
         {
             new BookSearchCandidate("/works/OL9W", "Dune Messiah", null, null, null, null, null),
             new BookSearchCandidate("/works/OL1W", "Dune!", null, null, null, null, null),
@@ -141,7 +141,7 @@ public class CoverTidyStrategyTests
     public async Task Examine_titleSearchWithNoMatchingTitle_needsAPhoto()
     {
         StubBook(NoCover(null));
-        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(new[]
+        _lookup.SearchByTitleAuthorAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>()).Returns(new[]
         {
             new BookSearchCandidate("/works/OL9W", "Dune Messiah", null, null, null, null, null),
         });
@@ -375,7 +375,7 @@ public class CoverTidyStrategyTests
     {
         StubBook(NoCover());
         StubIsbn(null, "  ");
-        _lookup.SearchByTitleAuthorAsync("Dune", "Frank Herbert", Arg.Any<CancellationToken>()).Returns(new[]
+        _lookup.SearchByTitleAuthorAsync("Dune", "Frank Herbert", Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>()).Returns(new[]
         {
             new BookSearchCandidate("/works/OL1W", "Dune", null, null, null, null, null),
         });
@@ -617,7 +617,7 @@ public class CoverTidyStrategyTests
         Assert.Empty(await _strategy.ExamineAsync(99, CancellationToken.None));
 
         await _lookup.DidNotReceiveWithAnyArgs().LookupByIsbnAsync(default!, default);
-        await _lookup.DidNotReceiveWithAnyArgs().SearchByTitleAuthorAsync(default, default, default);
+        await _lookup.DidNotReceiveWithAnyArgs().SearchByTitleAuthorAsync(default, default, default, default);
         await _lookup.DidNotReceiveWithAnyArgs().GetWorkEditionsAsync(default!, default);
     }
 }
