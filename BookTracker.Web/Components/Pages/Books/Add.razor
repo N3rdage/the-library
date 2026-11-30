@@ -236,8 +236,11 @@
             </MudCard>
         </MudItem>
 
-        @* Needs an AI provider. The photo is resized in the browser, read by the AI, and
-           what it read finds candidates; taking one only fills the form below. *@
+        @* Needs an AI provider. The photos are resized in the browser, read by the AI, and
+           what it read finds candidates; taking one only fills the form below. The picker
+           itself has no file limit: choosing more files than it allows throws inside the
+           picker, before the page can say anything, so OnPhotosChosenAsync keeps the first
+           MaxReadingPhotos and says the rest were left out. *@
         @if (VM.PhotoReadAvailable && !VM.IsCollection)
         {
             <MudItem xs="12">
@@ -248,7 +251,7 @@
                             <MudFileUpload T="IReadOnlyList<IBrowserFile>"
                                            FilesChanged="OnPhotosChosenAsync"
                                            Accept="image/*"
-                                           MaximumFileCount="@BookAddViewModel.MaxReadingPhotos"
+                                           MaximumFileCount="@int.MaxValue"
                                            @attributes="@(new Dictionary<string, object> { ["capture"] = "environment", ["multiple"] = true })">
                                 <CustomContent Context="picker">
                                     <MudButton Variant="Variant.Outlined"
