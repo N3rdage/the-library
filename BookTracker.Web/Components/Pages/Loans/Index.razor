@@ -37,8 +37,8 @@
     }
     else if (VM.Groups.Count == 0)
     {
-        <MudText Color="Color.Secondary" Class="pt-3">Nothing is out on loan.</MudText>
-        <MudText Color="Color.Secondary" Class="pb-3">
+        <MudText Class="pt-3 mud-text-secondary">Nothing is out on loan.</MudText>
+        <MudText Class="pb-3 mud-text-secondary">
             To lend a book, use the Lend a book button above: choose the book, then enter who is borrowing it. You can also press Lend on a book's own page.
         </MudText>
     }
@@ -74,7 +74,7 @@
                             else
                             {
                                 <div class="rounded d-flex align-items-center justify-content-center" style="width: 48px; height: 68px; background: rgba(0,0,0,0.05);">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">--</MudText>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">--</MudText>
                                 </div>
                             }
                         </a>
@@ -84,12 +84,12 @@
                             <CopyLabelChip Label="@loan.CopyLabel" />
                             @if (!string.IsNullOrWhiteSpace(loan.Author))
                             {
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">@loan.Author</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">@loan.Author</MudText>
                             }
                             <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Class="mt-1" Wrap="Wrap.Wrap">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">since @loan.LentOn.ToString("d MMM yyyy")</MudText>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">·</MudText>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">@DueLabel(loan)</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">since @loan.LentOn.ToString("d MMM yyyy")</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">·</MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@DueLabel(loan)</MudText>
                                 @if (VM.IsOverdue(loan))
                                 {
                                     <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled">Overdue</MudChip>
@@ -131,7 +131,7 @@
                 }
                 else if (VM.History.Count == 0)
                 {
-                    <MudText Color="Color.Secondary">No returned loans yet.</MudText>
+                    <MudText Class="mud-text-secondary">No returned loans yet.</MudText>
                 }
                 else
                 {
@@ -140,8 +140,8 @@
                         <div class="book-card-mobile">
                             <MudLink Href="@($"/books/{row.BookId}")" Underline="Underline.Hover" Color="Color.Inherit"
                                      Style="font-weight: 500;">@row.Title</MudLink>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">@row.BorrowerName</MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@row.BorrowerName</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                 lent @row.LentOn.ToString("d MMM yyyy") · returned @row.ReturnedOn.ToString("d MMM yyyy")
                             </MudText>
                         </div>

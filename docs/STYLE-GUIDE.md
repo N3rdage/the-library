@@ -38,7 +38,7 @@ Mobile names the light-mode value of each colour as a token in `BookTracker.Mobi
 |---|---|---|---|---|
 | Leather | `#6B2737` | Primary actions, primary text accent (e.g. panel headings) | `Primary` | `LeatherL`: `PrimaryButton` style background, the "Cached catalog" heading and spinner in `StatusSheetPage.xaml` |
 | Parchment (light) | `#FAF6EC` | Page background, primary-button text | `Background`, `PrimaryContrastText` | `PageBgL` (the `Page` style), `OnLeather` (text on leather buttons and on the Find banner) |
-| Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA bg, accent borders, active nav-link colour | `Secondary` | `Brass`: the Scan button fill and the search-field and sync-chip borders in `FindPage.xaml`; `BorderL` (card and outlined-button borders) |
+| Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA fill, accent borders, icons, active nav link on espresso (never text on parchment or cards) | `Secondary` | `Brass`: the Scan button fill and the search-field and sync-chip borders in `FindPage.xaml`; `BorderL` (card and outlined-button borders) |
 | Ink | `#2C2416` | Primary text on parchment / on brass | `TextPrimary`, `SecondaryContrastText` | `TextL` (body text), `InkOnBrass` (Scan button text) |
 | Espresso | `#3E2723` | Top app bar / mobile header banner | `AppbarBackground` | `HeaderL`: the Find banner (`FindPage.xaml`) and the Shell tab bar (`AppShell.xaml`) |
 | Aged parchment | `#F2EADB` | Card / panel surface, drawer bg, espresso text colour | `Surface`, `BackgroundGray`, `AppbarText` | `SurfaceL` (the `Card` style background) |
@@ -88,7 +88,7 @@ Bootstrap-era values still present in `BookTracker.Web/wwwroot/css/site.css` and
 | `#e6e6e6` | `site.css:66` `.stat-card` border | Replace with `divider` token equivalent when stat tiles get MudBlazor refactor |
 | `#e9ecef` | `site.css:77, 92` mobile card border-bottom | Bootstrap default; replace with theme `Divider` |
 | `#f8f9fa` | `site.css:87` `:active` state | Bootstrap default; replace with theme `BackgroundGray` |
-| `#258cfb` | `site.css:35` focus ring | Browser-blue default; theme replacement deferred — `:focus-visible` should land with the a11y review (TODO #19) |
+| `#258cfb` | `site.css:35` focus ring | Browser-blue default; theme replacement deferred — `:focus-visible` tracked in backlog #653 |
 
 ## Typography
 
@@ -238,7 +238,7 @@ For actions that should be available but not invitational (Sign out, dismissive 
 ```
 References: `Pages/StatusSheetPage.xaml:63–68` (Sign in / Sign out), `StatusSheetPage.xaml:21–25` (Close).
 
-**Web**: `<MudButton Variant="Variant.Outlined" Color="Color.Secondary">`.
+**Web**: `<MudButton Variant="Variant.Outlined">` (default colour, ink text); `Color="Color.Primary"` when the action is the page's main one. Brass (`Color.Secondary`) is never used on an outlined button, since its text would be brass.
 
 ### Header banner (Mobile Find tab)
 
@@ -354,15 +354,16 @@ Approximate WCAG contrast ratios for the canonical pairings (calculated against 
 | Ink `#2C2416` | Brass `#B1833E` (web `Secondary`) | ≈ 4.5:1 | AA |
 | Ink `#2C2416` | Aged parchment `#F2EADB` | ≈ 12.4:1 | AAA |
 | Faded ink `#6B5D4A` | Parchment `#FAF6EC` | ≈ 4.9:1 | AA |
-| Brass `#B1833E` | Parchment `#FAF6EC` | ≈ 3.1:1 | Fails for body text (AA needs 4.5); OK for non-text accents only |
+| Brass `#B1833E` | Parchment `#FAF6EC` | ≈ 3.1:1 | Fails for text (AA needs 4.5); passes 3:1 for icons and borders |
+| Brass `#B1833E` | Aged parchment `#F2EADB` (Surface, cards) | ≈ 2.8:1 | Fails for text, and is under 3:1 even for icons |
 | Warning `#896414` | Aged parchment `#F2EADB` | ≈ 4.5:1 | AA |
 | Parchment `#FAF6EC` | Warning `#896414` | ≈ 5.0:1 | AA |
 
-Implication: never set body text in brass on parchment — brass is for accents, borders, and ink-on-brass button text. Active nav link uses brass on espresso (the navbar's dark surface), where contrast is fine.
+Implication: on the web, brass (`Secondary`) is used for fills (filled buttons and chips, with ink text on them), borders, icons, and the active nav link on espresso, where contrast is fine. It is never text on parchment or on cards. Text that would otherwise be brass is faded ink (the `mud-text-secondary` class) for captions, metadata, hints and empty states, or oxblood (`Primary`) for a label that carries the accent. `BrassTextTests` holds this across every Razor file.
 
 ### Focus & keyboard navigation
 
-Web has a Bootstrap-default focus ring at `site.css:34–36` (white + blue glow). A theme-coloured replacement is deferred — pairs with the broader a11y review (TODO #19). Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
+Web has a Bootstrap-default focus ring at `site.css:34–36` (white + blue glow). A theme-coloured replacement is deferred — tracked in backlog #653. Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
 
 ### Screen reader semantics
 
