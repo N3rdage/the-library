@@ -687,7 +687,9 @@ public class BookAddViewModel(
 
         try
         {
-            PhotoCandidates = await lookup.SearchByTitleAuthorAsync(title, author, CancellationToken.None);
+            var results = await lookup.SearchByTitleAuthorAsync(title, author, CancellationToken.None);
+            PhotoCandidates = BookCandidateRanker.Rank(results, new BookCandidateHints(
+                title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -796,6 +798,9 @@ public class BookAddViewModel(
             : ReferenceGenres.FirstOrDefault(g => kind.Contains(g.Stem, StringComparison.OrdinalIgnoreCase));
         return match.Genre ?? "Reference";
     }
+
+    private static int? Confident(PhotoField<int>? field) =>
+        field is { Confidence: >= MinPhotoConfidence } ? field.Value : null;
 
     private static string? Text(PhotoField<string>? field) =>
         field is { Confidence: >= MinPhotoConfidence } && !string.IsNullOrWhiteSpace(field.Value) ? field.Value.Trim() : null;

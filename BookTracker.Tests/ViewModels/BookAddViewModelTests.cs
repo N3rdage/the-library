@@ -1749,6 +1749,34 @@ public class BookAddViewModelTests
         await _lookup.Received(1).SearchByTitleAuthorAsync("Mort", "Terry Pratchett", Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ReadPhotosAsync_RanksTheCandidatesByThePublisherAndYearRead()
+    {
+        var corgi = new BookSearchCandidate("corgi", "Mort", "Terry Pratchett", 1985, 5, null, null, Publishers: ["Corgi"]);
+        var gollancz = new BookSearchCandidate("gollancz", "Mort", "Terry Pratchett", 1963, 5, null, null, Publishers: ["Victor Gollancz Ltd"]);
+        GivenSearch(corgi, gollancz);
+        var vm = CreatePhotoVm(Reading() with { Year = Sure(1963) });
+
+        await ReadAsync(vm);
+
+        Assert.Equal(["gollancz", "corgi"], vm.PhotoCandidates.Select(c => c.WorkKey));
+    }
+
+    [Theory]
+    [InlineData(0.9, "newer", "older")]
+    [InlineData(0.2, "older", "newer")]
+    public async Task ReadPhotosAsync_IgnoresAYearReadWithLowConfidence(double confidence, string first, string second)
+    {
+        var older = new BookSearchCandidate("older", "Mort", "Terry Pratchett", 1963, 5, null, null);
+        var newer = new BookSearchCandidate("newer", "Mort", "Terry Pratchett", 1985, 5, null, null);
+        GivenSearch(older, newer);
+        var vm = CreatePhotoVm(Reading() with { Publisher = null, Year = new PhotoField<int>(1985, confidence) });
+
+        await ReadAsync(vm);
+
+        Assert.Equal([first, second], vm.PhotoCandidates.Select(c => c.WorkKey));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
