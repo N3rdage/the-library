@@ -92,7 +92,7 @@
                     <MudStack Row AlignItems="AlignItems.Center" Spacing="3">
                         <MudText Typo="Typo.h3" HtmlTag="div" Class="mud-text-secondary">📚</MudText>
                         <div>
-                            <MudText Typo="Typo.overline" Color="Color.Secondary">Books in collection</MudText>
+                            <MudText Typo="Typo.overline" Class="mud-text-secondary">Books in collection</MudText>
                             <MudText Typo="Typo.h3" HtmlTag="div">@VM.TotalBooks</MudText>
                         </div>
                     </MudStack>
@@ -105,7 +105,7 @@
                     <MudStack Row AlignItems="AlignItems.Center" Spacing="3">
                         <MudText Typo="Typo.h3" HtmlTag="div" Class="mud-text-secondary">✍️</MudText>
                         <div>
-                            <MudText Typo="Typo.overline" Color="Color.Secondary">Unique authors</MudText>
+                            <MudText Typo="Typo.overline" Class="mud-text-secondary">Unique authors</MudText>
                             <MudText Typo="Typo.h3" HtmlTag="div">@VM.TotalAuthors</MudText>
                         </div>
                     </MudStack>
@@ -154,7 +154,7 @@
                     }
                     @if (VM.OpenEndedLoanCount > 0)
                     {
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">@VM.OpenEndedLoanCount more out, no return date</MudText>
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@VM.OpenEndedLoanCount more out, no return date</MudText>
                     }
                 </MudStack>
             </MudCardContent>
@@ -174,7 +174,7 @@
                 <MudCardContent>
                     @if (VM.TopAuthors.Count == 0)
                     {
-                        <MudText Color="Color.Secondary">No books yet — add one to see your top authors.</MudText>
+                        <MudText Class="mud-text-secondary">No books yet — add one to see your top authors.</MudText>
                     }
                     else
                     {
@@ -186,7 +186,7 @@
                                     <div>
                                         <MudStack Row Justify="Justify.SpaceBetween" Class="mb-1">
                                             <MudText Typo="Typo.body2" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@a.Author</MudText>
-                                            <MudText Typo="Typo.body2" Color="Color.Secondary">@a.Count</MudText>
+                                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@a.Count</MudText>
                                         </MudStack>
                                         <MudProgressLinear Value="@pct" Color="Color.Primary" Size="Size.Small" />
                                     </div>
@@ -209,7 +209,7 @@
                 <MudCardContent>
                     @if (VM.TopGenres.Count == 0)
                     {
-                        <MudText Color="Color.Secondary">No genres recorded yet.</MudText>
+                        <MudText Class="mud-text-secondary">No genres recorded yet.</MudText>
                     }
                     else
                     {
@@ -220,7 +220,7 @@
                                 <div>
                                     <MudStack Row Justify="Justify.SpaceBetween" Class="mb-1">
                                         <MudText Typo="Typo.body2" Style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@g.Genre</MudText>
-                                        <MudText Typo="Typo.body2" Color="Color.Secondary">@g.Count</MudText>
+                                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@g.Count</MudText>
                                     </MudStack>
                                     <MudProgressLinear Value="@pct" Color="Color.Success" Size="Size.Small" />
                                 </div>

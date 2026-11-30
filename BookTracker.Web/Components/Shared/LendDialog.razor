@@ -39,7 +39,7 @@
                 </MudText>
                 @if (VM.Copies.Count == 0)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">Add at least one book to lend.</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">Add at least one book to lend.</MudText>
                 }
                 @foreach (var copy in VM.Copies)
                 {
@@ -48,7 +48,7 @@
                         <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                             <MudText Typo="Typo.body2" Style="word-break: break-word;">@copy.Title</MudText>
                             <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                     @copy.EditionLabel · @LendDialogViewModel.ConditionLabel(copy.Condition)
                                 </MudText>
                                 <CopyLabelChip Label="@copy.Label" />
@@ -82,7 +82,7 @@
                     <MudStack Spacing="0" Style="min-width: 0;">
                         <MudText Typo="Typo.body2" Style="word-break: break-word;">@o.Title</MudText>
                         <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                 @o.EditionLabel · @LendDialogViewModel.ConditionLabel(o.Condition)
                             </MudText>
                             <CopyLabelChip Label="@o.Label" />

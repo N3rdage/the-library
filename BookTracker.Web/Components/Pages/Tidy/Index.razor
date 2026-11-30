@@ -28,7 +28,7 @@
         <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">Start a run</MudText>
         @if (VM.AvailableKinds.Count == 0)
         {
-            <MudText Color="Color.Secondary">No tidy-up kinds are available yet.</MudText>
+            <MudText Class="mud-text-secondary">No tidy-up kinds are available yet.</MudText>
         }
         else
         {
@@ -59,7 +59,7 @@
                     Start
                 </MudButton>
             </MudStack>
-            <MudText Typo="Typo.caption" Color="Color.Secondary">The run stops at whichever limit comes first.</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">The run stops at whichever limit comes first.</MudText>
         }
         <ActionError Message="@VM.RunError" />
 
@@ -72,7 +72,7 @@
                 <MudText Typo="Typo.body2">@TidyViewModel.SpendLabel(run)</MudText>
                 @if (run.StopReason is { } reason)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Secondary">@reason</MudText>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@reason</MudText>
                 }
                 @if (run.State == TidyRunState.Running)
                 {
@@ -127,7 +127,7 @@
     }
     else if (VM.Rows.Count == 0)
     {
-        <MudText Color="Color.Secondary" Class="py-3">No suggestions match these filters.</MudText>
+        <MudText Class="py-3 mud-text-secondary">No suggestions match these filters.</MudText>
     }
     else
     {
@@ -142,15 +142,15 @@
                 </MudStack>
                 <MudGrid Spacing="2">
                     <MudItem xs="12" md="6">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Current</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">Current</MudText>
                         <MudText>@row.CurrentValue</MudText>
                     </MudItem>
                     <MudItem xs="12" md="6">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Proposed</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">Proposed</MudText>
                         <MudText>@row.ProposedValue</MudText>
                     </MudItem>
                 </MudGrid>
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">@row.Reason</MudText>
+                <MudText Typo="Typo.body2" Class="mt-2 mud-text-secondary">@row.Reason</MudText>
                 @if (VM.RowErrors.TryGetValue(row.Id, out var rowError))
                 {
                     <ActionError Message="@rowError" />
