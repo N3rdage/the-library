@@ -550,7 +550,11 @@ public class BookAddViewModel(
             WorkInput.FirstPublishedDate = year.ToString();
         }
 
-        SearchMessage = $"Prefilled from {candidate.Source}. Fill in format, exact print date, and publisher from the book in hand.";
+        FillEditionFromCandidate(candidate);
+
+        SearchMessage = candidate.IsEdition
+            ? $"Prefilled from {candidate.Source}. Check the details against the book in hand."
+            : $"Prefilled from {candidate.Source}. Fill in format, exact print date, and publisher from the book in hand.";
 
         SeriesSuggestion = await seriesMatch.FindMatchAsync(candidate.Title, candidate.Author);
         SeriesSuggestionDismissed = false;
@@ -559,6 +563,43 @@ public class BookAddViewModel(
         // No genre auto-pick for the no-ISBN flow — search results don't
         // carry subjects. User selects genres manually via the picker.
     }
+
+    // Only an edition candidate names one printing; a work candidate lists many
+    // publishers and a span of years. Blank-only fills, so earlier values win.
+    private void FillEditionFromCandidate(BookSearchCandidate candidate)
+    {
+        if (!candidate.IsEdition) return;
+
+        if (string.IsNullOrWhiteSpace(EditionInput.Publisher)) EditionInput.Publisher = candidate.Publishers?.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(EditionInput.DatePrinted)
+            && (candidate.EarliestEditionYear == candidate.LatestEditionYear ? candidate.EarliestEditionYear : null) is int year)
+        {
+            EditionInput.DatePrinted = year.ToString();
+        }
+        EditionInput.EditionNumber ??= candidate.EditionNumber;
+        if (string.IsNullOrWhiteSpace(EditionInput.Isbn)) EditionInput.Isbn = candidate.Isbn;
+        if (EditionInput.Format == DefaultFormat && BookFormatNormalizer.Normalize(candidate.Format, null) is { } format)
+        {
+            EditionInput.Format = format;
+        }
+    }
+
+    // What the photo said and what the user answered outrank the catalogue, so
+    // they go into the blank fields before the catalogue's values do.
+    private void FillEditionFromPhoto(BookSearchCandidate candidate)
+    {
+        if (!candidate.IsEdition) return;
+
+        if (string.IsNullOrWhiteSpace(EditionInput.Publisher)) EditionInput.Publisher = _photoHints?.Publisher;
+        if (string.IsNullOrWhiteSpace(EditionInput.DatePrinted) && (_photoHints?.Year ?? PhotoYearAnswer) is int year)
+        {
+            EditionInput.DatePrinted = year.ToString();
+        }
+        EditionInput.EditionNumber ??= _photoHints?.EditionNumber;
+        if (EditionInput.Format == DefaultFormat && PhotoFormatAnswer is { } format) EditionInput.Format = format;
+    }
+
+    private static readonly BookFormat DefaultFormat = new EditionFormViewModel.EditionFormInput().Format;
 
     // Capture from a photo. The photo of the cover or title page is read by the
     // AI provider; what it read finds candidates (the ISBN through the normal
@@ -603,6 +644,34 @@ public class BookAddViewModel(
     public string? PhotoGenreHint { get; private set; }
 
     private BookPhotoReading? _photoReading;
+    private IReadOnlyList<BookSearchCandidate> _photoResults = [];
+    private BookCandidateHints? _photoHints;
+
+    // The reading never has a format, so it is asked whenever there are candidates.
+    // The answers re-rank the results already found: no new search, no new read.
+    public bool PhotoAsksYear => PhotoCandidates.Count > 0 && _photoHints is { Year: null };
+    public bool PhotoAsksFormat => PhotoCandidates.Count > 0;
+    public int? PhotoYearAnswer { get; private set; }
+    public BookFormat? PhotoFormatAnswer { get; private set; }
+
+    public void SetPhotoYearAnswer(int? year)
+    {
+        PhotoYearAnswer = year;
+        RerankPhotoCandidates();
+    }
+
+    public void SetPhotoFormatAnswer(BookFormat? format)
+    {
+        PhotoFormatAnswer = format;
+        RerankPhotoCandidates();
+    }
+
+    private void RerankPhotoCandidates()
+    {
+        if (_photoHints is not { } hints) return;
+        PhotoCandidates = BookCandidateRanker.Rank(
+            _photoResults, hints with { Year = hints.Year ?? PhotoYearAnswer, Format = PhotoFormatAnswer });
+    }
 
     /// <summary>Stages a photo for the next reading; false when the limit is reached.</summary>
     public bool AddPendingPhoto(CoverPhoto photo)
@@ -690,6 +759,8 @@ public class BookAddViewModel(
             var hints = new BookCandidateHints(
                 title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber));
             var results = await lookup.SearchEditionCandidatesAsync(title, author, hints, CancellationToken.None);
+            _photoResults = results;
+            _photoHints = hints;
             PhotoCandidates = BookCandidateRanker.Rank(results, hints);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -707,6 +778,7 @@ public class BookAddViewModel(
 
     public async Task TakePhotoCandidateAsync(BookSearchCandidate candidate)
     {
+        FillEditionFromPhoto(candidate);
         await ApplyCandidateAsync(candidate);
         FinishPhotoMatch($"Prefilled from {candidate.Source}.");
     }
@@ -788,6 +860,10 @@ public class BookAddViewModel(
         MatchPhoto = null;
         PhotoIsbnMatch = null;
         PhotoCandidates = [];
+        _photoResults = [];
+        _photoHints = null;
+        PhotoYearAnswer = null;
+        PhotoFormatAnswer = null;
         _photoReading = null;
         if (!keepGenreHint) PhotoGenreHint = null;
     }

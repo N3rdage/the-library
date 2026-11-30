@@ -2002,4 +2002,137 @@ public class BookAddViewModelTests
         Assert.Equal(BookStatus.Unread, vm.BookInput.Status);
         Assert.Null(vm.PhotoGenreHint);
     }
+
+    private static BookSearchCandidate EditionCandidate(
+        string key, int? year, string? format = null, string? publisher = null, int? number = null, string? isbn = null) =>
+        new("OL1W", "Mort", "Terry Pratchett", 1987, 40, null, null,
+            Publishers: publisher is null ? null : [publisher], EarliestEditionYear: year, LatestEditionYear: year,
+            EditionKey: key, Format: format, EditionNumber: number, Isbn: isbn);
+
+    private static BookPhotoReading WithoutYear() => Reading() with { Year = null, Publisher = null };
+
+    [Fact]
+    public async Task SetPhotoYearAnswer_ReRanksWithoutAnotherSearchOrRead()
+    {
+        GivenSearch(EditionCandidate("a", 1987), EditionCandidate("b", 1963));
+        var vm = CreatePhotoVm(WithoutYear());
+        await ReadAsync(vm);
+        Assert.Equal("a", vm.PhotoCandidates[0].EditionKey);
+
+        vm.SetPhotoYearAnswer(1963);
+
+        Assert.Equal("b", vm.PhotoCandidates[0].EditionKey);
+        await _lookup.Received(1).SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
+        await _photoAi.Received(1).ReadBookFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetPhotoFormatAnswer_ReRanksWithoutAnotherSearch()
+    {
+        GivenSearch(EditionCandidate("a", 1987, "Paperback"), EditionCandidate("b", 1987, "Hardcover"));
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+
+        vm.SetPhotoFormatAnswer(BookFormat.Hardcover);
+
+        Assert.Equal("b", vm.PhotoCandidates[0].EditionKey);
+        await _lookup.Received(1).SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PhotoAsksYear_OnlyWhenTheReadingHadNoConfidentYear()
+    {
+        GivenSearch(EditionCandidate("a", 1987));
+        var confident = CreatePhotoVm(Reading());
+        await ReadAsync(confident);
+        var unsure = CreatePhotoVm(Reading() with { Year = new PhotoField<int>(1987, 0.2) });
+        await ReadAsync(unsure);
+        var missing = CreatePhotoVm(WithoutYear());
+        await ReadAsync(missing);
+
+        Assert.False(confident.PhotoAsksYear);
+        Assert.True(confident.PhotoAsksFormat);
+        Assert.True(unsure.PhotoAsksYear);
+        Assert.True(missing.PhotoAsksYear);
+    }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_FormValueBeatsPhotoAndCatalogue()
+    {
+        GivenSearch(EditionCandidate("a", 1990, "Hardcover", "Corgi", 3, "9780575041851"));
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+        vm.EditionInput.Publisher = "Mine";
+        vm.EditionInput.DatePrinted = "2001";
+        vm.EditionInput.EditionNumber = 9;
+        vm.EditionInput.Isbn = "111";
+        vm.EditionInput.Format = BookFormat.MassMarketPaperback;
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Equal("Mine", vm.EditionInput.Publisher);
+        Assert.Equal("2001", vm.EditionInput.DatePrinted);
+        Assert.Equal(9, vm.EditionInput.EditionNumber);
+        Assert.Equal("111", vm.EditionInput.Isbn);
+        Assert.Equal(BookFormat.MassMarketPaperback, vm.EditionInput.Format);
+    }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_PhotoValueBeatsCatalogue()
+    {
+        GivenSearch(EditionCandidate("a", 1990, publisher: "Corgi"));
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Equal("Gollancz", vm.EditionInput.Publisher);
+        Assert.Equal("1987", vm.EditionInput.DatePrinted);
+    }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_CatalogueFillsTheBlanks()
+    {
+        GivenSearch(EditionCandidate("a", 1990, "Hardcover", "Corgi", 3, "9780575041851"));
+        var vm = CreatePhotoVm(Reading() with { Publisher = null, Year = null });
+        await ReadAsync(vm);
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Equal("Corgi", vm.EditionInput.Publisher);
+        Assert.Equal("1990", vm.EditionInput.DatePrinted);
+        Assert.Equal(3, vm.EditionInput.EditionNumber);
+        Assert.Equal("9780575041851", vm.EditionInput.Isbn);
+        Assert.Equal(BookFormat.Hardcover, vm.EditionInput.Format);
+    }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_AWorkCandidateFillsNoEditionFields()
+    {
+        var work = new BookSearchCandidate("OL1W", "Mort", "Terry Pratchett", 1987, 40, null, null,
+            Publishers: ["Corgi"], EarliestEditionYear: 1987, LatestEditionYear: 1987);
+        GivenSearch(work);
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+        var untouched = new EditionFormViewModel.EditionFormInput();
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Null(vm.EditionInput.Publisher);
+        Assert.Null(vm.EditionInput.DatePrinted);
+        Assert.Equal(untouched.Format, vm.EditionInput.Format);
+    }
+
+    [Fact]
+    public async Task TakePhotoCandidateAsync_FormatAnswerBeatsTheCatalogueFormat()
+    {
+        GivenSearch(EditionCandidate("a", 1990, "Hardcover"));
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+        vm.SetPhotoFormatAnswer(BookFormat.MassMarketPaperback);
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Equal(BookFormat.MassMarketPaperback, vm.EditionInput.Format);
+    }
 }
