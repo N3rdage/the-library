@@ -90,6 +90,10 @@
     private bool cropping;
     private bool busy;
     private bool pendingOpen;
+
+    // True once the browser side exists. A prerendered instance never gets that far,
+    // and its disposal must not call JavaScript: there is no browser to call yet.
+    private bool attached;
     private string? error;
 
     // The held photo can also arrive from the parent (the photo match on the Add page),
@@ -117,6 +121,7 @@
         if (firstRender)
         {
             await JS.InvokeVoidAsync("CoverPhotoCrop.attach", root);
+            attached = true;
         }
 
         if (pendingOpen)
@@ -184,7 +189,7 @@
 
     public async ValueTask DisposeAsync()
     {
-        if (!Uploader.IsEnabled) return;
+        if (!attached) return;
         try
         {
             await JS.InvokeVoidAsync("CoverPhotoCrop.release", root);
