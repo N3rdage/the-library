@@ -31,10 +31,11 @@ html {
   top: 0.5rem;
 }
 
-/* Off-screen until it takes keyboard focus, then pinned top-left above the navbar. */
+/* Off-screen until it takes keyboard focus, then pinned top-left above the navbar.
+   Palette colours: TextPrimary (#2C2416) on Background (#FAF6EC). */
 .skip-link {
-  background: #fff;
-  color: #000;
+  background: #FAF6EC;
+  color: #2C2416;
   left: 0.5rem;
   padding: 0.5rem 1rem;
   position: absolute;
@@ -44,6 +45,13 @@ html {
 
 .skip-link:focus {
   top: 0.5rem;
+}
+
+/* The skip link sits over the espresso navbar, where the oxblood ring would measure under 3:1.
+   Inset the ring so parchment (Background) lies on both sides of it: oxblood on parchment is
+   ~9.4:1, and the parchment box on espresso is ~13:1 (both held by ThemeContrastTests). */
+.skip-link:focus-visible {
+  outline-offset: -5px;
 }
 
 #main-content:focus {

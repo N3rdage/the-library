@@ -83,11 +83,11 @@ Bootstrap-era values still present in `BookTracker.Web/wwwroot/css/site.css` and
 
 | Hex | Where | Replacement |
 |---|---|---|
-| `#fbf5ec → #f1e5d0` (gradient) | `site.css:57` `.hero` | Considered "parchment with warmth"; OK to keep until hero gets MudBlazor treatment |
-| `#ead9be` | `site.css:58` `.hero` border | Soft brass; OK; subset of palette intent |
-| `#e6e6e6` | `site.css:66` `.stat-card` border | Replace with `divider` token equivalent when stat tiles get MudBlazor refactor |
-| `#e9ecef` | `site.css:77, 92` mobile card border-bottom | Bootstrap default; replace with theme `Divider` |
-| `#f8f9fa` | `site.css:87` `:active` state | Bootstrap default; replace with theme `BackgroundGray` |
+| `#fbf5ec → #f1e5d0` (gradient) | `site.css` `.hero` background | Considered "parchment with warmth"; OK to keep until hero gets MudBlazor treatment |
+| `#ead9be` | `site.css` `.hero` border | Soft brass; OK; subset of palette intent |
+| `#e6e6e6` | `site.css` `.stat-card` border | Replace with `divider` token equivalent when stat tiles get MudBlazor refactor |
+| `#e9ecef` | `site.css` `.book-card-mobile`, `.discovery-card` border-bottom | Bootstrap default; replace with theme `Divider` |
+| `#f8f9fa` | `site.css` `.book-card-mobile:active` | Bootstrap default; replace with theme `BackgroundGray` |
 
 ## Typography
 
@@ -106,7 +106,7 @@ Mobile loads OpenSans (`OpenSans-Regular`, `OpenSans-Semibold`) and the Tabler i
 Web uses MudBlazor's built-in typography variants (`MudText Typo="@Typo.h4"`, etc.) plus a responsive base size:
 
 ```css
-/* site.css:1-9 */
+/* site.css, html font-size */
 html { font-size: 14px; }
 @media (min-width: 768px) {
     html { font-size: 16px; }
@@ -251,7 +251,7 @@ The other pages (Wishlist and Gaps tabs, `ResultPage`, `AuthorWorksPage`) keep t
 
 Bootstrap navbar with the leather/brass palette layered on via `.navbar-themed`. Structure stays Bootstrap (data-bs-toggle hamburger collapse at `lg`); visual is themed.
 
-References: `Components/Layout/MainLayout.razor:24–73`, `wwwroot/css/site.css:158–181`.
+References: the `<nav class="navbar ... navbar-themed">` in `Components/Layout/MainLayout.razor`, and the `.navbar-themed` rules in `wwwroot/css/site.css`.
 
 ## Layout patterns
 
@@ -362,21 +362,21 @@ Implication: on the web, brass (`Secondary`) is used for fills (filled buttons a
 
 ### Focus & keyboard navigation
 
-Web shows a 2px oxblood `#6B2737` outline with a 2px offset on `:focus-visible` only, so mouse clicks show no ring; on the espresso navbar the ring is parchment `#F2EADB`. Bootstrap's blue glow is removed. Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
+Web shows a 2px oxblood `#6B2737` outline with a 2px offset on `:focus-visible` only, so mouse clicks show no ring; on the espresso navbar the ring is parchment `#F2EADB`. The skip link, which appears over the navbar when focused, is a parchment `#FAF6EC` box with its oxblood ring inset inside the box, so the ring only borders parchment. Bootstrap's blue glow is removed. Mobile keyboard / D-pad navigation is not a priority for v1 (no hardware keyboard expected on the target device); MAUI's defaults apply.
 
 ### Screen reader semantics
 
-Web inherits Bootstrap / MudBlazor semantics by default. The `.clickable-tile` cards on Home use `role="link"` for assistive tech (`site.css:127`). Mobile leans on MAUI's accessibility properties — `SemanticProperties.Description` should be set on icon-only buttons; not yet enforced systematically.
+Web inherits Bootstrap / MudBlazor semantics by default. The `.clickable-tile` cards on Home use `role="link"` for assistive tech (styled by `.clickable-tile` in `site.css`). Mobile leans on MAUI's accessibility properties — `SemanticProperties.Description` should be set on icon-only buttons; not yet enforced systematically.
 
 ## Platform-specific quirks
 
 ### Web
 
 - **MudBlazor + Bootstrap coexist by design.** "Convert as we touch" — each page converts to MudBlazor when it's substantively edited for other reasons. No big-bang rewrite. See `ARCHITECTURE.md` > UI component library for the migration status.
-- **Theme provider lives at the root layout.** `MainLayout.razor:11` injects `<MudThemeProvider Theme="BookTrackerTheme.Default" />`. The other MudBlazor providers (`Popover`, `Dialog`, `Snackbar`) are also at the root so any page can dispatch them.
+- **Theme provider lives at the root layout.** `MainLayout.razor` injects `<MudThemeProvider Theme="BookTrackerTheme.Default" />`. The other MudBlazor providers (`Popover`, `Dialog`, `Snackbar`) are also at the root so any page can dispatch them.
 - **PWA installable + offline-capable.** Manifest at `wwwroot/manifest.webmanifest`, service worker at `wwwroot/service-worker.js`. The `theme_color` is brand purple (`#6750A4`), not leather — see [Known inconsistencies](#known-inconsistencies).
 - **Custom CSS lives in `site.css`.** Layered on top of MudBlazor + Bootstrap. New ad-hoc CSS should justify why MudBlazor's theme tokens can't carry the change first.
-- **Responsive breakpoints.** Bootstrap defaults (`sm` 576, `md` 768, `lg` 992, `xl` 1200). The font-size step at 768 px (`site.css:1–9`) is the only project-specific one.
+- **Responsive breakpoints.** Bootstrap defaults (`sm` 576, `md` 768, `lg` 992, `xl` 1200). The font-size step at 768 px (the `html` font-size rules at the top of `site.css`) is the only project-specific one.
 
 ### Mobile (MAUI Android)
 
@@ -414,7 +414,7 @@ Long-term resolution options:
 
 ### MudBlazor migration in flight
 
-Some Web pages are still Bootstrap-shaped; some are MudBlazor; some are hybrids. The "convert as we touch" rule means this state persists indefinitely. The Bootstrap-era CSS in `site.css:56–94` (hero gradient, stat cards, mobile card classes, scanner container) is the canary — each block migrates when its host page next gets a substantive edit.
+Some Web pages are still Bootstrap-shaped; some are MudBlazor; some are hybrids. The "convert as we touch" rule means this state persists indefinitely. The Bootstrap-era CSS in `site.css` (`.hero` gradient, stat cards, mobile card classes, scanner container) is the canary — each block migrates when its host page next gets a substantive edit.
 
 ### Web's `/bookshop` scan UX vs Mobile's
 

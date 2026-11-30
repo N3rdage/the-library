@@ -32,6 +32,9 @@ public class ThemeContrastTests
         // Also the :focus-visible ring in site.css (oxblood on parchment).
         { "Primary on Background", Text },
         { "Primary on Surface", Text },
+        // The focused skip link in site.css: a parchment (Background) box over the espresso navbar,
+        // with the oxblood ring inset inside it (so the ring itself is Primary on Background).
+        { "Background on AppbarBackground", Icon },
         // Status colours as text: Books/Detail.razor (Error), Shared/NotesEditor.razor (Success),
         // Authors/Detail.razor Variant.Text chip (Info).
         { "Success on Background", Text },
