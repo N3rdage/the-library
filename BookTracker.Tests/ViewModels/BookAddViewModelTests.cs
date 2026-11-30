@@ -1714,6 +1714,21 @@ public class BookAddViewModelTests
         Assert.Same(chosen, vm.CoverPhoto);
     }
 
+    [Theory]
+    [InlineData("Open Library")]
+    [InlineData("Google Books")]
+    [InlineData("Trove")]
+    public async Task TakePhotoCandidateAsync_NamesTheCandidatesSourceInThePhotoMessage(string source)
+    {
+        GivenSearch(Candidate(null) with { Source = source });
+        var vm = CreatePhotoVm(Reading());
+        await ReadAsync(vm);
+
+        await vm.TakePhotoCandidateAsync(vm.PhotoCandidates[0]);
+
+        Assert.Contains($"Prefilled from {source}.", vm.PhotoMessage);
+    }
+
     [Fact]
     public async Task TakePhotoIsbnMatchAsync_ShowsOnePrefilledMessage()
     {

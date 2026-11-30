@@ -783,7 +783,7 @@ public class BookLookupServiceTests
         Assert.Equal(1989, trove.EarliestEditionYear);
         Assert.Equal("/books/OL9M", Assert.Single(candidates, c => c.Source == "Open Library").EditionKey);
         Assert.Equal(3, candidates.Count);
-        Assert.Contains(handler.Requests, r => Uri.UnescapeDataString(r).Contains("q=intitle:Mort+inauthor:Pratchett&maxResults=10"));
+        Assert.Contains(handler.Requests, r => Uri.UnescapeDataString(r).Contains("q=intitle:\"Mort\" inauthor:\"Pratchett\"&maxResults=10"));
         Assert.Contains(handler.Requests, r => Uri.UnescapeDataString(r).Contains("title:\"Mort\" AND creator:\"Pratchett\""));
     }
 
@@ -795,6 +795,35 @@ public class BookLookupServiceTests
         Assert.DoesNotContain(candidates, c => c.EditionKey is "gb:gbDup" or "gb:gbDupTitle");
         Assert.Contains(candidates, c => c.EditionKey == "/books/OL9M" && c.Source == "Open Library");
         Assert.Contains(candidates, c => c.EditionKey == "gb:gbNew");
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_KeepsTwoOpenLibraryPrintingsWithTheSameTitlePublisherAndYear()
+    {
+        var handler = ThreeCatalogues();
+        handler["/works/OL1W/editions.json"] = OkJson("""
+            { "entries": [
+              { "key": "/books/OL9M", "title": "Mort", "publishers": ["Gollancz"], "publish_date": "1987", "physical_format": "Hardcover" },
+              { "key": "/books/OL10M", "title": "Mort", "publishers": ["Gollancz"], "publish_date": "1987", "physical_format": "Paperback" }
+            ] }
+            """);
+
+        var candidates = await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Contains(candidates, c => c.EditionKey == "/books/OL9M");
+        Assert.Contains(candidates, c => c.EditionKey == "/books/OL10M");
+        Assert.DoesNotContain(candidates, c => c.EditionKey == "gb:gbDupTitle");
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_ScopesEveryWordOfATwoWordTitleAndAuthorInTheGoogleBooksQuery()
+    {
+        var handler = ThreeCatalogues();
+
+        await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Small Gods", "Terry Pratchett", null, CancellationToken.None);
+
+        var google = Assert.Single(handler.Requests, r => r.Contains("googleapis.com"));
+        Assert.Contains("q=intitle:\"Small Gods\" inauthor:\"Terry Pratchett\"&maxResults=10", Uri.UnescapeDataString(google));
     }
 
     [Fact]

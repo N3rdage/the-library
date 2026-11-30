@@ -110,27 +110,38 @@ public partial class BookLookupService(
     // The catalogues' candidates in the order given (Open Library first, so
     // its copy of an edition, with the work key and editions link, is the one
     // kept). An edition is a duplicate of an earlier one with the same ISBN,
-    // or the same normalised title, publisher and year.
+    // or of one from another catalogue with the same normalised title,
+    // publisher and year; within one catalogue those can be different
+    // printings (another format or edition statement), so both stay.
     private static List<BookSearchCandidate> MergeWithoutDuplicates(
         IReadOnlyList<IReadOnlyList<BookSearchCandidate>> catalogues)
     {
         var merged = new List<BookSearchCandidate>();
-        var seen = new HashSet<string>();
+        var seenIsbns = new HashSet<string>();
+        var editionSources = new Dictionary<string, string>();
         foreach (var candidate in catalogues.SelectMany(c => c))
         {
-            var keys = candidate.IsEdition ? DuplicateKeys(candidate) : [];
-            if (keys.Any(seen.Contains)) continue;
-            seen.UnionWith(keys);
+            if (!candidate.IsEdition)
+            {
+                merged.Add(candidate);
+                continue;
+            }
+
+            var isbn = candidate.Isbn is { Length: > 0 } i ? i : null;
+            var editionKeys = EditionDuplicateKeys(candidate);
+            if (isbn is not null && seenIsbns.Contains(isbn)) continue;
+            if (editionKeys.Any(k => editionSources.TryGetValue(k, out var source) && source != candidate.Source)) continue;
+
+            if (isbn is not null) seenIsbns.Add(isbn);
+            foreach (var key in editionKeys) editionSources.TryAdd(key, candidate.Source);
             merged.Add(candidate);
         }
         return merged;
     }
 
-    private static List<string> DuplicateKeys(BookSearchCandidate candidate)
+    private static List<string> EditionDuplicateKeys(BookSearchCandidate candidate)
     {
         var keys = new List<string>();
-        if (candidate.Isbn is { Length: > 0 } isbn) keys.Add($"isbn:{isbn}");
-
         var title = NormaliseForDuplicates(candidate.Title);
         if (title.Length > 0 && candidate.EarliestEditionYear is int year)
         {
@@ -147,10 +158,12 @@ public partial class BookLookupService(
     private async Task<IReadOnlyList<BookSearchCandidate>> SearchGoogleBooksAsync(string t, string a, CancellationToken ct)
     {
         var qParts = new List<string>();
-        if (t.Length > 0) qParts.Add($"intitle:{Uri.EscapeDataString(t)}");
-        if (a.Length > 0) qParts.Add($"inauthor:{Uri.EscapeDataString(a)}");
+        // Quoted, so the field scope covers every word of the value, not
+        // just the first.
+        if (t.Length > 0) qParts.Add($"intitle:\"{t.Replace("\"", "")}\"");
+        if (a.Length > 0) qParts.Add($"inauthor:\"{a.Replace("\"", "")}\"");
 
-        var url = $"https://www.googleapis.com/books/v1/volumes?q={string.Join("+", qParts)}&maxResults=10";
+        var url = $"https://www.googleapis.com/books/v1/volumes?q={Uri.EscapeDataString(string.Join(" ", qParts))}&maxResults=10";
         var doc = await http.GetFromJsonAsync<GoogleBooksResponse>(url, ct);
         var candidates = new List<BookSearchCandidate>();
         foreach (var item in doc?.Items ?? [])
