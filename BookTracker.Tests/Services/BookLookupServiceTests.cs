@@ -572,6 +572,43 @@ public class BookLookupServiceTests
     }
 
     [Fact]
+    public async Task SearchByTitleAuthorAsync_AsksForEditionDetail_AndMapsIt()
+    {
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/search.json"] = OkJson("""
+                {
+                  "docs": [
+                    {
+                      "key": "/works/OL1W", "title": "The Colour of Magic", "subtitle": " A Discworld Novel ",
+                      "author_name": ["Terry Pratchett"], "first_publish_year": 1983, "edition_count": 90, "cover_i": 123,
+                      "publisher": ["Corgi", "corgi ", "", "Colin Smythe"], "publish_year": [1989, 1983, 2014]
+                    },
+                    { "key": "/works/OL2W", "title": "The Light Fantastic" }
+                  ]
+                }
+                """)
+        };
+
+        var candidates = await CreateService(handler, troveKey: "").SearchByTitleAuthorAsync("Colour of Magic", "Pratchett", CancellationToken.None);
+
+        var request = Uri.UnescapeDataString(Assert.Single(handler.Requests));
+        Assert.Contains("fields=key,title,subtitle,author_name,first_publish_year,edition_count,cover_i,publisher,publish_year", request);
+        Assert.Equal(2, candidates.Count);
+        var detailed = candidates[0];
+        Assert.Equal("A Discworld Novel", detailed.Subtitle);
+        Assert.Equal(new[] { "Corgi", "Colin Smythe" }, detailed.Publishers);
+        Assert.Equal(1983, detailed.EarliestEditionYear);
+        Assert.Equal(2014, detailed.LatestEditionYear);
+        Assert.Equal(90, detailed.EditionCount);
+        var bare = candidates[1];
+        Assert.Null(bare.Subtitle);
+        Assert.Empty(bare.Publishers!);
+        Assert.Null(bare.EarliestEditionYear);
+        Assert.Null(bare.LatestEditionYear);
+    }
+
+    [Fact]
     public async Task GetAuthorWorksAsync_ProviderError_ReturnsEmpty()
     {
         var handler = new FakeHandler { ["openlibrary.org/search.json"] = new HttpResponseMessage(HttpStatusCode.InternalServerError) };
