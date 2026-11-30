@@ -16,7 +16,7 @@
 
     <MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-2">Publishers</MudText>
     <CollapsibleSubtitle>
-        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">
             Every publisher that currently attaches to an edition. Rename in place to fix typos, delete when
             nothing references a publisher, or merge "Tor" into "Tor Books" (or vice-versa) to collapse
             duplicates — the target absorbs all editions and the source is deleted.
@@ -42,7 +42,7 @@
     else if (VM.Publishers.Count == 0)
     {
         <MudStack AlignItems="AlignItems.Center" Class="py-5">
-            <MudText Color="Color.Secondary" Class="mb-2">No publishers yet — add a book with a publisher to seed the list.</MudText>
+            <MudText Class="mb-2 mud-text-secondary">No publishers yet — add a book with a publisher to seed the list.</MudText>
             <MudButton Href="/books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
                 Add a book
             </MudButton>
@@ -64,7 +64,7 @@
                               @onclick="@(() => OnToggleExpandAsync(publisher.Id))">
                         <MudIcon Icon="@(expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
                         <MudText Typo="Typo.body1" Class="flex-grow-1" Style="font-weight: 500;">@publisher.Name</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary" Style="min-width: 80px; text-align: right;">
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="min-width: 80px; text-align: right;">
                             @publisher.EditionCount edition@(publisher.EditionCount == 1 ? "" : "s")
                         </MudText>
                     </MudStack>
@@ -137,7 +137,7 @@
                             }
                             else if (detail.Editions.Count == 0)
                             {
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">No editions reference this publisher.</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">No editions reference this publisher.</MudText>
                             }
                             else
                             {
@@ -157,16 +157,16 @@
                                                 <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                                                     <MudText Typo="Typo.body1" Style="word-break: break-word;">@e.BookTitle</MudText>
                                                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-                                                        <MudText Typo="Typo.caption" Color="Color.Secondary">@e.Format</MudText>
+                                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@e.Format</MudText>
                                                         @if (e.DatePrinted is DateOnly d)
                                                         {
-                                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@d.Year</MudText>
+                                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@d.Year</MudText>
                                                         }
                                                         @if (!string.IsNullOrEmpty(e.Isbn))
                                                         {
-                                                            <MudText Typo="Typo.caption" Color="Color.Secondary">ISBN @e.Isbn</MudText>
+                                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">ISBN @e.Isbn</MudText>
                                                         }
-                                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                                             @e.CopyCount cop@(e.CopyCount == 1 ? "y" : "ies")
                                                         </MudText>
                                                     </MudStack>

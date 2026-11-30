@@ -99,7 +99,7 @@
 
             @if (VM.Detail.AliasNames.Count > 0)
             {
-                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
                     Including @VM.Detail.AliasNames.Count alias@(VM.Detail.AliasNames.Count == 1 ? "" : "es"):
                     @string.Join(", ", VM.Detail.AliasNames)
                 </MudText>
@@ -128,7 +128,7 @@
         {
             @if (VM.Detail.Works.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">No works recorded for this author.</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">No works recorded for this author.</MudText>
             }
             else
             {
@@ -141,7 +141,7 @@
                                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                                         @if (!string.IsNullOrEmpty(w.SeriesOrderLabel))
                                         {
-                                            <MudText Typo="Typo.body2" Color="Color.Secondary">#@w.SeriesOrderLabel</MudText>
+                                            <MudText Typo="Typo.body2" Class="mud-text-secondary">#@w.SeriesOrderLabel</MudText>
                                         }
                                         <MudText Typo="Typo.body1" Style="font-weight: 500;">@w.Title</MudText>
                                         @if (!string.IsNullOrEmpty(w.WrittenAs))
@@ -151,16 +151,16 @@
                                     </MudStack>
                                     @if (!string.IsNullOrEmpty(w.Subtitle))
                                     {
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary" Style="font-style: italic;">@w.Subtitle</MudText>
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="font-style: italic;">@w.Subtitle</MudText>
                                     }
                                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                                         @if (!string.IsNullOrEmpty(w.FirstPublishedDisplay))
                                         {
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">First published @w.FirstPublishedDisplay</MudText>
+                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">First published @w.FirstPublishedDisplay</MudText>
                                         }
                                         @if (!string.IsNullOrEmpty(w.SeriesName))
                                         {
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                                 @(w.SeriesType == BookTracker.Data.Models.SeriesType.Collection ? "Collection" : "Series"): @w.SeriesName
                                             </MudText>
                                         }
@@ -168,7 +168,7 @@
                                     @if (w.InBooks.Count > 0)
                                     {
                                         <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-1">
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="align-self-center">In:</MudText>
+                                            <MudText Typo="Typo.caption" Class="align-self-center mud-text-secondary">In:</MudText>
                                             @foreach (var b in w.InBooks)
                                             {
                                                 <MudLink Href="@($"/books/{b.Id}")" Typo="Typo.caption">@b.Title</MudLink>
@@ -186,7 +186,7 @@
         {
             @if (VM.Detail.Books.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">No books recorded for this author.</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">No books recorded for this author.</MudText>
             }
             else
             {
@@ -206,7 +206,7 @@
                                     }
                                     <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0;">
                                         <MudText Typo="Typo.body1" Style="word-break: break-word;">@b.Title</MudText>
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                             @b.EditionCount edition@(b.EditionCount == 1 ? "" : "s") · @b.CopyCount cop@(b.CopyCount == 1 ? "y" : "ies")
                                         </MudText>
                                     </MudStack>
