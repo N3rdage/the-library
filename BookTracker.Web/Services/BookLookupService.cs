@@ -79,16 +79,168 @@ public partial class BookLookupService(
             return [];
         }
 
+        var effectiveHints = hints ?? new BookCandidateHints(t, a, null, null, null);
+        var catalogues = await Task.WhenAll(
+            AskCatalogueAsync(BookSearchCandidate.OpenLibrarySource, t, a, async () =>
+                await ExpandTopWorksAsync(await SearchWorksAsync(t, a, ct), effectiveHints, t, a, ct), ct),
+            AskCatalogueAsync(BookSearchCandidate.GoogleBooksSource, t, a, () => SearchGoogleBooksAsync(t, a, ct), ct),
+            AskCatalogueAsync(BookSearchCandidate.TroveSource, t, a, () => SearchTroveAsync(t, a, ct), ct));
+
+        return BookCandidateRanker.Rank(MergeWithoutDuplicates(catalogues), effectiveHints);
+    }
+
+    // One catalogue's part of a search. A failure (other than the caller
+    // cancelling) is logged and leaves that catalogue's share empty, so the
+    // others still show.
+    private async Task<IReadOnlyList<BookSearchCandidate>> AskCatalogueAsync(
+        string source, string title, string author,
+        Func<Task<IReadOnlyList<BookSearchCandidate>>> search, CancellationToken ct)
+    {
         try
         {
-            var works = await SearchWorksAsync(t, a, ct);
-            return await ExpandTopWorksAsync(works, hints ?? new BookCandidateHints(t, a, null, null, null), t, a, ct);
+            return await search();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Open Library title/author search failed for title={Title} author={Author}", t, a);
+            logger.LogWarning(ex, "{Source} title/author search failed for title={Title} author={Author}", source, title, author);
             return [];
         }
+    }
+
+    // The catalogues' candidates in the order given (Open Library first, so
+    // its copy of an edition, with the work key and editions link, is the one
+    // kept). An edition is a duplicate of an earlier one with the same ISBN,
+    // or of one from another catalogue with the same normalised title,
+    // publisher and year; within one catalogue those can be different
+    // printings (another format or edition statement), so both stay.
+    private static List<BookSearchCandidate> MergeWithoutDuplicates(
+        IReadOnlyList<IReadOnlyList<BookSearchCandidate>> catalogues)
+    {
+        var merged = new List<BookSearchCandidate>();
+        var seenIsbns = new HashSet<string>();
+        var editionSources = new Dictionary<string, string>();
+        foreach (var candidate in catalogues.SelectMany(c => c))
+        {
+            if (!candidate.IsEdition)
+            {
+                merged.Add(candidate);
+                continue;
+            }
+
+            var isbn = candidate.Isbn is { Length: > 0 } i ? i : null;
+            var editionKeys = EditionDuplicateKeys(candidate);
+            if (isbn is not null && seenIsbns.Contains(isbn)) continue;
+            if (editionKeys.Any(k => editionSources.TryGetValue(k, out var source) && source != candidate.Source)) continue;
+
+            if (isbn is not null) seenIsbns.Add(isbn);
+            foreach (var key in editionKeys) editionSources.TryAdd(key, candidate.Source);
+            merged.Add(candidate);
+        }
+        return merged;
+    }
+
+    private static List<string> EditionDuplicateKeys(BookSearchCandidate candidate)
+    {
+        var keys = new List<string>();
+        var title = NormaliseForDuplicates(candidate.Title);
+        if (title.Length > 0 && candidate.EarliestEditionYear is int year)
+        {
+            var publishers = candidate.Publishers is { Count: > 0 } p ? p.Select(NormaliseForDuplicates) : [""];
+            keys.AddRange(publishers.Select(publisher => $"edition:{title}|{publisher}|{year}"));
+        }
+        return keys;
+    }
+
+    private static string NormaliseForDuplicates(string? value) =>
+        new string((value ?? "").Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+    // One volumes request for up to ten printings, as edition candidates.
+    private async Task<IReadOnlyList<BookSearchCandidate>> SearchGoogleBooksAsync(string t, string a, CancellationToken ct)
+    {
+        var qParts = new List<string>();
+        // Quoted, so the field scope covers every word of the value, not
+        // just the first.
+        if (t.Length > 0) qParts.Add($"intitle:\"{t.Replace("\"", "")}\"");
+        if (a.Length > 0) qParts.Add($"inauthor:\"{a.Replace("\"", "")}\"");
+
+        var url = $"https://www.googleapis.com/books/v1/volumes?q={Uri.EscapeDataString(string.Join(" ", qParts))}&maxResults=10";
+        var doc = await http.GetFromJsonAsync<GoogleBooksResponse>(url, ct);
+        var candidates = new List<BookSearchCandidate>();
+        foreach (var item in doc?.Items ?? [])
+        {
+            var info = item.VolumeInfo;
+            var title = NullIfBlank(info?.Title);
+            if (info is null || title is null || string.IsNullOrWhiteSpace(item.Id)) continue;
+            if (info.PrintType is not null && !string.Equals(info.PrintType, "BOOK", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var isbn = info.IndustryIdentifiers?
+                .Where(i => i.Type is "ISBN_13" or "ISBN_10")
+                .OrderByDescending(i => i.Type)
+                .Select(i => FirstCleanIsbn([i.Identifier]))
+                .FirstOrDefault(i => i is not null);
+            var year = ParsePublishYear(info.PublishedDate);
+            var cover = info.ImageLinks?.Thumbnail ?? info.ImageLinks?.SmallThumbnail;
+            candidates.Add(new BookSearchCandidate(
+                WorkKey: "",
+                Title: title,
+                Author: info.Authors is { Count: > 0 } ? string.Join(", ", info.Authors) : null,
+                FirstPublishYear: null,
+                EditionCount: null,
+                CoverUrl: FirstAcceptableCoverUrl(BookSearchCandidate.GoogleBooksSource, isbn ?? item.Id, cover?.Replace("http://", "https://")),
+                OpenLibraryUrl: null,
+                Subtitle: NullIfBlank(info.Subtitle),
+                Publishers: DistinctPublishers(info.Publisher is null ? null : [info.Publisher]),
+                EarliestEditionYear: year,
+                LatestEditionYear: year,
+                EditionKey: $"gb:{item.Id}",
+                Isbn: isbn,
+                Source: BookSearchCandidate.GoogleBooksSource));
+        }
+        return candidates;
+    }
+
+    // One Trove work search for up to ten books, as edition candidates; no
+    // request is made without a key.
+    private async Task<IReadOnlyList<BookSearchCandidate>> SearchTroveAsync(string t, string a, CancellationToken ct)
+    {
+        var key = troveOptions.Value.ApiKey;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            logger.LogDebug("Trove skipped for title/author search — no API key configured");
+            return [];
+        }
+
+        var qParts = new List<string>();
+        if (t.Length > 0) qParts.Add($"title:\"{EscapeLuceneValue(t)}\"");
+        if (a.Length > 0) qParts.Add($"creator:\"{EscapeLuceneValue(a)}\"");
+        var q = Uri.EscapeDataString(string.Join(" AND ", qParts));
+        var url = $"https://api.trove.nla.gov.au/v3/result?q={q}&category=book&encoding=json&n=10&include=all&key={Uri.EscapeDataString(key)}";
+        var doc = await http.GetFromJsonAsync<TroveResponse>(url, ct);
+        var works = doc?.Category?
+            .FirstOrDefault(c => string.Equals(c.Code, "book", StringComparison.OrdinalIgnoreCase))?
+            .Records?.Work ?? [];
+
+        var candidates = new List<BookSearchCandidate>();
+        foreach (var work in works)
+        {
+            var title = NullIfBlank(work.Title);
+            if (title is null || string.IsNullOrWhiteSpace(work.Id)) continue;
+
+            var year = ParsePublishYear(work.Issued);
+            candidates.Add(new BookSearchCandidate(
+                WorkKey: "",
+                Title: title,
+                Author: TroveStringValues(work.Contributor).FirstOrDefault(),
+                FirstPublishYear: null,
+                EditionCount: null,
+                CoverUrl: null,
+                OpenLibraryUrl: null,
+                EarliestEditionYear: year,
+                LatestEditionYear: year,
+                EditionKey: $"trove:{work.Id}",
+                Source: BookSearchCandidate.TroveSource));
+        }
+        return candidates;
     }
 
     // One search.json request for up to ten works. Throws on a provider or
@@ -198,6 +350,7 @@ public partial class BookLookupService(
                     EditionCount = null,
                     CoverUrl = coverId > 0 ? $"https://covers.openlibrary.org/b/id/{coverId}-M.jpg" : work.CoverUrl,
                     EditionKey = entry.Key,
+                    Isbn = FirstCleanIsbn(entry.Isbn13) ?? FirstCleanIsbn(entry.Isbn10),
                     Format = NullIfBlank(entry.PhysicalFormat),
                     EditionStatement = statement,
                     EditionNumber = EditionStatementParser.ParseNumber(statement),
@@ -766,7 +919,7 @@ public partial class BookLookupService(
     }
 
     private sealed class GoogleBooksResponse { [JsonPropertyName("items")] public List<GoogleBooksItem>? Items { get; set; } }
-    private sealed class GoogleBooksItem { [JsonPropertyName("volumeInfo")] public GoogleVolumeInfo? VolumeInfo { get; set; } }
+    private sealed class GoogleBooksItem { [JsonPropertyName("id")] public string? Id { get; set; } [JsonPropertyName("volumeInfo")] public GoogleVolumeInfo? VolumeInfo { get; set; } }
     private sealed class GoogleVolumeInfo
     {
         [JsonPropertyName("title")] public string? Title { get; set; }
@@ -777,6 +930,13 @@ public partial class BookLookupService(
         [JsonPropertyName("publishedDate")] public string? PublishedDate { get; set; }
         [JsonPropertyName("description")] public string? Description { get; set; }
         [JsonPropertyName("imageLinks")] public GoogleImageLinks? ImageLinks { get; set; }
+        [JsonPropertyName("printType")] public string? PrintType { get; set; }
+        [JsonPropertyName("industryIdentifiers")] public List<GoogleIndustryIdentifier>? IndustryIdentifiers { get; set; }
+    }
+    private sealed class GoogleIndustryIdentifier
+    {
+        [JsonPropertyName("type")] public string? Type { get; set; }
+        [JsonPropertyName("identifier")] public string? Identifier { get; set; }
     }
     private sealed class GoogleImageLinks
     {
@@ -818,6 +978,7 @@ public partial class BookLookupService(
     private sealed class TroveWork
     {
         [JsonPropertyName("title")] public string? Title { get; set; }
+        [JsonPropertyName("id")] public string? Id { get; set; }
         [JsonPropertyName("issued")] public string? Issued { get; set; }
         // contributor / subject arrive as either a single string or an array;
         // JsonElement lets TroveStringValues normalise both shapes.

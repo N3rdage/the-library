@@ -54,6 +54,10 @@
                     See its editions on Open Library (opens a new tab)
                 </MudLink>
             }
+            else if (Candidate.Source != BookSearchCandidate.OpenLibrarySource)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-source">From @Candidate.Source</MudText>
+            }
         </MudStack>
         <MudButton Size="Size.Small"
                    Variant="Variant.Filled"

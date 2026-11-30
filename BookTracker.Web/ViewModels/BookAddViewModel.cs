@@ -550,7 +550,7 @@ public class BookAddViewModel(
             WorkInput.FirstPublishedDate = year.ToString();
         }
 
-        SearchMessage = $"Prefilled from Open Library. Fill in format, exact print date, and publisher from the book in hand.";
+        SearchMessage = $"Prefilled from {candidate.Source}. Fill in format, exact print date, and publisher from the book in hand.";
 
         SeriesSuggestion = await seriesMatch.FindMatchAsync(candidate.Title, candidate.Author);
         SeriesSuggestionDismissed = false;
@@ -708,7 +708,7 @@ public class BookAddViewModel(
     public async Task TakePhotoCandidateAsync(BookSearchCandidate candidate)
     {
         await ApplyCandidateAsync(candidate);
-        FinishPhotoMatch("Prefilled from Open Library.");
+        FinishPhotoMatch($"Prefilled from {candidate.Source}.");
     }
 
     /// <summary>"None of these": fills the form from what the photo said, keeping anything already typed.</summary>

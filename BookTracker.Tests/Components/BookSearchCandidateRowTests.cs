@@ -52,6 +52,24 @@ public class BookSearchCandidateRowTests : ComponentTestBase
     }
 
     [Fact]
+    public void Row_fromAnotherCatalogue_namesItsSourceInsteadOfAnOpenLibraryLink()
+    {
+        var candidate = Candidate() with { OpenLibraryUrl = null, EditionKey = "gb:abc", Source = "Google Books" };
+        var row = Render<BookSearchCandidateRow>(p => p.Add(x => x.Candidate, candidate));
+
+        Assert.Equal("From Google Books", row.Find("[data-test=candidate-source]").TextContent.Trim());
+        Assert.Empty(row.FindAll("a"));
+    }
+
+    [Fact]
+    public void Row_fromOpenLibrary_showsNoSourceCaption()
+    {
+        var row = Render<BookSearchCandidateRow>(p => p.Add(x => x.Candidate, Candidate()));
+
+        Assert.Empty(row.FindAll("[data-test=candidate-source]"));
+    }
+
+    [Fact]
     public void Row_withNothingAboutEditions_showsNoEditionOrPublisherLines()
     {
         var row = Render<BookSearchCandidateRow>(p => p.Add(x => x.Candidate, Candidate()));

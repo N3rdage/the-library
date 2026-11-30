@@ -632,7 +632,11 @@ public class BookLookupServiceTests
     [Fact]
     public async Task SearchEditionCandidatesAsync_FetchesEditionsOfOnlyTheTopThreeWorks()
     {
-        var handler = new FakeHandler { ["openlibrary.org/search.json"] = OkJson(SearchDocs(5)) };
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/search.json"] = OkJson(SearchDocs(5)),
+            ["googleapis.com/books/v1/volumes"] = OkJson("""{ "items": [] }"""),
+        };
         for (var i = 1; i <= 5; i++)
         {
             handler[$"/works/OL{i}W/editions.json?limit=50"] = OkJson($$"""{ "entries": [ { "key": "/books/OL{{i}}M", "title": "Mort", "publishers": ["Gollancz"] } ] }""");
@@ -640,7 +644,9 @@ public class BookLookupServiceTests
 
         var candidates = await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
 
-        Assert.Equal(1 + BookLookupService.EditionWorksCap, handler.Requests.Count);
+        Assert.Equal(1 + BookLookupService.EditionWorksCap, handler.Requests.Count(r => r.Contains("openlibrary.org")));
+        Assert.Single(handler.Requests, r => r.Contains("googleapis.com"));
+        Assert.DoesNotContain(handler.Requests, r => r.Contains("trove.nla.gov.au"));
         Assert.Equal(["/books/OL1M", "/books/OL2M", "/books/OL3M"], candidates.Where(c => c.IsEdition).Select(c => c.EditionKey));
         Assert.Equal(["/works/OL4W", "/works/OL5W"], candidates.Where(c => !c.IsEdition).Select(c => c.WorkKey));
         Assert.All(candidates.Take(3), c => Assert.True(c.IsEdition));
@@ -720,6 +726,160 @@ public class BookLookupServiceTests
 
         Assert.Equal(BookLookupService.EditionsPerWork, candidates.Count);
         Assert.Equal("/books/OL7M", candidates[0].EditionKey);
+    }
+
+    private const string OneOpenLibraryEdition = """
+        { "entries": [ { "key": "/books/OL9M", "title": "Mort", "publishers": ["Gollancz"], "publish_date": "1987", "isbn_13": ["9780575040878"] } ] }
+        """;
+
+    private const string GoogleVolumes = """
+        { "items": [
+          { "id": "gbDup", "volumeInfo": { "title": "Mort", "authors": ["Terry Pratchett"], "publisher": "Other House", "publishedDate": "1987-10-01",
+              "printType": "BOOK", "industryIdentifiers": [ { "type": "ISBN_10", "identifier": "0575040874" }, { "type": "ISBN_13", "identifier": "978-0575040878" } ] } },
+          { "id": "gbDupTitle", "volumeInfo": { "title": "MORT!", "publisher": "GOLLANCZ", "publishedDate": "1987", "printType": "BOOK" } },
+          { "id": "gbNew", "volumeInfo": { "title": "Mort", "subtitle": "A Novel", "authors": ["Terry Pratchett"], "publisher": "Corgi", "publishedDate": "1988",
+              "printType": "BOOK", "imageLinks": { "thumbnail": "http://books.google.com/c.jpg" },
+              "industryIdentifiers": [ { "type": "ISBN_13", "identifier": "9780552131063" } ] } },
+          { "id": "gbMagazine", "volumeInfo": { "title": "Mort", "printType": "MAGAZINE" } }
+        ] }
+        """;
+
+    private const string TroveWorks = """
+        { "category": [ { "code": "book", "records": { "total": 2, "work": [
+          { "id": "123", "title": "Mort", "contributor": ["Pratchett, Terry"], "issued": "1989" },
+          { "title": "No id" }
+        ] } } ] }
+        """;
+
+    private static FakeHandler ThreeCatalogues() => new()
+    {
+        ["openlibrary.org/search.json"] = OkJson(SearchDocs(1)),
+        ["/works/OL1W/editions.json"] = OkJson(OneOpenLibraryEdition),
+        ["googleapis.com/books/v1/volumes"] = OkJson(GoogleVolumes),
+        ["trove.nla.gov.au"] = OkJson(TroveWorks),
+    };
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_MergesTheThreeCataloguesAndNamesTheirSources()
+    {
+        var handler = ThreeCatalogues();
+
+        var candidates = await CreateService(handler, troveKey: "key").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Equal(["Google Books", "Open Library", "Trove"], candidates.Select(c => c.Source).Distinct().Order());
+        var google = Assert.Single(candidates, c => c.Source == "Google Books");
+        Assert.Equal("gb:gbNew", google.EditionKey);
+        Assert.True(google.IsEdition);
+        Assert.Equal("", google.WorkKey);
+        Assert.Null(google.OpenLibraryUrl);
+        Assert.Equal("A Novel", google.Subtitle);
+        Assert.Equal(new[] { "Corgi" }, google.Publishers);
+        Assert.Equal(1988, google.EarliestEditionYear);
+        Assert.Equal("9780552131063", google.Isbn);
+        Assert.Equal("https://books.google.com/c.jpg", google.CoverUrl);
+        var trove = Assert.Single(candidates, c => c.Source == "Trove");
+        Assert.Equal("trove:123", trove.EditionKey);
+        Assert.Equal("Pratchett, Terry", trove.Author);
+        Assert.Equal(1989, trove.EarliestEditionYear);
+        Assert.Equal("/books/OL9M", Assert.Single(candidates, c => c.Source == "Open Library").EditionKey);
+        Assert.Equal(3, candidates.Count);
+        Assert.Contains(handler.Requests, r => Uri.UnescapeDataString(r).Contains("q=intitle:\"Mort\" inauthor:\"Pratchett\"&maxResults=10"));
+        Assert.Contains(handler.Requests, r => Uri.UnescapeDataString(r).Contains("title:\"Mort\" AND creator:\"Pratchett\""));
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_DropsDuplicatesByIsbnAndByTitlePublisherYear_KeepingOpenLibrarys()
+    {
+        var candidates = await CreateService(ThreeCatalogues(), troveKey: "").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.DoesNotContain(candidates, c => c.EditionKey is "gb:gbDup" or "gb:gbDupTitle");
+        Assert.Contains(candidates, c => c.EditionKey == "/books/OL9M" && c.Source == "Open Library");
+        Assert.Contains(candidates, c => c.EditionKey == "gb:gbNew");
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_KeepsTwoOpenLibraryPrintingsWithTheSameTitlePublisherAndYear()
+    {
+        var handler = ThreeCatalogues();
+        handler["/works/OL1W/editions.json"] = OkJson("""
+            { "entries": [
+              { "key": "/books/OL9M", "title": "Mort", "publishers": ["Gollancz"], "publish_date": "1987", "physical_format": "Hardcover" },
+              { "key": "/books/OL10M", "title": "Mort", "publishers": ["Gollancz"], "publish_date": "1987", "physical_format": "Paperback" }
+            ] }
+            """);
+
+        var candidates = await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Contains(candidates, c => c.EditionKey == "/books/OL9M");
+        Assert.Contains(candidates, c => c.EditionKey == "/books/OL10M");
+        Assert.DoesNotContain(candidates, c => c.EditionKey == "gb:gbDupTitle");
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_ScopesEveryWordOfATwoWordTitleAndAuthorInTheGoogleBooksQuery()
+    {
+        var handler = ThreeCatalogues();
+
+        await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Small Gods", "Terry Pratchett", null, CancellationToken.None);
+
+        var google = Assert.Single(handler.Requests, r => r.Contains("googleapis.com"));
+        Assert.Contains("q=intitle:\"Small Gods\" inauthor:\"Terry Pratchett\"&maxResults=10", Uri.UnescapeDataString(google));
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_WithoutATroveKey_DoesNotAskTrove()
+    {
+        var handler = ThreeCatalogues();
+
+        var candidates = await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.DoesNotContain(handler.Requests, r => r.Contains("trove.nla.gov.au"));
+        Assert.DoesNotContain(candidates, c => c.Source == "Trove");
+    }
+
+    [Theory]
+    [InlineData("openlibrary.org/search.json", "Google Books", "Trove")]
+    [InlineData("googleapis.com/books/v1/volumes", "Open Library", "Trove")]
+    [InlineData("trove.nla.gov.au", "Open Library", "Google Books")]
+    public async Task SearchEditionCandidatesAsync_ACatalogueReturningAnErrorLeavesTheOthers(string failing, string other1, string other2)
+    {
+        var handler = ThreeCatalogues();
+        handler[failing] = new HttpResponseMessage(HttpStatusCode.InternalServerError);
+
+        var candidates = await CreateService(handler, troveKey: "key").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Equal(new[] { other1, other2 }.Order(), candidates.Select(c => c.Source).Distinct().Order());
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_ACatalogueThrowingAtTheTransportLeavesTheOthers()
+    {
+        var handler = ThreeCatalogues();
+        handler.ThrowsFor = ("googleapis.com", new HttpRequestException("connection reset"));
+
+        var candidates = await CreateService(handler, troveKey: "key").SearchEditionCandidatesAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Equal(["Open Library", "Trove"], candidates.Select(c => c.Source).Distinct().Order());
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_TheCallersCancellationStillPropagates()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateService(ThreeCatalogues(), troveKey: "key").SearchEditionCandidatesAsync("Mort", "Pratchett", null, cts.Token));
+    }
+
+    [Fact]
+    public async Task SearchByTitleAuthorAsync_NeverAsksGoogleBooksOrTrove()
+    {
+        var handler = ThreeCatalogues();
+
+        await CreateService(handler, troveKey: "key").SearchByTitleAuthorAsync("Mort", "Pratchett", CancellationToken.None);
+
+        Assert.Single(handler.Requests);
     }
 
     [Theory]
@@ -884,6 +1044,9 @@ public class BookLookupServiceTests
         // connection would, rather than with a status code.
         public Exception? Throws { get; init; }
 
+        // Makes only the requests whose URL contains the substring fail.
+        public (string UrlSubstring, Exception Exception)? ThrowsFor { get; set; }
+
         public HttpResponseMessage this[string urlSubstring]
         {
             set => _routes[urlSubstring] = value;
@@ -894,6 +1057,7 @@ public class BookLookupServiceTests
             var url = request.RequestUri?.ToString() ?? "";
             lock (Requests) Requests.Add(url);
             if (Throws is not null) throw Throws;
+            if (ThrowsFor is { } failing && url.Contains(failing.UrlSubstring, StringComparison.OrdinalIgnoreCase)) throw failing.Exception;
             foreach (var (substring, response) in _routes)
             {
                 if (url.Contains(substring, StringComparison.OrdinalIgnoreCase))
