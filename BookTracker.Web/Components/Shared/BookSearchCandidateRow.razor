@@ -1,0 +1,94 @@
+@using BookTracker.Web.Services
+
+@* One title/author search candidate on Add book, shown the same way in the search
+   panel and the photo match list: enough about the work's editions to tell
+   look-alikes apart before taking one, and its Open Library page for a closer look. *@
+<MudPaper Outlined="true" Class="pa-2" data-test="search-candidate">
+    <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
+        @if (!string.IsNullOrEmpty(Candidate.CoverUrl))
+        {
+            <MudImage Src="@Candidate.CoverUrl"
+                      Alt=""
+                      loading="lazy"
+                      decoding="async"
+                      Style="width: 48px; height: 72px; object-fit: cover; flex-shrink: 0;" />
+        }
+        else
+        {
+            <div style="width: 48px; height: 72px; background: #eee; flex-shrink: 0;"></div>
+        }
+        <MudStack Spacing="0" Class="flex-grow-1" Style="min-width: 0; overflow-wrap: anywhere;">
+            <MudText Typo="Typo.subtitle1" Style="font-weight: 600;">@Candidate.Title</MudText>
+            @if (!string.IsNullOrEmpty(Candidate.Subtitle))
+            {
+                <MudText Typo="Typo.body2" data-test="candidate-subtitle">@Candidate.Subtitle</MudText>
+            }
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                @Candidate.Author
+                @if (Candidate.FirstPublishYear.HasValue)
+                {
+                    <span> &middot; first published @Candidate.FirstPublishYear</span>
+                }
+            </MudText>
+            @if (EditionsLine(Candidate) is { } editions)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-editions">@editions</MudText>
+            }
+            @if (PublishersLine(Candidate.Publishers) is { } publishers)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary" data-test="candidate-publishers">@publishers</MudText>
+            }
+            @if (!string.IsNullOrEmpty(Candidate.OpenLibraryUrl))
+            {
+                <MudLink Href="@Candidate.OpenLibraryUrl" Target="_blank" rel="noopener" Typo="Typo.caption">
+                    See its editions on Open Library (opens a new tab)
+                </MudLink>
+            }
+        </MudStack>
+        <MudButton Size="Size.Small"
+                   Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   Style="flex-shrink: 0;"
+                   OnClick="OnUse">
+            Use this
+        </MudButton>
+    </MudStack>
+</MudPaper>
+
+@code {
+    /// <summary>How many publishers are named before the rest are counted.</summary>
+    public const int PublishersShown = 3;
+
+    [Parameter, EditorRequired] public BookSearchCandidate Candidate { get; set; } = default!;
+
+    [Parameter] public EventCallback OnUse { get; set; }
+
+    /// <summary>"12 editions, 1965 to 2010"; null when the search said nothing about editions.</summary>
+    public static string? EditionsLine(BookSearchCandidate candidate)
+    {
+        var count = candidate.EditionCount is int n && n > 0 ? $"{n} edition{(n == 1 ? "" : "s")}" : null;
+        var span = (candidate.EarliestEditionYear, candidate.LatestEditionYear) switch
+        {
+            (int from, int to) when from != to => $"{from} to {to}",
+            (int year, _) => year.ToString(),
+            (_, int year) => year.ToString(),
+            _ => null,
+        };
+        return (count, span) switch
+        {
+            (not null, not null) => $"{count}, {span}",
+            (not null, null) => count,
+            (null, not null) => $"Published {span}",
+            _ => null,
+        };
+    }
+
+    /// <summary>The first few publishers and a count of the rest; null when none are listed.</summary>
+    public static string? PublishersLine(IReadOnlyList<string>? publishers)
+    {
+        if (publishers is not { Count: > 0 }) return null;
+        var named = string.Join(", ", publishers.Take(PublishersShown));
+        var rest = publishers.Count - PublishersShown;
+        return rest > 0 ? $"{named} and {rest} more" : named;
+    }
+}

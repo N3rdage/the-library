@@ -78,7 +78,10 @@ public partial class BookLookupService(
                 // payload (Open Library's default includes hundreds of fields
                 // per row).
                 "limit=10",
-                "fields=key,title,author_name,first_publish_year,edition_count,cover_i",
+                // subtitle, publisher and publish_year describe the work's
+                // editions, so look-alike candidates can be told apart
+                // without a request per candidate.
+                "fields=key,title,subtitle,author_name,first_publish_year,edition_count,cover_i,publisher,publish_year",
             };
 
             var url = $"https://openlibrary.org/search.json?{string.Join("&", query)}";
@@ -94,7 +97,11 @@ public partial class BookLookupService(
                     FirstPublishYear: d.FirstPublishYear,
                     EditionCount: d.EditionCount,
                     CoverUrl: d.CoverId is int id ? $"https://covers.openlibrary.org/b/id/{id}-M.jpg" : null,
-                    OpenLibraryUrl: string.IsNullOrEmpty(d.Key) ? null : $"https://openlibrary.org{d.Key}/editions"))
+                    OpenLibraryUrl: string.IsNullOrEmpty(d.Key) ? null : $"https://openlibrary.org{d.Key}/editions",
+                    Subtitle: string.IsNullOrWhiteSpace(d.Subtitle) ? null : d.Subtitle.Trim(),
+                    Publishers: DistinctPublishers(d.Publisher),
+                    EarliestEditionYear: d.PublishYear is { Count: > 0 } years ? years.Min() : null,
+                    LatestEditionYear: d.PublishYear is { Count: > 0 } latest ? latest.Max() : null))
                 .ToList();
         }
         catch (Exception ex)
@@ -103,6 +110,17 @@ public partial class BookLookupService(
             return [];
         }
     }
+
+    // Open Library lists a publisher once per spelling it has seen, so the
+    // same house can appear with different case or stray spaces.
+    private static IReadOnlyList<string> DistinctPublishers(List<string>? publishers) =>
+        publishers is null
+            ? []
+            : publishers
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(p => p.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
     public async Task<IReadOnlyList<OnlineAuthorWork>> GetAuthorWorksAsync(string author, CancellationToken ct)
     {
@@ -651,6 +669,9 @@ public partial class BookLookupService(
         [JsonPropertyName("first_publish_year")] public int? FirstPublishYear { get; set; }
         [JsonPropertyName("edition_count")] public int? EditionCount { get; set; }
         [JsonPropertyName("cover_i")] public int? CoverId { get; set; }
+        [JsonPropertyName("subtitle")] public string? Subtitle { get; set; }
+        [JsonPropertyName("publisher")] public List<string>? Publisher { get; set; }
+        [JsonPropertyName("publish_year")] public List<int>? PublishYear { get; set; }
     }
 
     private sealed class TroveResponse
