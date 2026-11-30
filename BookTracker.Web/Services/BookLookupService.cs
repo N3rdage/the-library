@@ -49,7 +49,7 @@ public partial class BookLookupService(
     }
 
     public async Task<IReadOnlyList<BookSearchCandidate>> SearchByTitleAuthorAsync(
-        string? title, string? author, CancellationToken ct, BookCandidateHints? hints = null)
+        string? title, string? author, CancellationToken ct)
     {
         var t = title?.Trim() ?? "";
         var a = author?.Trim() ?? "";
@@ -60,57 +60,28 @@ public partial class BookLookupService(
 
         try
         {
-            // Build a Lucene field-scoped query through the `q=` parameter.
-            // The simpler `title=`/`author=` URL parameters do loose
-            // word-by-word matching — `author=Martin Grant` matches any
-            // document with "Martin" OR "Grant" in the author field, so
-            // searching for an author called "Martin Grant" surfaces a
-            // flood of unrelated authors with either name. The `q=`
-            // parameter accepts Lucene syntax including `field:"phrase"`
-            // for phrase matching, which is what users actually want
-            // when typing a person's name. Caveat: single-word phrases
-            // still behave like substring matches against the field
-            // (e.g. `author:"Grant"` matches "Hugh Grant" AND "Martin
-            // Grant") — phrase only constrains positional order, not
-            // word boundaries.
-            var qParts = new List<string>();
-            if (t.Length > 0) qParts.Add($"title:\"{EscapeLuceneValue(t)}\"");
-            if (a.Length > 0) qParts.Add($"author:\"{EscapeLuceneValue(a)}\"");
-            var q = string.Join(" AND ", qParts);
+            return await SearchWorksAsync(t, a, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Open Library title/author search failed for title={Title} author={Author}", t, a);
+            return [];
+        }
+    }
 
-            var query = new List<string>
-            {
-                $"q={Uri.EscapeDataString(q)}",
-                // limit=10 keeps the UI manageable; fields= trims the response
-                // payload (Open Library's default includes hundreds of fields
-                // per row).
-                "limit=10",
-                // subtitle, publisher and publish_year describe the work's
-                // editions, so look-alike candidates can be told apart
-                // without a request per candidate.
-                "fields=key,title,subtitle,author_name,first_publish_year,edition_count,cover_i,publisher,publish_year",
-            };
+    public async Task<IReadOnlyList<BookSearchCandidate>> SearchEditionCandidatesAsync(
+        string? title, string? author, BookCandidateHints? hints, CancellationToken ct)
+    {
+        var t = title?.Trim() ?? "";
+        var a = author?.Trim() ?? "";
+        if (t.Length == 0 && a.Length == 0)
+        {
+            return [];
+        }
 
-            var url = $"https://openlibrary.org/search.json?{string.Join("&", query)}";
-            var doc = await http.GetFromJsonAsync<OpenLibrarySearchResponse>(url, ct);
-            if (doc?.Docs is null) return [];
-
-            var works = doc.Docs
-                .Where(d => !string.IsNullOrWhiteSpace(d.Title))
-                .Select(d => new BookSearchCandidate(
-                    WorkKey: d.Key ?? "",
-                    Title: d.Title,
-                    Author: d.AuthorName is { Count: > 0 } ? string.Join(", ", d.AuthorName) : null,
-                    FirstPublishYear: d.FirstPublishYear,
-                    EditionCount: d.EditionCount,
-                    CoverUrl: d.CoverId is int id ? $"https://covers.openlibrary.org/b/id/{id}-M.jpg" : null,
-                    OpenLibraryUrl: string.IsNullOrEmpty(d.Key) ? null : $"https://openlibrary.org{d.Key}/editions",
-                    Subtitle: string.IsNullOrWhiteSpace(d.Subtitle) ? null : d.Subtitle.Trim(),
-                    Publishers: DistinctPublishers(d.Publisher),
-                    EarliestEditionYear: d.PublishYear is { Count: > 0 } years ? years.Min() : null,
-                    LatestEditionYear: d.PublishYear is { Count: > 0 } latest ? latest.Max() : null))
-                .ToList();
-
+        try
+        {
+            var works = await SearchWorksAsync(t, a, ct);
             return await ExpandTopWorksAsync(works, hints ?? new BookCandidateHints(t, a, null, null, null), t, a, ct);
         }
         catch (Exception ex)
@@ -118,6 +89,62 @@ public partial class BookLookupService(
             logger.LogWarning(ex, "Open Library title/author search failed for title={Title} author={Author}", t, a);
             return [];
         }
+    }
+
+    // One search.json request for up to ten works. Throws on a provider or
+    // transport failure so each caller can log it and fall back.
+    private async Task<List<BookSearchCandidate>> SearchWorksAsync(string t, string a, CancellationToken ct)
+    {
+        // Build a Lucene field-scoped query through the `q=` parameter.
+        // The simpler `title=`/`author=` URL parameters do loose
+        // word-by-word matching — `author=Martin Grant` matches any
+        // document with "Martin" OR "Grant" in the author field, so
+        // searching for an author called "Martin Grant" surfaces a
+        // flood of unrelated authors with either name. The `q=`
+        // parameter accepts Lucene syntax including `field:"phrase"`
+        // for phrase matching, which is what users actually want
+        // when typing a person's name. Caveat: single-word phrases
+        // still behave like substring matches against the field
+        // (e.g. `author:"Grant"` matches "Hugh Grant" AND "Martin
+        // Grant") — phrase only constrains positional order, not
+        // word boundaries.
+        var qParts = new List<string>();
+        if (t.Length > 0) qParts.Add($"title:\"{EscapeLuceneValue(t)}\"");
+        if (a.Length > 0) qParts.Add($"author:\"{EscapeLuceneValue(a)}\"");
+        var q = string.Join(" AND ", qParts);
+
+        var query = new List<string>
+        {
+            $"q={Uri.EscapeDataString(q)}",
+            // limit=10 keeps the UI manageable; fields= trims the response
+            // payload (Open Library's default includes hundreds of fields
+            // per row).
+            "limit=10",
+            // subtitle, publisher and publish_year describe the work's
+            // editions, so look-alike candidates can be told apart
+            // without a request per candidate.
+            "fields=key,title,subtitle,author_name,first_publish_year,edition_count,cover_i,publisher,publish_year",
+        };
+
+        var url = $"https://openlibrary.org/search.json?{string.Join("&", query)}";
+        var doc = await http.GetFromJsonAsync<OpenLibrarySearchResponse>(url, ct);
+        if (doc?.Docs is null) return [];
+
+        return doc.Docs
+            .Where(d => !string.IsNullOrWhiteSpace(d.Title))
+            .Select(d => new BookSearchCandidate(
+                WorkKey: d.Key ?? "",
+                Title: d.Title,
+                Author: d.AuthorName is { Count: > 0 } ? string.Join(", ", d.AuthorName) : null,
+                FirstPublishYear: d.FirstPublishYear,
+                EditionCount: d.EditionCount,
+                CoverUrl: d.CoverId is int id ? $"https://covers.openlibrary.org/b/id/{id}-M.jpg" : null,
+                OpenLibraryUrl: string.IsNullOrEmpty(d.Key) ? null : $"https://openlibrary.org{d.Key}/editions",
+                Subtitle: string.IsNullOrWhiteSpace(d.Subtitle) ? null : d.Subtitle.Trim(),
+                Publishers: DistinctPublishers(d.Publisher),
+                EarliestEditionYear: d.PublishYear is { Count: > 0 } years ? years.Min() : null,
+                LatestEditionYear: d.PublishYear is { Count: > 0 } latest ? latest.Max() : null))
+            .ToList();
     }
 
     // Turns the best fitting works into their edition candidates, since a work

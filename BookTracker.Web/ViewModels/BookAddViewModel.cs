@@ -521,7 +521,7 @@ public class BookAddViewModel(
         Searching = true;
         try
         {
-            SearchCandidates = await lookup.SearchByTitleAuthorAsync(t, a, CancellationToken.None);
+            SearchCandidates = await lookup.SearchEditionCandidatesAsync(t, a, hints: null, CancellationToken.None);
             if (SearchCandidates.Count == 0)
             {
                 SearchMessage = "No matches found. Try different keywords or fill the form manually.";
@@ -689,7 +689,7 @@ public class BookAddViewModel(
         {
             var hints = new BookCandidateHints(
                 title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber));
-            var results = await lookup.SearchByTitleAuthorAsync(title, author, CancellationToken.None, hints);
+            var results = await lookup.SearchEditionCandidatesAsync(title, author, hints, CancellationToken.None);
             PhotoCandidates = BookCandidateRanker.Rank(results, hints);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

@@ -57,7 +57,7 @@ public class WishlistViewModelTests
         // Non-ISBN-shaped query routes to SearchByTitleAuthorAsync —
         // up to 10 candidates. ISBNs come back empty (BookSearchCandidate
         // is work-level; ISBN-less wishlist entries are still valid).
-        _lookup.SearchByTitleAuthorAsync("Foundation", null, Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
+        _lookup.SearchByTitleAuthorAsync("Foundation", null, Arg.Any<CancellationToken>())
             .Returns([
                 new BookSearchCandidate(
                     WorkKey: "/works/OL1W",
@@ -216,7 +216,7 @@ public class WishlistViewModelTests
         // with "Martin" / "Grant" in the title under the simple query
         // because the wrapper put everything in the title field. With
         // the advanced expander the author field is scoped on its own.
-        _lookup.SearchByTitleAuthorAsync("mutant", "Martin Grant", Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
+        _lookup.SearchByTitleAuthorAsync("mutant", "Martin Grant", Arg.Any<CancellationToken>())
             .Returns([
                 new BookSearchCandidate(
                     WorkKey: "/works/OL1W",
@@ -240,7 +240,7 @@ public class WishlistViewModelTests
     [Fact]
     public async Task SearchAdvancedAsync_AuthorOnly_PassesNullForTitle()
     {
-        _lookup.SearchByTitleAuthorAsync(null, "Martin Grant", Arg.Any<CancellationToken>(), Arg.Any<BookCandidateHints?>())
+        _lookup.SearchByTitleAuthorAsync(null, "Martin Grant", Arg.Any<CancellationToken>())
             .Returns([
                 new BookSearchCandidate(
                     WorkKey: "/works/OL1W",
