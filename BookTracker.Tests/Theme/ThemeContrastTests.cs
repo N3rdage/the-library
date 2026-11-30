@@ -22,12 +22,14 @@ public class ThemeContrastTests
         { "TextPrimary on Surface", Text },
         { "TextSecondary on Background", Text },
         { "TextSecondary on Surface", Text },
+        // Also the :focus-visible ring on the navbar in site.css (parchment on espresso).
         { "AppbarText on AppbarBackground", Text },
         { "DrawerText on DrawerBackground", Text },
         { "PrimaryContrastText on Primary", Text },
         { "TertiaryContrastText on Tertiary", Text },
         { "DrawerIcon on DrawerBackground", Icon },
         // Primary as text (text buttons, links, icons) across most pages; checked on both page and card surfaces.
+        // Also the :focus-visible ring in site.css (oxblood on parchment).
         { "Primary on Background", Text },
         { "Primary on Surface", Text },
         // Status colours as text: Books/Detail.razor (Error), Shared/NotesEditor.razor (Success),

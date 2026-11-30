@@ -50,8 +50,26 @@ html {
   outline: none;
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
+/* Keyboard focus ring: 2px oxblood (#6B2737, the theme Primary) outline, ~9.4:1 on the parchment page.
+   :focus-visible only, so a mouse click shows no ring. */
+:focus-visible {
+  outline: 2px solid #6B2737;
+  outline-offset: 2px;
+}
+
+/* On the espresso navbar the ring is parchment (#F2EADB, the theme AppbarText; held against
+   AppbarBackground by ThemeContrastTests) because oxblood on espresso fails 3:1. */
+.navbar-themed :focus-visible {
+  outline-color: #F2EADB;
+}
+
+/* The outline is the only focus indicator: drop Bootstrap's blue box-shadow glow. */
+.btn:focus, .btn:focus-visible, .btn:active:focus, .btn:active:focus-visible,
+.btn-check:focus + .btn, .btn-check:focus-visible + .btn, .btn-check:checked:focus-visible + .btn,
+.btn-link.nav-link:focus, .nav-link:focus, .nav-link:focus-visible,
+.form-control:focus, .form-select:focus, .form-check-input:focus,
+.btn-close:focus {
+  box-shadow: none;
 }
 
 html {
