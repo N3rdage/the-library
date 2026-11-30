@@ -1,19 +1,22 @@
 using System.Text;
+using BookTracker.Data.Models;
 
 namespace BookTracker.Web.Services;
 
 /// <summary>What a photo of a book said, reduced to the fields that help order search candidates.</summary>
-public sealed record BookCandidateHints(string? Title, string? Author, string? Publisher, int? Year, int? EditionNumber);
+public sealed record BookCandidateHints(
+    string? Title, string? Author, string? Publisher, int? Year, int? EditionNumber, BookFormat? Format = null);
 
 /// <summary>
 /// Orders title/author search candidates by how well each fits what a photo said.
 /// The order is by tiers, best first, each tier deciding only among candidates the
-/// tiers above leave tied: title and author fit, then publisher, then year closeness
-/// (narrower span of editions first within equal distance). Tiers rather than a
+/// tiers above leave tied: title and author fit, then publisher, then year closeness,
+/// then edition number, then format, then the narrower span of editions. A hint or a
+/// candidate value that is missing is neutral in its tier. Tiers rather than a
 /// weighted sum, so a flap naming a publisher and 1963 puts the 1963 house edition
 /// ahead of the 1970s and 80s printings Open Library lists first, while a wrong
 /// title from the right publisher never beats the right title. Ties keep the input
-/// order. Edition number and format join the tiers when candidates carry them.
+/// order.
 /// </summary>
 public static class BookCandidateRanker
 {
@@ -24,14 +27,22 @@ public static class BookCandidateRanker
         IReadOnlyList<BookSearchCandidate> candidates, BookCandidateHints hints)
     {
         var title = Normalise(hints.Title);
-        var author = Normalise(hints.Author);
+        var author = Normalise(AuthorForMatching(hints.Author));
         var publisher = PublisherTokens(hints.Publisher);
 
         return candidates
-            .Select(c => (Candidate: c, Fit: Fit(c, title, author), Publisher: PublisherMatches(c, publisher), Year: YearFit(c, hints.Year)))
+            .Select(c => (
+                Candidate: c,
+                Fit: Fit(c, title, author),
+                Publisher: PublisherMatches(c, publisher),
+                Year: YearFit(c, hints.Year),
+                Number: hints.EditionNumber is { } n && c.EditionNumber == n ? 1 : 0,
+                Format: hints.Format is { } f && BookFormatNormalizer.Normalize(c.Format, null) == f ? 1 : 0))
             .OrderByDescending(x => x.Fit)
             .ThenByDescending(x => x.Publisher)
             .ThenBy(x => x.Year.Distance)
+            .ThenByDescending(x => x.Number)
+            .ThenByDescending(x => x.Format)
             .ThenBy(x => x.Year.Width)
             .Select(x => x.Candidate)
             .ToList();
@@ -44,12 +55,26 @@ public static class BookCandidateRanker
         if (title.Length > 0 && candidateTitle.Length > 0)
         {
             if (candidateTitle == title) score += 2;
-            else if (candidateTitle.Contains(title) || title.Contains(candidateTitle)) score += 1;
+            else if (ContainsWords(candidateTitle, title) || ContainsWords(title, candidateTitle)) score += 1;
         }
 
         if (author.Length > 0 && AuthorMatches(c.Author, author)) score += 1;
         return score;
     }
+
+    // A name written "Surname, Firstname" is matched as "Firstname Surname".
+    private static string? AuthorForMatching(string? author)
+    {
+        var parts = author?.Split(',');
+        return parts is { Length: 2 } && parts.All(p => !string.IsNullOrWhiteSpace(p))
+            ? $"{parts[1].Trim()} {parts[0].Trim()}"
+            : author;
+    }
+
+    // True when the words of inner are a contiguous run of whole words in outer, so
+    // "it" is not found in "little women".
+    private static bool ContainsWords(string outer, string inner) =>
+        $" {outer} ".Contains($" {inner} ", StringComparison.Ordinal);
 
     private static bool AuthorMatches(string? candidateAuthors, string author)
     {

@@ -6,12 +6,19 @@ public interface IBookLookupService
 {
     Task<BookLookupResult?> LookupByIsbnAsync(string isbn, CancellationToken ct);
 
-    // Used for pre-ISBN books (pre-1974). Returns up to ~10 work-level
-    // candidates from Open Library so the user can pick the right title
-    // visually. Title and author are both optional but at least one must
-    // be non-empty.
+    // Up to ~10 work-level candidates from Open Library in one request, for
+    // callers that need a work (the wishlist search, the cover tidy-up).
+    // Title and author are both optional but at least one must be non-empty.
     Task<IReadOnlyList<BookSearchCandidate>> SearchByTitleAuthorAsync(
         string? title, string? author, CancellationToken ct);
+
+    // Add book's search, for pre-ISBN books (pre-1974) where the printing
+    // matters: the editions of the best fitting few works, then the remaining
+    // works, in at most 1 + BookLookupService.EditionWorksCap requests. Hints
+    // (what a photo said) choose which editions of each work are kept;
+    // without them the query's title and author do.
+    Task<IReadOnlyList<BookSearchCandidate>> SearchEditionCandidatesAsync(
+        string? title, string? author, BookCandidateHints? hints, CancellationToken ct);
 
     // Bookshelf's "Missing only": up to 100 of an author's works from Open
     // Library, most editions first. OwnedBookId is always null here; the
