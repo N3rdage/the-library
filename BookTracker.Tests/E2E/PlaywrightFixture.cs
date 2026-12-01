@@ -30,6 +30,23 @@ public class PlaywrightFixture : IAsyncLifetime
     private WebApplication? _app;
     private IPlaywright? _playwright;
 
+    /// <summary>
+    /// The command line the browser tests host the app with. Port 0 lets the OS pick the port.
+    /// Interactive pages need _framework/blazor.web.js, and two arguments get it served:
+    /// <list type="bullet">
+    /// <item>The application name is the web app's. Under <c>dotnet test</c> the default name is the
+    /// test runner's entry assembly (testhost), and MapStaticAssets looks for a manifest named after
+    /// the application, so without it the host maps no static assets at all. The test output holds
+    /// BookTracker.Web.staticwebassets.endpoints.json, copied there by the project reference.</item>
+    /// <item>The environment is Development. The test output has no published wwwroot, so the files
+    /// themselves are found only through the static web assets runtime manifest, which the host
+    /// reads in Development only. Development also drops the exception handler and HSTS and loads
+    /// appsettings.Development.json when one is present; the fixtures set the connection string and
+    /// their other settings through environment variables, which override that file.</item>
+    /// </list>
+    /// </summary>
+    public static readonly string[] HostArgs = ["--urls", "http://127.0.0.1:0", "--applicationName", "BookTracker.Web", "--environment", "Development"];
+
     public IBrowser Browser { get; private set; } = null!;
     public string BaseUrl { get; private set; } = null!;
 
@@ -42,9 +59,7 @@ public class PlaywrightFixture : IAsyncLifetime
             "ConnectionStrings__DefaultConnection",
             SqlServerContainer.ConnectionString);
 
-        // --urls passes through to Kestrel via WebApplicationBuilder's
-        // command-line config provider. Port 0 = OS-assigned random.
-        _app = ProgramSetup.Build(["--urls", "http://127.0.0.1:0"]);
+        _app = ProgramSetup.Build(HostArgs);
 
         // Skip ProgramSetup.RunMigrationsAsync — the Testcontainer DB
         // already has the schema applied via SqlServerContainer's
