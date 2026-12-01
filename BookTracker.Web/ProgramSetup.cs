@@ -321,11 +321,13 @@ public static class ProgramSetup
 
         app.UseAntiforgery();
 
-        // MapStaticAssets resolves a manifest file named after the entry
-        // assembly (BookTracker.Web.staticwebassets.endpoints.json). Test
-        // hosts run as BookTracker.Tests so the file isn't present; the
-        // Razor pages tested via Playwright don't need cache-busted asset
-        // URLs to render and assert against, so silent skip is fine.
+        // MapStaticAssets resolves a manifest file named after the
+        // application (BookTracker.Web.staticwebassets.endpoints.json). Test
+        // hosts run as BookTracker.Tests, so unless they pass
+        // --applicationName BookTracker.Web (the browser tests do, because
+        // interactive pages need _framework/blazor.web.js from this manifest)
+        // the file isn't found; hosts that only render or call endpoints
+        // need no static assets, so the skip is fine for them.
         try
         {
             app.MapStaticAssets();

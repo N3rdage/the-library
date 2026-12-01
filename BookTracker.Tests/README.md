@@ -52,7 +52,7 @@ pwsh BookTracker.Tests/bin/Debug/net10.0/playwright.ps1 install chromium
 
 The browser binary lands in `%LOCALAPPDATA%\ms-playwright\` (Windows) and is reused across runs. Add `--with-deps` on Linux.
 
-The `PlaywrightFixture` builds a `WebApplication` via `ProgramSetup.Build` (the same method `Program.Main` calls) on a random Kestrel port, with the connection string overridden to point at the existing `SqlServerContainer` Testcontainer. Tests reuse one browser instance across the class via `IClassFixture`. Run them with `--filter "Category=E2E"`; they aren't included in the default CI PR job (`Unit|Component|Integration`) so they don't gate merges yet — a separate workflow / job for E2E lands in a follow-up.
+The `PlaywrightFixture` builds a `WebApplication` via `ProgramSetup.Build` (the same method `Program.Main` calls) on a random Kestrel port and under the application name `BookTracker.Web` (so `MapStaticAssets` finds the web app's manifest and serves `_framework/blazor.web.js`, without which no interactive page starts a circuit; `BrowserTestHostTests` checks this without a browser), with the connection string overridden to point at the existing `SqlServerContainer` Testcontainer. Tests reuse one browser instance across the class via `IClassFixture`. Run them with `--filter "Category=E2E"`; they aren't included in the default CI PR job (`Unit|Component|Integration`) so they don't gate merges yet — a separate workflow / job for E2E lands in a follow-up.
 
 If a test fails, dump artefacts with the catch-and-screenshot pattern in `ChassisSmokeTests` (saves PNG + HTML to `bin/Debug/net10.0/e2e-artifacts/`). For richer debugging, swap `Headless = true` to `false` in `PlaywrightFixture` to watch the browser drive in real time.
 

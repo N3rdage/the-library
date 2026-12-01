@@ -30,6 +30,17 @@ public class PlaywrightFixture : IAsyncLifetime
     private WebApplication? _app;
     private IPlaywright? _playwright;
 
+    /// <summary>
+    /// The command line the browser tests host the app with. Port 0 lets the OS pick the port.
+    /// The application name is the web app's: under <c>dotnet test</c> the entry assembly is
+    /// BookTracker.Tests, and MapStaticAssets looks for a manifest named after the application,
+    /// so without it the host finds no BookTracker.Tests.staticwebassets.endpoints.json, serves
+    /// no static assets (_framework/blazor.web.js among them) and no page starts a circuit.
+    /// The test output holds BookTracker.Web.staticwebassets.endpoints.json, copied there by the
+    /// project reference.
+    /// </summary>
+    public static readonly string[] HostArgs = ["--urls", "http://127.0.0.1:0", "--applicationName", "BookTracker.Web"];
+
     public IBrowser Browser { get; private set; } = null!;
     public string BaseUrl { get; private set; } = null!;
 
@@ -42,9 +53,7 @@ public class PlaywrightFixture : IAsyncLifetime
             "ConnectionStrings__DefaultConnection",
             SqlServerContainer.ConnectionString);
 
-        // --urls passes through to Kestrel via WebApplicationBuilder's
-        // command-line config provider. Port 0 = OS-assigned random.
-        _app = ProgramSetup.Build(["--urls", "http://127.0.0.1:0"]);
+        _app = ProgramSetup.Build(HostArgs);
 
         // Skip ProgramSetup.RunMigrationsAsync — the Testcontainer DB
         // already has the schema applied via SqlServerContainer's
