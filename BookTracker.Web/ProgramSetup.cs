@@ -323,7 +323,7 @@ public static class ProgramSetup
 
         // MapStaticAssets resolves a manifest file named after the
         // application (BookTracker.Web.staticwebassets.endpoints.json). Test
-        // hosts run as BookTracker.Tests, so unless they pass
+        // hosts run under the test runner's entry assembly (testhost), so unless they pass
         // --applicationName BookTracker.Web (the browser tests do, because
         // interactive pages need _framework/blazor.web.js from this manifest)
         // the file isn't found; hosts that only render or call endpoints

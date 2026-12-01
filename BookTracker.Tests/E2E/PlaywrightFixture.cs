@@ -32,10 +32,9 @@ public class PlaywrightFixture : IAsyncLifetime
 
     /// <summary>
     /// The command line the browser tests host the app with. Port 0 lets the OS pick the port.
-    /// The application name is the web app's: under <c>dotnet test</c> the entry assembly is
-    /// BookTracker.Tests, and MapStaticAssets looks for a manifest named after the application,
-    /// so without it the host finds no BookTracker.Tests.staticwebassets.endpoints.json, serves
-    /// no static assets (_framework/blazor.web.js among them) and no page starts a circuit.
+    /// The application name is the web app's: under <c>dotnet test</c> the default name is the
+    /// test runner's entry assembly (testhost), and MapStaticAssets looks for a manifest named
+    /// after the application, so without it the host finds no manifest, serves no static assets (_framework/blazor.web.js among them) and no page starts a circuit.
     /// The test output holds BookTracker.Web.staticwebassets.endpoints.json, copied there by the
     /// project reference.
     /// </summary>
