@@ -324,8 +324,9 @@ public static class ProgramSetup
         // MapStaticAssets resolves a manifest file named after the
         // application (BookTracker.Web.staticwebassets.endpoints.json). Test
         // hosts run under the test runner's entry assembly (testhost), so unless they pass
-        // --applicationName BookTracker.Web (the browser tests do, because
-        // interactive pages need _framework/blazor.web.js from this manifest)
+        // --applicationName BookTracker.Web (the browser tests do, together
+        // with the Development environment, because interactive pages need
+        // _framework/blazor.web.js; see PlaywrightFixture.HostArgs)
         // the file isn't found; hosts that only render or call endpoints
         // need no static assets, so the skip is fine for them.
         try
