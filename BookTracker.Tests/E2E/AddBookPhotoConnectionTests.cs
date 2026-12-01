@@ -104,7 +104,7 @@ public class AddBookPhotoConnectionTests : IClassFixture<PhotoPickersFixture>, I
             Buffer = jpeg,
         });
         await Assertions.Expect(page.Locator("img[alt='Photo 1']")).ToBeVisibleAsync();
-        AssertConnected(page);
+        await AssertConnectedAsync(page);
 
         // Cover photo: the single-file input. The server starts the crop step.
         await page.Locator("input[type=file]:not([multiple])").SetInputFilesAsync(new FilePayload
@@ -114,16 +114,15 @@ public class AddBookPhotoConnectionTests : IClassFixture<PhotoPickersFixture>, I
             Buffer = jpeg,
         });
         await Assertions.Expect(page.GetByText("Drag the box to move it and the corner to resize it.")).ToBeVisibleAsync();
-        AssertConnected(page);
+        await AssertConnectedAsync(page);
     }
 
-    private void AssertConnected(IPage page)
+    private async Task AssertConnectedAsync(IPage page)
     {
         Assert.Empty(_closedSockets);
         Assert.Empty(_consoleErrors);
         // Blazor's default reconnect dialog, shown while the circuit is down.
-        var reconnect = page.Locator("#components-reconnect-modal");
-        Assert.False(reconnect.IsVisibleAsync().GetAwaiter().GetResult(), "The reconnect dialog is showing.");
+        Assert.False(await page.Locator("#components-reconnect-modal").IsVisibleAsync(), "The reconnect dialog is showing.");
     }
 
     private static byte[] MakeJpeg()
