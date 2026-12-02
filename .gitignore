@@ -98,3 +98,11 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
+
+# bookcase-ui (the Vue front end): its packages, Vite's dev service worker and
+# test coverage, and the build output Vite writes into BookTracker.Web.
+bookcase-ui/node_modules/
+bookcase-ui/dist/
+bookcase-ui/dev-dist/
+bookcase-ui/coverage/
+BookTracker.Web/wwwroot/app/

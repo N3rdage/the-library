@@ -1,0 +1,32 @@
+/* Global rules that read the tokens' custom properties (set on :root from
+   tokens.ts in main.ts). The 14px root size steps to 16px at 768px, as in
+   the style guide; media queries cannot read custom properties, so the
+   breakpoint is written out here. */
+html {
+  font-size: 14px;
+}
+
+@media (min-width: 768px) {
+  html {
+    font-size: 16px;
+  }
+}
+
+.v-application {
+  font-family: var(--bc-font-family);
+}
+
+.v-btn,
+.v-card,
+.v-alert {
+  border-radius: var(--bc-radius);
+}
+
+:focus-visible {
+  outline: 2px solid var(--bc-color-leather);
+  outline-offset: 2px;
+}
+
+.v-app-bar :focus-visible {
+  outline-color: var(--bc-color-aged-parchment);
+}
