@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   apiFetch,
-  isSameOriginPath,
   loginUrl,
   refreshPath,
+  sameOriginUrl,
   SignedOutError,
   type BrowserLocation,
   type HttpEnvironment,
@@ -169,7 +169,7 @@ describe('loginUrl', () => {
   });
 });
 
-describe('isSameOriginPath', () => {
+describe('sameOriginUrl', () => {
   it.each([
     ['/app/', true],
     ['/.auth/me', true],
@@ -184,6 +184,6 @@ describe('isSameOriginPath', () => {
     ['', false],
     ['app/', false],
   ])('%j -> %s', (path, expected) => {
-    expect(isSameOriginPath(path, origin)).toBe(expected);
+    expect(sameOriginUrl(path, origin) !== null).toBe(expected);
   });
 });

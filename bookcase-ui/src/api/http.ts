@@ -59,10 +59,6 @@ export function sameOriginUrl(path: string, origin: string): URL | null {
   }
 }
 
-export function isSameOriginPath(path: string, origin: string): boolean {
-  return sameOriginUrl(path, origin) !== null;
-}
-
 // The sign-in return target is the parsed URL's path, query and hash, so no
 // character the parser strips can reach the redirect.
 export function loginUrl(
