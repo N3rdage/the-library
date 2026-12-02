@@ -26,7 +26,7 @@ public static class ApiGroup
     {
         var request = context.HttpContext.Request;
 
-        if (request.Headers["Sec-Fetch-Site"] == "cross-site")
+        if (IsCrossSite(request))
             return Refuse("Cross-site requests are not allowed.");
 
         var isSafeMethod = HttpMethods.IsGet(request.Method)
@@ -37,6 +37,9 @@ public static class ApiGroup
 
         return next(context);
     }
+
+    internal static bool IsCrossSite(HttpRequest request) =>
+        request.Headers["Sec-Fetch-Site"] == "cross-site";
 
     private static ValueTask<object?> Refuse(string title) =>
         ValueTask.FromResult<object?>(Results.Problem(statusCode: 403, title: title));

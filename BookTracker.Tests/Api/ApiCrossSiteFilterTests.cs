@@ -31,7 +31,6 @@ public class ApiCrossSiteFilterTests
         var app = builder.Build();
         app.UseRateLimiter();
         app.MapApi().MapPost("/throwaway", () => Results.Ok());
-        app.MapGet("/warmup", () => Results.Ok());
         await app.StartAsync();
         return app;
     }
@@ -114,13 +113,20 @@ public class ApiCrossSiteFilterTests
     }
 
     [Fact]
-    public async Task Warmup_isOutsideTheGroup()
+    public async Task CrossSiteRequests_doNotUseUpTheOnlineLookupLimit()
     {
         await using var app = await StartAsync();
+        var client = app.GetTestClient();
 
-        var response = await app.GetTestClient().SendAsync(
-            Request(HttpMethod.Get, "/warmup", "Sec-Fetch-Site", "cross-site"));
+        for (var i = 0; i <= OnlineEndpoints.PermitLimit; i++)
+        {
+            var refused = await client.SendAsync(
+                Request(HttpMethod.Get, "/api/online/isbn/123", "Sec-Fetch-Site", "cross-site"));
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var own = await client.GetAsync("/api/online/isbn/123");
+
+        Assert.Equal(HttpStatusCode.BadRequest, own.StatusCode);
     }
 }
