@@ -122,6 +122,16 @@ describe('apiFetch', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('refuses a stream body, which the retry could not send again', async () => {
+    const { fetch, env } = environment([answer(200)]);
+
+    await expect(
+      apiFetch('/api/books', { method: 'POST', body: new ReadableStream() }, env),
+    ).rejects.toThrow('cannot send a stream body');
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it.each(['https://evil.example/api', '//evil.example/api', '/\\evil.example/api', 'api/books'])(
     'refuses to call %s, which is not a path on this origin',
     async (path) => {

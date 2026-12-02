@@ -67,6 +67,10 @@ export async function apiFetch(
   if (!isSameOriginPath(path)) {
     throw new Error(`apiFetch only calls paths on this origin, not "${path}".`);
   }
+  // The retry below sends the same body again, and a stream can be read only once.
+  if (init.body instanceof ReadableStream) {
+    throw new Error('apiFetch cannot send a stream body, because a retry would need to read it twice.');
+  }
 
   const request = withRequestedWith(init);
   const response = await environment.fetch(path, request);
