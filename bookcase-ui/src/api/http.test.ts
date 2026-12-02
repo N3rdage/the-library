@@ -65,7 +65,7 @@ describe('apiFetch', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     const [refreshUrl, refreshInit] = fetch.mock.calls[1] ?? [];
     expect(refreshUrl).toBe(refreshPath);
-    expect(refreshInit?.method).toBe('POST');
+    expect(refreshInit?.method).toBe('GET');
     expect(headerOf(refreshInit, 'X-Requested-With')).toBe('XMLHttpRequest');
     expect(refreshInit?.credentials).toBe('same-origin');
     const [retryUrl, retryInit] = fetch.mock.calls[2] ?? [];

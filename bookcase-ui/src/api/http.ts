@@ -3,7 +3,7 @@
 // Easy Auth answers an expired session with a 302 to Entra, which fetch cannot
 // follow usefully. Sending X-Requested-With: XMLHttpRequest makes it answer 401
 // instead; a response that was redirected all the same is treated as signed
-// out too. On a signed-out answer the wrapper tries POST /.auth/refresh once,
+// out too. On a signed-out answer the wrapper calls GET /.auth/refresh once,
 // retries the original request once if that worked, and otherwise sends the
 // whole window to the Entra sign-in with a same-origin return path.
 
@@ -74,7 +74,7 @@ export async function apiFetch(
     return response;
   }
 
-  const refreshed = await environment.fetch(refreshPath, withRequestedWith({ method: 'POST' }));
+  const refreshed = await environment.fetch(refreshPath, withRequestedWith({ method: 'GET' }));
   if (refreshed.ok && !isSignedOut(refreshed)) {
     const retried = await environment.fetch(path, request);
     if (!isSignedOut(retried)) {
