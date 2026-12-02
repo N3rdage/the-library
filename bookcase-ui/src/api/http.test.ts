@@ -9,6 +9,8 @@ import {
   type HttpEnvironment,
 } from './http';
 
+const origin = 'https://books.example';
+
 function answer(status: number, redirected = false): Response {
   const response = new Response(status === 204 ? null : 'body', { status });
   Object.defineProperty(response, 'redirected', { value: redirected });
@@ -21,7 +23,7 @@ function environment(answers: Response[], path = '/app/books/7', search = '?tab=
     fetch.mockResolvedValueOnce(a);
   }
   const assign = vi.fn<(url: string) => void>();
-  const location: BrowserLocation = { pathname: path, search, hash, assign };
+  const location: BrowserLocation = { origin, pathname: path, search, hash, assign };
   return { fetch, assign, env: { fetch, location } satisfies HttpEnvironment };
 }
 
@@ -40,6 +42,7 @@ describe('apiFetch', () => {
 
     expect(response.status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[0]).toBe(`${origin}/api/books`);
     const init = fetch.mock.calls[0]?.[1];
     expect(headerOf(init, 'X-Requested-With')).toBe('XMLHttpRequest');
     expect(headerOf(init, 'Accept')).toBe('application/json');
@@ -69,7 +72,7 @@ describe('apiFetch', () => {
     expect(headerOf(refreshInit, 'X-Requested-With')).toBe('XMLHttpRequest');
     expect(refreshInit?.credentials).toBe('same-origin');
     const [retryUrl, retryInit] = fetch.mock.calls[2] ?? [];
-    expect(retryUrl).toBe('/api/books');
+    expect(retryUrl).toBe(`${origin}/api/books`);
     expect(retryInit?.method).toBe('POST');
     expect(retryInit?.body).toBe('{}');
     expect(headerOf(retryInit, 'X-Requested-With')).toBe('XMLHttpRequest');
@@ -132,7 +135,15 @@ describe('apiFetch', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it.each(['https://evil.example/api', '//evil.example/api', '/\\evil.example/api', 'api/books'])(
+  it.each([
+    'https://evil.example/api',
+    '//evil.example/api',
+    '/\\evil.example/api',
+    'api/books',
+    '/\t/evil.example/api',
+    '/\n/evil.example/api',
+    '/\t\\evil.example/api',
+  ])(
     'refuses to call %s, which is not a path on this origin',
     async (path) => {
       const { fetch, env } = environment([answer(200)]);
@@ -146,13 +157,13 @@ describe('apiFetch', () => {
 
 describe('loginUrl', () => {
   it('returns to the current path, query and hash, encoded', () => {
-    expect(loginUrl({ pathname: '/app/', search: '?q=a&b=c', hash: '' })).toBe(
+    expect(loginUrl({ origin, pathname: '/app/', search: '?q=a&b=c', hash: '' })).toBe(
       '/.auth/login/aad?post_login_redirect_uri=%2Fapp%2F%3Fq%3Da%26b%3Dc',
     );
   });
 
-  it.each(['//evil.example/', '/\\evil.example/'])('returns to /app/ instead of %s, which leaves the origin', (pathname) => {
-    expect(loginUrl({ pathname, search: '', hash: '' })).toBe(
+  it.each(['//evil.example/', '/\\evil.example/', '/\t/evil.example/'])('returns to /app/ instead of %j, which leaves the origin', (pathname) => {
+    expect(loginUrl({ origin, pathname, search: '', hash: '' })).toBe(
       '/.auth/login/aad?post_login_redirect_uri=%2Fapp%2F',
     );
   });
@@ -162,11 +173,17 @@ describe('isSameOriginPath', () => {
   it.each([
     ['/app/', true],
     ['/.auth/me', true],
-    ['//host/', false],
-    ['/\\host', false],
-    ['https://host/', false],
+    ['/api/books?q=a', true],
+    ['//evil.example/', false],
+    ['/\\evil.example', false],
+    ['/\t\\evil.example', false],
+    ['/\t/evil.example/x', false],
+    ['/\n/evil.example/x', false],
+    ['/\r\n/evil.example', false],
+    ['https://evil.example/', false],
     ['', false],
-  ])('%s → %s', (path, expected) => {
-    expect(isSameOriginPath(path)).toBe(expected);
+    ['app/', false],
+  ])('%j -> %s', (path, expected) => {
+    expect(isSameOriginPath(path, origin)).toBe(expected);
   });
 });
