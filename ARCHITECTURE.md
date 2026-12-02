@@ -32,6 +32,8 @@ BookTracker.slnx
 Outside the solution:
   BookTracker.Mobile/              .NET MAUI Android app (Bookshelf) — net10.0-android;
                                    built by its own project file and the mobile-build workflow
+  bookcase-ui/                     Vue 3 + TypeScript front end for Bookcase (not a .NET project);
+                                   Vite builds it into BookTracker.Web/wwwroot/app/, served at /app/
 ```
 
 All projects target `net10.0` except `BookTracker.Mobile`, which targets `net10.0-android`.
@@ -453,6 +455,17 @@ The app is installable on mobile (iOS Safari, Android Chrome) and desktop (Edge,
 Interactive Server mode means the app needs a live SignalR connection to function — the service worker is there for asset caching (faster repeat loads), not offline use. Strategy is network-first with cache fallback for same-origin GETs; `/_blazor/*` passes through untouched. Cache version bumps on `service-worker.js` invalidate old caches cleanly.
 
 Icons live under `wwwroot/icons/`; regenerate them from the script in `scripts/generate-pwa-icons.ps1` (System.Drawing-based so no external tools required). The SVG master is at `wwwroot/icons/icon.svg`.
+
+## Vue front end (`bookcase-ui/`)
+
+Bookcase's interface is moving, page by page, to a Vue app that runs in the browser and talks to the server over HTTP (`docs/ADR-vue-front-end.md`). Both front ends are served side by side on the same origin, so Easy Auth's cookie covers both: Blazor at `/`, Vue under `/app/`.
+
+- **Source:** `bookcase-ui/` at the repo root, its own `package.json` and lockfile: Vue 3 (`<script setup>` single-file components), TypeScript strict, Vite, Vue Router, Pinia, Vuetify 3, vite-plugin-pwa; ESLint (warnings fail) and `vue-tsc` for checks, Vitest with `@vue/test-utils` for tests. It is not a .NET project, so `dotnet build` and the C# tests need no Node.
+- **Theme:** `src/theme/tokens.ts` holds the style guide's palette (the web values of `BookTrackerTheme.cs`), type, spacing and corner radius; `src/theme/vuetify.ts` builds the Vuetify theme from it, and `main.ts` sets the tokens on `:root` as `--bc-*` custom properties.
+- **Sign-in:** `src/api/http.ts` is the one fetch wrapper for every server call. It sends `X-Requested-With: XMLHttpRequest` (so Easy Auth answers an expired session with `401` rather than a redirect) and same-origin credentials; a `401` or a redirected answer counts as signed out, and the wrapper calls `GET /.auth/refresh` once, retries the request once if that worked, and otherwise sends the window to `/.auth/login/aad` with the current path as `post_login_redirect_uri`. On start the app reads `/.auth/me` for the signed-in user's name; a `404` there means local development without Easy Auth.
+- **Build output:** Vite builds to `BookTracker.Web/wwwroot/app/` (gitignored) with base path `/app/`; the service worker (`sw.js`, scoped to `/app/`) precaches the built app, and the manifest link carries `crossorigin="use-credentials"`.
+- **Serving:** `BookTracker.Web/Hosting/VueAppHosting.cs` (`app.MapVueApp()` in `ProgramSetup`). `BookTracker.Web.csproj` keeps `wwwroot/app/` out of the build-time static web assets manifest (it is copied into the publish output as plain files), and the files are read from disk on each request: hashed files under `/app/assets/` are cached for good, every other file (`index.html`, `sw.js`, the manifest) is `no-cache`, and a path under `/app/` with no file extension falls back to `index.html` for Vue Router. With no `index.html` (no `npm run build`), everything under `/app/` is a `404`. Every response under `/app/` carries the Vue app's own `Content-Security-Policy` header, with `script-src 'self'` only; the Blazor pages keep the meta tag in `App.razor`.
+- **Order of a build:** `npm ci` and `npm run build` in `bookcase-ui/`, then `dotnet publish`. Locally, `dotnet watch` runs the server and `npm run dev` runs Vite, which proxies `/api` and `/.auth` to Kestrel on `http://localhost:5030`.
 
 ## Key conventions
 

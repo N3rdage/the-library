@@ -30,6 +30,10 @@ Nine-project solution (`BookTracker.slnx`, the new XML solution format):
 - **`BookTracker.Mobile.Cache.Tests\`** + **`BookTracker.Tests\`** — xUnit test projects (see Tests section below).
 - **`BookTracker.Tools.SnapshotDump\`** — Console `Exe` (not part of the running app) that dumps the full catalog to a JSON snapshot for offline analysis. Reads `ConnectionStrings__DefaultConnection` from the environment; `--out <path>` / `--source <label>` flags; driven by `infra\dump-prod-to-json.ps1`.
 
+Beside the solution, not a .NET project:
+
+- **`bookcase-ui\`** — the Vue front end Bookcase's pages are moving to (`docs/ADR-vue-front-end.md`): Vue 3 + TypeScript strict + Vite, Vue Router, Pinia, Vuetify 3, vite-plugin-pwa, with its own `package.json` and lockfile. Vite builds it into `BookTracker.Web\wwwroot\app\` (gitignored), and `BookTracker.Web\Hosting\VueAppHosting.cs` serves it at `/app/` from disk (kept out of the static web assets manifest), with `index.html` as the fallback for client routes, `no-cache` on everything but the hashed `assets\`, and the Vue app's own CSP header; with no build, `/app/` is a 404. Style tokens live in `src\theme\tokens.ts`; every server call goes through `src\api\http.ts`, which handles Easy Auth sign-in (ADR section 4). `dotnet build` and the C# tests need no Node; the deploy runs `npm run build` before `dotnet publish`.
+
 When an arc changes the solution shape (a project, a cross-cutting pattern) update this section in the arc's closing PR — same rule as `ARCHITECTURE.md`.
 
 **DbContext lifetime:** Blazor Server circuits are long-lived while `DbContext` is scoped and not thread-safe. `ProgramSetup.cs` registers `AddDbContextFactory<BookTrackerDbContext>`; the **Application** layer's handlers inject `IDbContextFactory<T>` and create/dispose a context per operation (`await using var db = await DbFactory.CreateDbContextAsync();`). ViewModels never touch `DbContext` directly — they go through `IDispatcher` (see `BookTracker.Application`). `BookTracker.Tests\Architecture\WebLayeringTests.cs` enforces this across `BookTracker.Web`, allowing only `ProgramSetup`, `WarmupEndpoints`, `CoverMirrorBackgroundService`, `CoverMirrorQueue` and `EditionFormatBackfillService`. Do **not** switch back to `AddDbContext` + direct injection.
@@ -62,6 +66,17 @@ Run from the repo root. Quote the path because it contains a space.
 dotnet build .\BookTracker.slnx
 dotnet run   --project .\BookTracker.Web
 dotnet watch --project .\BookTracker.Web   # hot reload
+```
+
+The Vue front end (`bookcase-ui\`), its five gates, and the dev server (Vite on its own port, proxying `/api` and `/.auth` to Kestrel's `http://localhost:5030`, so run `dotnet watch` beside it):
+
+```powershell
+npm --prefix .\bookcase-ui ci
+npm --prefix .\bookcase-ui run lint
+npm --prefix .\bookcase-ui run typecheck
+npm --prefix .\bookcase-ui test
+npm --prefix .\bookcase-ui run build      # writes .\BookTracker.Web\wwwroot\app\
+npm --prefix .\bookcase-ui run dev
 ```
 
 EF Core migrations always need both `--project` (Data) and `--startup-project` (Web):

@@ -44,6 +44,16 @@
     <Content Include="..\docs\STYLE-GUIDE.md" Link="docs\STYLE-GUIDE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- wwwroot\app\ is Vite's build of bookcase-ui\ (gitignored). It stays out of the
+       static web assets manifest, which is fixed at build time, and VueAppHosting reads
+       it from disk instead; it is still copied into the publish output, which the deploy
+       produces after npm run build. -->
+  <ItemGroup>
+    <Content Remove="wwwroot\app\**" />
+    <None Remove="wwwroot\app\**" />
+    <None Include="wwwroot\app\**" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\BookTracker.Application\BookTracker.Application.csproj" />
     <ProjectReference Include="..\BookTracker.Data\BookTracker.Data.csproj" />

@@ -3,6 +3,7 @@ using BookTracker.Data;
 using BookTracker.Data.Interceptors;
 using BookTracker.Web.Api;
 using BookTracker.Web.Components;
+using BookTracker.Web.Hosting;
 using BookTracker.Web.Services;
 
 using BookTracker.Web.Services.Covers;
@@ -320,6 +321,9 @@ public static class ProgramSetup
         app.UseRateLimiter();
 
         app.UseAntiforgery();
+
+        // The Vue front end under /app/, with its own CSP header (see VueAppHosting).
+        app.MapVueApp();
 
         // MapStaticAssets resolves a manifest file named after the
         // application (BookTracker.Web.staticwebassets.endpoints.json). Test
