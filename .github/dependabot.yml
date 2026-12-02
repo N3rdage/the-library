@@ -75,3 +75,14 @@ updates:
       default-days: 3
       semver-major-days: 7
     open-pull-requests-limit: 5
+
+  # npm packages of the Vue front end (bookcase-ui/, its own package.json and lockfile)
+  - package-ecosystem: "npm"
+    directory: "/bookcase-ui"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+      semver-major-days: 7
+    open-pull-requests-limit: 5
