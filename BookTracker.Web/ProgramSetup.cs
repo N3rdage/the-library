@@ -347,13 +347,11 @@ public static class ProgramSetup
             .AddInteractiveServerRenderMode();
 
         // API endpoints (Minimal API). Each domain gets its own
-        // *Endpoints.cs class + Map* call here. These endpoints are
-        // gated by Easy Auth at the platform layer (configured in
+        // *Endpoints.cs class, mapped from ApiGroup.MapApi onto the one
+        // /api group that carries the cross-site guard. These endpoints
+        // are gated by Easy Auth at the platform layer (configured in
         // infra/modules/app-config.bicep).
-        app.MapCatalogEndpoints();
-        app.MapWishlistEndpoints();
-        app.MapOnlineEndpoints();
-        app.MapLoanCalendarEndpoints();
+        app.MapApi();
         // /warmup is anonymous (excluded from Easy Auth) by design —
         // see WarmupEndpoints.cs and infra/modules/app-config.bicep's
         // `publicPaths` list. Used by Azure's slot-swap warmup probe.

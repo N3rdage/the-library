@@ -224,7 +224,7 @@ A short-lived context is created per operation. Never inject `DbContext` directl
 
 ## API endpoints (Minimal API)
 
-Lightweight JSON surface consumed by Bookshelf (MAUI) and `/bookshop` (PWA). Each domain gets its own `*Endpoints.cs` static class with an extension method on `IEndpointRouteBuilder`; `ProgramSetup.cs` maps them all together. All routes (except `/warmup`) are gated by Easy Auth at the App Service platform layer — there's no app-side auth middleware.
+Lightweight JSON surface consumed by Bookshelf (MAUI) and `/bookshop` (PWA). Each domain gets its own `*Endpoints.cs` static class with an extension method on `IEndpointRouteBuilder`; `ApiGroup.MapApi` maps them all onto one `/api` route group. All routes (except `/warmup`) are gated by Easy Auth at the App Service platform layer — there's no app-side auth middleware. The group carries one endpoint filter: a request whose `Sec-Fetch-Site` is `cross-site` is refused with `403`, and so is any write (not `GET`, `HEAD` or `OPTIONS`) without an `X-Requested-With` header. A request with no `Sec-Fetch-Site`, like Bookshelf's, passes; a calendar link opened from another site is refused.
 
 | Route | Purpose |
 |-------|---------|
