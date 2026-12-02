@@ -358,7 +358,9 @@ Approximate WCAG contrast ratios for the canonical pairings (calculated against 
 | Warning `#896414` | Aged parchment `#F2EADB` | ≈ 4.5:1 | AA |
 | Parchment `#FAF6EC` | Warning `#896414` | ≈ 5.0:1 | AA |
 
-Implication: on the web, brass (`Secondary`) is used for fills (filled buttons and chips, with ink text on them), borders, icons, and the active nav link on espresso, where contrast is fine. It is never text on parchment or on cards. Text that would otherwise be brass is faded ink (the `mud-text-secondary` class) for captions, metadata, hints and empty states, or oxblood (`Primary`) for a label that carries the accent. `BrassTextTests` holds this across every Razor file.
+Implication: on the web, brass (`Secondary`) is used for fills (filled buttons and chips, with ink text on them), borders, decorative icons, and the active nav link on espresso. It is never text on parchment or on cards. Text that would otherwise be brass is faded ink (the `mud-text-secondary` class) for captions, metadata, hints and empty states, or oxblood (`Primary`) for a label that carries the accent. `BrassTextTests` holds this across every Razor file.
+
+Brass icons are decorative only: a row chevron whose row is already the link, a book glyph standing in for a missing cover, a drag handle beside a position field. On cards brass is under the 3:1 that WCAG 1.4.11 asks of an icon that carries meaning, and no test can tell a decorative icon from a meaningful one, so an icon that is the only way to understand or operate something uses faded ink (`ActionDefault`) or oxblood (`Primary`) instead.
 
 ### Focus & keyboard navigation
 
