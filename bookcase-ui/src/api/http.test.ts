@@ -162,7 +162,15 @@ describe('loginUrl', () => {
     );
   });
 
-  it.each(['//evil.example/', '/\\evil.example/', '/\t/evil.example/'])('returns to /app/ instead of %j, which leaves the origin', (pathname) => {
+  it.each([
+    '//evil.example/',
+    '/\\evil.example/',
+    '/\t/evil.example/',
+    '/.//evil.example/',
+    '/./\\evil.example/',
+    '/a/..//evil.example/',
+    '/%2e//evil.example/',
+  ])('returns to /app/ instead of %j, which leaves the origin', (pathname) => {
     expect(loginUrl({ origin, pathname, search: '', hash: '' })).toBe(
       '/.auth/login/aad?post_login_redirect_uri=%2Fapp%2F',
     );

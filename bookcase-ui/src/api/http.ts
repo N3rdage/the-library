@@ -60,12 +60,15 @@ export function sameOriginUrl(path: string, origin: string): URL | null {
 }
 
 // The sign-in return target is the parsed URL's path, query and hash, so no
-// character the parser strips can reach the redirect.
+// character the parser strips can reach the redirect. Dot segments resolve
+// during the parse ("/.//host/" becomes "//host/"), so the rebuilt target is
+// checked again and falls back to /app/ unless it too stays on this origin.
 export function loginUrl(
   location: Pick<BrowserLocation, 'origin' | 'pathname' | 'search' | 'hash'>,
 ): string {
   const current = sameOriginUrl(`${location.pathname}${location.search}${location.hash}`, location.origin);
-  const target = current ? `${current.pathname}${current.search}${current.hash}` : fallbackReturnPath;
+  const rebuilt = current ? `${current.pathname}${current.search}${current.hash}` : null;
+  const target = rebuilt && sameOriginUrl(rebuilt, location.origin) ? rebuilt : fallbackReturnPath;
   return `${loginPath}?post_login_redirect_uri=${encodeURIComponent(target)}`;
 }
 

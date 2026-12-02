@@ -86,8 +86,3 @@ updates:
       default-days: 3
       semver-major-days: 7
     open-pull-requests-limit: 5
-    ignore:
-      # vue-tsc (the typecheck gate) and typescript-eslint (the lint gate) do
-      # not support TypeScript 7 yet. Revisit when both list it as supported.
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
