@@ -142,6 +142,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/{editionId}/copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddCopyToEdition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -331,6 +363,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddCopyRequest: {
+            condition: components["schemas"]["BookCondition"];
+            /** Format: date-time */
+            dateAcquired: null | string;
+            notes: null | string;
+            label: null | string;
+        };
+        AddCopyResponse: {
+            /** Format: int32 */
+            copyId: number | string;
+        };
         /** @enum {unknown} */
         AuthorRole: "Author" | "Editor" | "Translator" | "Illustrator" | "Adaptor" | "Compiler" | "Foreword" | "Contributor";
         BookCandidateHints: {
@@ -343,6 +386,10 @@ export interface components {
             editionNumber: null | number | string;
             format?: null | components["schemas"]["BookFormat"];
         };
+        /** @enum {unknown} */
+        BookCategory: "Fiction" | "NonFiction";
+        /** @enum {unknown} */
+        BookCondition: "AsNew" | "Fine" | "VeryGood" | "Good" | "Fair" | "Poor";
         /** @enum {unknown} */
         BookFormat: "Hardcover" | "TradePaperback" | "MassMarketPaperback" | "LargePrint";
         BookLookupResult: {
@@ -393,6 +440,48 @@ export interface components {
             isEdition?: boolean;
         };
         /** @enum {unknown} */
+        BookStatus: "Unread" | "Reading" | "Read" | "Reference";
+        CollectionRequest: {
+            rows: null | components["schemas"]["CollectionRowRequest"][];
+            singleAuthor: boolean;
+            singleGenre: boolean;
+            sharedAuthors: null | string[];
+            sharedGenreIds: null | (number | string)[];
+        };
+        CollectionRowRequest: {
+            /** Format: int32 */
+            attachedWorkId: null | number | string;
+            title: null | string;
+            subtitle: null | string;
+            firstPublished: null | string;
+            authors: null | string[];
+            contributors: null | components["schemas"]["ContributorInput"][];
+            genreIds: null | (number | string)[];
+        };
+        ContributorInput: {
+            name: string;
+            role: components["schemas"]["AuthorRole"];
+        };
+        CreateBookRequest: {
+            title: null | string;
+            category: components["schemas"]["BookCategory"];
+            status: components["schemas"]["BookStatus"];
+            /** Format: int32 */
+            rating: number | string;
+            notes: null | string;
+            defaultCoverArtUrl: null | string;
+            work: null | components["schemas"]["SingleWorkRequest"];
+            collection: null | components["schemas"]["CollectionRequest"];
+            edition: null | components["schemas"]["NewEditionRequest"];
+            copyCondition: components["schemas"]["BookCondition"];
+            series: null | components["schemas"]["SeriesRequest"];
+        };
+        CreateBookResponse: {
+            /** Format: int32 */
+            bookId: number | string;
+            wishlistMessage: null | string;
+        };
+        /** @enum {unknown} */
         DatePrecision: "Day" | "Month" | "Year";
         ExistingBookMatch: {
             /** Format: int32 */
@@ -433,6 +522,15 @@ export interface components {
         };
         /** @enum {unknown} */
         MatchReason: "AuthorMatch" | "TitleAndAuthorMatch" | "AuthorHasMultipleBooks" | "TitlePattern" | "ApiMatchExisting" | "ApiMatchNewSeries";
+        NewEditionRequest: {
+            isbn: null | string;
+            format: components["schemas"]["BookFormat"];
+            /** Format: int32 */
+            editionNumber: null | number | string;
+            datePrinted: null | string;
+            publisher: null | string;
+            coverUrl: null | string;
+        };
         PhotoContributorResponse: {
             name: string;
             role: components["schemas"]["AuthorRole"];
@@ -483,13 +581,26 @@ export interface components {
             suggestedOrder?: null | number | string;
             suggestedOrderDisplay?: null | string;
         };
+        SeriesRequest: {
+            /** Format: int32 */
+            seriesId: null | number | string;
+            name: null | string;
+            orderLabel: null | string;
+        };
         /** @enum {unknown} */
         SeriesType: "Series" | "Collection" | null;
-        /**
-         * @default None
-         * @enum {unknown}
-         */
-        SynopsisSource: "None" | "OpenLibrary" | "GoogleBooks" | "Trove" | "Ai" | "Manual";
+        SingleWorkRequest: {
+            title: null | string;
+            subtitle: null | string;
+            firstPublished: null | string;
+            authors: null | string[];
+            contributors: null | components["schemas"]["ContributorInput"][];
+            genreIds: null | (number | string)[];
+            synopsis: null | string;
+            synopsisSource: null | components["schemas"]["SynopsisSource"];
+        };
+        /** @enum {unknown} */
+        SynopsisSource: "None" | "OpenLibrary" | "GoogleBooks" | "Trove" | "Ai" | "Manual" | null;
     };
     responses: never;
     parameters: never;
@@ -499,6 +610,101 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    CreateBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["CreateBookRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateBookResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AddCopyToEdition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                editionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["AddCopyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddCopyResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     LookupIsbn: {
         parameters: {
             query?: never;
