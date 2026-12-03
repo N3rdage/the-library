@@ -37,12 +37,16 @@ export function formFromCandidate(candidate: BookSearchCandidate): Partial<AddBo
   const fields = { title: candidate.title, subtitle: candidate.subtitle, author: candidate.author };
   if (!candidate.isEdition) return present(fields);
   const sameYear = candidate.earliestEditionYear === candidate.latestEditionYear ? candidate.earliestEditionYear : null;
-  return present({
-    ...fields,
-    isbn: candidate.isbn,
-    publisher: candidate.publishers?.[0],
-    datePrinted: sameYear == null ? null : String(sameYear),
-  });
+  return {
+    ...present({
+      ...fields,
+      isbn: candidate.isbn,
+      publisher: candidate.publishers?.[0],
+      datePrinted: sameYear == null ? null : String(sameYear),
+      editionNumber: candidate.editionNumber == null ? null : String(candidate.editionNumber),
+    }),
+    ...(candidate.normalizedFormat ? { format: candidate.normalizedFormat } : {}),
+  };
 }
 
 // The Blazor page's rule: a lookup fills blanks and never overwrites what was
