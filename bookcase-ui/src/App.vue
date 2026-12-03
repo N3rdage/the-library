@@ -4,6 +4,7 @@ import { ref } from 'vue';
 const links = [
   { label: 'Home', to: { name: 'home' } },
   { label: 'Add book', to: { name: 'add' } },
+  { label: 'Bookshop', to: { name: 'bookshop' } },
   { label: 'Back to Bookcase', href: '/' },
 ];
 
