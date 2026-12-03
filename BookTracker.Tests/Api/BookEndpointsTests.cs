@@ -1,0 +1,398 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BookTracker.Application;
+using BookTracker.Application.Books;
+using BookTracker.Application.Wishlist;
+using BookTracker.Application.Works;
+using BookTracker.Data;
+using BookTracker.Data.Models;
+using BookTracker.Web;
+using BookTracker.Web.Api;
+using BookTracker.Web.Services;
+using BookTracker.Web.Validation;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+
+namespace BookTracker.Tests.Api;
+
+// The Add page's save and add-copy endpoints behind a TestServer, with the
+// commands captured off a substituted dispatcher.
+[Trait("Category", TestCategories.Unit)]
+public class BookEndpointsTests
+{
+    private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
+    private CreateBook? _created;
+
+    public BookEndpointsTests()
+    {
+        _dispatcher.Send(Arg.Do<CreateBook>(c => _created = c), Arg.Any<CancellationToken>()).Returns(42);
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .Returns(WishlistHitResult.NoMatch);
+    }
+
+    private async Task<WebApplication> StartAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.ConfigureHttpJsonOptions(ProgramSetup.ConfigureApiJson);
+        builder.Services.AddProblemDetails();
+        builder.Services.AddRateLimiter(ProgramSetup.ConfigureRateLimiter);
+        builder.Services.AddSingleton(_dispatcher);
+        builder.Services.AddSingleton(Substitute.For<IBookLookupService>());
+        builder.Services.AddTransient<SeriesMatchService>();
+        builder.Services.AddSingleton(TimeProvider.System);
+
+        var app = builder.Build();
+        app.UseRateLimiter();
+        app.MapApi();
+        await app.StartAsync();
+        return app;
+    }
+
+    private static HttpRequestMessage Post(string path, object? body, bool xhr = true)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+        if (xhr) request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        return request;
+    }
+
+    private static object SingleWorkBody(
+        string? bookTitle = "Mort",
+        string? workTitle = null,
+        object? series = null,
+        string? synopsis = null,
+        string? synopsisSource = null,
+        string? coverUrl = null,
+        string? datePrinted = "Oct 1987") => new
+        {
+            title = bookTitle,
+            category = "Fiction",
+            status = "Unread",
+            rating = 3,
+            notes = "n",
+            work = new
+            {
+                title = workTitle,
+                firstPublished = "1987",
+                authors = new[] { "Terry Pratchett" },
+                contributors = new[] { new { name = "Paul Kidby", role = "Illustrator" } },
+                genreIds = new[] { 4 },
+                synopsis,
+                synopsisSource,
+            },
+            edition = new { isbn = "9780552131063", format = "MassMarketPaperback", datePrinted, publisher = "Corgi", coverUrl },
+            copyCondition = "Good",
+            series,
+        };
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
+        await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    [Fact]
+    public async Task SingleWorkSave_mapsTheFormOntoCreateBook()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody(
+            series: new { seriesId = 7, name = (string?)null, orderLabel = "4" })));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("/books/42", response.Headers.Location?.OriginalString);
+        Assert.Equal(42, (await ReadAsync(response)).GetProperty("bookId").GetInt32());
+        var command = Assert.IsType<CreateBook>(_created);
+        Assert.Equal(new NewBook("Mort", BookCategory.Fiction, BookStatus.Unread, 3, "n", null), command.Book);
+        var work = Assert.IsType<SingleWork>(command.Works);
+        Assert.Equal("Mort", work.Title);
+        Assert.Equal(new DateOnly(1987, 1, 1), work.FirstPublished);
+        Assert.Equal(DatePrecision.Year, work.Precision);
+        Assert.Equal(["Terry Pratchett"], work.Authors);
+        Assert.Equal([new ContributorInput("Paul Kidby", AuthorRole.Illustrator)], work.Contributors);
+        Assert.Equal([4], work.GenreIds);
+        Assert.Equal(SynopsisSource.None, work.SynopsisSource);
+        Assert.Null(work.Synopsis);
+        Assert.Equal("9780552131063", command.Edition.Isbn);
+        Assert.Equal(BookFormat.MassMarketPaperback, command.Edition.Format);
+        Assert.Equal(new DateOnly(1987, 10, 1), command.Edition.DatePrinted);
+        Assert.Equal(DatePrecision.Month, command.Edition.DatePrintedPrecision);
+        Assert.Equal("Corgi", command.Edition.PublisherName);
+        Assert.Equal(BookCondition.Good, command.CopyCondition);
+        Assert.Equal(new SeriesChoice(7, null, "4"), command.Series);
+        Assert.Empty(command.TagNames);
+    }
+
+    [Fact]
+    public async Task WorkTitle_winsOverTheBookTitle_whenSet()
+    {
+        await using var app = await StartAsync();
+
+        await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody(workTitle: "Mort: the Novel")));
+
+        Assert.Equal("Mort: the Novel", Assert.IsType<SingleWork>(_created!.Works).Title);
+    }
+
+    [Theory]
+    [InlineData(null, "OpenLibrary", "None")]
+    [InlineData("A tale.", null, "Manual")]
+    [InlineData("A tale.", "OpenLibrary", "OpenLibrary")]
+    public async Task Synopsis_blankIsNone_otherwiseTheClientsSourceOrManual(string? synopsis, string? source, string expected)
+    {
+        await using var app = await StartAsync();
+
+        await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody(synopsis: synopsis, synopsisSource: source)));
+
+        var work = Assert.IsType<SingleWork>(_created!.Works);
+        Assert.Equal(Enum.Parse<SynopsisSource>(expected), work.SynopsisSource);
+        Assert.Equal(synopsis, work.Synopsis);
+    }
+
+    [Fact]
+    public async Task CollectionSave_mapsEachRow()
+    {
+        await using var app = await StartAsync();
+        var body = new
+        {
+            title = "Short Stories",
+            category = "Fiction",
+            status = "Unread",
+            rating = 0,
+            collection = new
+            {
+                rows = new object[]
+                {
+                    new { attachedWorkId = 9 },
+                    new { title = "Tale", firstPublished = "1990-05-02", authors = new[] { "A" }, genreIds = new[] { 2 } },
+                },
+                singleAuthor = true,
+                singleGenre = false,
+                sharedAuthors = new[] { "Shared" },
+                sharedGenreIds = new[] { 5 },
+            },
+            edition = new { format = "Hardcover" },
+            copyCondition = "Fine",
+        };
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var collection = Assert.IsType<WorkCollection>(_created!.Works);
+        Assert.Equal(2, collection.Rows.Count);
+        Assert.Equal(9, collection.Rows[0].AttachedWorkId);
+        Assert.Equal("Tale", collection.Rows[1].Title);
+        Assert.Equal(new DateOnly(1990, 5, 2), collection.Rows[1].FirstPublished);
+        Assert.Equal(DatePrecision.Day, collection.Rows[1].Precision);
+        Assert.Equal([2], collection.Rows[1].GenreIds);
+        Assert.True(collection.SingleAuthor);
+        Assert.False(collection.SingleGenre);
+        Assert.Equal(["Shared"], collection.SharedAuthors);
+        Assert.Equal([5], collection.SharedGenreIds);
+        Assert.Equal(new SeriesChoice(null, null, null), _created.Series);
+    }
+
+    [Fact]
+    public async Task BothWorkAndCollection_is400()
+    {
+        await using var app = await StartAsync();
+        var body = new
+        {
+            title = "T",
+            work = new { authors = new[] { "A" } },
+            collection = new { rows = Array.Empty<object>() },
+            edition = new { format = "Hardcover" },
+        };
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task NeitherWorkNorCollection_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books", new { title = "T", edition = new { format = "Hardcover" } }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MissingBody_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", null));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BadEditionCoverUrl_is400WithTheSharedMessage()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books", SingleWorkBody(coverUrl: "http://10.0.0.1/c.jpg")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await ReadAsync(response)).GetProperty("errors").GetProperty("edition.coverUrl");
+        Assert.Equal(CoverUrlAttribute.Message, errors[0].GetString());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BadBookCoverUrl_is400()
+    {
+        await using var app = await StartAsync();
+        var body = new
+        {
+            title = "T",
+            defaultCoverArtUrl = "ftp://example.com/c.jpg",
+            work = new { authors = new[] { "A" } },
+            edition = new { format = "Hardcover" },
+        };
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnreadableDate_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books", SingleWorkBody(datePrinted: "sometime")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DomainRuleException_is409()
+    {
+        _dispatcher.Send(Arg.Any<CreateBook>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<int>(new DomainRuleException("Title is required.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody()));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResolvedWishlistItem_isReportedWithTheAddPagesWording()
+    {
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistHitResult(WishlistHitOutcome.Resolved, "Mort", 1));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody()));
+
+        Assert.Equal(
+            "Removed \"Mort\" from your wishlist: you now own it.",
+            (await ReadAsync(response)).GetProperty("wishlistMessage").GetString());
+        await _dispatcher.Received().Send(
+            Arg.Is<ResolveWishlistHit>(c => c.Isbn == "9780552131063"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AmbiguousWishlistMatch_isReported()
+    {
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistHitResult(WishlistHitOutcome.Ambiguous, null, 2));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody()));
+
+        Assert.Equal(
+            "This ISBN matches 2 wishlist items, so none was removed. Check your wishlist.",
+            (await ReadAsync(response)).GetProperty("wishlistMessage").GetString());
+    }
+
+    [Fact]
+    public async Task NoWishlistMatch_hasNoMessage()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody()));
+
+        Assert.Equal(JsonValueKind.Null, (await ReadAsync(response)).GetProperty("wishlistMessage").ValueKind);
+    }
+
+    [Fact]
+    public async Task WishlistFailure_neverFailsTheSave()
+    {
+        _dispatcher.Send(Arg.Any<ResolveWishlistHit>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<WishlistHitResult>(new InvalidOperationException("db down")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody()));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal(42, body.GetProperty("bookId").GetInt32());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("wishlistMessage").ValueKind);
+    }
+
+    [Fact]
+    public async Task AddCopy_dispatchesAndReturnsTheCopyId()
+    {
+        _dispatcher.Send(Arg.Any<AddCopyToEdition>(), Arg.Any<CancellationToken>()).Returns(11);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/editions/5/copies", new { condition = "Fine", label = "Signed" }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(11, (await ReadAsync(response)).GetProperty("copyId").GetInt32());
+        await _dispatcher.Received().Send(
+            Arg.Is<AddCopyToEdition>(c => c.EditionId == 5 && c.Condition == BookCondition.Fine && c.Label == "Signed"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddCopy_toAMissingEdition_is404()
+    {
+        _dispatcher.Send(Arg.Any<AddCopyToEdition>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<int>(new NotFoundException("Edition 5 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/editions/5/copies", new { condition = "Fine" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/books")]
+    [InlineData("/api/editions/5/copies")]
+    public async Task WriteWithoutXRequestedWith_is403(string path)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post(path, new { }, xhr: false));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/books")]
+    [InlineData("/api/editions/5/copies")]
+    public async Task CrossSiteWrite_is403(string path)
+    {
+        await using var app = await StartAsync();
+        var request = Post(path, new { });
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+}

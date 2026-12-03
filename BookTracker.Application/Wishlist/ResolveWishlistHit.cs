@@ -20,6 +20,15 @@ public enum WishlistHitOutcome
 public sealed record WishlistHitResult(WishlistHitOutcome Outcome, string? Title, int MatchCount)
 {
     public static readonly WishlistHitResult NoMatch = new(WishlistHitOutcome.None, null, 0);
+
+    /// <summary>What to tell the user after a save, or null when nothing matched.
+    /// One wording for the Add page and the API.</summary>
+    public string? Message => Outcome switch
+    {
+        WishlistHitOutcome.Resolved => $"Removed \"{Title}\" from your wishlist: you now own it.",
+        WishlistHitOutcome.Ambiguous => $"This ISBN matches {MatchCount} wishlist items, so none was removed. Check your wishlist.",
+        _ => null,
+    };
 }
 
 /// <summary>A wishlist item reduced to what ISBN matching needs: its legacy

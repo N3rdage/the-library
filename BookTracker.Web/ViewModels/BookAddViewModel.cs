@@ -874,12 +874,7 @@ public class BookAddViewModel(
         try
         {
             var hit = await dispatcher.Send(new ResolveWishlistHit(isbn));
-            WishlistMessage = hit.Outcome switch
-            {
-                WishlistHitOutcome.Resolved => $"Removed \"{hit.Title}\" from your wishlist: you now own it.",
-                WishlistHitOutcome.Ambiguous => $"This ISBN matches {hit.MatchCount} wishlist items, so none was removed. Check your wishlist.",
-                _ => null,
-            };
+            WishlistMessage = hit.Message;
         }
         catch (Exception ex)
         {
