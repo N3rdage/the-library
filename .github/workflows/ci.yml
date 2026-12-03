@@ -42,6 +42,25 @@ jobs:
         if: steps.filter.outputs.code == 'false'
         run: echo "Docs/config-only change — no build or test needed; reporting green for the required check."
 
+      # The Vue front end (docs/ADR-vue-front-end.md) is built before the .NET build, so its
+      # files are in BookTracker.Web/wwwroot/app/ when the web project is built and tested.
+      # Skipped while bookcase-ui/ does not exist.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.filter.outputs.code != 'false' && hashFiles('bookcase-ui/package-lock.json') != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bookcase-ui/package-lock.json
+      - name: Vue front end (install, lint, typecheck, test, build)
+        if: steps.filter.outputs.code != 'false' && hashFiles('bookcase-ui/package-lock.json') != ''
+        working-directory: bookcase-ui
+        run: |
+          npm ci --ignore-scripts
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: steps.filter.outputs.code != 'false'
         with:

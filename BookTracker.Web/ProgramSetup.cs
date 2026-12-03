@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
+using System.Threading.RateLimiting;
 using MudBlazor.Services;
 using OpenTelemetry.Trace;
 
@@ -60,16 +61,22 @@ public static class ProgramSetup
     /// <summary>
     /// One fixed window shared by every /api/online/* call (see
     /// OnlineEndpoints): beyond it the answer is 429, with no queueing.
+    /// A cross-site request takes no permit: the limiter runs before the
+    /// /api group's filter refuses it (ApiGroup), so counting it would let
+    /// another site use up the window.
     /// </summary>
     internal static void ConfigureRateLimiter(RateLimiterOptions options)
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        options.AddFixedWindowLimiter(OnlineEndpoints.RateLimitPolicy, limiter =>
-        {
-            limiter.PermitLimit = OnlineEndpoints.PermitLimit;
-            limiter.Window = OnlineEndpoints.RateLimitWindow;
-            limiter.QueueLimit = 0;
-        });
+        options.AddPolicy(OnlineEndpoints.RateLimitPolicy, context =>
+            ApiGroup.IsCrossSite(context.Request)
+                ? RateLimitPartition.GetNoLimiter("cross-site")
+                : RateLimitPartition.GetFixedWindowLimiter("online-lookups", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = OnlineEndpoints.PermitLimit,
+                    Window = OnlineEndpoints.RateLimitWindow,
+                    QueueLimit = 0,
+                }));
     }
 
     /// <summary>
@@ -347,13 +354,11 @@ public static class ProgramSetup
             .AddInteractiveServerRenderMode();
 
         // API endpoints (Minimal API). Each domain gets its own
-        // *Endpoints.cs class + Map* call here. These endpoints are
-        // gated by Easy Auth at the platform layer (configured in
+        // *Endpoints.cs class, mapped from ApiGroup.MapApi onto the one
+        // /api group that carries the cross-site guard. These endpoints
+        // are gated by Easy Auth at the platform layer (configured in
         // infra/modules/app-config.bicep).
-        app.MapCatalogEndpoints();
-        app.MapWishlistEndpoints();
-        app.MapOnlineEndpoints();
-        app.MapLoanCalendarEndpoints();
+        app.MapApi();
         // /warmup is anonymous (excluded from Easy Auth) by design —
         // see WarmupEndpoints.cs and infra/modules/app-config.bicep's
         // `publicPaths` list. Used by Azure's slot-swap warmup probe.

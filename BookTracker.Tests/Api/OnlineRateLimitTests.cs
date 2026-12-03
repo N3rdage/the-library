@@ -25,10 +25,11 @@ public class OnlineRateLimitTests
         builder.Services.AddRateLimiter(ProgramSetup.ConfigureRateLimiter);
         builder.Services.AddSingleton(Substitute.For<IBookLookupService>());
         builder.Services.AddSingleton(Substitute.For<IDispatcher>());
+        builder.Services.AddSingleton(TimeProvider.System);
 
         var app = builder.Build();
         app.UseRateLimiter();
-        app.MapOnlineEndpoints();
+        app.MapApi();
         await app.StartAsync();
         return app;
     }
