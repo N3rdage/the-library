@@ -614,7 +614,7 @@ describe('AddBookPage as a collection', () => {
     await flushPromises();
   }
 
-  it('shows a row for each work, and no single-work or photo lookup fields', async () => {
+  it('shows a row for each work, and no single-work fields, photo lookup or title-and-author search', async () => {
     const page = await collectionPage(vi.fn());
 
     expect(page.findAll('[data-test="row-title"] input').map((input) => (input.element as HTMLInputElement).value)).toEqual([
@@ -624,6 +624,7 @@ describe('AddBookPage as a collection', () => {
     expect(page.find('[data-test="author"]').exists()).toBe(false);
     expect(page.find('[data-test="subtitle"]').exists()).toBe(false);
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(false);
+    expect(page.find('[data-test="search"]').exists()).toBe(false);
     expect(page.find('[data-test="add-cover"]').exists()).toBe(true);
   });
 
@@ -644,6 +645,7 @@ describe('AddBookPage as a collection', () => {
 
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(true);
     expect(page.find('[data-test="author"]').exists()).toBe(true);
+    expect(page.find('[data-test="search"]').exists()).toBe(true);
   });
 
   it('sends the collection with no single work', async () => {

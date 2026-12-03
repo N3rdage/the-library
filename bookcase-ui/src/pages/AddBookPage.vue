@@ -600,6 +600,7 @@ async function addCopy(match: ExistingBookMatch) {
         </template>
       </v-text-field>
       <v-btn
+        v-if="!form.isCollection"
         variant="text"
         :disabled="busy"
         data-test="search"
