@@ -614,7 +614,7 @@ describe('AddBookPage as a collection', () => {
     await flushPromises();
   }
 
-  it('shows a row for each work, and no single-work or photo lookup fields', async () => {
+  it('shows a row for each work, and no single-work fields, photo lookup or title-and-author search', async () => {
     const page = await collectionPage(vi.fn());
 
     expect(page.findAll('[data-test="row-title"] input').map((input) => (input.element as HTMLInputElement).value)).toEqual([
@@ -624,6 +624,7 @@ describe('AddBookPage as a collection', () => {
     expect(page.find('[data-test="author"]').exists()).toBe(false);
     expect(page.find('[data-test="subtitle"]').exists()).toBe(false);
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(false);
+    expect(page.find('[data-test="search"]').exists()).toBe(false);
     expect(page.find('[data-test="add-cover"]').exists()).toBe(true);
   });
 
@@ -644,6 +645,7 @@ describe('AddBookPage as a collection', () => {
 
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(true);
     expect(page.find('[data-test="author"]').exists()).toBe(true);
+    expect(page.find('[data-test="search"]').exists()).toBe(true);
   });
 
   it('sends the collection with no single work', async () => {
@@ -711,6 +713,54 @@ describe('AddBookPage as a collection', () => {
 
     expect(page.findAll('[data-test="collection-row"]')[0]!.text()).not.toContain('Could not read that date.');
     expect(page.get('[data-test="general-error"]').text()).toBe('Odd.');
+  });
+
+  describe('removing a row', () => {
+    const three = [...rows, { ...emptyRow(), title: 'Persuasion' }];
+
+    async function threeRowPage(post: ReturnType<typeof vi.fn>, get = vi.fn()) {
+      return mountWithDraft(fakeClient(post, get), { isCollection: true, rows: three, author: '' });
+    }
+
+    it('starts no works search for the row that moves up', async () => {
+      const get = vi.fn().mockResolvedValue(answer(200, []));
+      const page = await threeRowPage(vi.fn(), get);
+      vi.useFakeTimers();
+      try {
+        await page.findAll('[data-test="remove-row"]')[0]!.trigger('click');
+        await vi.advanceTimersByTimeAsync(300);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(page.findAll('[data-test="row-title"] input').map((input) => (input.element as HTMLInputElement).value)).toEqual([
+        'Emma',
+        'Persuasion',
+      ]);
+      expect(get).not.toHaveBeenCalledWith('/api/works/search', expect.anything());
+    });
+
+    it('keeps a server error on the row it was reported for', async () => {
+      const errors = { 'collection.rows[2].firstPublished': ['Could not read that date.'] };
+      const page = await threeRowPage(vi.fn().mockResolvedValue(answer(400, { errors })));
+
+      await save(page, () => expect(page.findAll('[data-test="collection-row"]')[2]!.text()).toContain('Could not read that date.'));
+      await page.findAll('[data-test="remove-row"]')[0]!.trigger('click');
+
+      const left = page.findAll('[data-test="collection-row"]');
+      expect(left).toHaveLength(2);
+      expect(left[0]!.text()).not.toContain('Could not read that date.');
+      expect(left[1]!.text()).toContain('Could not read that date.');
+    });
+
+    it('sends no row id', async () => {
+      const post = vi.fn().mockResolvedValue(created);
+      const page = await threeRowPage(post);
+
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      for (const row of post.mock.calls[0]![1].body.collection.rows) expect(row).not.toHaveProperty('id');
+    });
   });
 
   it('attaches an existing work found by the title and sends it by id', async () => {

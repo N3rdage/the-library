@@ -149,14 +149,21 @@ describe('placeServerErrors', () => {
   });
 
   it('puts a collection row error on that row and field, whatever the key case', () => {
-    const placed = placeServerErrors({
-      'collection.rows[1].firstPublished': ['Bad date.'],
-      'Collection.Rows[0].Title': ['No title.'],
-      'collection.rows[0].genreIds[2]': ['Bad genre.'],
-      collection: ['Odd.'],
-    });
+    const [first, second] = [emptyRow(), emptyRow()];
+    const placed = placeServerErrors(
+      {
+        'collection.rows[1].firstPublished': ['Bad date.'],
+        'Collection.Rows[0].Title': ['No title.'],
+        'collection.rows[0].genreIds[2]': ['Bad genre.'],
+        collection: ['Odd.'],
+      },
+      [first, second],
+    );
 
-    expect(placed.rows).toEqual({ 0: { title: 'No title.', genreIds: 'Bad genre.' }, 1: { firstPublished: 'Bad date.' } });
+    expect(placed.rows).toEqual({
+      [first.id]: { title: 'No title.', genreIds: 'Bad genre.' },
+      [second.id]: { firstPublished: 'Bad date.' },
+    });
     expect(placed.fields).toEqual({});
     expect(placed.general).toEqual(['Odd.']);
   });
@@ -168,7 +175,7 @@ describe('collections', () => {
   }
 
   it('starts with one empty row', () => {
-    expect(emptyForm().rows).toEqual([emptyRow()]);
+    expect(emptyForm().rows).toEqual([{ ...emptyRow(), id: expect.any(String) }]);
   });
 
   it('asks for a title but no author', () => {

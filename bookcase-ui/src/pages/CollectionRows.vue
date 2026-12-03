@@ -60,8 +60,8 @@ function remove(index: number) {
       data-test="shared-genres"
     />
     <collection-row
-      v-for="(_, index) in form.rows"
-      :key="index"
+      v-for="(row, index) in form.rows"
+      :key="row.id"
       v-model="form.rows[index]!"
       :index="index"
       :removable="form.rows.length > 1"
@@ -69,7 +69,7 @@ function remove(index: number) {
       :single-genre="form.singleGenre"
       :genre-options="genreOptions"
       :genres-unavailable="genresUnavailable"
-      :errors="errors[index] ?? {}"
+      :errors="errors[row.id] ?? {}"
       :search="search"
       @remove="remove(index)"
     />

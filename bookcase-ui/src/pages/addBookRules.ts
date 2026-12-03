@@ -12,6 +12,8 @@ export type WorkSearchResult = Schemas['WorkSearchResult'];
 // One work of a collection: a new one typed in, or an existing one (attachedWorkId
 // set) shown by its title and author while its own fields are kept but not sent.
 export interface WorkRow {
+  // Client-only: tells rows apart across removals; never sent, never stored in a draft.
+  id: string;
   attachedWorkId: number | null;
   attachedAuthor: string;
   title: string;
@@ -23,7 +25,8 @@ export interface WorkRow {
 
 export type RowField = 'title' | 'subtitle' | 'firstPublished' | 'authors' | 'genreIds';
 export type RowFieldErrors = Partial<Record<RowField, string>>;
-export type RowErrors = Record<number, RowFieldErrors>;
+// Keyed by WorkRow.id, so a row's errors stay with it when another row is removed.
+export type RowErrors = Record<string, RowFieldErrors>;
 
 export interface AddBookForm {
   title: string;
@@ -60,8 +63,19 @@ export const categories: BookCategory[] = ['Fiction', 'NonFiction'];
 export const conditions: BookCondition[] = ['AsNew', 'Fine', 'VeryGood', 'Good', 'Fair', 'Poor'];
 export const ratings = [0, 1, 2, 3, 4, 5];
 
+let rowCount = 0;
+
 export function emptyRow(): WorkRow {
-  return { attachedWorkId: null, attachedAuthor: '', title: '', subtitle: '', firstPublished: '', authors: [], genreIds: [] };
+  return { id: `row-${++rowCount}`, attachedWorkId: null, attachedAuthor: '', title: '', subtitle: '', firstPublished: '', authors: [], genreIds: [] };
+}
+
+// The form as a draft is stored: without the row ids, which a restore hands out again.
+export function draftJson(form: AddBookForm): string {
+  return JSON.stringify(form, (key, value) => (key === 'id' ? undefined : value));
+}
+
+export function withRowIds(rows: Omit<WorkRow, 'id'>[]): WorkRow[] {
+  return rows.map((row) => ({ ...row, id: emptyRow().id }));
 }
 
 export function emptyForm(): AddBookForm {
@@ -281,11 +295,12 @@ const rowFields: Record<string, RowField> = {
 };
 
 // collection.rows[2].firstPublished is about that field of the third row.
-const rowKey = /^collection\.rows\[(\d+)\]\.(\w+)(\[\d+\])?$/i;
+const rowKeyPattern = /^collection\.rows\[(\d+)\]\.(\w+)(\[\d+\])?$/i;
 
 // Splits a ValidationProblemDetails errors map into messages for form fields,
 // for fields of a collection's rows, and for keys that are none of them.
-export function placeServerErrors(errors: Record<string, string[]> | undefined): {
+// The server names a row by its place in the request, which is its place in formRows.
+export function placeServerErrors(errors: Record<string, string[]> | undefined, formRows: WorkRow[] = []): {
   fields: FieldErrors;
   rows: RowErrors;
   general: string[];
@@ -294,10 +309,11 @@ export function placeServerErrors(errors: Record<string, string[]> | undefined):
   const rows: RowErrors = {};
   const general: string[] = [];
   for (const [key, messages] of Object.entries(errors ?? {})) {
-    const [, index, name] = rowKey.exec(key) ?? [];
+    const [, index, name] = rowKeyPattern.exec(key) ?? [];
     const rowField = name ? rowFields[name.toLowerCase()] : undefined;
-    if (index !== undefined && rowField) {
-      (rows[Number(index)] ??= {})[rowField] = messages.join(' ');
+    const row = formRows[Number(index)];
+    if (row && rowField) {
+      (rows[row.id] ??= {})[rowField] = messages.join(' ');
       continue;
     }
     // work.genreIds[2] is a message about one genre of the list.
