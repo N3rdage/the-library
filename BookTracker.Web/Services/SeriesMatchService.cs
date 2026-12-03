@@ -19,7 +19,7 @@ public partial class SeriesMatchService(IDispatcher dispatcher)
     /// Library's `series` field is far more reliable than name pattern
     /// guessing once the lookup actually returned series data.
     /// </summary>
-    public async Task<SeriesMatch?> FindMatchAsync(BookLookupResult lookup)
+    public virtual async Task<SeriesMatch?> FindMatchAsync(BookLookupResult lookup)
     {
         if (!string.IsNullOrWhiteSpace(lookup.Series))
         {
@@ -76,7 +76,7 @@ public partial class SeriesMatchService(IDispatcher dispatcher)
     /// Checks if a book (by title and author) likely belongs to an existing series.
     /// Returns a match suggestion or null if no match found.
     /// </summary>
-    public async Task<SeriesMatch?> FindMatchAsync(string? title, string? author)
+    public virtual async Task<SeriesMatch?> FindMatchAsync(string? title, string? author)
     {
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(author))
             return null;

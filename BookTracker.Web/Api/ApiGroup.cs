@@ -9,7 +9,9 @@ namespace BookTracker.Web.Api;
 public static class ApiGroup
 {
     public static RouteGroupBuilder CreateApiGroup(this IEndpointRouteBuilder app) =>
-        app.MapGroup("/api").AddEndpointFilter(RefuseCrossSiteAsync);
+        app.MapGroup("/api")
+            .AddEndpointFilter(RefuseCrossSiteAsync)
+            .AddEndpointFilter(ApiProblemDetails.MapExceptionsAsync);
 
     public static RouteGroupBuilder MapApi(this IEndpointRouteBuilder app)
     {
@@ -18,6 +20,7 @@ public static class ApiGroup
         api.MapWishlistEndpoints();
         api.MapOnlineEndpoints();
         api.MapLoanCalendarEndpoints();
+        api.MapLookupEndpoints();
         return api;
     }
 

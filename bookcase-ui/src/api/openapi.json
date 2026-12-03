@@ -1,0 +1,865 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "testhost | v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/catalog-snapshot": {
+      "get": {
+        "tags": [
+          "testhost"
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/wishlist-snapshot": {
+      "get": {
+        "tags": [
+          "testhost"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/loans/{loanId}/calendar.ics": {
+      "get": {
+        "tags": [
+          "LoanCalendarEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "loanId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/loans/calendar.ics": {
+      "get": {
+        "tags": [
+          "LoanCalendarEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "borrower",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/online/isbn/{isbn}": {
+      "get": {
+        "tags": [
+          "OnlineEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/online/author-works": {
+      "get": {
+        "tags": [
+          "OnlineEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "author",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/online/work-editions": {
+      "get": {
+        "tags": [
+          "OnlineEndpoints"
+        ],
+        "parameters": [
+          {
+            "name": "workKey",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/lookups/isbn/{isbn}": {
+      "get": {
+        "tags": [
+          "LookupEndpoints"
+        ],
+        "operationId": "LookupIsbn",
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsbnLookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lookups/search": {
+      "get": {
+        "tags": [
+          "LookupEndpoints"
+        ],
+        "operationId": "SearchEditionCandidates",
+        "parameters": [
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookSearchCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lookups/series-suggestion": {
+      "get": {
+        "tags": [
+          "LookupEndpoints"
+        ],
+        "operationId": "SuggestSeries",
+        "parameters": [
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesMatch"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BookFormat": {
+        "enum": [
+          "Hardcover",
+          "TradePaperback",
+          "MassMarketPaperback",
+          "LargePrint"
+        ]
+      },
+      "BookLookupResult": {
+        "required": [
+          "isbn",
+          "title",
+          "subtitle",
+          "author",
+          "publisher",
+          "genreCandidates",
+          "datePrinted",
+          "coverUrl",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publisher": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "genreCandidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "datePrinted": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "format": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BookFormat"
+              }
+            ]
+          },
+          "datePrintedPrecision": {
+            "$ref": "#/components/schemas/DatePrecision"
+          },
+          "series": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "seriesNumberRaw": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "descriptionSource": {
+            "$ref": "#/components/schemas/SynopsisSource"
+          }
+        }
+      },
+      "BookSearchCandidate": {
+        "required": [
+          "workKey",
+          "title",
+          "author",
+          "firstPublishYear",
+          "editionCount",
+          "coverUrl",
+          "openLibraryUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "workKey": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstPublishYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "editionCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "openLibraryUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publishers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "earliestEditionYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "latestEditionYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "editionKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "editionStatement": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "editionNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "default": "Open Library"
+          },
+          "isEdition": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DatePrecision": {
+        "enum": [
+          "Day",
+          "Month",
+          "Year"
+        ]
+      },
+      "ExistingBookMatch": {
+        "required": [
+          "bookId",
+          "editionId",
+          "title",
+          "authors",
+          "copyCount",
+          "leadWorkSubtitle",
+          "leadWorkAuthorship",
+          "coverUrl",
+          "publisher",
+          "datePrinted",
+          "datePrintedPrecision",
+          "format"
+        ],
+        "type": "object",
+        "properties": {
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "editionId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "string"
+          },
+          "copyCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "leadWorkSubtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "leadWorkAuthorship": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publisher": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "datePrinted": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "datePrintedPrecision": {
+            "$ref": "#/components/schemas/DatePrecision"
+          },
+          "format": {
+            "$ref": "#/components/schemas/BookFormat"
+          }
+        }
+      },
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "IsbnLookupResponse": {
+        "required": [
+          "existing",
+          "match",
+          "seriesSuggestion"
+        ],
+        "type": "object",
+        "properties": {
+          "existing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExistingBookMatch"
+              }
+            ]
+          },
+          "match": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BookLookupResult"
+              }
+            ]
+          },
+          "seriesSuggestion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeriesMatch"
+              }
+            ]
+          }
+        }
+      },
+      "MatchReason": {
+        "enum": [
+          "AuthorMatch",
+          "TitleAndAuthorMatch",
+          "AuthorHasMultipleBooks",
+          "TitlePattern",
+          "ApiMatchExisting",
+          "ApiMatchNewSeries"
+        ]
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SeriesMatch": {
+        "required": [
+          "seriesId",
+          "seriesName",
+          "seriesType",
+          "reason",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "seriesName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeriesType"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/MatchReason"
+          },
+          "message": {
+            "type": "string"
+          },
+          "suggestedOrder": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "suggestedOrderDisplay": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SeriesType": {
+        "enum": [
+          "Series",
+          "Collection",
+          null
+        ]
+      },
+      "SynopsisSource": {
+        "enum": [
+          "None",
+          "OpenLibrary",
+          "GoogleBooks",
+          "Trove",
+          "Ai",
+          "Manual"
+        ],
+        "default": "None"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "testhost"
+    },
+    {
+      "name": "LoanCalendarEndpoints"
+    },
+    {
+      "name": "OnlineEndpoints"
+    },
+    {
+      "name": "LookupEndpoints"
+    }
+  ]
+}
