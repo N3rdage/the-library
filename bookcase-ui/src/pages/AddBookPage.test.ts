@@ -8,6 +8,7 @@ import SeriesPicker from './SeriesPicker.vue';
 import { emptyForm, type AddBookForm } from './addBookRules';
 import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
+import type { VSelect } from 'vuetify/components';
 
 const key = 'add-book';
 const photosKey = 'add-book-photos';
@@ -417,6 +418,26 @@ describe('AddBookPage lookups', () => {
     );
   });
 
+  it('offers to use a new series the lookup found, by name', async () => {
+    const suggestion = { seriesId: null, seriesName: 'Dune Chronicles', reason: 'ApiMatchNewSeries', message: 'New series: Dune Chronicles.', suggestedOrder: 1 };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, match: found, seriesSuggestion: suggestion }));
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="use-series"]').exists()).toBe(true));
+
+    await page.get('[data-test="use-series"]').trigger('click');
+
+    await settle(async () =>
+      expect((await loadDraft<AddBookForm>(key))?.value).toMatchObject({ seriesId: null, seriesName: 'Dune Chronicles', seriesOrder: '1' }),
+    );
+  });
+
+  it('offers no "Use this" for a local guess, even one naming an existing series', async () => {
+    const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'AuthorMatch', message: 'This author has one series.', suggestedOrder: null };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, match: found, seriesSuggestion: suggestion }));
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="series-suggestion"]').exists()).toBe(true));
+
+    expect(page.find('[data-test="use-series"]').exists()).toBe(false);
+  });
+
   it('shows the existing book with its add another copy action', async () => {
     const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
     const page = await lookUp(get, (p) => expect(p.find('[data-test="existing"]').exists()).toBe(true));
@@ -550,11 +571,29 @@ describe('AddBookPage photo lookup', () => {
   it('forgets the year and format answers when a new lookup starts', async () => {
     const { page, post } = await photoPage(() => answer(200, [candidate('Dune')]));
     await page.get('[data-test="photo-year"] input').setValue('1965');
-    await settle(() => expect(post.mock.calls.length).toBeGreaterThan(1));
+    page.findComponent<typeof VSelect>('[data-test="photo-format"]').vm.$emit('update:modelValue', 'Hardcover');
+    await settle(() => expect(post.mock.calls.length).toBeGreaterThan(2));
 
     await page.get('[data-test="read-photos"]').trigger('click');
     await settle(() => expect(page.find('[data-test="photo-year"]').exists()).toBe(true));
 
     expect((page.get('[data-test="photo-year"] input').element as HTMLInputElement).value).toBe('');
+    expect(page.findComponent<typeof VSelect>('[data-test="photo-format"]').props('modelValue')).toBeNull();
+  });
+
+  it('shows no error for a re-rank request a newer one replaced', async () => {
+    let failOlder: (reason: unknown) => void = () => undefined;
+    const { page, titles } = await photoPage((call) =>
+      call === 1 ? new Promise((_, reject) => (failOlder = reject)) : answer(200, [candidate('Newer')]),
+    );
+    await page.get('[data-test="photo-year"] input').setValue('1965');
+    await page.get('[data-test="photo-year"] input').setValue('1966');
+    await settle(() => expect(titles()[0]).toContain('Newer'));
+    failOlder(new Error('network'));
+    await flushPromises();
+    await flushPromises();
+
+    expect(page.text()).not.toContain('the lookup could not run');
+    expect(titles()[0]).toContain('Newer');
   });
 });

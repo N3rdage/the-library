@@ -328,7 +328,8 @@ async function rerank() {
     const ranked = await rankCandidates(api(), found, photoAnswers());
     if (ranked && thisRerank === latestRerank && photoFound.value === found) candidates.value = ranked;
   } catch {
-    notice.value = { kind: 'error', text: noLookupSignal };
+    // A failure of a request a newer one has replaced says nothing about now.
+    if (thisRerank === latestRerank) notice.value = { kind: 'error', text: noLookupSignal };
   }
 }
 
@@ -338,10 +339,17 @@ watch(yearAnswer, (year) => {
 });
 watch(formatAnswer, rerank);
 
-// "Use this" on a suggestion that names an existing series, as on the Blazor page.
+// As on the Blazor page, only a series the book lookup found (one already in
+// the library, or a new one) can be used; the local guesses are information.
+function canUseSeries(suggestion: SeriesMatch) {
+  return (suggestion.reason === 'ApiMatchExisting' || suggestion.reason === 'ApiMatchNewSeries') && !!suggestion.seriesName;
+}
+
+// "Use this" fills the series picker. A new series has no id yet; the save
+// creates it by name.
 function useSeries(suggestion: SeriesMatch) {
-  if (suggestion.seriesId == null) return;
-  form.seriesId = Number(suggestion.seriesId);
+  if (!canUseSeries(suggestion)) return;
+  form.seriesId = suggestion.seriesId == null ? null : Number(suggestion.seriesId);
   form.seriesName = suggestion.seriesName ?? '';
   const order = suggestion.suggestedOrderDisplay ?? suggestion.suggestedOrder;
   form.seriesOrder = order == null ? '' : String(order);
@@ -475,7 +483,7 @@ async function addCopy(match: ExistingBookMatch) {
     >
       {{ seriesSuggestion.message }}
       <template
-        v-if="seriesSuggestion.seriesId != null"
+        v-if="canUseSeries(seriesSuggestion)"
         #append
       >
         <v-btn
