@@ -8,6 +8,8 @@ export const catalogDatabaseName = 'bookcase-catalog';
 export const catalogDatabaseVersion = 1;
 
 export type CatalogSnapshot = components['schemas']['CatalogSnapshot'];
+export type BookSnapshot = components['schemas']['BookSnapshot'];
+type SeriesSnapshot = components['schemas']['SeriesSnapshot'];
 
 export interface CatalogMeta {
   version: string;
@@ -79,17 +81,44 @@ export async function getCatalogMeta(): Promise<CatalogMeta | undefined> {
   return withCatalog(async (db) => (await db.get('meta', metaKey)) as CatalogMeta | undefined);
 }
 
-// Fetches a delta when a watermark is stored and the whole catalogue when not.
-// Nothing is written unless the response arrived and was understood.
-export async function refreshCatalog(client: Pick<ApiClient, 'GET'> = getApiClient()): Promise<CatalogMeta> {
-  const current = await getCatalogMeta();
-  const since = current?.latestUpdatedAt;
-
+async function fetchSnapshot(client: Pick<ApiClient, 'GET'>, since: string | undefined): Promise<CatalogSnapshot> {
   const { data, response } = await client.GET('/api/catalog-snapshot', {
     params: { query: since ? { since } : {} },
   });
   if (!response.ok || !data) {
     throw new Error(`The catalogue could not be fetched (the server answered ${response.status}).`);
   }
-  return applySnapshot(data, { delta: since !== undefined });
+  return data;
+}
+
+// Fetches a delta when a watermark is stored and the whole catalogue when not.
+// A delta from a different snapshot version (a new deploy may have changed the
+// shape of what it sends) is dropped for a full snapshot, so the cache never
+// mixes shapes. Nothing is written unless the response arrived and was understood.
+export async function refreshCatalog(client: Pick<ApiClient, 'GET'> = getApiClient()): Promise<CatalogMeta> {
+  const current = await getCatalogMeta();
+  const since = current?.latestUpdatedAt;
+
+  let snapshot = await fetchSnapshot(client, since);
+  let delta = since !== undefined;
+  if (delta && snapshot.version !== current?.version) {
+    snapshot = await fetchSnapshot(client, undefined);
+    delta = false;
+  }
+  return applySnapshot(snapshot, { delta });
+}
+
+export interface IsbnMatch {
+  book: BookSnapshot;
+  seriesName: string | undefined;
+}
+
+// Answers from the saved catalogue alone, so it works with no signal.
+export async function findBookByIsbn(isbn: string): Promise<IsbnMatch | undefined> {
+  return withCatalog(async (db) => {
+    const book = (await db.getFromIndex('books', 'isbns', isbn)) as BookSnapshot | undefined;
+    if (!book) return undefined;
+    const series = book.seriesId == null ? undefined : ((await db.get('series', book.seriesId)) as SeriesSnapshot | undefined);
+    return { book, seriesName: series?.name };
+  });
 }
