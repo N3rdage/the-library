@@ -50,7 +50,8 @@ export function formFromCandidate(candidate: BookSearchCandidate): Partial<AddBo
 export function fillBlanks(form: AddBookForm, found: Partial<AddBookForm>): void {
   const target = form as Record<keyof AddBookForm, unknown>;
   for (const [key, value] of Object.entries(found) as [keyof AddBookForm, unknown][]) {
-    const blank = key === 'format' ? form.format === defaultFormat : String(form[key]).trim() === '';
+    const typed = form[key];
+    const blank = key === 'format' ? form.format === defaultFormat : typeof typed === 'string' && typed.trim() === '';
     if (blank) target[key] = value;
   }
 }

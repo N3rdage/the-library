@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { emptyForm, normaliseIsbn, placeServerErrors, toRequest, validateForm, type AddBookForm } from './addBookRules';
+import {
+  attachWork,
+  detachWork,
+  emptyForm,
+  emptyRow,
+  normaliseIsbn,
+  placeServerErrors,
+  setSingleAuthor,
+  setSingleGenre,
+  toRequest,
+  validateForm,
+  type AddBookForm,
+} from './addBookRules';
 
 function valid(changes: Partial<AddBookForm> = {}): AddBookForm {
   return { ...emptyForm(), title: 'Dune', author: 'Frank Herbert', ...changes };
@@ -116,6 +128,121 @@ describe('placeServerErrors', () => {
   });
 
   it('copes with no errors map', () => {
-    expect(placeServerErrors(undefined)).toEqual({ fields: {}, general: [] });
+    expect(placeServerErrors(undefined)).toEqual({ fields: {}, rows: {}, general: [] });
+  });
+
+  it('puts a collection row error on that row and field, whatever the key case', () => {
+    const placed = placeServerErrors({
+      'collection.rows[1].firstPublished': ['Bad date.'],
+      'Collection.Rows[0].Title': ['No title.'],
+      'collection.rows[0].genreIds[2]': ['Bad genre.'],
+      collection: ['Odd.'],
+    });
+
+    expect(placed.rows).toEqual({ 0: { title: 'No title.', genreIds: 'Bad genre.' }, 1: { firstPublished: 'Bad date.' } });
+    expect(placed.fields).toEqual({});
+    expect(placed.general).toEqual(['Odd.']);
+  });
+});
+
+describe('collections', () => {
+  function collection(changes: Partial<AddBookForm> = {}): AddBookForm {
+    return { ...emptyForm(), title: 'Selected Stories', isCollection: true, ...changes };
+  }
+
+  it('starts with one empty row', () => {
+    expect(emptyForm().rows).toEqual([emptyRow()]);
+  });
+
+  it('asks for a title but no author', () => {
+    expect(validateForm(collection())).toEqual({});
+    expect(validateForm(collection({ title: '' })).title).toBeDefined();
+  });
+
+  it('sends the rows and no single work', () => {
+    const request = toRequest(
+      collection({
+        rows: [
+          { ...emptyRow(), title: ' Dune ', subtitle: ' One ', firstPublished: '1965', authors: [' Frank Herbert ', 'frank herbert'], genreIds: [2] },
+          { ...emptyRow(), title: 'Emma' },
+        ],
+      }),
+    );
+
+    expect(request.work).toBeNull();
+    expect(request.collection).toEqual({
+      rows: [
+        {
+          attachedWorkId: null,
+          title: 'Dune',
+          subtitle: 'One',
+          firstPublished: '1965',
+          authors: ['Frank Herbert'],
+          contributors: null,
+          genreIds: [2],
+        },
+        { attachedWorkId: null, title: 'Emma', subtitle: null, firstPublished: null, authors: null, contributors: null, genreIds: null },
+      ],
+      singleAuthor: false,
+      singleGenre: false,
+      sharedAuthors: null,
+      sharedGenreIds: null,
+    });
+  });
+
+  it('sends an attached work by its id alone', () => {
+    const row = { ...emptyRow(), title: 'Dune', authors: ['Frank Herbert'], genreIds: [2] };
+    attachWork(row, { id: 9, title: 'Dune', subtitle: null, authorName: 'Frank Herbert', firstPublishedYear: 1965, bookCount: 2 });
+
+    expect(row).toMatchObject({ attachedWorkId: 9, attachedAuthor: 'Frank Herbert' });
+    expect(toRequest(collection({ rows: [row] })).collection?.rows).toEqual([
+      { attachedWorkId: 9, title: null, subtitle: null, firstPublished: null, authors: null, contributors: null, genreIds: null },
+    ]);
+
+    detachWork(row);
+
+    expect(row).toMatchObject({ attachedWorkId: null, attachedAuthor: '', title: 'Dune', authors: ['Frank Herbert'] });
+  });
+
+  it('sends the shared authors and genres and leaves them off the rows', () => {
+    const request = toRequest(
+      collection({
+        singleAuthor: true,
+        singleGenre: true,
+        sharedAuthors: ['Agatha Christie'],
+        sharedGenreIds: [3],
+        rows: [{ ...emptyRow(), title: 'Poirot', authors: ['Someone Else'], genreIds: [9] }],
+      }),
+    );
+
+    expect(request.collection).toMatchObject({
+      singleAuthor: true,
+      singleGenre: true,
+      sharedAuthors: ['Agatha Christie'],
+      sharedGenreIds: [3],
+      rows: [{ title: 'Poirot', authors: null, genreIds: null }],
+    });
+  });
+
+  it('starts a shared list from the rows and hands it back to them when switched off', () => {
+    const form = collection({
+      rows: [
+        { ...emptyRow(), authors: ['Ann', 'Bo'], genreIds: [1] },
+        { ...emptyRow(), authors: ['ann', 'Cy'], genreIds: [1, 2] },
+      ],
+    });
+
+    setSingleAuthor(form, true);
+    setSingleGenre(form, true);
+
+    expect(form).toMatchObject({ singleAuthor: true, singleGenre: true, sharedAuthors: ['Ann', 'Bo', 'Cy'], sharedGenreIds: [1, 2] });
+
+    form.sharedAuthors = ['Dee'];
+    setSingleAuthor(form, false);
+    setSingleGenre(form, false);
+
+    expect(form.rows.map((row) => row.authors)).toEqual([['Dee'], ['Dee']]);
+    expect(form.rows.map((row) => row.genreIds)).toEqual([[1, 2], [1, 2]]);
+    expect(form.rows[0]!.authors).not.toBe(form.rows[1]!.authors);
   });
 });

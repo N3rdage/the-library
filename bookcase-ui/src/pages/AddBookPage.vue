@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
@@ -18,6 +18,8 @@ import {
   validateForm,
   type AddBookForm,
   type FieldErrors,
+  type RowErrors,
+  type WorkSearchResult,
 } from './addBookRules';
 import { applyCandidate, fillBlanks, formFromLookup, type BookSearchCandidate } from './lookupMapping';
 import {
@@ -33,6 +35,7 @@ import {
   type StoredPhotos,
 } from './photoLookup';
 import { resizeToJpeg } from '../photos/resizeJpeg';
+import CollectionRows from './CollectionRows.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
 import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
@@ -58,7 +61,12 @@ const textFields: { key: TextField; label: string; hint?: string }[] = [
 ];
 
 const form = reactive<AddBookForm>(emptyForm());
+// A collection's works carry the subtitle and the authors, so the book has neither.
+const visibleFields = computed(() =>
+  form.isCollection ? textFields.filter((field) => field.key !== 'subtitle' && field.key !== 'author') : textFields,
+);
 const fieldErrors = ref<FieldErrors>({});
+const rowErrors = ref<RowErrors>({});
 const generalErrors = ref<string[]>([]);
 const notice = ref<{ kind: 'success' | 'info' | 'error'; text: string } | null>(null);
 const restoredAt = ref<string | null>(null);
@@ -96,7 +104,8 @@ watch(form, () => {
   const now = JSON.stringify(form);
   if (now === lastSeen) return;
   lastSeen = now;
-  void (now === blankDraft ? clearDraft(draftKey) : saveDraft(draftKey, { ...form, genreIds: [...form.genreIds] }));
+  // The parsed copy holds no reactive proxies, which IndexedDB cannot store.
+  void (now === blankDraft ? clearDraft(draftKey) : saveDraft(draftKey, JSON.parse(now)));
 });
 
 watch(photos, (now) => {
@@ -144,6 +153,7 @@ onMounted(async () => {
 
 function clearMessages() {
   fieldErrors.value = {};
+  rowErrors.value = {};
   generalErrors.value = [];
   notice.value = null;
   existing.value = null;
@@ -356,6 +366,17 @@ function useSeries(suggestion: SeriesMatch) {
   seriesSuggestion.value = null;
 }
 
+// Offered as the title of a collection row is typed; without a signal there are
+// simply no suggestions and the title stays a new work.
+async function searchWorks(query: string): Promise<WorkSearchResult[]> {
+  try {
+    const { data } = await api().GET('/api/works/search', { params: { query: { q: query } } });
+    return data ?? [];
+  } catch {
+    return [];
+  }
+}
+
 async function save() {
   if (busy.value) return;
   clearMessages();
@@ -376,6 +397,7 @@ async function save() {
     } else if (response.status === 400) {
       const placed = placeServerErrors((error as Problem).errors);
       fieldErrors.value = placed.fields;
+      rowErrors.value = placed.rows;
       generalErrors.value = placed.general;
     } else if (response.status === 409) {
       notice.value = { kind: 'error', text: (error as Problem).detail ?? 'The book could not be saved.' };
@@ -536,8 +558,14 @@ async function addCopy(match: ExistingBookMatch) {
       novalidate
       @submit.prevent="save"
     >
+      <v-switch
+        v-model="form.isCollection"
+        label="This is a collection"
+        hint="Several works in one book"
+        data-test="collection"
+      />
       <v-text-field
-        v-for="field in textFields"
+        v-for="field in visibleFields"
         :key="field.key"
         v-model="form[field.key]"
         :label="field.label"
@@ -575,7 +603,11 @@ async function addCopy(match: ExistingBookMatch) {
       >
         Search by title and author
       </v-btn>
-      <div class="add__photos">
+      <div
+        v-if="!form.isCollection"
+        class="add__photos"
+        data-test="photo-lookup"
+      >
         <input
           ref="lookupInput"
           type="file"
@@ -615,7 +647,7 @@ async function addCopy(match: ExistingBookMatch) {
         </template>
       </div>
       <div
-        v-if="photoFound"
+        v-if="photoFound && !form.isCollection"
         class="add__photos"
         data-test="photo-answers"
       >
@@ -699,7 +731,16 @@ async function addCopy(match: ExistingBookMatch) {
         :error="fieldErrors.seriesName"
         :order-error="fieldErrors.seriesOrder"
       />
+      <collection-rows
+        v-if="form.isCollection"
+        v-model="form"
+        :genre-options="genreOptions"
+        :genres-unavailable="genresUnavailable"
+        :errors="rowErrors"
+        :search="searchWorks"
+      />
       <genre-picker
+        v-else
         v-model="form.genreIds"
         :options="genreOptions"
         :unavailable="genresUnavailable"
