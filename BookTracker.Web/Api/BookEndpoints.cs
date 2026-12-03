@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BookTracker.Application;
 using BookTracker.Application.Books;
 using BookTracker.Application.Formatting;
@@ -6,6 +7,7 @@ using BookTracker.Application.Works;
 using BookTracker.Data.Models;
 using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Validation;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BookTracker.Web.Api;
 
@@ -16,11 +18,25 @@ public static class BookEndpoints
     public static IEndpointRouteBuilder MapBookEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/books", CreateBookAsync)
+            .Accepts<CreateBookRequest>("application/json")
             .WithName("CreateBook")
             .Produces<CreateBookResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status409Conflict);
+        app.MapPost("/books/{bookId:int}/cover", UploadCoverAsync)
+            // Form binding adds antiforgery metadata, which the Vue client has no
+            // token for; the /api group's X-Requested-With and Sec-Fetch-Site
+            // filter (ApiGroup) is the cross-site defence (ADR section 4).
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxCoverRequestBytes))
+            .WithName("UploadBookCover")
+            .Produces<UploadCoverResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         app.MapPost("/editions/{editionId:int}/copies", AddCopyAsync)
+            .Accepts<AddCopyRequest>("application/json")
             .WithName("AddCopyToEdition")
             .Produces<AddCopyResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
@@ -30,11 +46,13 @@ public static class BookEndpoints
     }
 
     internal static async Task<IResult> CreateBookAsync(
-        CreateBookRequest? request,
+        HttpContext context,
         IDispatcher dispatcher,
         ILoggerFactory loggerFactory,
         CancellationToken ct)
     {
+        var (request, bodyProblem) = await ApiProblemDetails.ReadBodyAsync<CreateBookRequest>(context, ct);
+        if (bodyProblem is not null) return bodyProblem;
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
         if ((request.Work is null) == (request.Collection is null))
@@ -64,7 +82,8 @@ public static class BookEndpoints
                 work.Contributors ?? [],
                 work.GenreIds ?? [],
                 synopsis,
-                synopsis is null ? SynopsisSource.None : work.SynopsisSource ?? SynopsisSource.Manual);
+                synopsis is null ? SynopsisSource.None
+                    : work.SynopsisSource == SynopsisSource.None ? SynopsisSource.Manual : work.SynopsisSource);
         }
         else
         {
@@ -115,22 +134,79 @@ public static class BookEndpoints
             new SeriesChoice(series?.SeriesId, series?.Name, series?.OrderLabel),
             []), ct);
 
-        return Results.Created($"/books/{bookId}", new CreateBookResponse(
+        // No Location header: the resource URLs are Blazor pages or have no route.
+        return TypedResults.Created((string?)null, new CreateBookResponse(
             bookId, await ResolveWishlistMessageAsync(dispatcher, loggerFactory, edition.Isbn, ct)));
+    }
+
+    internal const long MaxCoverRequestBytes = LookupEndpoints.MaxPhotoBytes + 1024 * 1024;
+
+    // The book is already saved, so a failure here never undoes it. The photo
+    // becomes the cover of the first edition and of the book, as the Add page's
+    // AttachCoverPhotoAsync does.
+    internal static async Task<IResult> UploadCoverAsync(
+        int bookId,
+        IFormFileCollection cover,
+        [FromServices] CoverPhotoUploader uploader,
+        IDispatcher dispatcher,
+        CancellationToken ct)
+    {
+        if (!uploader.IsEnabled)
+            return Results.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Cover storage is not available",
+                detail: "Cover storage is not configured.");
+
+        if (cover.Count != 1)
+            return ApiProblemDetails.Invalid("cover", "Send exactly one cover photo.");
+        var file = cover[0];
+        if (!string.Equals(file.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+            return ApiProblemDetails.Invalid("cover", "The cover photo must be a JPEG image.");
+        if (file.Length > LookupEndpoints.MaxPhotoBytes)
+            return ApiProblemDetails.Invalid("cover", $"The cover photo must be at most {LookupEndpoints.MaxPhotoBytes / (1024 * 1024)} MiB.");
+
+        var detail = await dispatcher.Query(new GetBookDetail(bookId), ct);
+        var editionId = detail?.Editions.FirstOrDefault()?.Id;
+        if (editionId is not int id)
+            return Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Not found",
+                detail: "That book was not found or has no edition to attach a cover to.");
+
+        byte[] bytes;
+        await using (var stream = file.OpenReadStream())
+        using (var buffer = new MemoryStream((int)file.Length))
+        {
+            await stream.CopyToAsync(buffer, ct);
+            bytes = buffer.ToArray();
+        }
+
+        var upload = await uploader.UploadAsync(bytes, file.ContentType, id, ct);
+        if (!upload.Success)
+            return Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "Cover upload failed",
+                detail: upload.ErrorMessage);
+
+        await dispatcher.Send(new SetEditionCover(id, upload.NewUrl!, IsUserSupplied: true), ct);
+        await dispatcher.Send(new SetBookCover(bookId, upload.NewUrl!), ct);
+        return Results.Ok(new UploadCoverResponse(upload.NewUrl!));
     }
 
     internal static async Task<IResult> AddCopyAsync(
         int editionId,
-        AddCopyRequest? request,
+        HttpContext context,
         IDispatcher dispatcher,
         CancellationToken ct)
     {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<AddCopyRequest>(context, ct);
+        if (problem is not null) return problem;
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
 
         var copyId = await dispatcher.Send(
             new AddCopyToEdition(editionId, request.Condition, request.DateAcquired, request.Notes, request.Label), ct);
-        return Results.Created($"/editions/{editionId}", new AddCopyResponse(copyId));
+        return TypedResults.Created((string?)null, new AddCopyResponse(copyId));
     }
 
     // The book is already saved when this runs, so a failure is logged and never
@@ -172,11 +248,11 @@ public sealed record CreateBookRequest(
     SingleWorkRequest? Work,
     CollectionRequest? Collection,
     NewEditionRequest? Edition,
-    BookCondition CopyCondition,
+    [property: JsonRequired] BookCondition CopyCondition,
     SeriesRequest? Series);
 
 /// <summary>The one Work of a single-work book; a blank title falls back to the
-/// book's. A blank synopsis means none; otherwise the source defaults to Manual.</summary>
+/// book's. A blank synopsis means none; a synopsis sent with source None is Manual.</summary>
 public sealed record SingleWorkRequest(
     string? Title,
     string? Subtitle,
@@ -185,7 +261,7 @@ public sealed record SingleWorkRequest(
     IReadOnlyList<ContributorInput>? Contributors,
     IReadOnlyList<int>? GenreIds,
     string? Synopsis,
-    SynopsisSource? SynopsisSource);
+    SynopsisSource SynopsisSource);
 
 public sealed record CollectionRequest(
     IReadOnlyList<CollectionRowRequest>? Rows,
@@ -206,7 +282,7 @@ public sealed record CollectionRowRequest(
 
 public sealed record NewEditionRequest(
     string? Isbn,
-    BookFormat Format,
+    [property: JsonRequired] BookFormat Format,
     int? EditionNumber,
     string? DatePrinted,
     string? Publisher,
@@ -216,6 +292,8 @@ public sealed record SeriesRequest(int? SeriesId, string? Name, string? OrderLab
 
 public sealed record CreateBookResponse(int BookId, string? WishlistMessage);
 
-public sealed record AddCopyRequest(BookCondition Condition, DateTime? DateAcquired, string? Notes, string? Label);
+public sealed record AddCopyRequest([property: JsonRequired] BookCondition Condition, DateTime? DateAcquired, string? Notes, string? Label);
 
 public sealed record AddCopyResponse(int CopyId);
+
+public sealed record UploadCoverResponse(string CoverUrl);

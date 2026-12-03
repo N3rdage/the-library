@@ -26,6 +26,33 @@ public static class ApiProblemDetails
         }
     }
 
+    // Reads a JSON body inside the handler, which runs after the group's filters,
+    // so a body the serializer refuses (a missing JsonRequired member, a null for
+    // a non-nullable enum, malformed JSON) is a validation problem like every
+    // other 400 here. Parameter binding would answer with a bare 400 instead, and
+    // before the cross-site filter had a say.
+    internal static async Task<(T? Body, IResult? Problem)> ReadBodyAsync<T>(HttpContext context, CancellationToken ct)
+        where T : class
+    {
+        var options = context.RequestServices
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>()
+            .Value.SerializerOptions;
+        if (!context.Request.HasJsonContentType())
+            return (null, Results.Problem(
+                statusCode: StatusCodes.Status415UnsupportedMediaType,
+                title: "Unsupported media type",
+                detail: "Send the body as application/json."));
+        try
+        {
+            return (await context.Request.ReadFromJsonAsync<T>(options, ct), null);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            var field = string.IsNullOrEmpty(ex.Path) || ex.Path == "$" ? "body" : ex.Path.TrimStart('$', '.');
+            return (null, Invalid(field, "A required field is missing or has a value of the wrong type."));
+        }
+    }
+
     internal static IResult Invalid(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 }
