@@ -18,7 +18,7 @@ public static class WishlistEndpoints
         // today) this endpoint has no current Web caller; it ships
         // as the contract MAUI will code against. See
         // docs/mobile-app-design.md.
-        app.MapGet("/api/wishlist-snapshot", async (
+        app.MapGet("/wishlist-snapshot", async (
             IDispatcher dispatcher,
             CancellationToken ct) =>
         {

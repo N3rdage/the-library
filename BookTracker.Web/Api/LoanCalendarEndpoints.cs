@@ -18,8 +18,8 @@ public static class LoanCalendarEndpoints
 
     public static IEndpointRouteBuilder MapLoanCalendarEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/loans/{loanId:int}/calendar.ics", HandleLoanAsync);
-        app.MapGet("/api/loans/calendar.ics", HandleBorrowerAsync);
+        app.MapGet("/loans/{loanId:int}/calendar.ics", HandleLoanAsync);
+        app.MapGet("/loans/calendar.ics", HandleBorrowerAsync);
         return app;
     }
 

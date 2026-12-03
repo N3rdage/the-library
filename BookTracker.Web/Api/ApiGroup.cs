@@ -1,0 +1,46 @@
+namespace BookTracker.Web.Api;
+
+// The one route group every /api endpoint is mapped on, so a new endpoint
+// cannot miss the cross-site guard. Browsers label each request with
+// Sec-Fetch-Site; a cross-site one is refused whatever the method. A write
+// must also carry X-Requested-With, which another site cannot add without a
+// CORS preflight (Bookcase grants none). Bookshelf sends neither browser
+// header and only reads, so it passes.
+public static class ApiGroup
+{
+    public static RouteGroupBuilder CreateApiGroup(this IEndpointRouteBuilder app) =>
+        app.MapGroup("/api").AddEndpointFilter(RefuseCrossSiteAsync);
+
+    public static RouteGroupBuilder MapApi(this IEndpointRouteBuilder app)
+    {
+        var api = app.CreateApiGroup();
+        api.MapCatalogEndpoints();
+        api.MapWishlistEndpoints();
+        api.MapOnlineEndpoints();
+        api.MapLoanCalendarEndpoints();
+        return api;
+    }
+
+    private static ValueTask<object?> RefuseCrossSiteAsync(
+        EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var request = context.HttpContext.Request;
+
+        if (IsCrossSite(request))
+            return Refuse("Cross-site requests are not allowed.");
+
+        var isSafeMethod = HttpMethods.IsGet(request.Method)
+            || HttpMethods.IsHead(request.Method)
+            || HttpMethods.IsOptions(request.Method);
+        if (!isSafeMethod && !request.Headers.ContainsKey("X-Requested-With"))
+            return Refuse("The X-Requested-With header is required.");
+
+        return next(context);
+    }
+
+    internal static bool IsCrossSite(HttpRequest request) =>
+        request.Headers["Sec-Fetch-Site"] == "cross-site";
+
+    private static ValueTask<object?> Refuse(string title) =>
+        ValueTask.FromResult<object?>(Results.Problem(statusCode: 403, title: title));
+}

@@ -22,7 +22,7 @@ public static class OnlineEndpoints
 
     public static IEndpointRouteBuilder MapOnlineEndpoints(this IEndpointRouteBuilder app)
     {
-        var online = app.MapGroup("/api/online").RequireRateLimiting(RateLimitPolicy);
+        var online = app.MapGroup("/online").RequireRateLimiting(RateLimitPolicy);
         online.MapGet("/isbn/{isbn}", HandleAsync);
         online.MapGet("/author-works", HandleAuthorWorksAsync);
         online.MapGet("/work-editions", HandleWorkEditionsAsync);

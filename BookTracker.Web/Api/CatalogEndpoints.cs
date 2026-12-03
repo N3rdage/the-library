@@ -33,7 +33,7 @@ public static class CatalogEndpoints
         // DateTime binder in Minimal API treats values without timezone
         // suffix as Local, which would produce wrong-by-hours filtering
         // on a UTC-stored column.
-        app.MapGet("/api/catalog-snapshot", async (
+        app.MapGet("/catalog-snapshot", async (
             string? since,
             IDispatcher dispatcher,
             CancellationToken ct) =>
