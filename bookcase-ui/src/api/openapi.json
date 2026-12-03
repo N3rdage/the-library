@@ -21,7 +21,14 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSnapshot"
+                }
+              }
+            }
           }
         }
       }
@@ -748,6 +755,21 @@
           }
         }
       },
+      "AuthorContribution": {
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
       "AuthorRole": {
         "enum": [
           "Author",
@@ -759,6 +781,44 @@
           "Foreword",
           "Contributor"
         ]
+      },
+      "AuthorSnapshot": {
+        "required": [
+          "id",
+          "name",
+          "canonicalId",
+          "bookCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "canonicalId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "BookCandidateHints": {
         "required": [
@@ -1091,6 +1151,107 @@
           }
         }
       },
+      "BookSnapshot": {
+        "required": [
+          "id",
+          "title",
+          "primaryAuthor",
+          "allAuthors",
+          "status",
+          "rating",
+          "isbns",
+          "seriesId",
+          "seriesOrder"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "primaryAuthor": {
+            "type": "string"
+          },
+          "allAuthors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthorContribution"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "rating": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "isbns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "seriesOrder": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "editions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EditionSnapshot"
+            }
+          },
+          "works": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WorkSnapshot"
+            }
+          },
+          "seriesOrderDisplay": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "BookStatus": {
         "enum": [
           "Unread",
@@ -1098,6 +1259,62 @@
           "Read",
           "Reference"
         ]
+      },
+      "CatalogSnapshot": {
+        "required": [
+          "version",
+          "syncedAt",
+          "books",
+          "authors",
+          "series",
+          "latestUpdatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "syncedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookSnapshot"
+            }
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthorSnapshot"
+            }
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesSnapshot"
+            }
+          },
+          "latestUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
       },
       "CollectionRequest": {
         "required": [
@@ -1359,6 +1576,49 @@
           "Month",
           "Year"
         ]
+      },
+      "EditionSnapshot": {
+        "required": [
+          "id",
+          "isbn",
+          "format",
+          "coverUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "type": "string"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "editionNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "ExistingBookMatch": {
         "required": [
@@ -1972,6 +2232,40 @@
           }
         }
       },
+      "SeriesSnapshot": {
+        "required": [
+          "id",
+          "name",
+          "type",
+          "expectedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "expectedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SeriesType": {
         "enum": [
           "Series",
@@ -2120,6 +2414,48 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "WorkSnapshot": {
+        "required": [
+          "id",
+          "title",
+          "primaryAuthor"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "primaryAuthor": {
+            "type": "string"
+          },
+          "contributors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuthorContribution"
+            }
+          },
+          "order": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       }

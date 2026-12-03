@@ -22,10 +22,10 @@ public record CatalogSnapshot(
     // to fetch only Books that changed since this snapshot — turning
     // refreshes into deltas instead of full reloads.
     //
-    // Default of SyncedAt is for backwards-compat with any test or
-    // caller constructing CatalogSnapshot positionally without the
-    // new field.
-    DateTime LatestUpdatedAt = default,
+    // No constructor default: a DateTime default value makes the
+    // OpenAPI schema exporter throw, which would leave the endpoint
+    // untyped for the Vue client.
+    DateTime LatestUpdatedAt,
     // Book IDs the client should drop since the `since` token: soft-deleted,
     // or removed from the collection (every copy donated, lost, damaged or
     // sold). Populated only on delta calls (since != null); always empty on

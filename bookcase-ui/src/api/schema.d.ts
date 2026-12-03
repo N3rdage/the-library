@@ -27,7 +27,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["CatalogSnapshot"];
+                    };
                 };
             };
         };
@@ -438,8 +440,21 @@ export interface components {
             /** Format: int32 */
             copyId: number | string;
         };
+        AuthorContribution: {
+            name: string;
+            role: string;
+        };
         /** @enum {unknown} */
         AuthorRole: "Author" | "Editor" | "Translator" | "Illustrator" | "Adaptor" | "Compiler" | "Foreword" | "Contributor";
+        AuthorSnapshot: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            /** Format: int32 */
+            canonicalId: number | string;
+            /** Format: int32 */
+            bookCount: number | string;
+        };
         BookCandidateHints: {
             title: null | string;
             author: null | string;
@@ -504,8 +519,38 @@ export interface components {
             isEdition?: boolean;
             normalizedFormat?: components["schemas"]["BookFormat"];
         };
+        BookSnapshot: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            primaryAuthor: string;
+            allAuthors: components["schemas"]["AuthorContribution"][];
+            status: string;
+            /** Format: int32 */
+            rating: number | string;
+            isbns: string[];
+            /** Format: int32 */
+            seriesId: null | number | string;
+            /** Format: int32 */
+            seriesOrder: null | number | string;
+            coverUrl?: null | string;
+            editions?: null | components["schemas"]["EditionSnapshot"][];
+            works?: null | components["schemas"]["WorkSnapshot"][];
+            seriesOrderDisplay?: null | string;
+        };
         /** @enum {unknown} */
         BookStatus: "Unread" | "Reading" | "Read" | "Reference";
+        CatalogSnapshot: {
+            version: string;
+            /** Format: date-time */
+            syncedAt: string;
+            books: components["schemas"]["BookSnapshot"][];
+            authors: components["schemas"]["AuthorSnapshot"][];
+            series: components["schemas"]["SeriesSnapshot"][];
+            /** Format: date-time */
+            latestUpdatedAt: string;
+            deletedIds?: null | (number | string)[];
+        };
         CollectionRequest: {
             rows: null | components["schemas"]["CollectionRowRequest"][];
             singleAuthor: boolean;
@@ -548,6 +593,15 @@ export interface components {
         };
         /** @enum {unknown} */
         DatePrecision: "Day" | "Month" | "Year";
+        EditionSnapshot: {
+            /** Format: int32 */
+            id: number | string;
+            isbn: null | string;
+            format: string;
+            coverUrl: null | string;
+            /** Format: int32 */
+            editionNumber?: null | number | string;
+        };
         ExistingBookMatch: {
             /** Format: int32 */
             bookId: number | string;
@@ -666,6 +720,14 @@ export interface components {
             name: null | string;
             orderLabel: null | string;
         };
+        SeriesSnapshot: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            type: string;
+            /** Format: int32 */
+            expectedCount: null | number | string;
+        };
         /** @enum {unknown} */
         SeriesType: "Series" | "Collection";
         SingleWorkRequest: {
@@ -693,6 +755,18 @@ export interface components {
             firstPublishedYear: null | number | string;
             /** Format: int32 */
             bookCount: number | string;
+        };
+        WorkSnapshot: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            primaryAuthor: string;
+            contributors?: null | components["schemas"]["AuthorContribution"][];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            order: number | string;
         };
     };
     responses: never;

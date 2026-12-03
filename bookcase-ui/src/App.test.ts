@@ -16,13 +16,13 @@ async function mountApp() {
 }
 
 describe('App', () => {
-  it('links to Home, Add book and back to the Blazor app', async () => {
+  it('links to Home, Add book, Bookshop and back to the Blazor app', async () => {
     const { app } = await mountApp();
 
     const links = app.findAll('[data-test="nav-link"]');
 
-    expect(links.map((link) => link.text())).toEqual(['Home', 'Add book', 'Back to Bookcase']);
-    expect(links[2]!.attributes('href')).toBe('/');
+    expect(links.map((link) => link.text())).toEqual(['Home', 'Add book', 'Bookshop', 'Back to Bookcase']);
+    expect(links[3]!.attributes('href')).toBe('/');
     app.unmount();
   });
 
@@ -33,7 +33,7 @@ describe('App', () => {
     await app.get('[data-test="menu"]').trigger('click');
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
-    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(3);
+    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(4);
     app.unmount();
   });
 
