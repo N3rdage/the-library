@@ -7,6 +7,7 @@ import { clearDraft, loadDraft, saveDraft } from '../drafts/draftStore';
 import {
   categories,
   conditions,
+  draftJson,
   emptyForm,
   formats,
   looksLikeIsbn,
@@ -16,6 +17,7 @@ import {
   statuses,
   toRequest,
   validateForm,
+  withRowIds,
   type AddBookForm,
   type FieldErrors,
   type RowErrors,
@@ -94,7 +96,7 @@ let latestPick = 0;
 // The same guard for the photo re-rank: only the newest request may answer.
 let latestRerank = 0;
 
-const blankDraft = JSON.stringify(emptyForm());
+const blankDraft = draftJson(emptyForm());
 let lastSeen = blankDraft;
 
 function api() {
@@ -102,7 +104,7 @@ function api() {
 }
 
 watch(form, () => {
-  const now = JSON.stringify(form);
+  const now = draftJson(form);
   if (now === lastSeen) return;
   lastSeen = now;
   // The parsed copy holds no reactive proxies, which IndexedDB cannot store.
@@ -146,9 +148,10 @@ onMounted(async () => {
   }
   const draft = await loadDraft<AddBookForm>(draftKey);
   // Typing that beat the load stays; the watcher saves it as the draft.
-  if (!draft || JSON.stringify(form) !== blankDraft) return;
+  if (!draft || draftJson(form) !== blankDraft) return;
   Object.assign(form, emptyForm(), draft.value);
-  lastSeen = JSON.stringify(form);
+  form.rows = withRowIds(form.rows);
+  lastSeen = draftJson(form);
   restoredAt.value = new Date(draft.savedAt).toLocaleString();
 });
 
@@ -396,7 +399,7 @@ async function save() {
       const warning = await uploadCoverAfterSave(api(), Number(data.bookId), cover);
       if (warning) notice.value = { kind: 'error', text: warning };
     } else if (response.status === 400) {
-      const placed = placeServerErrors((error as Problem).errors);
+      const placed = placeServerErrors((error as Problem).errors, form.rows);
       fieldErrors.value = placed.fields;
       rowErrors.value = placed.rows;
       generalErrors.value = placed.general;
