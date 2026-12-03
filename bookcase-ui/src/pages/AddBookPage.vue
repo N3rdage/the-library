@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
@@ -20,6 +20,19 @@ import {
   type FieldErrors,
 } from './addBookRules';
 import { applyCandidate, fillBlanks, formFromLookup, type BookSearchCandidate } from './lookupMapping';
+import {
+  formFromPhoto,
+  maxPhotos,
+  noPhotos,
+  photosLostMessage,
+  rankCandidates,
+  readPhotos,
+  restorePhotos,
+  uploadCoverAfterSave,
+  type PhotoLookup,
+  type StoredPhotos,
+} from './photoLookup';
+import { resizeToJpeg } from '../photos/resizeJpeg';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
@@ -28,6 +41,7 @@ type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'dateP
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
 
 const draftKey = 'add-book';
+const photosKey = 'add-book-photos';
 const noLookupSignal = 'There is no signal, so the lookup could not run. Your draft is kept.';
 const noSignal = 'There is no signal, so nothing was saved. Your draft is kept; save again when you are back online.';
 const textFields: { key: TextField; label: string; hint?: string }[] = [
@@ -49,6 +63,14 @@ const busy = ref(false);
 const scanning = ref(false);
 const candidates = ref<BookSearchCandidate[]>([]);
 const seriesMessage = ref<string | null>(null);
+// Replaced whole on every change: the draft store copies it, and a Blob must
+// reach IndexedDB as itself, not behind a reactive proxy.
+const photos = shallowRef<StoredPhotos>(noPhotos);
+const photoFound = ref<PhotoLookup | null>(null);
+const yearAnswer = ref('');
+const formatAnswer = ref<AddBookForm['format'] | null>(null);
+const lookupInput = ref<HTMLInputElement | null>(null);
+const coverInput = ref<HTMLInputElement | null>(null);
 // Each pick asks for its own series suggestion; an answer that arrives after a
 // later pick, or after the messages were cleared, is dropped.
 let latestPick = 0;
@@ -67,7 +89,18 @@ watch(form, () => {
   void (now === blankDraft ? clearDraft(draftKey) : saveDraft(draftKey, { ...form }));
 });
 
+watch(photos, (now) => {
+  const empty = now.lookup.length === 0 && now.cover === null;
+  void (empty ? clearDraft(photosKey) : saveDraft(photosKey, { lookup: [...now.lookup], cover: now.cover }));
+});
+
 onMounted(async () => {
+  const storedPhotos = await loadDraft<StoredPhotos>(photosKey);
+  if (storedPhotos) {
+    const restored = restorePhotos(storedPhotos.value);
+    if (restored.lost) notice.value = { kind: 'error', text: photosLostMessage };
+    else photos.value = restored.photos;
+  }
   const draft = await loadDraft<AddBookForm>(draftKey);
   // Typing that beat the load stays; the watcher saves it as the draft.
   if (!draft || JSON.stringify(form) !== blankDraft) return;
@@ -83,11 +116,16 @@ function clearMessages() {
   existing.value = null;
   candidates.value = [];
   seriesMessage.value = null;
+  photoFound.value = null;
   latestPick++;
 }
 
 async function discard() {
   await clearDraft(draftKey);
+  await clearDraft(photosKey);
+  photos.value = noPhotos;
+  yearAnswer.value = '';
+  formatAnswer.value = null;
   Object.assign(form, emptyForm());
   lastSeen = blankDraft;
   restoredAt.value = null;
@@ -170,8 +208,10 @@ async function searchByTitle() {
 
 async function pick(candidate: BookSearchCandidate) {
   const thisPick = ++latestPick;
+  if (photoFound.value) fillBlanks(form, formFromPhoto(photoFound.value.hints, photoAnswers()));
   applyCandidate(form, candidate);
   candidates.value = [];
+  photoFound.value = null;
   seriesMessage.value = null;
   let message: string | null = null;
   try {
@@ -185,6 +225,77 @@ async function pick(candidate: BookSearchCandidate) {
   if (thisPick === latestPick) seriesMessage.value = message;
 }
 
+function photoAnswers() {
+  const year = yearAnswer.value.trim();
+  return { year: /^\d{4}$/.test(year) ? Number(year) : null, format: formatAnswer.value };
+}
+
+async function resizeAll(files: FileList | null): Promise<Blob[] | null> {
+  try {
+    return await Promise.all(Array.from(files ?? []).map((file) => resizeToJpeg(file)));
+  } catch {
+    notice.value = { kind: 'error', text: 'That photo could not be prepared. Try another one.' };
+    return null;
+  }
+}
+
+async function choseLookupPhotos(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const resized = await resizeAll(input.files);
+  input.value = '';
+  if (!resized) return;
+  const room = maxPhotos - photos.value.lookup.length;
+  photos.value = { ...photos.value, lookup: [...photos.value.lookup, ...resized.slice(0, room)] };
+  if (resized.length > room) notice.value = { kind: 'info', text: `Up to ${maxPhotos} photos can be read at once.` };
+}
+
+async function choseCover(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const resized = await resizeAll(input.files);
+  input.value = '';
+  if (resized?.[0]) photos.value = { ...photos.value, cover: resized[0] };
+}
+
+async function lookUpPhotos() {
+  if (busy.value || photos.value.lookup.length === 0) return;
+  clearMessages();
+  busy.value = true;
+  try {
+    const reading = await readPhotos(api(), photos.value.lookup);
+    if ('failure' in reading) {
+      notice.value = { kind: 'error', text: reading.failure };
+      return;
+    }
+    const found = reading.found;
+    existing.value = found.existing;
+    if (found.isbnMatch) {
+      fillBlanks(form, { ...formFromPhoto(found.hints, photoAnswers()), ...formFromLookup(found.isbnMatch) });
+    }
+    candidates.value = found.candidates;
+    photoFound.value = found.candidates.length > 0 ? found : null;
+    if (!found.existing && !found.isbnMatch && found.candidates.length === 0) {
+      notice.value = { kind: 'info', text: 'No matches found for that photo. You can fill the form in by hand.' };
+    }
+  } catch {
+    notice.value = { kind: 'error', text: noLookupSignal };
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function rerank() {
+  const found = photoFound.value;
+  if (!found) return;
+  try {
+    const ranked = await rankCandidates(api(), found, photoAnswers());
+    if (ranked && photoFound.value === found) candidates.value = ranked;
+  } catch {
+    notice.value = { kind: 'error', text: noLookupSignal };
+  }
+}
+
+watch([yearAnswer, formatAnswer], rerank);
+
 async function save() {
   if (busy.value) return;
   clearMessages();
@@ -196,9 +307,12 @@ async function save() {
   busy.value = true;
   try {
     const request = toRequest(form);
+    const cover = photos.value.cover;
     const { data, error, response } = await api().POST('/api/books', { body: request });
     if (data) {
       await finish(data.wishlistMessage ? `Saved. ${data.wishlistMessage}` : 'Saved.');
+      const warning = await uploadCoverAfterSave(api(), Number(data.bookId), cover);
+      if (warning) notice.value = { kind: 'error', text: warning };
     } else if (response.status === 400) {
       const placed = placeServerErrors((error as Problem).errors);
       fieldErrors.value = placed.fields;
@@ -385,6 +499,93 @@ async function addCopy(match: ExistingBookMatch) {
       >
         Search by title and author
       </v-btn>
+      <div class="add__photos">
+        <input
+          ref="lookupInput"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          multiple
+          hidden
+          data-test="lookup-photos"
+          @change="choseLookupPhotos"
+        >
+        <v-btn
+          variant="text"
+          :disabled="busy || photos.lookup.length >= maxPhotos"
+          data-test="add-photo"
+          @click="lookupInput?.click()"
+        >
+          Take a photo of the book
+        </v-btn>
+        <template v-if="photos.lookup.length > 0">
+          <span data-test="photo-count">{{ photos.lookup.length }} of {{ maxPhotos }} photos</span>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="read-photos"
+            @click="lookUpPhotos"
+          >
+            Look up from photos
+          </v-btn>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="clear-photos"
+            @click="photos = { ...photos, lookup: [] }"
+          >
+            Clear photos
+          </v-btn>
+        </template>
+      </div>
+      <div
+        v-if="photoFound"
+        class="add__photos"
+        data-test="photo-answers"
+      >
+        <v-text-field
+          v-if="photoFound.asksYear"
+          v-model="yearAnswer"
+          label="Year printed"
+          data-test="photo-year"
+        />
+        <v-select
+          v-if="photoFound.asksFormat"
+          v-model="formatAnswer"
+          :items="formats"
+          label="Format"
+          clearable
+          data-test="photo-format"
+        />
+      </div>
+      <div class="add__photos">
+        <input
+          ref="coverInput"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          data-test="cover-photo"
+          @change="choseCover"
+        >
+        <v-btn
+          variant="text"
+          :disabled="busy"
+          data-test="add-cover"
+          @click="coverInput?.click()"
+        >
+          {{ photos.cover ? 'Change cover photo' : 'Add a cover photo' }}
+        </v-btn>
+        <v-btn
+          v-if="photos.cover"
+          variant="text"
+          :disabled="busy"
+          data-test="remove-cover"
+          @click="photos = { ...photos, cover: null }"
+        >
+          Remove cover photo
+        </v-btn>
+      </div>
       <v-select
         v-model="form.format"
         :items="formats"
@@ -456,6 +657,14 @@ async function addCopy(match: ExistingBookMatch) {
   color: var(--bc-color-leather);
   font-size: 1.75rem;
   font-weight: 700;
+  margin-bottom: var(--bc-space-16);
+}
+
+.add__photos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-8);
   margin-bottom: var(--bc-space-16);
 }
 

@@ -1,0 +1,110 @@
+import type { ApiClient } from '../api/client';
+import type { components } from '../api/schema';
+import type { AddBookForm } from './addBookRules';
+import type { BookSearchCandidate } from './lookupMapping';
+
+type Schemas = components['schemas'];
+type Client = Pick<ApiClient, 'GET' | 'POST'>;
+type Hints = Schemas['BookCandidateHints'];
+type Problem = Schemas['HttpValidationProblemDetails'];
+export type PhotoLookup = Schemas['PhotoLookupResponse'];
+export interface PhotoAnswers {
+  year: number | null;
+  format: AddBookForm['format'] | null;
+}
+
+// BookPhotoMatcher.MaxPhotos on the server.
+export const maxPhotos = 4;
+
+export interface StoredPhotos {
+  lookup: Blob[];
+  cover: Blob | null;
+}
+
+export const noPhotos: StoredPhotos = { lookup: [], cover: null };
+export const photosLostMessage = 'Your chosen photos could not be restored. Please choose them again.';
+
+export type PhotoReading = { found: PhotoLookup } | { failure: string };
+
+function multipart(field: string, blobs: Blob[]): FormData {
+  const data = new FormData();
+  blobs.forEach((blob, index) => data.append(field, blob, `${field}-${index + 1}.jpg`));
+  return data;
+}
+
+function problemText(error: unknown): string {
+  const problem = error as (Problem & { detail?: string | null }) | undefined;
+  const fields = Object.values(problem?.errors ?? {}).flat().join(' ');
+  return fields || problem?.detail || '';
+}
+
+// By tag rather than instanceof: a Blob read back from IndexedDB can come from
+// another realm's constructor.
+function isBlob(value: unknown): value is Blob {
+  return Object.prototype.toString.call(value) === '[object Blob]';
+}
+
+// A stored photo that is not a Blob again means the browser could not keep it.
+export function restorePhotos(stored: unknown): { photos: StoredPhotos; lost: boolean } {
+  const candidate = stored as Partial<StoredPhotos> | undefined;
+  const lookup = Array.isArray(candidate?.lookup) ? candidate.lookup : [];
+  const cover = candidate?.cover ?? null;
+  const valid = lookup.every(isBlob) && (cover === null || isBlob(cover));
+  return valid ? { photos: { lookup, cover }, lost: false } : { photos: noPhotos, lost: true };
+}
+
+export async function readPhotos(client: Client, photos: Blob[]): Promise<PhotoReading> {
+  const { data, error, response } = await client.POST('/api/lookups/photo', {
+    body: { photos: [] },
+    bodySerializer: () => multipart('photos', photos),
+  });
+  if (data) return { found: data };
+  if (response.status === 422) return { failure: problemText(error) || 'The photo could not be read.' };
+  if (response.status === 503) return { failure: 'Photo reading is not available because no AI provider is set up.' };
+  if (response.status === 400) return { failure: problemText(error) || 'The photos were not accepted.' };
+  return { failure: `The server answered ${response.status}. Your draft is kept.` };
+}
+
+// The server owns the ranking, so the candidates go back with the year and
+// format the user answered, as the Blazor page does.
+export async function rankCandidates(
+  client: Client,
+  found: PhotoLookup,
+  answers: PhotoAnswers,
+): Promise<BookSearchCandidate[] | null> {
+  if (!found.hints) return null;
+  const hints: Hints = { ...found.hints, year: found.hints.year ?? answers.year, format: answers.format };
+  const { data } = await client.POST('/api/lookups/photo/rank', { body: { candidates: found.candidates, hints } });
+  return data ?? null;
+}
+
+// What the photo said and what the user answered describe the book in hand,
+// so they fill the blanks whichever candidate is picked.
+export function formFromPhoto(hints: Hints | null, answers: PhotoAnswers): Partial<AddBookForm> {
+  const year = hints?.year ?? answers.year;
+  return {
+    ...(hints?.publisher ? { publisher: hints.publisher } : {}),
+    ...(year == null ? {} : { datePrinted: String(year) }),
+    ...(answers.format ? { format: answers.format } : {}),
+  };
+}
+
+// The book is already saved, so a failed upload is reported and never undoes
+// it. Resolves to the warning to show, or null when there was nothing to
+// upload or it worked.
+export async function uploadCoverAfterSave(client: Client, bookId: number, cover: Blob | null): Promise<string | null> {
+  if (!cover) return null;
+  const unsaved = 'The book was saved, but its cover photo was not uploaded';
+  try {
+    const { error, response } = await client.POST('/api/books/{bookId}/cover', {
+      params: { path: { bookId } },
+      body: { cover: [] },
+      bodySerializer: () => multipart('cover', [cover]),
+    });
+    if (response.ok) return null;
+    const reason = problemText(error).replace(/\.$/, '') || `the server answered ${response.status}`;
+    return `${unsaved} (${reason}). You can add it from the book later.`;
+  } catch {
+    return `${unsaved} because there is no signal. You can add it from the book later.`;
+  }
+}

@@ -8,6 +8,12 @@ import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 const key = 'add-book';
+const photosKey = 'add-book-photos';
+
+// jsdom's Blob cannot be stored by fake-indexeddb; the Blob Response hands back is Node's own.
+function storedCover(): Promise<Blob> {
+  return new Response('c').blob();
+}
 
 // IndexedDB answers on later timers than a microtask flush waits for.
 async function settle() {
@@ -105,6 +111,55 @@ describe('AddBookPage', () => {
     expect(page.get('[data-test="notice"]').text()).toContain('Removed from the wishlist.');
     expect(await loadDraft(key)).toBeUndefined();
     expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
+  });
+
+  it('uploads the kept cover photo after a successful save, then clears the photos', async () => {
+    await saveDraft(photosKey, { lookup: [], cover: await storedCover() });
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce(answer(201, { bookId: 7, wishlistMessage: null }))
+      .mockResolvedValueOnce(answer(200, {}));
+    const page = await mountWithDraft(fakeClient(post));
+
+    await save(page);
+
+    expect(post.mock.calls.map(([path]) => path)).toEqual(['/api/books', '/api/books/{bookId}/cover']);
+    expect(post.mock.calls[1]![1]).toMatchObject({ params: { path: { bookId: 7 } } });
+    expect(page.get('[data-test="notice"]').text()).toBe('Saved.');
+    expect(await loadDraft(photosKey)).toBeUndefined();
+  });
+
+  it('says the book was saved when the cover upload fails', async () => {
+    await saveDraft(photosKey, { lookup: [], cover: await storedCover() });
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce(answer(201, { bookId: 7, wishlistMessage: null }))
+      .mockResolvedValueOnce(answer(502, {}));
+    const page = await mountWithDraft(fakeClient(post));
+
+    await save(page);
+
+    expect(page.get('[data-test="notice"]').text()).toContain('The book was saved, but its cover photo was not uploaded');
+    expect(await loadDraft(key)).toBeUndefined();
+  });
+
+  it('does not upload the cover when the save fails', async () => {
+    await saveDraft(photosKey, { lookup: [], cover: await storedCover() });
+    const post = vi.fn().mockResolvedValue(answer(500, {}));
+    const page = await mountWithDraft(fakeClient(post));
+
+    await save(page);
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect((await loadDraft<{ cover: Blob }>(photosKey))?.value.cover).toHaveProperty('size', 1);
+  });
+
+  it('asks for the photos again when they cannot be restored', async () => {
+    await saveDraft(photosKey, { lookup: [{ not: 'a blob' }], cover: null });
+    const page = mountPage(fakeClient(vi.fn()));
+    await settle();
+
+    expect(page.get('[data-test="notice"]').text()).toBe('Your chosen photos could not be restored. Please choose them again.');
   });
 
   it('does not call the server while the form breaks a rule', async () => {
