@@ -83,6 +83,140 @@
         }
       }
     },
+    "/api/books": {
+      "post": {
+        "tags": [
+          "BookEndpoints"
+        ],
+        "operationId": "CreateBook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateBookRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateBookResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/editions/{editionId}/copies": {
+      "post": {
+        "tags": [
+          "BookEndpoints"
+        ],
+        "operationId": "AddCopyToEdition",
+        "parameters": [
+          {
+            "name": "editionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddCopyRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddCopyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/online/isbn/{isbn}": {
       "get": {
         "tags": [
@@ -399,6 +533,55 @@
   },
   "components": {
     "schemas": {
+      "AddCopyRequest": {
+        "required": [
+          "condition",
+          "dateAcquired",
+          "notes",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/BookCondition"
+          },
+          "dateAcquired": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AddCopyResponse": {
+        "required": [
+          "copyId"
+        ],
+        "type": "object",
+        "properties": {
+          "copyId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "AuthorRole": {
         "enum": [
           "Author",
@@ -468,6 +651,22 @@
             ]
           }
         }
+      },
+      "BookCategory": {
+        "enum": [
+          "Fiction",
+          "NonFiction"
+        ]
+      },
+      "BookCondition": {
+        "enum": [
+          "AsNew",
+          "Fine",
+          "VeryGood",
+          "Good",
+          "Fair",
+          "Poor"
+        ]
       },
       "BookFormat": {
         "enum": [
@@ -723,6 +922,268 @@
           }
         }
       },
+      "BookStatus": {
+        "enum": [
+          "Unread",
+          "Reading",
+          "Read",
+          "Reference"
+        ]
+      },
+      "CollectionRequest": {
+        "required": [
+          "rows",
+          "singleAuthor",
+          "singleGenre",
+          "sharedAuthors",
+          "sharedGenreIds"
+        ],
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/CollectionRowRequest"
+            }
+          },
+          "singleAuthor": {
+            "type": "boolean"
+          },
+          "singleGenre": {
+            "type": "boolean"
+          },
+          "sharedAuthors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharedGenreIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "CollectionRowRequest": {
+        "required": [
+          "attachedWorkId",
+          "title",
+          "subtitle",
+          "firstPublished",
+          "authors",
+          "contributors",
+          "genreIds"
+        ],
+        "type": "object",
+        "properties": {
+          "attachedWorkId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstPublished": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "contributors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContributorInput"
+            }
+          },
+          "genreIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "ContributorInput": {
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/AuthorRole"
+          }
+        }
+      },
+      "CreateBookRequest": {
+        "required": [
+          "title",
+          "category",
+          "status",
+          "rating",
+          "notes",
+          "defaultCoverArtUrl",
+          "work",
+          "collection",
+          "edition",
+          "copyCondition",
+          "series"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/BookCategory"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BookStatus"
+          },
+          "rating": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultCoverArtUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "work": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SingleWorkRequest"
+              }
+            ]
+          },
+          "collection": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionRequest"
+              }
+            ]
+          },
+          "edition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewEditionRequest"
+              }
+            ]
+          },
+          "copyCondition": {
+            "$ref": "#/components/schemas/BookCondition"
+          },
+          "series": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeriesRequest"
+              }
+            ]
+          }
+        }
+      },
+      "CreateBookResponse": {
+        "required": [
+          "bookId",
+          "wishlistMessage"
+        ],
+        "type": "object",
+        "properties": {
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "wishlistMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "DatePrecision": {
         "enum": [
           "Day",
@@ -922,6 +1383,55 @@
           "ApiMatchExisting",
           "ApiMatchNewSeries"
         ]
+      },
+      "NewEditionRequest": {
+        "required": [
+          "isbn",
+          "format",
+          "editionNumber",
+          "datePrinted",
+          "publisher",
+          "coverUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/BookFormat"
+          },
+          "editionNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "datePrinted": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publisher": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "PhotoContributorResponse": {
         "required": [
@@ -1201,12 +1711,124 @@
           }
         }
       },
+      "SeriesRequest": {
+        "required": [
+          "seriesId",
+          "name",
+          "orderLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "orderLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SeriesType": {
         "enum": [
           "Series",
           "Collection",
           null
         ]
+      },
+      "SingleWorkRequest": {
+        "required": [
+          "title",
+          "subtitle",
+          "firstPublished",
+          "authors",
+          "contributors",
+          "genreIds",
+          "synopsis",
+          "synopsisSource"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstPublished": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "contributors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContributorInput"
+            }
+          },
+          "genreIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "synopsis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "synopsisSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SynopsisSource"
+              }
+            ]
+          }
+        }
       },
       "SynopsisSource": {
         "enum": [
@@ -1215,9 +1837,9 @@
           "GoogleBooks",
           "Trove",
           "Ai",
-          "Manual"
-        ],
-        "default": "None"
+          "Manual",
+          null
+        ]
       }
     }
   },
@@ -1227,6 +1849,9 @@
     },
     {
       "name": "LoanCalendarEndpoints"
+    },
+    {
+      "name": "BookEndpoints"
     },
     {
       "name": "OnlineEndpoints"

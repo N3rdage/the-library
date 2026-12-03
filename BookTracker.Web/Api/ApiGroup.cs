@@ -21,6 +21,7 @@ public static class ApiGroup
         api.MapOnlineEndpoints();
         api.MapLoanCalendarEndpoints();
         api.MapLookupEndpoints();
+        api.MapBookEndpoints();
         return api;
     }
 
