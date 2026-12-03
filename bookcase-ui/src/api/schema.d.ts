@@ -295,10 +295,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lookups/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LookupPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lookups/photo/rank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RankPhotoCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {unknown} */
+        AuthorRole: "Author" | "Editor" | "Translator" | "Illustrator" | "Adaptor" | "Compiler" | "Foreword" | "Contributor";
+        BookCandidateHints: {
+            title: null | string;
+            author: null | string;
+            publisher: null | string;
+            /** Format: int32 */
+            year: null | number | string;
+            /** Format: int32 */
+            editionNumber: null | number | string;
+            format?: null | components["schemas"]["BookFormat"];
+        };
         /** @enum {unknown} */
         BookFormat: "Hardcover" | "TradePaperback" | "MassMarketPaperback" | "LargePrint";
         BookLookupResult: {
@@ -379,6 +423,9 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** Format: binary */
+        IFormFile: string;
+        IFormFileCollection: components["schemas"]["IFormFile"][];
         IsbnLookupResponse: {
             existing: null | components["schemas"]["ExistingBookMatch"];
             match: null | components["schemas"]["BookLookupResult"];
@@ -386,6 +433,33 @@ export interface components {
         };
         /** @enum {unknown} */
         MatchReason: "AuthorMatch" | "TitleAndAuthorMatch" | "AuthorHasMultipleBooks" | "TitlePattern" | "ApiMatchExisting" | "ApiMatchNewSeries";
+        PhotoContributorResponse: {
+            name: string;
+            role: components["schemas"]["AuthorRole"];
+        };
+        PhotoLookupResponse: {
+            existing: null | components["schemas"]["ExistingBookMatch"];
+            isbnMatch: null | components["schemas"]["BookLookupResult"];
+            candidates: components["schemas"]["BookSearchCandidate"][];
+            hints: null | components["schemas"]["BookCandidateHints"];
+            asksYear: boolean;
+            asksFormat: boolean;
+            reading: components["schemas"]["PhotoReadingResponse"];
+        };
+        PhotoReadingResponse: {
+            title: null | string;
+            subtitle: null | string;
+            isbn: null | string;
+            publisher: null | string;
+            /** Format: int32 */
+            year: null | number | string;
+            /** Format: int32 */
+            editionNumber: null | number | string;
+            authors: string[];
+            contributors: components["schemas"]["PhotoContributorResponse"][];
+            isReferenceWork: boolean;
+            genreHint: null | string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -393,6 +467,10 @@ export interface components {
             status?: null | number | string;
             detail?: null | string;
             instance?: null | string;
+        };
+        RankPhotoCandidatesRequest: {
+            candidates: null | components["schemas"]["BookSearchCandidate"][];
+            hints: null | components["schemas"]["BookCandidateHints"];
         };
         SeriesMatch: {
             /** Format: int32 */
@@ -520,6 +598,92 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    LookupPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    photos: components["schemas"]["IFormFileCollection"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoLookupResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RankPhotoCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RankPhotoCandidatesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookSearchCandidate"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
             };
         };
     };
