@@ -402,6 +402,19 @@ describe('AddBookPage lookups', () => {
     expect(page.find('[data-test="use-series"]').exists()).toBe(false);
   });
 
+  it('says where the form was prefilled from, shows the found cover and lets it be removed', async () => {
+    const match = { ...found, source: 'Open Library', coverUrl: 'https://c/dune.jpg', description: 'A desert planet.', descriptionSource: 'OpenLibrary' };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, match, seriesSuggestion: null }));
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="found-cover"]').exists()).toBe(true));
+
+    expect(noticeText(page)).toBe('Prefilled from Open Library. Edit anything before saving.');
+    expect(page.get('[data-test="found-cover"] [role="img"]').attributes('aria-label')).toBe('Cover found by the lookup');
+    expect((page.get('[data-test="synopsis"] textarea').element as HTMLTextAreaElement).value).toBe('A desert planet.');
+
+    await page.get('[data-test="remove-found-cover"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="found-cover"]').exists()).toBe(false));
+  });
+
   it('offers to use the series a suggestion names and fills the series picker with it', async () => {
     const lists = { series: [{ id: 4, name: 'Dune Chronicles', type: 'Series' }], genres: [] };
     const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'ApiMatchExisting', message: 'Part of Dune Chronicles.', suggestedOrder: 2 };

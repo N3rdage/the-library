@@ -6,6 +6,7 @@ export type BookFormat = Schemas['BookFormat'];
 export type BookStatus = Schemas['BookStatus'];
 export type BookCategory = Schemas['BookCategory'];
 export type BookCondition = Schemas['BookCondition'];
+export type SynopsisSource = Schemas['SynopsisSource'];
 export type CreateBookRequest = Schemas['CreateBookRequest'];
 export type WorkSearchResult = Schemas['WorkSearchResult'];
 
@@ -37,6 +38,13 @@ export interface AddBookForm {
   publisher: string;
   datePrinted: string;
   editionNumber: string;
+  // The cover a lookup found; sent as the book's default cover.
+  coverUrl: string;
+  firstPublished: string;
+  synopsis: string;
+  // The synopsis a lookup found and where it came from, kept to tell it from an edit.
+  foundSynopsis: string;
+  foundSynopsisSource: SynopsisSource;
   category: BookCategory;
   status: BookStatus;
   rating: number;
@@ -88,6 +96,11 @@ export function emptyForm(): AddBookForm {
     publisher: '',
     datePrinted: '',
     editionNumber: '',
+    coverUrl: '',
+    firstPublished: '',
+    synopsis: '',
+    foundSynopsis: '',
+    foundSynopsisSource: 'None',
     category: 'Fiction',
     status: 'Unread',
     rating: 0,
@@ -149,6 +162,7 @@ const isbnShape = /^(97(8|9))?\d{9}(\d|X|x)$/;
 const titleMax = 300;
 const publisherMax = 200;
 const notesMax = 500;
+const synopsisMax = 4000;
 const editionNumberShape = /^[1-9]\d?$/;
 
 // Hyphens and spaces are how an ISBN is printed; the server gets the bare digits.
@@ -175,6 +189,9 @@ export function validateForm(form: AddBookForm): FieldErrors {
   if (form.publisher.length > publisherMax) errors.publisher = `The publisher can be at most ${publisherMax} characters.`;
   if (form.editionNumber.trim() !== '' && !editionNumberShape.test(form.editionNumber.trim())) {
     errors.editionNumber = 'The edition number is a whole number from 1 to 99.';
+  }
+  if (!form.isCollection && form.synopsis.length > synopsisMax) {
+    errors.synopsis = `The synopsis can be at most ${synopsisMax} characters.`;
   }
   if (form.notes.length > notesMax) errors.notes = `The notes can be at most ${notesMax} characters.`;
   if (!Number.isInteger(form.rating) || form.rating < 0 || form.rating > 5) {
@@ -227,16 +244,26 @@ function collectionRequest(form: AddBookForm): CreateBookRequest['collection'] {
   };
 }
 
+const lineBreaks = /\r\n/g;
+
+// Text a lookup found and left alone keeps its source; anything edited or typed is Manual.
+function synopsisSource(form: AddBookForm): SynopsisSource {
+  const text = form.synopsis.replace(lineBreaks, '\n').trim();
+  if (text === '') return 'None';
+  const unchanged = text === form.foundSynopsis.replace(lineBreaks, '\n').trim();
+  return unchanged && form.foundSynopsisSource !== 'None' ? form.foundSynopsisSource : 'Manual';
+}
+
 function workRequest(form: AddBookForm): CreateBookRequest['work'] {
   return {
     title: null,
     subtitle: textOrNull(form.subtitle),
-    firstPublished: null,
+    firstPublished: textOrNull(form.firstPublished),
     authors: [form.author.trim()],
     contributors: null,
     genreIds: listOrNull(form.genreIds),
-    synopsis: null,
-    synopsisSource: 'None',
+    synopsis: textOrNull(form.synopsis),
+    synopsisSource: synopsisSource(form),
   };
 }
 
@@ -247,7 +274,7 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
     status: form.status,
     rating: form.rating,
     notes: textOrNull(form.notes),
-    defaultCoverArtUrl: null,
+    defaultCoverArtUrl: textOrNull(form.coverUrl),
     work: form.isCollection ? null : workRequest(form),
     collection: form.isCollection ? collectionRequest(form) : null,
     edition: {
@@ -284,6 +311,9 @@ const serverFields: Record<string, FormField> = {
   'series.seriesid': 'seriesName',
   'series.orderlabel': 'seriesOrder',
   'work.genreids': 'genreIds',
+  defaultcoverarturl: 'coverUrl',
+  'work.synopsis': 'synopsis',
+  'work.firstpublished': 'firstPublished',
 };
 
 const rowFields: Record<string, RowField> = {
