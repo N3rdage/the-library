@@ -79,6 +79,13 @@ npm --prefix .\bookcase-ui run build      # writes .\BookTracker.Web\wwwroot\app
 npm --prefix .\bookcase-ui run dev
 ```
 
+The API's OpenAPI document is committed at `bookcase-ui\src\api\openapi.json`, and `ApiDocumentTests` fails when it no longer matches the endpoints. The typed client reads `bookcase-ui\src\api\schema.d.ts`, generated from it. After an API change, refresh both:
+
+```powershell
+dotnet test .\BookTracker.Tests -e UPDATE_OPENAPI=1 --filter FullyQualifiedName~ApiDocumentTests
+npm --prefix .\bookcase-ui run api:types
+```
+
 EF Core migrations always need both `--project` (Data) and `--startup-project` (Web):
 
 ```powershell
