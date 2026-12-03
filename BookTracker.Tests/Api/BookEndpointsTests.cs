@@ -297,6 +297,24 @@ public class BookEndpointsTests
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
+    // An already-owned ISBN reaches the handler's DomainRuleException; the page
+    // reads its detail and then looks the ISBN up for the existing book.
+    [Fact]
+    public async Task AnAlreadyOwnedIsbn_is409WithTheMessageAsDetail()
+    {
+        _dispatcher.Send(Arg.Any<CreateBook>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<int>(
+                new DomainRuleException("“Mort” with ISBN 9780552131063 is already in the library.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody()));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(
+            "“Mort” with ISBN 9780552131063 is already in the library.",
+            (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
     [Fact]
     public async Task ResolvedWishlistItem_isReportedWithTheAddPagesWording()
     {

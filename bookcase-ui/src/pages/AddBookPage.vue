@@ -58,7 +58,8 @@ watch(form, () => {
 
 onMounted(async () => {
   const draft = await loadDraft<AddBookForm>(draftKey);
-  if (!draft) return;
+  // Typing that beat the load stays; the watcher saves it as the draft.
+  if (!draft || JSON.stringify(form) !== blankDraft) return;
   Object.assign(form, emptyForm(), draft.value);
   lastSeen = JSON.stringify(form);
   restoredAt.value = new Date(draft.savedAt).toLocaleString();
@@ -96,6 +97,7 @@ async function findExisting(isbn: string) {
 }
 
 async function save() {
+  if (busy.value) return;
   clearMessages();
   const invalid = validateForm(form);
   if (Object.keys(invalid).length > 0) {

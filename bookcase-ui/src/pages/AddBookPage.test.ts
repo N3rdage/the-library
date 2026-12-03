@@ -140,10 +140,35 @@ describe('AddBookPage', () => {
     expect(await loadDraft(key)).toBeDefined();
   });
 
+  it('makes one request when the form is submitted twice while the first is pending', async () => {
+    let finish: (value: Answer) => void = () => undefined;
+    const post = vi.fn().mockReturnValue(new Promise<Answer>((resolve) => (finish = resolve)));
+    const page = await mountWithDraft(fakeClient(post));
+
+    await page.get('form').trigger('submit');
+    await page.get('form').trigger('submit');
+    finish(answer(201, { bookId: 7 }));
+    await settle();
+
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps what was typed before the stored draft finished loading', async () => {
+    await saveDraft(key, { ...emptyForm(), title: 'Dune' });
+    const page = mountPage(fakeClient(vi.fn()));
+    await page.get('[data-test="title"] input').setValue('Emma');
+    await settle();
+
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Emma');
+    expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
+    expect((await loadDraft<AddBookForm>(key))?.value.title).toBe('Emma');
+  });
+
   it('shows the existing book on a 409 and adds another copy to it', async () => {
+    const taken = '“Dune” with ISBN 9780441172719 is already in the library.';
     const post = vi
       .fn()
-      .mockResolvedValueOnce(answer(409, { detail: 'That ISBN is taken.' }))
+      .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: taken }))
       .mockResolvedValueOnce(answer(201, { copyId: 3 }));
     const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
     const page = await mountWithDraft(fakeClient(post, get), { copyCondition: 'Fine' });
@@ -151,7 +176,7 @@ describe('AddBookPage', () => {
     await save(page);
 
     expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } });
-    expect(page.get('[data-test="notice"]').text()).toContain('That ISBN is taken.');
+    expect(page.get('[data-test="notice"]').text()).toContain(taken);
     expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
 
     await page.get('[data-test="add-copy"]').trigger('click');
@@ -169,7 +194,7 @@ describe('AddBookPage', () => {
   it('keeps the draft when adding the copy fails', async () => {
     const post = vi
       .fn()
-      .mockResolvedValueOnce(answer(409, { detail: 'That ISBN is taken.' }))
+      .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: 'Already in the library.' }))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'));
     const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
     const page = await mountWithDraft(fakeClient(post, get));
