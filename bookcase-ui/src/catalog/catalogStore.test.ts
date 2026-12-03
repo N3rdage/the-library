@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applySnapshot,
   catalogDatabaseName,
+  findBookByIsbn,
   getCatalogMeta,
   refreshCatalog,
   type CatalogSnapshot,
@@ -146,6 +147,48 @@ describe('catalogStore', () => {
     });
     expect(meta.bookCount).toBe(3);
     expect(meta.latestUpdatedAt).toBe('2026-06-02T09:00:00Z');
+  });
+
+  it('takes a full snapshot when the delta comes from a different version', async () => {
+    await refreshCatalog(clientAnswering(snapshot()).client);
+
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: snapshot({ version: 'def', books: [book(3, 'Ulysses')] }),
+        response: { ok: true, status: 200 },
+      })
+      .mockResolvedValueOnce({
+        data: snapshot({ version: 'def', books: [book(3, 'Ulysses'), book(4, 'Persuasion')] }),
+        response: { ok: true, status: 200 },
+      });
+    const meta = await refreshCatalog({ GET: get });
+
+    expect(get).toHaveBeenNthCalledWith(1, '/api/catalog-snapshot', {
+      params: { query: { since: '2026-05-31T09:00:00Z' } },
+    });
+    expect(get).toHaveBeenNthCalledWith(2, '/api/catalog-snapshot', { params: { query: {} } });
+    expect(meta.version).toBe('def');
+    expect((await readAll('books')).map((b) => b.title)).toEqual(['Ulysses', 'Persuasion']);
+  });
+
+  it('finds a book by ISBN with its series name', async () => {
+    await applySnapshot(
+      snapshot({ books: [{ ...book(1, 'Dune', ['9780441172719']), seriesId: 1, seriesOrder: 1 }, book(2, 'Emma')] }),
+      { delta: false },
+    );
+
+    const match = await findBookByIsbn('9780441172719');
+
+    expect(match?.book.title).toBe('Dune');
+    expect(match?.seriesName).toBe('Dune');
+  });
+
+  it('finds a book without a series, and nothing for an unknown ISBN', async () => {
+    await applySnapshot(snapshot({ books: [book(2, 'Emma', ['080442957X'])] }), { delta: false });
+
+    expect((await findBookByIsbn('080442957X'))?.seriesName).toBeUndefined();
+    expect(await findBookByIsbn('9780000000002')).toBeUndefined();
   });
 
   it('leaves the store untouched when the server answers with an error', async () => {

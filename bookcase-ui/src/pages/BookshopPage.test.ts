@@ -8,6 +8,14 @@ import { createBookcaseVuetify } from '../theme/vuetify';
 vi.mock('../catalog/catalogStore', () => ({
   getCatalogMeta: vi.fn(),
   refreshCatalog: vi.fn(),
+  findBookByIsbn: vi.fn(),
+}));
+
+vi.mock('../scan/IsbnScanDialog.vue', () => ({
+  default: {
+    emits: ['isbn', 'close'],
+    template: '<button data-test="scan-code" @click="$emit(\'isbn\', \'9780441172719\')">code</button>',
+  },
 }));
 
 const cached = {
@@ -94,6 +102,94 @@ describe('BookshopPage', () => {
 
     expect(page.get('[data-test="empty"]').text()).toContain('offline');
     expect(page.find('[data-test="book-count"]').exists()).toBe(false);
+  });
+
+  describe('ISBN lookup', () => {
+    const dune = {
+      book: {
+        id: 1,
+        title: 'Dune',
+        primaryAuthor: 'Frank Herbert',
+        allAuthors: [{ name: 'Frank Herbert', role: 'Author' }],
+        status: 'Read',
+        rating: 0,
+        isbns: ['9780441172719'],
+        seriesId: 1,
+        seriesOrder: 1,
+        editions: [{ id: 5, isbn: '9780441172719', format: 'Paperback', coverUrl: null, editionNumber: 2 }],
+      },
+      seriesName: 'Dune Chronicles',
+    };
+
+    async function lookUp(page: Awaited<ReturnType<typeof mountPage>>, text: string) {
+      await page.get('[data-test="isbn"] input').setValue(text);
+      await page.get('[data-test="look-up"]').trigger('click');
+      await flushPromises();
+    }
+
+    it('shows the book, its series and its editions from the saved catalogue', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(dune);
+      const page = await mountPage();
+
+      await lookUp(page, '978-0-441-17271-9');
+
+      expect(catalogStore.findBookByIsbn).toHaveBeenCalledWith('9780441172719');
+      expect(page.get('[data-test="found-title"]').text()).toBe('Dune');
+      expect(page.get('[data-test="found-author"]').text()).toBe('Frank Herbert');
+      expect(page.get('[data-test="found-series"]').text()).toBe('Dune Chronicles, book 1');
+      expect(page.get('[data-test="found-editions"]').text()).toBe('Paperback, edition 2');
+    });
+
+    it('looks up on Enter', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(dune);
+      const page = await mountPage();
+
+      await page.get('[data-test="isbn"] input').setValue('9780441172719');
+      await page.get('[data-test="isbn"] input').trigger('keydown.enter');
+      await flushPromises();
+
+      expect(page.find('[data-test="found"]').exists()).toBe(true);
+    });
+
+    it('says when the ISBN is not in the collection', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(undefined);
+      const page = await mountPage();
+
+      await lookUp(page, '9780000000002');
+
+      expect(page.get('[data-test="not-found"]').text()).toBe("ISBN 9780000000002 isn't in your collection.");
+    });
+
+    it('asks for a 10- or 13-digit ISBN without looking', async () => {
+      const page = await mountPage();
+
+      await lookUp(page, '1234');
+
+      expect(page.get('[data-test="lookup-problem"]').text()).toBe('Enter a 10- or 13-digit ISBN.');
+      expect(catalogStore.findBookByIsbn).not.toHaveBeenCalled();
+    });
+
+    it('looks up a scanned code', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(dune);
+      const page = await mountPage();
+
+      await page.get('[data-test="scan"]').trigger('click');
+      await page.get('[data-test="scan-code"]').trigger('click');
+      await flushPromises();
+
+      expect(catalogStore.findBookByIsbn).toHaveBeenCalledWith('9780441172719');
+      expect(page.find('[data-test="scan-code"]').exists()).toBe(false);
+      expect(page.get('[data-test="found-title"]').text()).toBe('Dune');
+    });
+
+    it('offers no lookup when no catalogue is saved', async () => {
+      vi.mocked(catalogStore.getCatalogMeta).mockResolvedValue(undefined);
+      setOnline(false);
+      const page = await mountPage();
+
+      expect(page.find('[data-test="isbn"]').exists()).toBe(false);
+      expect(page.find('[data-test="look-up"]').exists()).toBe(false);
+    });
   });
 
   it('shows the error and keeps the cached numbers when a refresh fails', async () => {
