@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+import type { VBtn } from 'vuetify/components';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import HomePage from './HomePage.vue';
 import { useSessionStore, type SessionState } from '../stores/session';
@@ -38,6 +39,12 @@ describe('HomePage', () => {
     const page = mountWith({ status: 'failed', message: '/.auth/me answered 500.' });
 
     expect(page.get('[data-test="session-failed"]').text()).toContain('/.auth/me answered 500.');
+  });
+
+  it('links to the add book page', () => {
+    const page = mountWith({ status: 'ready', user: { kind: 'local-development' } });
+
+    expect(page.findComponent<typeof VBtn>('[data-test="add-book"]').props('to')).toEqual({ name: 'add' });
   });
 
   it('links back to the Blazor app at /', () => {

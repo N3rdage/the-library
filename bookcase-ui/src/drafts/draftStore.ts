@@ -4,8 +4,8 @@ export const draftDatabaseName = 'bookcase-drafts';
 export const draftDatabaseVersion = 1;
 export const draftStoreName = 'drafts';
 
-interface StoredDraft {
-  value: unknown;
+export interface StoredDraft<T = unknown> {
+  value: T;
   savedAt: string;
 }
 
@@ -35,11 +35,8 @@ export async function saveDraft(form: string, value: unknown): Promise<void> {
   }, undefined);
 }
 
-export async function loadDraft<T>(form: string): Promise<T | undefined> {
-  return withDrafts(async (db) => {
-    const draft = (await db.get(draftStoreName, form)) as StoredDraft | undefined;
-    return draft?.value as T | undefined;
-  }, undefined);
+export async function loadDraft<T>(form: string): Promise<StoredDraft<T> | undefined> {
+  return withDrafts(async (db) => (await db.get(draftStoreName, form)) as StoredDraft<T> | undefined, undefined);
 }
 
 export async function clearDraft(form: string): Promise<void> {
