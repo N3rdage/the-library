@@ -40,6 +40,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The Vue front end is built first, into BookTracker.Web/wwwroot/app/, so the publish
+      # below packages it. This job holds no Azure identity, so npm runs nowhere that does.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: hashFiles('bookcase-ui/package-lock.json') != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bookcase-ui/package-lock.json
+      - name: Build the Vue front end
+        if: hashFiles('bookcase-ui/package-lock.json') != ''
+        working-directory: bookcase-ui
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
