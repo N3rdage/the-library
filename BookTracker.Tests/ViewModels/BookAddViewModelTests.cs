@@ -52,7 +52,7 @@ public class BookAddViewModelTests
     }
 
     private BookAddViewModel CreateVm() =>
-        new(_lookup, new SeriesMatchService(_dispatcher), _dispatcher, _uploader, Substitute.For<AIProviderFactory>(_dispatcher, Options.Create(new AIOptions()), NullLoggerFactory.Instance), NullLogger<BookAddViewModel>.Instance);
+        new(_lookup, new SeriesMatchService(_dispatcher), _dispatcher, _uploader, new BookPhotoMatcher(_lookup, _dispatcher, Substitute.For<AIProviderFactory>(_dispatcher, Options.Create(new AIOptions()), NullLoggerFactory.Instance), NullLogger<BookPhotoMatcher>.Instance), NullLogger<BookAddViewModel>.Instance);
 
     private static ExistingBookMatch HobbitMatch() =>
         new(BookId: 4, EditionId: 5, Title: "The Hobbit", Authors: "Tolkien", CopyCount: 1,
@@ -1548,7 +1548,7 @@ public class BookAddViewModelTests
         ai.ReadBookFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(reading);
         factory = Substitute.For<AIProviderFactory>(_dispatcher, Options.Create(aiOptions), NullLoggerFactory.Instance);
         factory.GetService().Returns(ai);
-        return new(_lookup, new SeriesMatchService(_dispatcher), _dispatcher, _uploader, factory, NullLogger<BookAddViewModel>.Instance);
+        return new(_lookup, new SeriesMatchService(_dispatcher), _dispatcher, _uploader, new BookPhotoMatcher(_lookup, _dispatcher, factory, NullLogger<BookPhotoMatcher>.Instance), NullLogger<BookAddViewModel>.Instance);
     }
 
     private static async Task ReadAsync(BookAddViewModel vm, params CoverPhoto[] photos)

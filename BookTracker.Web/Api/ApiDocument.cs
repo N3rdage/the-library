@@ -15,6 +15,7 @@ public static class ApiDocument
             options.AddDocumentTransformer((document, _, _) =>
             {
                 document.Servers = [];
+                document.Info.Title = "Bookcase API";
                 return Task.CompletedTask;
             });
         });

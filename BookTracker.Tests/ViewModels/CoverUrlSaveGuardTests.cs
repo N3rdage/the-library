@@ -112,9 +112,12 @@ public class CoverUrlSaveGuardTests
     [InlineData(null, HttpCover)]
     public async Task BookAdd_UnacceptableCoverUrl_SetsTheFieldMessageBeforeSaving(string? bookCover, string? editionCover)
     {
+        var lookup = Substitute.For<IBookLookupService>();
+        var photoMatcher = new BookPhotoMatcher(
+            lookup, _dispatcher, Substitute.For<AIProviderFactory>(_dispatcher, Options.Create(new AIOptions()), NullLoggerFactory.Instance),
+            NullLogger<BookPhotoMatcher>.Instance);
         var vm = new BookAddViewModel(
-            Substitute.For<IBookLookupService>(), new SeriesMatchService(_dispatcher),
-            _dispatcher, NoUploader(), Substitute.For<AIProviderFactory>(_dispatcher, Options.Create(new AIOptions()), NullLoggerFactory.Instance),
+            lookup, new SeriesMatchService(_dispatcher), _dispatcher, NoUploader(), photoMatcher,
             NullLogger<BookAddViewModel>.Instance);
         vm.BookInput.Title = "Mort";
         vm.BookInput.DefaultCoverArtUrl = bookCover;

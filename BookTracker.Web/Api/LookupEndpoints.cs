@@ -1,6 +1,8 @@
 using BookTracker.Application;
 using BookTracker.Application.Books;
+using BookTracker.Data.Models;
 using BookTracker.Web.Services;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BookTracker.Web.Api;
 
@@ -12,11 +14,13 @@ public static class LookupEndpoints
     {
         var lookups = app.MapGroup("/lookups");
         lookups.MapGet("/isbn/{isbn}", LookupIsbnAsync)
+            .RequireRateLimiting(OnlineEndpoints.RateLimitPolicy)
             .WithName("LookupIsbn")
             .Produces<IsbnLookupResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
         lookups.MapGet("/search", SearchAsync)
+            .RequireRateLimiting(OnlineEndpoints.RateLimitPolicy)
             .WithName("SearchEditionCandidates")
             .Produces<IReadOnlyList<BookSearchCandidate>>()
             .ProducesValidationProblem();
@@ -24,8 +28,32 @@ public static class LookupEndpoints
             .WithName("SuggestSeries")
             .Produces<SeriesMatch>()
             .Produces(StatusCodes.Status204NoContent);
+        // Form binding adds antiforgery metadata, which UseAntiforgery would
+        // enforce with a token the Vue client never has. The /api group's
+        // Sec-Fetch-Site and X-Requested-With filter (ApiGroup) is the
+        // cross-site defence for every /api write (ADR section 4).
+        lookups.MapPost("/photo", ReadPhotoAsync)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxPhotoRequestBytes))
+            .RequireRateLimiting(OnlineEndpoints.RateLimitPolicy)
+            .WithName("LookupPhoto")
+            .Produces<PhotoLookupResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        lookups.MapPost("/photo/rank", RankPhotoCandidates)
+            .WithName("RankPhotoCandidates")
+            .Produces<IReadOnlyList<BookSearchCandidate>>()
+            .ProducesValidationProblem();
         return app;
     }
+
+    // The client resizes each photo to a JPEG no more than 1600 px on a side;
+    // Add.razor allows 4 MiB a photo.
+    internal const long MaxPhotoBytes = 4 * 1024 * 1024;
+    internal const long MaxPhotoRequestBytes = BookPhotoMatcher.MaxPhotos * MaxPhotoBytes + 1024 * 1024;
+    internal const int MaxRankCandidates = 100;
+    private const string JpegContentType = "image/jpeg";
 
     internal static async Task<IResult> LookupIsbnAsync(
         string isbn,
@@ -76,9 +104,121 @@ public static class LookupEndpoints
         var match = await seriesMatch.FindMatchAsync(title, author);
         return match is null ? Results.NoContent() : Results.Ok(match);
     }
+
+    internal static async Task<IResult> ReadPhotoAsync(
+        IFormFileCollection photos,
+        [FromServices] BookPhotoMatcher matcher,
+        CancellationToken ct)
+    {
+        if (!matcher.IsAvailable)
+            return Results.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Photo reading is not available",
+                detail: "No AI provider is configured to read photos.");
+
+        if (photos.Count is 0 or > BookPhotoMatcher.MaxPhotos)
+            return ApiProblemDetails.Invalid("photos", $"Send 1 to {BookPhotoMatcher.MaxPhotos} photos.");
+        if (photos.Any(p => !string.Equals(p.ContentType, JpegContentType, StringComparison.OrdinalIgnoreCase)))
+            return ApiProblemDetails.Invalid("photos", "Photos must be JPEG images.");
+        if (photos.Any(p => p.Length > MaxPhotoBytes))
+            return ApiProblemDetails.Invalid("photos", $"Each photo must be at most {MaxPhotoBytes / (1024 * 1024)} MiB.");
+
+        var bytes = new List<byte[]>(photos.Count);
+        foreach (var photo in photos)
+        {
+            await using var stream = photo.OpenReadStream();
+            using var buffer = new MemoryStream((int)photo.Length);
+            await stream.CopyToAsync(buffer, ct);
+            bytes.Add(buffer.ToArray());
+        }
+
+        var match = await matcher.MatchAsync(bytes, ct);
+        if (match is null)
+            return Results.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "Unreadable photo",
+                detail: "Couldn't read a book from that photo. Try another one, or fill the form in by hand.");
+
+        var candidates = match.Candidates;
+        return Results.Ok(new PhotoLookupResponse(
+            match.Existing,
+            match.IsbnMatch,
+            candidates,
+            match.Hints,
+            AsksYear: candidates.Count > 0 && match.Hints is { Year: null },
+            AsksFormat: candidates.Count > 0,
+            PhotoReadingResponse.From(match.Reading)));
+    }
+
+    // The ranking is the server's alone, so the client sends the candidates
+    // back with the year and format the user answered instead of porting it.
+    internal static IResult RankPhotoCandidates(RankPhotoCandidatesRequest request)
+    {
+        if (request.Hints is null)
+            return ApiProblemDetails.Invalid("hints", "The ranking hints are required.");
+        if (request.Candidates is null)
+            return ApiProblemDetails.Invalid("candidates", "The candidates are required.");
+        if (request.Candidates.Count > MaxRankCandidates)
+            return ApiProblemDetails.Invalid("candidates", $"Send at most {MaxRankCandidates} candidates.");
+
+        return Results.Ok(BookCandidateRanker.Rank(request.Candidates, request.Hints));
+    }
 }
 
 public sealed record IsbnLookupResponse(
     ExistingBookMatch? Existing,
     BookLookupResult? Match,
     SeriesMatch? SeriesSuggestion);
+
+/// <summary>
+/// What a photo found. At most one of <see cref="Existing"/> and
+/// <see cref="IsbnMatch"/> is set; otherwise <see cref="Candidates"/> are the
+/// title/author search results ranked by <see cref="Hints"/>, which the client
+/// sends back to <c>photo/rank</c> with the year and format it asked for.
+/// </summary>
+public sealed record PhotoLookupResponse(
+    ExistingBookMatch? Existing,
+    BookLookupResult? IsbnMatch,
+    IReadOnlyList<BookSearchCandidate> Candidates,
+    BookCandidateHints? Hints,
+    bool AsksYear,
+    bool AsksFormat,
+    PhotoReadingResponse Reading);
+
+/// <summary>What the model read from the photos, for filling the form on "None of these".
+/// Only fields it was confident of are set.</summary>
+public sealed record PhotoReadingResponse(
+    string? Title,
+    string? Subtitle,
+    string? Isbn,
+    string? Publisher,
+    int? Year,
+    int? EditionNumber,
+    IReadOnlyList<string> Authors,
+    IReadOnlyList<PhotoContributorResponse> Contributors,
+    bool IsReferenceWork,
+    string? GenreHint)
+{
+    internal static PhotoReadingResponse From(BookPhotoReading reading)
+    {
+        var credited = reading.Contributors.Where(c => c.Confidence >= BookPhotoMatcher.MinConfidence).ToList();
+        var isReference = reading.ReferenceWork.IsReferenceWork;
+        return new PhotoReadingResponse(
+            BookPhotoMatcher.Text(reading.Title),
+            BookPhotoMatcher.Text(reading.Subtitle),
+            BookPhotoMatcher.Text(reading.Isbn),
+            BookPhotoMatcher.Text(reading.Publisher),
+            BookPhotoMatcher.Confident(reading.Year),
+            BookPhotoMatcher.Confident(reading.EditionNumber),
+            credited.Where(c => c.Role == AuthorRole.Author).Select(c => c.Name).ToList(),
+            credited.Where(c => c.Role != AuthorRole.Author).Select(c => new PhotoContributorResponse(c.Name, c.Role)).ToList(),
+            isReference,
+            isReference ? BookPhotoMatcher.ReferenceGenreFor(reading.ReferenceWork.Kind) : null);
+    }
+}
+
+public sealed record PhotoContributorResponse(string Name, AuthorRole Role);
+
+public sealed record RankPhotoCandidatesRequest(
+    IReadOnlyList<BookSearchCandidate>? Candidates,
+    BookCandidateHints? Hints);

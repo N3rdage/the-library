@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.1",
   "info": {
-    "title": "testhost | v1",
+    "title": "Bookcase API",
     "version": "1.0.0"
   },
   "paths": {
@@ -284,10 +284,191 @@
           }
         }
       }
+    },
+    "/api/lookups/photo": {
+      "post": {
+        "tags": [
+          "LookupEndpoints"
+        ],
+        "operationId": "LookupPhoto",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "photos"
+                ],
+                "type": "object",
+                "properties": {
+                  "photos": {
+                    "$ref": "#/components/schemas/IFormFileCollection"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoLookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lookups/photo/rank": {
+      "post": {
+        "tags": [
+          "LookupEndpoints"
+        ],
+        "operationId": "RankPhotoCandidates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankPhotoCandidatesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookSearchCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AuthorRole": {
+        "enum": [
+          "Author",
+          "Editor",
+          "Translator",
+          "Illustrator",
+          "Adaptor",
+          "Compiler",
+          "Foreword",
+          "Contributor"
+        ]
+      },
+      "BookCandidateHints": {
+        "required": [
+          "title",
+          "author",
+          "publisher",
+          "year",
+          "editionNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publisher": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "editionNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "format": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BookFormat"
+              }
+            ]
+          }
+        }
+      },
       "BookFormat": {
         "enum": [
           "Hardcover",
@@ -682,6 +863,16 @@
           }
         }
       },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
+      "IFormFileCollection": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/IFormFile"
+        }
+      },
       "IsbnLookupResponse": {
         "required": [
           "existing",
@@ -732,6 +923,160 @@
           "ApiMatchNewSeries"
         ]
       },
+      "PhotoContributorResponse": {
+        "required": [
+          "name",
+          "role"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/AuthorRole"
+          }
+        }
+      },
+      "PhotoLookupResponse": {
+        "required": [
+          "existing",
+          "isbnMatch",
+          "candidates",
+          "hints",
+          "asksYear",
+          "asksFormat",
+          "reading"
+        ],
+        "type": "object",
+        "properties": {
+          "existing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExistingBookMatch"
+              }
+            ]
+          },
+          "isbnMatch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BookLookupResult"
+              }
+            ]
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookSearchCandidate"
+            }
+          },
+          "hints": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BookCandidateHints"
+              }
+            ]
+          },
+          "asksYear": {
+            "type": "boolean"
+          },
+          "asksFormat": {
+            "type": "boolean"
+          },
+          "reading": {
+            "$ref": "#/components/schemas/PhotoReadingResponse"
+          }
+        }
+      },
+      "PhotoReadingResponse": {
+        "required": [
+          "title",
+          "subtitle",
+          "isbn",
+          "publisher",
+          "year",
+          "editionNumber",
+          "authors",
+          "contributors",
+          "isReferenceWork",
+          "genreHint"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publisher": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "editionNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contributors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoContributorResponse"
+            }
+          },
+          "isReferenceWork": {
+            "type": "boolean"
+          },
+          "genreHint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -766,6 +1111,34 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "RankPhotoCandidatesRequest": {
+        "required": [
+          "candidates",
+          "hints"
+        ],
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BookSearchCandidate"
+            }
+          },
+          "hints": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BookCandidateHints"
+              }
             ]
           }
         }

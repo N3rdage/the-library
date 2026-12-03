@@ -18,7 +18,7 @@ public class BookAddViewModel(
     SeriesMatchService seriesMatch,
     IDispatcher dispatcher,
     CoverPhotoUploader coverUploader,
-    AIProviderFactory aiFactory,
+    BookPhotoMatcher photoMatcher,
     ILogger<BookAddViewModel> logger) : DispatchingViewModel
 {
     /// <summary>Search existing Works for the collection-row autocomplete.
@@ -604,24 +604,11 @@ public class BookAddViewModel(
     // AI provider; what it read finds candidates (the ISBN through the normal
     // lookup, else a title/author search). Nothing is saved: taking a candidate,
     // or "none of these", only fills the form, like the lookup paths above.
-    private const double MinPhotoConfidence = 0.5;
-
-    private static readonly (string Stem, string Genre)[] ReferenceGenres =
-    [
-        ("dictionar", "Dictionaries"),
-        ("encyclop", "Encyclopedias"),
-        ("atlas", "Atlases"),
-        ("field guide", "Field Guides"),
-        ("style guide", "Style Guides"),
-        ("travel guide", "Travel Guides"),
-    ];
-
     /// <summary>True when at least one AI provider is configured, so the photo can be read.</summary>
-    public bool PhotoReadAvailable => aiFactory.AvailableProviders.Count > 0;
+    public bool PhotoReadAvailable => photoMatcher.IsAvailable;
 
-    /// <summary>Most photos one reading takes; a cover plus a title page or two covers the common cases
-    /// without making the request large.</summary>
-    public const int MaxReadingPhotos = 4;
+    /// <summary>Most photos one reading takes.</summary>
+    public const int MaxReadingPhotos = BookPhotoMatcher.MaxPhotos;
 
     private readonly List<CoverPhoto> _pendingPhotos = [];
 
@@ -690,81 +677,31 @@ public class BookAddViewModel(
         ClearPhotoMatch();
         ExistingBook = null;
         MatchPhoto = _pendingPhotos[0];
-        var base64 = _pendingPhotos.Select(p => Convert.ToBase64String(p.Bytes)).ToList();
 
-        // The Add page has no provider toggle, so when the default provider is not
-        // configured (an Anthropic default with only Azure OpenAI set up), use one that is.
-        var available = aiFactory.AvailableProviders;
-        if (available.Count > 0 && !available.Contains(aiFactory.ActiveProvider))
-        {
-            aiFactory.SwitchProvider(available[0]);
-        }
-
-        try
-        {
-            _photoReading = await aiFactory.GetService().ReadBookFromImagesAsync(base64);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Reading a book from a photo failed.");
-        }
-
-        if (_photoReading is null)
+        var found = await photoMatcher.MatchAsync(_pendingPhotos.Select(p => p.Bytes).ToList(), CancellationToken.None);
+        if (found is null)
         {
             MatchPhoto = null;
             PhotoMessage = "Couldn't read a book from that photo. Try another one, or fill the form in by hand.";
             return;
         }
 
-        await FindPhotoCandidatesAsync(_photoReading);
-        if (ExistingBook is null && PhotoIsbnMatch is null && PhotoCandidates.Count == 0)
+        _photoReading = found.Reading;
+        if (found.Existing is not null)
+        {
+            ExistingBook = found.Existing;
+            MatchPhoto = null;
+            CoverPhoto = null;
+            return;
+        }
+
+        PhotoIsbnMatch = found.IsbnMatch;
+        _photoResults = found.Results;
+        _photoHints = found.Hints;
+        PhotoCandidates = found.Candidates;
+        if (PhotoIsbnMatch is null && PhotoCandidates.Count == 0)
         {
             PhotoMessage = "No matches found. Choose \"None of these\" to fill the form from the photo.";
-        }
-    }
-
-    private async Task FindPhotoCandidatesAsync(BookPhotoReading reading)
-    {
-        // The ISBN is a model's reading with no check digit, so it only counts
-        // when the normal lookup finds a book for it.
-        if (Text(reading.Isbn) is { } isbn)
-        {
-            try
-            {
-                ExistingBook = await dispatcher.Query(new FindEditionByIsbn(isbn));
-                if (ExistingBook is not null)
-                {
-                    MatchPhoto = null;
-                    CoverPhoto = null;
-                    return;
-                }
-
-                PhotoIsbnMatch = await lookup.LookupByIsbnAsync(isbn, CancellationToken.None);
-                if (PhotoIsbnMatch is not null) return;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "Looking up the ISBN read from a photo failed.");
-            }
-        }
-
-        var title = Text(reading.Title);
-        var author = reading.Contributors
-            .FirstOrDefault(c => c.Role == AuthorRole.Author && c.Confidence >= MinPhotoConfidence)?.Name;
-        if (title is null && author is null) return;
-
-        try
-        {
-            var hints = new BookCandidateHints(
-                title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber));
-            var results = await lookup.SearchEditionCandidatesAsync(title, author, hints, CancellationToken.None);
-            _photoResults = results;
-            _photoHints = hints;
-            PhotoCandidates = BookCandidateRanker.Rank(results, hints);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning(ex, "Searching for the book read from a photo failed.");
         }
     }
 
@@ -787,17 +724,17 @@ public class BookAddViewModel(
     {
         if (_photoReading is not { } reading) return;
 
-        var title = Text(reading.Title);
+        var title = BookPhotoMatcher.Text(reading.Title);
         if (string.IsNullOrWhiteSpace(BookInput.Title)) BookInput.Title = title ?? "";
-        if (string.IsNullOrWhiteSpace(EditionInput.Isbn)) EditionInput.Isbn = Text(reading.Isbn);
-        if (string.IsNullOrWhiteSpace(EditionInput.Publisher)) EditionInput.Publisher = Text(reading.Publisher);
+        if (string.IsNullOrWhiteSpace(EditionInput.Isbn)) EditionInput.Isbn = BookPhotoMatcher.Text(reading.Isbn);
+        if (string.IsNullOrWhiteSpace(EditionInput.Publisher)) EditionInput.Publisher = BookPhotoMatcher.Text(reading.Publisher);
         if (string.IsNullOrWhiteSpace(EditionInput.DatePrinted))
         {
-            if (reading.Year is { Confidence: >= MinPhotoConfidence } year) EditionInput.DatePrinted = year.Value.ToString();
+            if (reading.Year is { Confidence: >= BookPhotoMatcher.MinConfidence } year) EditionInput.DatePrinted = year.Value.ToString();
             else if (PhotoYearAnswer is int answered) EditionInput.DatePrinted = answered.ToString();
         }
         if (EditionInput.Format == DefaultFormat && PhotoFormatAnswer is { } answeredFormat) EditionInput.Format = answeredFormat;
-        if (EditionInput.EditionNumber is null && reading.EditionNumber is { Confidence: >= MinPhotoConfidence } edition)
+        if (EditionInput.EditionNumber is null && reading.EditionNumber is { Confidence: >= BookPhotoMatcher.MinConfidence } edition)
         {
             EditionInput.EditionNumber = edition.Value;
         }
@@ -805,8 +742,8 @@ public class BookAddViewModel(
         if (!IsCollection)
         {
             if (string.IsNullOrWhiteSpace(WorkInput.Title)) WorkInput.Title = title ?? "";
-            if (string.IsNullOrWhiteSpace(WorkInput.Subtitle)) WorkInput.Subtitle = Text(reading.Subtitle);
-            var credited = reading.Contributors.Where(c => c.Confidence >= MinPhotoConfidence).ToList();
+            if (string.IsNullOrWhiteSpace(WorkInput.Subtitle)) WorkInput.Subtitle = BookPhotoMatcher.Text(reading.Subtitle);
+            var credited = reading.Contributors.Where(c => c.Confidence >= BookPhotoMatcher.MinConfidence).ToList();
             if (WorkInput.Authors.Count == 0)
             {
                 WorkInput.Authors = credited.Where(c => c.Role == AuthorRole.Author).Select(c => c.Name).ToList();
@@ -848,7 +785,7 @@ public class BookAddViewModel(
         if (_photoReading?.ReferenceWork is { IsReferenceWork: true } hint)
         {
             BookInput.Status = BookStatus.Reference;
-            PhotoGenreHint = IsCollection ? null : ReferenceGenreFor(hint.Kind);
+            PhotoGenreHint = IsCollection ? null : BookPhotoMatcher.ReferenceGenreFor(hint.Kind);
         }
 
         ClearPhotoMatch(keepGenreHint: true);
@@ -868,20 +805,6 @@ public class BookAddViewModel(
         _photoReading = null;
         if (!keepGenreHint) PhotoGenreHint = null;
     }
-
-    private static string ReferenceGenreFor(string? kind)
-    {
-        var match = kind is null
-            ? default
-            : ReferenceGenres.FirstOrDefault(g => kind.Contains(g.Stem, StringComparison.OrdinalIgnoreCase));
-        return match.Genre ?? "Reference";
-    }
-
-    private static int? Confident(PhotoField<int>? field) =>
-        field is { Confidence: >= MinPhotoConfidence } ? field.Value : null;
-
-    private static string? Text(PhotoField<string>? field) =>
-        field is { Confidence: >= MinPhotoConfidence } && !string.IsNullOrWhiteSpace(field.Value) ? field.Value.Trim() : null;
 
     public async Task<int?> SaveAsync(List<int> selectedGenreIds)
     {

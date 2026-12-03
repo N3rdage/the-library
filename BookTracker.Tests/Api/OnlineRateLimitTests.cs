@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using BookTracker.Application;
 using BookTracker.Web;
 using BookTracker.Web.Api;
@@ -50,6 +51,31 @@ public class OnlineRateLimitTests
         var rejected = await client.GetAsync("/api/online/isbn/123");
 
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheProviderCallingLookups_shareTheOnlineWindow_andRankDoesNot()
+    {
+        await using var app = await StartAsync();
+        var client = app.GetTestClient();
+
+        for (var i = 0; i < OnlineEndpoints.PermitLimit; i++)
+        {
+            var allowed = await client.GetAsync("/api/lookups/isbn/123");
+            Assert.Equal(HttpStatusCode.BadRequest, allowed.StatusCode);
+        }
+
+        var online = await client.GetAsync("/api/online/isbn/123");
+        var search = await client.GetAsync("/api/lookups/search");
+        var photo = new HttpRequestMessage(HttpMethod.Post, "/api/lookups/photo");
+        photo.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        var rank = new HttpRequestMessage(HttpMethod.Post, "/api/lookups/photo/rank") { Content = JsonContent.Create(new { }) };
+        rank.Headers.Add("X-Requested-With", "XMLHttpRequest");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, online.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, search.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(photo)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(rank)).StatusCode);
     }
 
     [Fact]
