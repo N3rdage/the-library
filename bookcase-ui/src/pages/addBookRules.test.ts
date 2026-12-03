@@ -58,6 +58,28 @@ describe('toRequest', () => {
     expect(request.edition).toMatchObject({ isbn: '9780441172719', format: 'TradePaperback', publisher: 'Ace', datePrinted: '1990' });
   });
 
+  it('sends no series and no genres when none are chosen', () => {
+    const request = toRequest(valid({ seriesOrder: '3' }));
+
+    expect(request.series).toBeNull();
+    expect(request.work?.genreIds).toBeNull();
+  });
+
+  it('sends an existing series by id with its order label, and the genre ids', () => {
+    const request = toRequest(valid({ seriesId: 4, seriesName: 'Foundation', seriesOrder: ' 3.5 ', genreIds: [1, 2] }));
+
+    expect(request.series).toEqual({ seriesId: 4, name: null, orderLabel: '3.5' });
+    expect(request.work?.genreIds).toEqual([1, 2]);
+  });
+
+  it('sends a new series by name, with no order label when blank', () => {
+    expect(toRequest(valid({ seriesName: ' Hyperion ', seriesOrder: ' ' })).series).toEqual({
+      seriesId: null,
+      name: 'Hyperion',
+      orderLabel: null,
+    });
+  });
+
   it('sends no ISBN when the field is blank', () => {
     expect(toRequest(valid({ isbn: ' ' })).edition?.isbn).toBeNull();
   });

@@ -21,6 +21,10 @@ export interface AddBookForm {
   rating: number;
   notes: string;
   copyCondition: BookCondition;
+  seriesId: number | null;
+  seriesName: string;
+  seriesOrder: string;
+  genreIds: number[];
 }
 
 export type FormField = keyof AddBookForm;
@@ -46,6 +50,10 @@ export function emptyForm(): AddBookForm {
     rating: 0,
     notes: '',
     copyCondition: 'Good',
+    seriesId: null,
+    seriesName: '',
+    seriesOrder: '',
+    genreIds: [],
   };
 }
 
@@ -87,6 +95,14 @@ function textOrNull(text: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
+// A chosen existing series travels by id alone; a new one by its name, which
+// the server finds or creates. No series at all is null.
+function seriesRequest(form: AddBookForm): CreateBookRequest['series'] {
+  const name = form.seriesName.trim();
+  if (name === '') return null;
+  return { seriesId: form.seriesId, name: form.seriesId === null ? name : null, orderLabel: textOrNull(form.seriesOrder) };
+}
+
 export function toRequest(form: AddBookForm): CreateBookRequest {
   return {
     title: form.title.trim(),
@@ -101,7 +117,7 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
       firstPublished: null,
       authors: [form.author.trim()],
       contributors: null,
-      genreIds: null,
+      genreIds: form.genreIds.length > 0 ? [...form.genreIds] : null,
       synopsis: null,
       synopsisSource: 'None',
     },
@@ -115,7 +131,7 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
       coverUrl: null,
     },
     copyCondition: form.copyCondition,
-    series: null,
+    series: seriesRequest(form),
   };
 }
 

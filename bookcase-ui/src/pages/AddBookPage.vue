@@ -33,6 +33,9 @@ import {
   type StoredPhotos,
 } from './photoLookup';
 import { resizeToJpeg } from '../photos/resizeJpeg';
+import GenrePicker from './GenrePicker.vue';
+import SeriesPicker from './SeriesPicker.vue';
+import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
@@ -66,6 +69,10 @@ const seriesMessage = ref<string | null>(null);
 // Replaced whole on every change: the draft store copies it, and a Blob must
 // reach IndexedDB as itself, not behind a reactive proxy.
 const photos = shallowRef<StoredPhotos>(noPhotos);
+const seriesOptions = ref<SeriesPickerOption[]>([]);
+const genreOptions = ref<GenrePickerOption[]>([]);
+const seriesUnavailable = ref(false);
+const genresUnavailable = ref(false);
 const photoFound = ref<PhotoLookup | null>(null);
 const yearAnswer = ref('');
 const formatAnswer = ref<AddBookForm['format'] | null>(null);
@@ -86,13 +93,33 @@ watch(form, () => {
   const now = JSON.stringify(form);
   if (now === lastSeen) return;
   lastSeen = now;
-  void (now === blankDraft ? clearDraft(draftKey) : saveDraft(draftKey, { ...form }));
+  void (now === blankDraft ? clearDraft(draftKey) : saveDraft(draftKey, { ...form, genreIds: [...form.genreIds] }));
 });
 
 watch(photos, (now) => {
   const empty = now.lookup.length === 0 && now.cover === null;
   void (empty ? clearDraft(photosKey) : saveDraft(photosKey, { lookup: [...now.lookup], cover: now.cover }));
 });
+
+// The pickers are optional: without a signal they stay disabled and Save works.
+async function loadOptions() {
+  try {
+    const { data } = await api().GET('/api/series/options');
+    if (data) seriesOptions.value = data;
+    else seriesUnavailable.value = true;
+  } catch {
+    seriesUnavailable.value = true;
+  }
+  try {
+    const { data } = await api().GET('/api/genres/options');
+    if (data) genreOptions.value = data;
+    else genresUnavailable.value = true;
+  } catch {
+    genresUnavailable.value = true;
+  }
+}
+
+onMounted(loadOptions);
 
 onMounted(async () => {
   const storedPhotos = await loadDraft<StoredPhotos>(photosKey);
@@ -613,6 +640,18 @@ async function addCopy(match: ExistingBookMatch) {
         label="Rating"
         :error-messages="fieldErrors.rating"
         data-test="rating"
+      />
+      <series-picker
+        v-model:series-id="form.seriesId"
+        v-model:series-name="form.seriesName"
+        v-model:series-order="form.seriesOrder"
+        :options="seriesOptions"
+        :unavailable="seriesUnavailable"
+      />
+      <genre-picker
+        v-model="form.genreIds"
+        :options="genreOptions"
+        :unavailable="genresUnavailable"
       />
       <v-select
         v-model="form.copyCondition"
