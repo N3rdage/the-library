@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue';
+import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { clearDraft, loadDraft, saveDraft } from '../drafts/draftStore';
@@ -8,6 +9,8 @@ import {
   conditions,
   emptyForm,
   formats,
+  looksLikeIsbn,
+  normaliseIsbn,
   placeServerErrors,
   ratings,
   statuses,
@@ -16,6 +19,7 @@ import {
   type AddBookForm,
   type FieldErrors,
 } from './addBookRules';
+import { applyCandidate, fillBlanks, formFromLookup, type BookSearchCandidate } from './lookupMapping';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
@@ -24,6 +28,7 @@ type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'dateP
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
 
 const draftKey = 'add-book';
+const noLookupSignal = 'There is no signal, so the lookup could not run. Your draft is kept.';
 const noSignal = 'There is no signal, so nothing was saved. Your draft is kept; save again when you are back online.';
 const textFields: { key: TextField; label: string; hint?: string }[] = [
   { key: 'title', label: 'Title' },
@@ -41,6 +46,12 @@ const notice = ref<{ kind: 'success' | 'info' | 'error'; text: string } | null>(
 const restoredAt = ref<string | null>(null);
 const existing = ref<ExistingBookMatch | null>(null);
 const busy = ref(false);
+const scanning = ref(false);
+const candidates = ref<BookSearchCandidate[]>([]);
+const seriesMessage = ref<string | null>(null);
+// Each pick asks for its own series suggestion; an answer that arrives after a
+// later pick, or after the messages were cleared, is dropped.
+let latestPick = 0;
 
 const blankDraft = JSON.stringify(emptyForm());
 let lastSeen = blankDraft;
@@ -70,6 +81,9 @@ function clearMessages() {
   generalErrors.value = [];
   notice.value = null;
   existing.value = null;
+  candidates.value = [];
+  seriesMessage.value = null;
+  latestPick++;
 }
 
 async function discard() {
@@ -94,6 +108,81 @@ async function findExisting(isbn: string) {
   } catch {
     existing.value = null;
   }
+}
+
+async function lookUpIsbn() {
+  if (busy.value) return;
+  clearMessages();
+  if (!looksLikeIsbn(form.isbn)) {
+    fieldErrors.value = { isbn: 'Enter a valid 10- or 13-digit ISBN to look up.' };
+    return;
+  }
+  busy.value = true;
+  try {
+    const { data, error, response } = await api().GET('/api/lookups/isbn/{isbn}', {
+      params: { path: { isbn: normaliseIsbn(form.isbn) } },
+    });
+    if (data) {
+      existing.value = data.existing;
+      if (data.match) fillBlanks(form, formFromLookup(data.match));
+      seriesMessage.value = data.seriesSuggestion?.message ?? null;
+    } else if (response.status === 404) {
+      notice.value = { kind: 'info', text: 'No book found for that ISBN. You can fill the form in by hand.' };
+    } else if (response.status === 400) {
+      fieldErrors.value = { isbn: Object.values((error as Problem).errors ?? {}).flat().join(' ') };
+    } else {
+      notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
+    }
+  } catch {
+    notice.value = { kind: 'error', text: noLookupSignal };
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function scanned(isbn: string) {
+  scanning.value = false;
+  form.isbn = isbn;
+  await lookUpIsbn();
+}
+
+async function searchByTitle() {
+  if (busy.value) return;
+  clearMessages();
+  if (form.title.trim() === '' && form.author.trim() === '') {
+    notice.value = { kind: 'info', text: 'Enter a title or an author to search for.' };
+    return;
+  }
+  busy.value = true;
+  try {
+    const { data, response } = await api().GET('/api/lookups/search', {
+      params: { query: { title: form.title.trim(), author: form.author.trim() } },
+    });
+    candidates.value = data ?? [];
+    if (!data) notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
+    else if (data.length === 0) notice.value = { kind: 'info', text: 'No matching books were found.' };
+  } catch {
+    notice.value = { kind: 'error', text: noLookupSignal };
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function pick(candidate: BookSearchCandidate) {
+  const thisPick = ++latestPick;
+  applyCandidate(form, candidate);
+  candidates.value = [];
+  seriesMessage.value = null;
+  let message: string | null = null;
+  try {
+    const { data } = await api().GET('/api/lookups/series-suggestion', {
+      params: { query: { title: candidate.title ?? '', author: candidate.author ?? '' } },
+    });
+    message = data?.message ?? null;
+  } catch {
+    message = null;
+  }
+  if (thisPick === latestPick) seriesMessage.value = message;
 }
 
 async function save() {
@@ -208,6 +297,16 @@ async function addCopy(match: ExistingBookMatch) {
     </v-alert>
 
     <v-alert
+      v-if="seriesMessage"
+      type="info"
+      variant="tonal"
+      class="add__alert"
+      data-test="series-suggestion"
+    >
+      {{ seriesMessage }}
+    </v-alert>
+
+    <v-alert
       v-for="message in generalErrors"
       :key="message"
       type="error"
@@ -217,6 +316,31 @@ async function addCopy(match: ExistingBookMatch) {
     >
       {{ message }}
     </v-alert>
+
+    <v-list
+      v-if="candidates.length > 0"
+      class="add__alert"
+      data-test="candidates"
+    >
+      <v-list-item
+        v-for="candidate in candidates"
+        :key="candidate.editionKey ?? candidate.workKey"
+        :title="candidate.title ?? 'Untitled'"
+        :subtitle="[candidate.author, candidate.firstPublishYear].filter(Boolean).join(', ')"
+        data-test="candidate"
+        @click="pick(candidate)"
+      >
+        <template
+          v-if="candidate.coverUrl"
+          #prepend
+        >
+          <v-avatar
+            rounded="0"
+            :image="candidate.coverUrl"
+          />
+        </template>
+      </v-list-item>
+    </v-list>
 
     <form
       novalidate
@@ -230,7 +354,37 @@ async function addCopy(match: ExistingBookMatch) {
         :hint="field.hint"
         :error-messages="fieldErrors[field.key]"
         :data-test="field.key"
-      />
+      >
+        <template
+          v-if="field.key === 'isbn'"
+          #append-inner
+        >
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="scan"
+            @click="scanning = true"
+          >
+            Scan
+          </v-btn>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="look-up"
+            @click="lookUpIsbn"
+          >
+            Look up
+          </v-btn>
+        </template>
+      </v-text-field>
+      <v-btn
+        variant="text"
+        :disabled="busy"
+        data-test="search"
+        @click="searchByTitle"
+      >
+        Search by title and author
+      </v-btn>
       <v-select
         v-model="form.format"
         :items="formats"
@@ -283,6 +437,12 @@ async function addCopy(match: ExistingBookMatch) {
         Save
       </v-btn>
     </form>
+
+    <isbn-scan-dialog
+      v-if="scanning"
+      @isbn="scanned"
+      @close="scanning = false"
+    />
   </v-container>
 </template>
 

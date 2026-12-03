@@ -61,6 +61,10 @@ export function normaliseIsbn(isbn: string): string {
   return isbn.replace(/[\s-]/g, '');
 }
 
+export function looksLikeIsbn(text: string): boolean {
+  return isbnShape.test(normaliseIsbn(text));
+}
+
 export function validateForm(form: AddBookForm): FieldErrors {
   const errors: FieldErrors = {};
   if (form.title.trim() === '') errors.title = 'Enter a title.';
