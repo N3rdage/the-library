@@ -59,8 +59,9 @@ public static class ProgramSetup
     }
 
     /// <summary>
-    /// One fixed window shared by every /api/online/* call (see
-    /// OnlineEndpoints): beyond it the answer is 429, with no queueing.
+    /// One fixed window shared by every /api/online/* call and by the
+    /// provider-calling /api/lookups routes (see OnlineEndpoints): beyond it
+    /// the answer is 429, with no queueing.
     /// A cross-site request takes no permit: the limiter runs before the
     /// /api group's filter refuses it (ApiGroup), so counting it would let
     /// another site use up the window.
@@ -250,6 +251,7 @@ public static class ProgramSetup
         });
         builder.Services.AddScoped<IAIAssistantService>(sp =>
             sp.GetRequiredService<AIProviderFactory>().GetService());
+        builder.Services.AddScoped<BookPhotoMatcher>();
 
         // AI tidy-up runs, one at a time, carried out by the ITidyStrategy for
         // the run's kind. Strategies register as Scoped ITidyStrategy, one per

@@ -13,8 +13,9 @@ namespace BookTracker.Web.Api;
 // (configured in infra/modules/app-config.bicep).
 public static class OnlineEndpoints
 {
-    // Each call fans out to the providers, so one window is shared by all
-    // three routes (and all callers: Bookcase has a single owner). It guards
+    // Each call fans out to the providers, so one window is shared by the three
+    // /api/online routes and the provider-calling /api/lookups routes (ISBN,
+    // search and photo), and by all callers: Bookcase has a single owner. It guards
     // the provider quotas against a client loop, not against an attacker.
     public const string RateLimitPolicy = "online-lookups";
     public const int PermitLimit = 60;
