@@ -59,7 +59,6 @@ function suggestionText(work: WorkSearchResult) {
 
 <template>
   <v-card
-    variant="outlined"
     class="collection-row"
     data-test="collection-row"
   >

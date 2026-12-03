@@ -14,12 +14,62 @@ html {
 
 .v-application {
   font-family: var(--bc-font-family);
+  background: var(--bc-color-parchment);
+  color: var(--bc-color-ink);
 }
 
 .v-btn,
 .v-card,
 .v-alert {
   border-radius: var(--bc-radius);
+}
+
+/* Button text as MudBlazor sets it in the Blazor app. */
+.v-btn {
+  font-weight: 500;
+  letter-spacing: 0.02857em;
+  text-transform: uppercase;
+}
+
+/* Page and section headings, as MudBlazor's h4 and h6 in the Blazor app. */
+.bc-page-title {
+  color: var(--bc-color-ink);
+  font-size: 2.125rem;
+  font-weight: 400;
+  line-height: 1.235;
+  margin-bottom: var(--bc-space-16);
+}
+
+.bc-section-title {
+  color: var(--bc-color-ink);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.bc-section {
+  padding: var(--bc-space-16);
+  margin-bottom: var(--bc-space-16);
+}
+
+.bc-section > .bc-section-title {
+  margin-bottom: var(--bc-space-12);
+}
+
+.bc-skip-link {
+  position: absolute;
+  left: var(--bc-space-8);
+  top: -100px;
+  z-index: 2000;
+  padding: var(--bc-space-8) var(--bc-space-12);
+  border-radius: var(--bc-radius);
+  background: var(--bc-color-parchment);
+  color: var(--bc-color-ink);
+}
+
+.bc-skip-link:focus {
+  top: var(--bc-space-8);
 }
 
 :focus-visible {
