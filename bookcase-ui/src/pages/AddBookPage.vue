@@ -38,6 +38,7 @@ import SeriesPicker from './SeriesPicker.vue';
 import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
+type SeriesMatch = components['schemas']['SeriesMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
 type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'datePrinted';
 
@@ -65,7 +66,7 @@ const existing = ref<ExistingBookMatch | null>(null);
 const busy = ref(false);
 const scanning = ref(false);
 const candidates = ref<BookSearchCandidate[]>([]);
-const seriesMessage = ref<string | null>(null);
+const seriesSuggestion = ref<SeriesMatch | null>(null);
 // Replaced whole on every change: the draft store copies it, and a Blob must
 // reach IndexedDB as itself, not behind a reactive proxy.
 const photos = shallowRef<StoredPhotos>(noPhotos);
@@ -81,6 +82,8 @@ const coverInput = ref<HTMLInputElement | null>(null);
 // Each pick asks for its own series suggestion; an answer that arrives after a
 // later pick, or after the messages were cleared, is dropped.
 let latestPick = 0;
+// The same guard for the photo re-rank: only the newest request may answer.
+let latestRerank = 0;
 
 const blankDraft = JSON.stringify(emptyForm());
 let lastSeen = blankDraft;
@@ -125,8 +128,11 @@ onMounted(async () => {
   const storedPhotos = await loadDraft<StoredPhotos>(photosKey);
   if (storedPhotos) {
     const restored = restorePhotos(storedPhotos.value);
-    if (restored.lost) notice.value = { kind: 'error', text: photosLostMessage };
-    else photos.value = restored.photos;
+    if (restored.lost) {
+      notice.value = { kind: 'error', text: photosLostMessage };
+      // Said once: the unusable draft would otherwise bring the message back on every visit.
+      await clearDraft(photosKey);
+    } else photos.value = restored.photos;
   }
   const draft = await loadDraft<AddBookForm>(draftKey);
   // Typing that beat the load stays; the watcher saves it as the draft.
@@ -142,9 +148,10 @@ function clearMessages() {
   notice.value = null;
   existing.value = null;
   candidates.value = [];
-  seriesMessage.value = null;
+  seriesSuggestion.value = null;
   photoFound.value = null;
   latestPick++;
+  latestRerank++;
 }
 
 async function discard() {
@@ -190,7 +197,7 @@ async function lookUpIsbn() {
     if (data) {
       existing.value = data.existing;
       if (data.match) fillBlanks(form, formFromLookup(data.match));
-      seriesMessage.value = data.seriesSuggestion?.message ?? null;
+      seriesSuggestion.value = data.seriesSuggestion;
     } else if (response.status === 404) {
       notice.value = { kind: 'info', text: 'No book found for that ISBN. You can fill the form in by hand.' };
     } else if (response.status === 400) {
@@ -239,17 +246,17 @@ async function pick(candidate: BookSearchCandidate) {
   applyCandidate(form, candidate);
   candidates.value = [];
   photoFound.value = null;
-  seriesMessage.value = null;
-  let message: string | null = null;
+  seriesSuggestion.value = null;
+  let suggestion: SeriesMatch | null = null;
   try {
     const { data } = await api().GET('/api/lookups/series-suggestion', {
       params: { query: { title: candidate.title ?? '', author: candidate.author ?? '' } },
     });
-    message = data?.message ?? null;
+    suggestion = data ?? null;
   } catch {
-    message = null;
+    suggestion = null;
   }
-  if (thisPick === latestPick) seriesMessage.value = message;
+  if (thisPick === latestPick) seriesSuggestion.value = suggestion;
 }
 
 function photoAnswers() {
@@ -286,6 +293,9 @@ async function choseCover(event: Event) {
 async function lookUpPhotos() {
   if (busy.value || photos.value.lookup.length === 0) return;
   clearMessages();
+  // Answers given to the last photo's questions do not carry to this one.
+  yearAnswer.value = '';
+  formatAnswer.value = null;
   busy.value = true;
   try {
     const reading = await readPhotos(api(), photos.value.lookup);
@@ -313,15 +323,30 @@ async function lookUpPhotos() {
 async function rerank() {
   const found = photoFound.value;
   if (!found) return;
+  const thisRerank = ++latestRerank;
   try {
     const ranked = await rankCandidates(api(), found, photoAnswers());
-    if (ranked && photoFound.value === found) candidates.value = ranked;
+    if (ranked && thisRerank === latestRerank && photoFound.value === found) candidates.value = ranked;
   } catch {
     notice.value = { kind: 'error', text: noLookupSignal };
   }
 }
 
-watch([yearAnswer, formatAnswer], rerank);
+// A half-typed year says nothing new, so only a whole year (or none) re-ranks.
+watch(yearAnswer, (year) => {
+  if (year.trim() === '' || /^\d{4}$/.test(year.trim())) void rerank();
+});
+watch(formatAnswer, rerank);
+
+// "Use this" on a suggestion that names an existing series, as on the Blazor page.
+function useSeries(suggestion: SeriesMatch) {
+  if (suggestion.seriesId == null) return;
+  form.seriesId = Number(suggestion.seriesId);
+  form.seriesName = suggestion.seriesName ?? '';
+  const order = suggestion.suggestedOrderDisplay ?? suggestion.suggestedOrder;
+  form.seriesOrder = order == null ? '' : String(order);
+  seriesSuggestion.value = null;
+}
 
 async function save() {
   if (busy.value) return;
@@ -366,7 +391,11 @@ async function addCopy(match: ExistingBookMatch) {
     });
     if (data) {
       existing.value = null;
-      await finish(`Added another copy of ${match.title}.`);
+      // As on the Blazor page (Add.razor AddCopyAsync, BookAddViewModel.
+      // AddCopyToExistingAsync), the copy goes onto the existing book and the
+      // chosen cover photo is not uploaded. Say so rather than drop it silently.
+      const unused = photos.value.cover ? ' The cover photo was not used; add it from the book if you want it.' : '';
+      await finish(`Added another copy of ${match.title}.${unused}`);
     } else {
       notice.value = {
         kind: 'error',
@@ -438,13 +467,25 @@ async function addCopy(match: ExistingBookMatch) {
     </v-alert>
 
     <v-alert
-      v-if="seriesMessage"
+      v-if="seriesSuggestion"
       type="info"
       variant="tonal"
       class="add__alert"
       data-test="series-suggestion"
     >
-      {{ seriesMessage }}
+      {{ seriesSuggestion.message }}
+      <template
+        v-if="seriesSuggestion.seriesId != null"
+        #append
+      >
+        <v-btn
+          variant="text"
+          data-test="use-series"
+          @click="useSeries(seriesSuggestion)"
+        >
+          Use this
+        </v-btn>
+      </template>
     </v-alert>
 
     <v-alert
@@ -647,11 +688,14 @@ async function addCopy(match: ExistingBookMatch) {
         v-model:series-order="form.seriesOrder"
         :options="seriesOptions"
         :unavailable="seriesUnavailable"
+        :error="fieldErrors.seriesName"
+        :order-error="fieldErrors.seriesOrder"
       />
       <genre-picker
         v-model="form.genreIds"
         :options="genreOptions"
         :unavailable="genresUnavailable"
+        :error="fieldErrors.genreIds"
       />
       <v-select
         v-model="form.copyCondition"

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { buildSeriesItems, chosenSeriesItem, type SeriesItem, type SeriesPickerOption } from './pickerItems';
 
-defineProps<{ options: SeriesPickerOption[]; unavailable: boolean }>();
+defineProps<{ options: SeriesPickerOption[]; unavailable: boolean; error?: string; orderError?: string }>();
 
 const seriesId = defineModel<number | null>('seriesId', { required: true });
 const seriesName = defineModel<string>('seriesName', { required: true });
@@ -32,6 +32,7 @@ function choose(item: SeriesItem | null) {
       clearable
       label="Series"
       :disabled="unavailable"
+      :error-messages="error"
       :hint="unavailable ? 'The series list could not be loaded. You can save without a series.' : undefined"
       :persistent-hint="unavailable"
       data-test="series"
@@ -42,6 +43,7 @@ function choose(item: SeriesItem | null) {
       v-model="seriesOrder"
       label="Order in series"
       hint="For example 3 or 3.5"
+      :error-messages="orderError"
       data-test="series-order"
     />
   </div>

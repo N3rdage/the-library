@@ -104,6 +104,17 @@ describe('placeServerErrors', () => {
     expect(placed.general).toEqual(['Odd.']);
   });
 
+  it('puts series and genre errors on their pickers, a genre index included', () => {
+    const placed = placeServerErrors({
+      series: ['Bad series.'],
+      'series.orderLabel': ['Bad order.'],
+      'work.genreIds[1]': ['Bad genre.'],
+    });
+
+    expect(placed.fields).toEqual({ seriesName: 'Bad series.', seriesOrder: 'Bad order.', genreIds: 'Bad genre.' });
+    expect(placed.general).toEqual([]);
+  });
+
   it('copes with no errors map', () => {
     expect(placeServerErrors(undefined)).toEqual({ fields: {}, general: [] });
   });

@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { buildGenreItems, type GenrePickerOption } from './pickerItems';
 
-const props = defineProps<{ options: GenrePickerOption[]; unavailable: boolean }>();
+const props = defineProps<{ options: GenrePickerOption[]; unavailable: boolean; error?: string }>();
 
 const genreIds = defineModel<number[]>({ required: true });
 
@@ -20,6 +20,7 @@ const items = computed(() => buildGenreItems(props.options));
     closable-chips
     label="Genres"
     :disabled="unavailable"
+    :error-messages="error"
     :hint="unavailable ? 'The genre list could not be loaded. You can save without genres.' : undefined"
     :persistent-hint="unavailable"
     data-test="genres"
