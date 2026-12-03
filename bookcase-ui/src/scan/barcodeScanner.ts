@@ -6,12 +6,20 @@ export type StopScan = () => Promise<void>;
 interface Detector {
   detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
 }
-type DetectorConstructor = new (options: { formats: string[] }) => Detector;
+type DetectorConstructor = (new (options: { formats: string[] }) => Detector) & {
+  getSupportedFormats?: () => Promise<string[]>;
+};
 
-// The browser's own detector where it has one (Chrome on Android), else the
-// html5-qrcode library, which is only loaded when it is chosen.
-export function chooseScanner(win: object): ScannerKind {
-  return 'BarcodeDetector' in win && typeof win.BarcodeDetector === 'function' ? 'barcode-detector' : 'html5-qrcode';
+// The browser's own detector where it has one that reads EAN-13, the barcode
+// an ISBN is printed as (Chrome on Android); else the html5-qrcode library,
+// which is only loaded when it is chosen. Desktop Chrome can have the detector
+// without EAN-13.
+export async function chooseScanner(win: object): Promise<ScannerKind> {
+  if (!('BarcodeDetector' in win) || typeof win.BarcodeDetector !== 'function') return 'html5-qrcode';
+  const formats: string[] | undefined = await (win.BarcodeDetector as DetectorConstructor)
+    .getSupportedFormats?.()
+    .catch((): string[] => []);
+  return formats?.includes('ean_13') ? 'barcode-detector' : 'html5-qrcode';
 }
 
 async function startDetector(host: HTMLElement, onCode: (code: string) => void): Promise<StopScan> {
@@ -59,9 +67,9 @@ async function startFallback(host: HTMLElement, onCode: (code: string) => void):
 
 // Reads ISBN-shaped codes into the host element (which needs an id for the
 // fallback) until the returned function stops the camera.
-export function startScan(host: HTMLElement, onIsbn: (isbn: string) => void): Promise<StopScan> {
+export async function startScan(host: HTMLElement, onIsbn: (isbn: string) => void): Promise<StopScan> {
   const onCode = (code: string) => {
     if (looksLikeIsbn(code)) onIsbn(normaliseIsbn(code));
   };
-  return chooseScanner(window) === 'barcode-detector' ? startDetector(host, onCode) : startFallback(host, onCode);
+  return (await chooseScanner(window)) === 'barcode-detector' ? startDetector(host, onCode) : startFallback(host, onCode);
 }

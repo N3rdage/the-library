@@ -271,23 +271,47 @@ describe('AddBookPage lookups', () => {
       .fn()
       .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
       .mockResolvedValueOnce(answer(200, { message: 'Part of the Dune series.' }));
-    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'Dune', author: '', isbn: '' });
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune mess', author: 'herbert', isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
     await settle();
-    expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'Dune', author: '' } } });
+    expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'dune mess', author: 'herbert' } } });
     const rows = page.findAll('[data-test="candidate"]');
     expect(rows).toHaveLength(2);
     expect(rows[0]!.text()).toContain('Frank Herbert, 1965');
 
-    await rows[0]!.trigger('click');
+    await rows[1]!.trigger('click');
     await settle();
 
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune Messiah');
     expect((page.get('[data-test="author"] input').element as HTMLInputElement).value).toBe('Frank Herbert');
     expect(page.find('[data-test="candidates"]').exists()).toBe(false);
     expect(get).toHaveBeenLastCalledWith('/api/lookups/series-suggestion', {
-      params: { query: { title: 'Dune', author: 'Frank Herbert' } },
+      params: { query: { title: 'Dune Messiah', author: 'Frank Herbert' } },
     });
     expect(page.get('[data-test="series-suggestion"]').text()).toBe('Part of the Dune series.');
+  });
+
+  it('drops a series answer that arrives after a later pick', async () => {
+    let answerFirst: (value: unknown) => void = () => undefined;
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
+      .mockResolvedValueOnce(answer(200, { message: 'Messiah is book 2 of Dune.' }));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', author: '', isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle();
+    await page.findAll('[data-test="candidate"]')[0]!.trigger('click');
+    await page.get('[data-test="search"]').trigger('click');
+    await settle();
+    await page.findAll('[data-test="candidate"]')[1]!.trigger('click');
+    await settle();
+    answerFirst(answer(200, { message: 'Dune is book 1 of Dune.' }));
+    await settle();
+
+    expect(page.get('[data-test="series-suggestion"]').text()).toBe('Messiah is book 2 of Dune.');
   });
 });

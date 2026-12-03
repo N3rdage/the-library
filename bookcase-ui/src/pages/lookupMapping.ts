@@ -54,3 +54,12 @@ export function fillBlanks(form: AddBookForm, found: Partial<AddBookForm>): void
     if (blank) target[key] = value;
   }
 }
+
+// The title and author fields double as the search terms, so picking a
+// candidate says which book they meant: its title, subtitle and author replace
+// what was typed. The printing's details still only fill blanks.
+export function applyCandidate(form: AddBookForm, candidate: BookSearchCandidate): void {
+  const { title, subtitle, author, ...printing } = formFromCandidate(candidate);
+  Object.assign(form, present({ title, subtitle, author }));
+  fillBlanks(form, printing);
+}

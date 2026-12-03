@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyForm } from './addBookRules';
-import { fillBlanks, formFromCandidate, formFromLookup, type BookLookupResult, type BookSearchCandidate } from './lookupMapping';
+import { applyCandidate, fillBlanks, formFromCandidate, formFromLookup, type BookLookupResult, type BookSearchCandidate } from './lookupMapping';
 
 const result = {
   isbn: '9780441172719',
@@ -69,6 +69,28 @@ describe('formFromCandidate', () => {
 
   it('fills only the title and author from a work candidate', () => {
     expect(formFromCandidate({ ...candidate, isEdition: false })).toEqual({ title: 'Dune', author: 'Frank Herbert' });
+  });
+});
+
+describe('applyCandidate', () => {
+  it('replaces the search terms with the picked title and author, and fills only blank printing details', () => {
+    const form = { ...emptyForm(), title: 'dune mess', author: 'herbert', publisher: 'Gollancz' };
+    applyCandidate(form, { ...candidate, title: 'Dune Messiah' });
+
+    expect(form).toMatchObject({
+      title: 'Dune Messiah',
+      author: 'Frank Herbert',
+      publisher: 'Gollancz',
+      isbn: '9780441172719',
+      datePrinted: '1973',
+    });
+  });
+
+  it('keeps a typed subtitle when the candidate has none', () => {
+    const form = { ...emptyForm(), subtitle: 'A novel' };
+    applyCandidate(form, { ...candidate, subtitle: null });
+
+    expect(form.subtitle).toBe('A novel');
   });
 });
 

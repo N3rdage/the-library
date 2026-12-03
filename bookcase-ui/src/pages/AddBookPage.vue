@@ -19,7 +19,7 @@ import {
   type AddBookForm,
   type FieldErrors,
 } from './addBookRules';
-import { fillBlanks, formFromCandidate, formFromLookup, type BookSearchCandidate } from './lookupMapping';
+import { applyCandidate, fillBlanks, formFromLookup, type BookSearchCandidate } from './lookupMapping';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
@@ -49,6 +49,9 @@ const busy = ref(false);
 const scanning = ref(false);
 const candidates = ref<BookSearchCandidate[]>([]);
 const seriesMessage = ref<string | null>(null);
+// Each pick asks for its own series suggestion; an answer that arrives after a
+// later pick, or after the messages were cleared, is dropped.
+let latestPick = 0;
 
 const blankDraft = JSON.stringify(emptyForm());
 let lastSeen = blankDraft;
@@ -80,6 +83,7 @@ function clearMessages() {
   existing.value = null;
   candidates.value = [];
   seriesMessage.value = null;
+  latestPick++;
 }
 
 async function discard() {
@@ -165,16 +169,20 @@ async function searchByTitle() {
 }
 
 async function pick(candidate: BookSearchCandidate) {
-  fillBlanks(form, formFromCandidate(candidate));
+  const thisPick = ++latestPick;
+  applyCandidate(form, candidate);
   candidates.value = [];
+  seriesMessage.value = null;
+  let message: string | null = null;
   try {
     const { data } = await api().GET('/api/lookups/series-suggestion', {
-      params: { query: { title: form.title, author: form.author } },
+      params: { query: { title: candidate.title ?? '', author: candidate.author ?? '' } },
     });
-    seriesMessage.value = data?.message ?? null;
+    message = data?.message ?? null;
   } catch {
-    seriesMessage.value = null;
+    message = null;
   }
+  if (thisPick === latestPick) seriesMessage.value = message;
 }
 
 async function save() {
