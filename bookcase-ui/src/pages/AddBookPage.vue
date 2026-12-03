@@ -735,20 +735,6 @@ async function addCopy(match: ExistingBookMatch) {
           </v-btn>
         </div>
       </v-card>
-      <v-card class="bc-section">
-        <h2 class="bc-section-title">
-          Series / collection
-        </h2>
-        <series-picker
-          v-model:series-id="form.seriesId"
-          v-model:series-name="form.seriesName"
-          v-model:series-order="form.seriesOrder"
-          :options="seriesOptions"
-          :unavailable="seriesUnavailable"
-          :error="fieldErrors.seriesName"
-          :order-error="fieldErrors.seriesOrder"
-        />
-      </v-card>
       <collection-rows
         v-if="form.isCollection"
         v-model="form"
@@ -769,6 +755,20 @@ async function addCopy(match: ExistingBookMatch) {
           :options="genreOptions"
           :unavailable="genresUnavailable"
           :error="fieldErrors.genreIds"
+        />
+      </v-card>
+      <v-card class="bc-section">
+        <h2 class="bc-section-title">
+          Series / collection
+        </h2>
+        <series-picker
+          v-model:series-id="form.seriesId"
+          v-model:series-name="form.seriesName"
+          v-model:series-order="form.seriesOrder"
+          :options="seriesOptions"
+          :unavailable="seriesUnavailable"
+          :error="fieldErrors.seriesName"
+          :order-error="fieldErrors.seriesOrder"
         />
       </v-card>
       <v-card class="bc-section">
