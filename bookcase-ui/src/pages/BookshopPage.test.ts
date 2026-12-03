@@ -9,6 +9,9 @@ vi.mock('../catalog/catalogStore', () => ({
   getCatalogMeta: vi.fn(),
   refreshCatalog: vi.fn(),
   findBookByIsbn: vi.fn(),
+  searchAuthors: vi.fn(),
+  findBooksByAuthor: vi.fn(),
+  searchBooksByTitle: vi.fn(),
 }));
 
 vi.mock('../scan/IsbnScanDialog.vue', () => ({
@@ -189,6 +192,65 @@ describe('BookshopPage', () => {
 
       expect(page.find('[data-test="isbn"]').exists()).toBe(false);
       expect(page.find('[data-test="look-up"]').exists()).toBe(false);
+    });
+  });
+
+  describe('author and title search', () => {
+    const king = { id: 1, name: 'Stephen King', canonicalId: 1, bookCount: 2 };
+    const rage = {
+      id: 3,
+      title: 'Rage',
+      primaryAuthor: 'Richard Bachman',
+      allAuthors: [{ name: 'Richard Bachman', role: 'Author' }],
+      status: 'Read',
+      rating: 0,
+      isbns: [],
+      seriesId: null,
+      seriesOrder: null,
+    };
+
+    async function searchFor(page: Awaited<ReturnType<typeof mountPage>>, mode: 'author' | 'title', text: string) {
+      await page.get(`[data-test="mode-${mode}"]`).trigger('click');
+      await flushPromises();
+      await page.get('[data-test="search"] input').setValue(text);
+      await flushPromises();
+    }
+
+    it('finds an author by a pen name and lists their books', async () => {
+      vi.mocked(catalogStore.searchAuthors).mockResolvedValue([king]);
+      vi.mocked(catalogStore.findBooksByAuthor).mockResolvedValue([rage]);
+      const page = await mountPage();
+
+      await searchFor(page, 'author', 'Bachman');
+      expect(catalogStore.searchAuthors).toHaveBeenLastCalledWith('Bachman');
+      expect(page.get('[data-test="author-hit"]').text()).toContain('Stephen King');
+
+      await page.get('[data-test="author-hit"]').trigger('click');
+      await flushPromises();
+
+      expect(catalogStore.findBooksByAuthor).toHaveBeenCalledWith(1);
+      expect(page.get('[data-test="picked-author"]').text()).toBe('Stephen King');
+      expect(page.get('[data-test="book-hits"]').text()).toContain('Rage');
+    });
+
+    it('lists books matching a title', async () => {
+      vi.mocked(catalogStore.searchBooksByTitle).mockResolvedValue([rage]);
+      const page = await mountPage();
+
+      await searchFor(page, 'title', 'rag');
+
+      expect(catalogStore.searchBooksByTitle).toHaveBeenLastCalledWith('rag');
+      expect(page.get('[data-test="book-hits"]').text()).toContain('Rage');
+      expect(page.get('[data-test="book-hits"]').text()).toContain('Richard Bachman');
+    });
+
+    it('says when nothing matches', async () => {
+      vi.mocked(catalogStore.searchBooksByTitle).mockResolvedValue([]);
+      const page = await mountPage();
+
+      await searchFor(page, 'title', 'zzz');
+
+      expect(page.get('[data-test="no-matches"]').text()).toBe('Nothing in your collection matches.');
     });
   });
 

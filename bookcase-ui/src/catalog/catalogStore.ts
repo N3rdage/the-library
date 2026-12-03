@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
+import { booksByAuthor, matchAuthors, matchTitles } from './catalogSearch';
 
 // The offline catalogue for the bookshop. Its own database: the Blazor
 // /bookshop page owns `booktracker-catalog`, and the two must not share it.
@@ -9,6 +10,7 @@ export const catalogDatabaseVersion = 1;
 
 export type CatalogSnapshot = components['schemas']['CatalogSnapshot'];
 export type BookSnapshot = components['schemas']['BookSnapshot'];
+export type AuthorSnapshot = components['schemas']['AuthorSnapshot'];
 type SeriesSnapshot = components['schemas']['SeriesSnapshot'];
 
 export interface CatalogMeta {
@@ -106,6 +108,21 @@ export async function refreshCatalog(client: Pick<ApiClient, 'GET'> = getApiClie
     delta = false;
   }
   return applySnapshot(snapshot, { delta });
+}
+
+// The searches below answer from the saved catalogue alone, as the ISBN lookup does.
+export async function searchAuthors(query: string): Promise<AuthorSnapshot[]> {
+  return withCatalog(async (db) => matchAuthors((await db.getAll('authors')) as AuthorSnapshot[], query));
+}
+
+export async function findBooksByAuthor(canonicalId: number): Promise<BookSnapshot[]> {
+  return withCatalog(async (db) =>
+    booksByAuthor((await db.getAll('authors')) as AuthorSnapshot[], (await db.getAll('books')) as BookSnapshot[], canonicalId),
+  );
+}
+
+export async function searchBooksByTitle(query: string): Promise<BookSnapshot[]> {
+  return withCatalog(async (db) => matchTitles((await db.getAll('books')) as BookSnapshot[], query));
 }
 
 export interface IsbnMatch {
