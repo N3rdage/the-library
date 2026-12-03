@@ -1,9 +1,11 @@
 import 'vuetify/styles';
 import { createVuetify } from 'vuetify';
+import { aliases, mdi } from 'vuetify/iconsets/mdi-svg';
 import {
   VAlert,
   VApp,
   VAppBar,
+  VAppBarNavIcon,
   VAppBarTitle,
   VAutocomplete,
   VAvatar,
@@ -19,8 +21,10 @@ import {
   VList,
   VListItem,
   VMain,
+  VNavigationDrawer,
   VProgressCircular,
   VSelect,
+  VSpacer,
   VSwitch,
   VTextarea,
   VTextField,
@@ -52,12 +56,17 @@ export const bookcaseTheme = {
   },
 };
 
+// Fields, cards and alerts look as they do in the Blazor app: outlined,
+// dense fields and flat outlined cards.
+const field = { variant: 'outlined', density: 'comfortable', color: 'primary' } as const;
+
 export function createBookcaseVuetify() {
   return createVuetify({
     components: {
       VAlert,
       VApp,
       VAppBar,
+      VAppBarNavIcon,
       VAppBarTitle,
       VAutocomplete,
       VAvatar,
@@ -73,11 +82,25 @@ export function createBookcaseVuetify() {
       VList,
       VListItem,
       VMain,
+      VNavigationDrawer,
       VProgressCircular,
       VSelect,
+      VSpacer,
       VSwitch,
       VTextarea,
       VTextField,
+    },
+    icons: { defaultSet: 'mdi', aliases, sets: { mdi } },
+    defaults: {
+      VTextField: field,
+      VTextarea: field,
+      VSelect: field,
+      VAutocomplete: field,
+      VCombobox: field,
+      VCard: { variant: 'outlined', elevation: 0 },
+      VSwitch: { color: 'primary', inset: false },
+      VAlert: { variant: 'tonal', density: 'compact' },
+      VBtn: { rounded: 'lg' },
     },
     theme: {
       defaultTheme: 'bookcase',
