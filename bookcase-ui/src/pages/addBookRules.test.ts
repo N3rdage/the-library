@@ -38,6 +38,18 @@ describe('validateForm', () => {
     expect(validateForm(valid({ isbn })).isbn).toBeDefined();
   });
 
+  it.each(['', '1', '99'])('accepts the edition number "%s"', (editionNumber) => {
+    expect(validateForm(valid({ editionNumber })).editionNumber).toBeUndefined();
+  });
+
+  it.each(['0', '100', '2.5', '-1', 'two'])('refuses the edition number "%s"', (editionNumber) => {
+    expect(validateForm(valid({ editionNumber })).editionNumber).toBeDefined();
+  });
+
+  it('places a server edition number error on its field', () => {
+    expect(placeServerErrors({ 'edition.editionNumber': ['Bad.'] }).fields).toEqual({ editionNumber: 'Bad.' });
+  });
+
   it('keeps the rating between 0 and 5', () => {
     expect(validateForm(valid({ rating: 0 })).rating).toBeUndefined();
     expect(validateForm(valid({ rating: 5 })).rating).toBeUndefined();
@@ -90,6 +102,11 @@ describe('toRequest', () => {
       name: 'Hyperion',
       orderLabel: null,
     });
+  });
+
+  it('sends the edition number, and null when it is blank', () => {
+    expect(toRequest(valid({ editionNumber: ' 3 ' })).edition?.editionNumber).toBe(3);
+    expect(toRequest(valid({ editionNumber: '' })).edition?.editionNumber).toBeNull();
   });
 
   it('sends no ISBN when the field is blank', () => {

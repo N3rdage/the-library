@@ -68,7 +68,19 @@ describe('formFromCandidate', () => {
   });
 
   it('fills only the title and author from a work candidate', () => {
-    expect(formFromCandidate({ ...candidate, isEdition: false })).toEqual({ title: 'Dune', author: 'Frank Herbert' });
+    const work = { ...candidate, isEdition: false, editionNumber: 2, normalizedFormat: 'Hardcover' } as BookSearchCandidate;
+
+    expect(formFromCandidate(work)).toEqual({ title: 'Dune', author: 'Frank Herbert' });
+  });
+
+  it('fills the edition number and the normalised format from an edition candidate', () => {
+    const found = formFromCandidate({ ...candidate, editionNumber: 2, normalizedFormat: 'MassMarketPaperback' });
+
+    expect(found).toMatchObject({ editionNumber: '2', format: 'MassMarketPaperback' });
+  });
+
+  it('leaves the format out when the candidate has no normalised format', () => {
+    expect(formFromCandidate(candidate)).not.toHaveProperty('format');
   });
 });
 
@@ -84,6 +96,20 @@ describe('applyCandidate', () => {
       isbn: '9780441172719',
       datePrinted: '1973',
     });
+  });
+
+  it('fills a blank edition number and the default format from the candidate', () => {
+    const form = emptyForm();
+    applyCandidate(form, { ...candidate, editionNumber: 3, normalizedFormat: 'Hardcover' });
+
+    expect(form).toMatchObject({ editionNumber: '3', format: 'Hardcover' });
+  });
+
+  it('keeps a typed edition number and a chosen format', () => {
+    const form = { ...emptyForm(), editionNumber: '5', format: 'LargePrint' as const };
+    applyCandidate(form, { ...candidate, editionNumber: 3, normalizedFormat: 'Hardcover' });
+
+    expect(form).toMatchObject({ editionNumber: '5', format: 'LargePrint' });
   });
 
   it('keeps a typed subtitle when the candidate has none', () => {

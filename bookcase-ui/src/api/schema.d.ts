@@ -502,6 +502,7 @@ export interface components {
             /** @default Open Library */
             source: string;
             isEdition?: boolean;
+            normalizedFormat?: components["schemas"]["BookFormat"];
         };
         /** @enum {unknown} */
         BookStatus: "Unread" | "Reading" | "Read" | "Reference";

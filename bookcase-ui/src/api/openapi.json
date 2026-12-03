@@ -1085,6 +1085,9 @@
           },
           "isEdition": {
             "type": "boolean"
+          },
+          "normalizedFormat": {
+            "$ref": "#/components/schemas/BookFormat"
           }
         }
       },

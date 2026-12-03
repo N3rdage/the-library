@@ -43,7 +43,7 @@ import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type SeriesMatch = components['schemas']['SeriesMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
-type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'datePrinted';
+type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'datePrinted' | 'editionNumber';
 
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
 
@@ -58,6 +58,7 @@ const textFields: { key: TextField; label: string; hint?: string }[] = [
   { key: 'isbn', label: 'ISBN', hint: '10 or 13 digits, or leave it blank' },
   { key: 'publisher', label: 'Publisher' },
   { key: 'datePrinted', label: 'Date printed', hint: '1973, 1973-10 or 1973-10-12' },
+  { key: 'editionNumber', label: 'Edition number', hint: '1 for a first edition, 2 for a second, or leave it blank' },
 ];
 
 const form = reactive<AddBookForm>(emptyForm());

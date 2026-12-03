@@ -70,4 +70,20 @@ public class BookFormatNormalizerTests
         // String says hardcover, dims say mass-market — string wins.
         Assert.Equal(BookFormat.Hardcover, BookFormatNormalizer.Normalize("Hardcover", "6.9 x 4.2 x 1 inches"));
     }
+
+    [Fact]
+    public void SearchCandidate_NormalizedFormat_MapsTheCatalogueText()
+    {
+        var candidate = new BookSearchCandidate("OL1W", "Dune", null, null, null, null, null, Format: "Mass Market Paperback");
+
+        Assert.Equal(BookFormat.MassMarketPaperback, candidate.NormalizedFormat);
+    }
+
+    [Fact]
+    public void SearchCandidate_NormalizedFormat_IsNullWithoutFormat()
+    {
+        var candidate = new BookSearchCandidate("OL1W", "Dune", null, null, null, null, null);
+
+        Assert.Null(candidate.NormalizedFormat);
+    }
 }

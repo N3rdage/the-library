@@ -33,6 +33,7 @@ export interface AddBookForm {
   format: BookFormat;
   publisher: string;
   datePrinted: string;
+  editionNumber: string;
   category: BookCategory;
   status: BookStatus;
   rating: number;
@@ -72,6 +73,7 @@ export function emptyForm(): AddBookForm {
     format: 'TradePaperback',
     publisher: '',
     datePrinted: '',
+    editionNumber: '',
     category: 'Fiction',
     status: 'Unread',
     rating: 0,
@@ -133,6 +135,7 @@ const isbnShape = /^(97(8|9))?\d{9}(\d|X|x)$/;
 const titleMax = 300;
 const publisherMax = 200;
 const notesMax = 500;
+const editionNumberShape = /^[1-9]\d?$/;
 
 // Hyphens and spaces are how an ISBN is printed; the server gets the bare digits.
 export function normaliseIsbn(isbn: string): string {
@@ -156,6 +159,9 @@ export function validateForm(form: AddBookForm): FieldErrors {
     errors.isbn = 'Enter a valid 10- or 13-digit ISBN.';
   }
   if (form.publisher.length > publisherMax) errors.publisher = `The publisher can be at most ${publisherMax} characters.`;
+  if (form.editionNumber.trim() !== '' && !editionNumberShape.test(form.editionNumber.trim())) {
+    errors.editionNumber = 'The edition number is a whole number from 1 to 99.';
+  }
   if (form.notes.length > notesMax) errors.notes = `The notes can be at most ${notesMax} characters.`;
   if (!Number.isInteger(form.rating) || form.rating < 0 || form.rating > 5) {
     errors.rating = 'The rating is from 0 to 5.';
@@ -233,7 +239,7 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
     edition: {
       isbn: textOrNull(normaliseIsbn(form.isbn)),
       format: form.format,
-      editionNumber: null,
+      editionNumber: form.editionNumber.trim() === '' ? null : Number(form.editionNumber),
       datePrinted: textOrNull(form.datePrinted),
       publisher: textOrNull(form.publisher),
       coverUrl: null,
@@ -251,6 +257,7 @@ const serverFields: Record<string, FormField> = {
   work: 'author',
   'edition.isbn': 'isbn',
   'edition.format': 'format',
+  'edition.editionnumber': 'editionNumber',
   'edition.publisher': 'publisher',
   'edition.dateprinted': 'datePrinted',
   category: 'category',
