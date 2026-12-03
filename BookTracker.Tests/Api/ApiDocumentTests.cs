@@ -51,7 +51,7 @@ public class ApiDocumentTests
         var committed = Normalise(await File.ReadAllTextAsync(path));
         Assert.True(committed == current,
             "bookcase-ui/src/api/openapi.json is out of date. Refresh it with "
-            + $"{RefreshEnvironmentVariable}=1 dotnet test --filter FullyQualifiedName~ApiDocumentTests "
+            + $"dotnet test BookTracker.Tests -e {RefreshEnvironmentVariable}=1 --filter FullyQualifiedName~ApiDocumentTests "
             + "then npm --prefix bookcase-ui run api:types.");
     }
 

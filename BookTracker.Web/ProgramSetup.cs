@@ -80,14 +80,18 @@ public static class ProgramSetup
     }
 
     /// <summary>
-    /// HSTS: one year, including subdomains. Preload is deliberately off —
-    /// it is a browser preload-list submission, not a header setting, and
-    /// is Drew's call. HstsOptionsTests pins this policy.
+    /// Enums cross /api as their names. Shared with ApiDocumentTests so the
+    /// committed OpenAPI document describes the same wire format.
     /// </summary>
     internal static void ConfigureApiJson(Microsoft.AspNetCore.Http.Json.JsonOptions options) =>
         options.SerializerOptions.Converters.Add(
             new System.Text.Json.Serialization.JsonStringEnumConverter());
 
+    /// <summary>
+    /// HSTS: one year, including subdomains. Preload is deliberately off —
+    /// it is a browser preload-list submission, not a header setting, and
+    /// is Drew's call. HstsOptionsTests pins this policy.
+    /// </summary>
     internal static void ConfigureHsts(HstsOptions options)
     {
         options.MaxAge = TimeSpan.FromDays(365);
