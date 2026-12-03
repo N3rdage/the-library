@@ -297,6 +297,38 @@ public class CreateBookHandlerTests
     }
 
     [Fact]
+    public async Task DuplicateIsbnOfALiveBook_throwsAndCreatesNothing()
+    {
+        await CreateAsync(BookTitled("Mort"), OneWork("Mort", ["Terry Pratchett"]), EditionWith("9780552131063"));
+
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            CreateAsync(BookTitled("Mort again"), OneWork("Mort again", ["Someone Else"]), EditionWith(" 9780552131063 ")));
+
+        Assert.Equal("“Mort” with ISBN 9780552131063 is already in the library.", ex.Message);
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal(1, db.Books.Count());
+        Assert.Equal(1, db.Editions.Count());
+        Assert.False(db.Authors.Any(a => a.Name == "Someone Else"));
+    }
+
+    [Fact]
+    public async Task DuplicateIsbnOfASoftDeletedBook_throws()
+    {
+        var bookId = await CreateAsync(BookTitled("Mort"), OneWork("Mort", ["Terry Pratchett"]), EditionWith("9780552131063"));
+        // SoftDelete() drops the editions, so stamp the tombstone directly to
+        // model a deleted book that still holds its edition (and so its ISBN).
+        await using (var db = _factory.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE Books SET DeletedAt = SYSUTCDATETIME() WHERE Id = {bookId}");
+        }
+
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            CreateAsync(BookTitled("Mort again"), OneWork("Mort again", ["Terry Pratchett"]), EditionWith("9780552131063")));
+
+        Assert.Equal("ISBN 9780552131063 belongs to a deleted book.", ex.Message);
+    }
+
+    [Fact]
     public async Task SingleWork_createsBookAndWorkTogether()
     {
         var bookId = await CreateAsync(BookTitled("The Hobbit"),

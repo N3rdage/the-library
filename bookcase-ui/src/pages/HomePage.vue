@@ -51,6 +51,17 @@ const session = useSessionStore();
     </v-card>
 
     <v-btn
+      class="home__add"
+      :to="{ name: 'add' }"
+      color="secondary"
+      size="large"
+      block
+      data-test="add-book"
+    >
+      Add a book
+    </v-btn>
+
+    <v-btn
       class="home__back"
       href="/"
       color="primary"
@@ -79,6 +90,11 @@ const session = useSessionStore();
 .home__card {
   border-color: var(--bc-color-brass);
   background: var(--bc-color-aged-parchment);
+  margin-bottom: var(--bc-space-16);
+}
+
+.home__add {
+  font-weight: 700;
   margin-bottom: var(--bc-space-16);
 }
 

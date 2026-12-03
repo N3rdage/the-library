@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createApiClient } from './client';
+import { createApiClient, getApiClient } from './client';
 import { refreshPath, type BrowserLocation, type HttpEnvironment } from './http';
 
 const origin = 'https://books.example';
@@ -57,5 +57,9 @@ describe('createApiClient', () => {
     expect(fetch.mock.calls[1]?.[0]).toBe(refreshPath);
     const sent = (i: number) => new TextDecoder().decode(fetch.mock.calls[i]?.[1]?.body as ArrayBuffer);
     expect(sent(2)).toBe(sent(0));
+  });
+
+  it('builds the default client on first use and keeps it', () => {
+    expect(getApiClient()).toBe(getApiClient());
   });
 });

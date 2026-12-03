@@ -27,4 +27,13 @@ export function createApiClient(environment?: HttpEnvironment) {
   });
 }
 
-export const apiClient = createApiClient();
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+let defaultClient: ApiClient | undefined;
+
+// Built on first use: createApiClient reads window.location, which importing
+// this module must not need.
+export function getApiClient(): ApiClient {
+  defaultClient ??= createApiClient();
+  return defaultClient;
+}

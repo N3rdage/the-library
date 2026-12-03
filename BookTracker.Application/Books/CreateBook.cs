@@ -14,7 +14,8 @@ namespace BookTracker.Application.Books;
 /// Works), its first Edition with one Copy, its series membership and its tags
 /// (find-or-create by name). Returns the new Book's id.
 /// Throws <see cref="DomainRuleException"/> with a user-facing message when
-/// the works carry no usable contributor or no usable collection row.</summary>
+/// the works carry no usable contributor or no usable collection row, or when
+/// the edition's ISBN already belongs to a book (live or soft-deleted).</summary>
 public sealed record CreateBook(
     NewBook Book,
     NewBookWorks Works,
@@ -81,6 +82,8 @@ public sealed class CreateBookHandler(IDbContextFactory<BookTrackerDbContext> db
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
 
+        await IsbnGuard.EnsureUniqueAsync(db, command.Edition.Isbn, ct);
+
         var publisher = await PublisherResolver.ResolveAsync(db, command.Edition.PublisherName, ct);
 
         // Resolve every author, genre and existing work before the Book exists,
@@ -116,7 +119,7 @@ public sealed class CreateBookHandler(IDbContextFactory<BookTrackerDbContext> db
         await TagResolver.AttachToBookAsync(db, book, command.TagNames, ct);
 
         db.Books.Add(book);
-        await db.SaveChangesAsync(ct);
+        await IsbnGuard.SaveTranslatingDuplicateAsync(db, edition.Isbn, ct);
         return book.Id;
     }
 
