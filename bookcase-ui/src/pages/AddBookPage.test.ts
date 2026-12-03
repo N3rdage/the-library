@@ -8,6 +8,7 @@ import SeriesPicker from './SeriesPicker.vue';
 import { emptyForm, type AddBookForm } from './addBookRules';
 import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
+import type { VSelect } from 'vuetify/components';
 
 const key = 'add-book';
 const photosKey = 'add-book-photos';
@@ -17,11 +18,15 @@ function storedCover(): Promise<Blob> {
   return new Response('c').blob();
 }
 
-// IndexedDB answers on later timers than a microtask flush waits for.
-async function settle() {
-  await new Promise((resolve) => setTimeout(resolve, 120));
+// IndexedDB answers on later timers than a microtask flush waits for, and no
+// fixed wait can promise how much later, so each call site polls the state it
+// expects (a thrown assertion means not yet).
+async function settle(until: () => unknown) {
+  await vi.waitFor(until);
   await flushPromises();
 }
+
+const draftGone = (draftKey: string) => async () => expect(await loadDraft(draftKey)).toBeUndefined();
 
 type Answer = { data?: unknown; error?: unknown; response: Response };
 
@@ -53,14 +58,16 @@ function mountPage(client: never) {
 async function mountWithDraft(client: never, changes: Partial<AddBookForm> = {}) {
   await saveDraft(key, { ...emptyForm(), title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719', ...changes });
   const page = mountPage(client);
-  await settle();
+  await settle(() => expect(page.find('[data-test="draft-restored"]').exists()).toBe(true));
   return page;
 }
 
-async function save(page: ReturnType<typeof mountPage>) {
+async function save(page: ReturnType<typeof mountPage>, until: () => unknown) {
   await page.get('form').trigger('submit');
-  await settle();
+  await settle(until);
 }
+
+const noticeText = (page: ReturnType<typeof mountPage>) => page.get('[data-test="notice"]').text();
 
 const existingMatch = {
   bookId: 7,
@@ -86,8 +93,8 @@ describe('AddBookPage', () => {
   it('keeps the stored time when it only restores', async () => {
     await saveDraft(key, { ...emptyForm(), title: 'Dune' });
     const before = (await loadDraft(key))?.savedAt;
-    mountPage(fakeClient(vi.fn()));
-    await settle();
+    const page = mountPage(fakeClient(vi.fn()));
+    await settle(() => expect(page.find('[data-test="draft-restored"]').exists()).toBe(true));
 
     expect((await loadDraft(key))?.savedAt).toBe(before);
   });
@@ -96,34 +103,34 @@ describe('AddBookPage', () => {
     const page = await mountWithDraft(fakeClient(vi.fn()));
 
     await page.get('[data-test="discard-draft"]').trigger('click');
-    await settle();
+    await settle(async () => {
+      expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
+      await draftGone(key)();
+    });
 
-    expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('');
-    expect(await loadDraft(key)).toBeUndefined();
   });
 
   it('saves a draft on every change', async () => {
     const page = mountPage(fakeClient(vi.fn()));
-    await settle();
+    await flushPromises();
 
     await page.get('[data-test="title"] input').setValue('Emma');
-    await settle();
-
-    expect((await loadDraft<AddBookForm>(key))?.value.title).toBe('Emma');
+    await settle(async () => expect((await loadDraft<AddBookForm>(key))?.value.title).toBe('Emma'));
   });
 
   it('sends the mapped request, then clears the draft and shows the wishlist message', async () => {
     const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7, wishlistMessage: 'Removed from the wishlist.' }));
     const page = await mountWithDraft(fakeClient(post));
 
-    await save(page);
+    await save(page, async () => {
+      expect(noticeText(page)).toContain('Removed from the wishlist.');
+      await draftGone(key)();
+    });
 
     expect(post).toHaveBeenCalledWith('/api/books', {
       body: expect.objectContaining({ title: 'Dune', work: expect.objectContaining({ synopsisSource: 'None' }) }),
     });
-    expect(page.get('[data-test="notice"]').text()).toContain('Removed from the wishlist.');
-    expect(await loadDraft(key)).toBeUndefined();
     expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
   });
 
@@ -137,13 +144,13 @@ describe('AddBookPage', () => {
 
     const series = page.findComponent(SeriesPicker).findComponent({ name: 'VAutocomplete' });
     series.vm.$emit('update:modelValue', { key: 'series-4', title: 'Dune Chronicles', seriesId: 4, name: 'Dune Chronicles' });
-    await settle();
+    await settle(() => expect(page.find('[data-test="series-order"] input').exists()).toBe(true));
     await page.get('[data-test="series-order"] input').setValue('2');
     page.findComponent(GenrePicker).findComponent({ name: 'VAutocomplete' }).vm.$emit('update:modelValue', [2]);
-    await settle();
-
-    expect((await loadDraft<AddBookForm>(key))?.value).toMatchObject({ seriesId: 4, seriesOrder: '2', genreIds: [2] });
-    await save(page);
+    await settle(async () =>
+      expect((await loadDraft<AddBookForm>(key))?.value).toMatchObject({ seriesId: 4, seriesOrder: '2', genreIds: [2] }),
+    );
+    await save(page, () => expect(post).toHaveBeenCalled());
 
     expect(post.mock.calls[0]![1]).toMatchObject({
       body: { series: { seriesId: 4, name: null, orderLabel: '2' }, work: { genreIds: [2] } },
@@ -154,9 +161,11 @@ describe('AddBookPage', () => {
     const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7, wishlistMessage: null }));
     const page = await mountWithDraft(fakeClient(post, vi.fn(), null));
 
-    expect(page.text()).toContain('The series list could not be loaded');
-    expect(page.text()).toContain('The genre list could not be loaded');
-    await save(page);
+    await settle(() => {
+      expect(page.text()).toContain('The series list could not be loaded');
+      expect(page.text()).toContain('The genre list could not be loaded');
+    });
+    await save(page, () => expect(post).toHaveBeenCalled());
 
     expect(post.mock.calls[0]![1]).toMatchObject({ body: { series: null, work: { genreIds: null } } });
   });
@@ -169,12 +178,14 @@ describe('AddBookPage', () => {
       .mockResolvedValueOnce(answer(200, {}));
     const page = await mountWithDraft(fakeClient(post));
 
-    await save(page);
+    await save(page, async () => {
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(noticeText(page)).toBe('Saved.');
+      await draftGone(photosKey)();
+    });
 
     expect(post.mock.calls.map(([path]) => path)).toEqual(['/api/books', '/api/books/{bookId}/cover']);
     expect(post.mock.calls[1]![1]).toMatchObject({ params: { path: { bookId: 7 } } });
-    expect(page.get('[data-test="notice"]').text()).toBe('Saved.');
-    expect(await loadDraft(photosKey)).toBeUndefined();
   });
 
   it('says the book was saved when the cover upload fails', async () => {
@@ -185,9 +196,8 @@ describe('AddBookPage', () => {
       .mockResolvedValueOnce(answer(502, {}));
     const page = await mountWithDraft(fakeClient(post));
 
-    await save(page);
+    await save(page, () => expect(noticeText(page)).toContain('The book was saved, but its cover photo was not uploaded'));
 
-    expect(page.get('[data-test="notice"]').text()).toContain('The book was saved, but its cover photo was not uploaded');
     expect(await loadDraft(key)).toBeUndefined();
   });
 
@@ -196,37 +206,43 @@ describe('AddBookPage', () => {
     const post = vi.fn().mockResolvedValue(answer(500, {}));
     const page = await mountWithDraft(fakeClient(post));
 
-    await save(page);
+    await save(page, () => expect(noticeText(page)).toContain('The server answered 500'));
 
     expect(post).toHaveBeenCalledTimes(1);
     expect((await loadDraft<{ cover: Blob }>(photosKey))?.value.cover).toHaveProperty('size', 1);
   });
 
-  it('asks for the photos again when they cannot be restored', async () => {
+  it('asks for the photos again once, then forgets the draft that could not be restored', async () => {
     await saveDraft(photosKey, { lookup: [{ not: 'a blob' }], cover: null });
     const page = mountPage(fakeClient(vi.fn()));
-    await settle();
+    await settle(async () => {
+      expect(noticeText(page)).toBe('Your chosen photos could not be restored. Please choose them again.');
+      await draftGone(photosKey)();
+    });
 
-    expect(page.get('[data-test="notice"]').text()).toBe('Your chosen photos could not be restored. Please choose them again.');
+    const again = mountPage(fakeClient(vi.fn()));
+    await flushPromises();
+    await vi.waitFor(async () => expect(await loadDraft(photosKey)).toBeUndefined());
+    await flushPromises();
+
+    expect(again.find('[data-test="notice"]').exists()).toBe(false);
   });
 
   it('does not call the server while the form breaks a rule', async () => {
     const post = vi.fn();
     const page = await mountWithDraft(fakeClient(post), { author: '' });
 
-    await save(page);
+    await save(page, () => expect(page.get('[data-test="author"]').text()).toContain('Enter an author.'));
 
     expect(post).not.toHaveBeenCalled();
-    expect(page.get('[data-test="author"]').text()).toContain('Enter an author.');
   });
 
   it('says there is no signal and keeps the draft when the request fails', async () => {
     const post = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     const page = await mountWithDraft(fakeClient(post));
 
-    await save(page);
+    await save(page, () => expect(noticeText(page)).toContain('no signal'));
 
-    expect(page.get('[data-test="notice"]').text()).toContain('no signal');
     expect((await loadDraft<AddBookForm>(key))?.value.title).toBe('Dune');
   });
 
@@ -236,11 +252,23 @@ describe('AddBookPage', () => {
       .mockResolvedValue(answer(400, { errors: { 'edition.datePrinted': ['Could not read that date.'], body: ['Odd.'] } }));
     const page = await mountWithDraft(fakeClient(post), { datePrinted: 'someday' });
 
-    await save(page);
+    await save(page, () => expect(page.get('[data-test="datePrinted"]').text()).toContain('Could not read that date.'));
 
-    expect(page.get('[data-test="datePrinted"]').text()).toContain('Could not read that date.');
     expect(page.get('[data-test="general-error"]').text()).toBe('Odd.');
     expect(await loadDraft(key)).toBeDefined();
+  });
+
+  it('shows a series or genre problem on its picker, not among the general messages', async () => {
+    const errors = { series: ['That series cannot be used.'], 'work.genreIds[0]': ['That genre does not exist.'] };
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { ...errors, body: ['Odd.'] } }));
+    const page = await mountWithDraft(fakeClient(post));
+
+    await save(page, () => {
+      expect(page.findComponent(SeriesPicker).text()).toContain('That series cannot be used.');
+      expect(page.findComponent(GenrePicker).text()).toContain('That genre does not exist.');
+    });
+
+    expect(page.findAll('[data-test="general-error"]').map((alert) => alert.text())).toEqual(['Odd.']);
   });
 
   it('makes one request when the form is submitted twice while the first is pending', async () => {
@@ -251,7 +279,7 @@ describe('AddBookPage', () => {
     await page.get('form').trigger('submit');
     await page.get('form').trigger('submit');
     finish(answer(201, { bookId: 7 }));
-    await settle();
+    await settle(() => expect(noticeText(page)).toBe('Saved.'));
 
     expect(post).toHaveBeenCalledTimes(1);
   });
@@ -260,54 +288,78 @@ describe('AddBookPage', () => {
     await saveDraft(key, { ...emptyForm(), title: 'Dune' });
     const page = mountPage(fakeClient(vi.fn()));
     await page.get('[data-test="title"] input').setValue('Emma');
-    await settle();
+    await settle(async () => expect((await loadDraft<AddBookForm>(key))?.value.title).toBe('Emma'));
 
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Emma');
     expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
-    expect((await loadDraft<AddBookForm>(key))?.value.title).toBe('Emma');
   });
 
-  it('shows the existing book on a 409 and adds another copy to it', async () => {
+  describe('when the book is already in the library', () => {
     const taken = '“Dune” with ISBN 9780441172719 is already in the library.';
-    const post = vi
-      .fn()
-      .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: taken }))
-      .mockResolvedValueOnce(answer(201, { copyId: 3 }));
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
-    const page = await mountWithDraft(fakeClient(post, get), { copyCondition: 'Fine' });
 
-    await save(page);
+    async function conflicted(post: ReturnType<typeof vi.fn>) {
+      const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
+      const page = await mountWithDraft(fakeClient(post, get), { copyCondition: 'Fine' });
+      await save(page, () => expect(page.find('[data-test="existing"]').exists()).toBe(true));
+      return { page, get };
+    }
 
-    expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } });
-    expect(page.get('[data-test="notice"]').text()).toContain(taken);
-    expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
+    it('shows the existing book on a 409 and adds another copy to it', async () => {
+      const post = vi
+        .fn()
+        .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: taken }))
+        .mockResolvedValueOnce(answer(201, { copyId: 3 }));
+      const { page, get } = await conflicted(post);
 
-    await page.get('[data-test="add-copy"]').trigger('click');
-    await settle();
+      expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } });
+      expect(noticeText(page)).toContain(taken);
+      expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
 
-    expect(post).toHaveBeenLastCalledWith('/api/editions/{editionId}/copies', {
-      params: { path: { editionId: 12 } },
-      body: { condition: 'Fine', dateAcquired: null, notes: null, label: null },
+      await page.get('[data-test="add-copy"]').trigger('click');
+      await settle(async () => {
+        expect(noticeText(page)).toBe('Added another copy of Dune.');
+        await draftGone(key)();
+      });
+
+      expect(post).toHaveBeenLastCalledWith('/api/editions/{editionId}/copies', {
+        params: { path: { editionId: 12 } },
+        body: { condition: 'Fine', dateAcquired: null, notes: null, label: null },
+      });
+      expect(page.find('[data-test="existing"]').exists()).toBe(false);
     });
-    expect(page.get('[data-test="notice"]').text()).toBe('Added another copy of Dune.');
-    expect(page.find('[data-test="existing"]').exists()).toBe(false);
-    expect(await loadDraft(key)).toBeUndefined();
-  });
 
-  it('keeps the draft when adding the copy fails', async () => {
-    const post = vi
-      .fn()
-      .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: 'Already in the library.' }))
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
-    const page = await mountWithDraft(fakeClient(post, get));
-    await save(page);
+    it('keeps the draft when adding the copy fails', async () => {
+      const post = vi
+        .fn()
+        .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: 'Already in the library.' }))
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      const { page } = await conflicted(post);
 
-    await page.get('[data-test="add-copy"]').trigger('click');
-    await settle();
+      await page.get('[data-test="add-copy"]').trigger('click');
+      await settle(() => expect(noticeText(page)).toContain('no signal'));
 
-    expect(page.get('[data-test="notice"]').text()).toContain('no signal');
-    expect(await loadDraft(key)).toBeDefined();
+      expect(await loadDraft(key)).toBeDefined();
+    });
+
+    // The Blazor page's AddCopyToExistingAsync never uploads the cover photo
+    // to the existing book, so neither does this one; it says so instead.
+    it('does not upload the cover photo to the existing book and says it was not used', async () => {
+      await saveDraft(photosKey, { lookup: [], cover: await storedCover() });
+      const post = vi
+        .fn()
+        .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: taken }))
+        .mockResolvedValueOnce(answer(201, { copyId: 3 }));
+      const { page } = await conflicted(post);
+
+      await page.get('[data-test="add-copy"]').trigger('click');
+      await settle(async () => {
+        expect(noticeText(page)).toContain('Added another copy of Dune.');
+        await draftGone(photosKey)();
+      });
+
+      expect(noticeText(page)).toContain('The cover photo was not used');
+      expect(post.mock.calls.map(([path]) => path)).toEqual(['/api/books', '/api/editions/{editionId}/copies']);
+    });
   });
 });
 
@@ -322,10 +374,17 @@ describe('AddBookPage lookups', () => {
   };
   const work = { workKey: '/works/1', title: 'Dune', author: 'Frank Herbert', firstPublishYear: 1965, isEdition: false };
 
-  async function lookUp(get: Parameters<typeof fakeClient>[1], changes: Partial<AddBookForm> = {}) {
-    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: '', author: '', ...changes });
+  type Page = ReturnType<typeof mountPage>;
+
+  async function lookUp(
+    get: Parameters<typeof fakeClient>[1],
+    until: (page: Page) => unknown,
+    changes: Partial<AddBookForm> = {},
+    lists?: PickerLists,
+  ) {
+    const page = await mountWithDraft(fakeClient(vi.fn(), get, lists), { title: '', author: '', ...changes });
     await page.get('[data-test="look-up"]').trigger('click');
-    await settle();
+    await settle(() => until(page));
     return page;
   }
 
@@ -333,39 +392,81 @@ describe('AddBookPage lookups', () => {
     const get = vi
       .fn()
       .mockResolvedValue(answer(200, { existing: null, match: found, seriesSuggestion: { message: 'Looks like part of Dune.' } }));
-    const page = await lookUp(get, { publisher: 'Mine' });
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="series-suggestion"]').exists()).toBe(true), { publisher: 'Mine' });
 
     expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } });
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
     expect((page.get('[data-test="publisher"] input').element as HTMLInputElement).value).toBe('Mine');
     expect((page.get('[data-test="datePrinted"] input').element as HTMLInputElement).value).toBe('1973');
     expect(page.get('[data-test="series-suggestion"]').text()).toBe('Looks like part of Dune.');
+    expect(page.find('[data-test="use-series"]').exists()).toBe(false);
+  });
+
+  it('offers to use the series a suggestion names and fills the series picker with it', async () => {
+    const lists = { series: [{ id: 4, name: 'Dune Chronicles', type: 'Series' }], genres: [] };
+    const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'ApiMatchExisting', message: 'Part of Dune Chronicles.', suggestedOrder: 2 };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, match: found, seriesSuggestion: suggestion }));
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="use-series"]').exists()).toBe(true), {}, lists);
+
+    await page.get('[data-test="use-series"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="series-order"] input').exists()).toBe(true));
+
+    expect((page.get('[data-test="series-order"] input').element as HTMLInputElement).value).toBe('2');
+    expect(page.find('[data-test="series-suggestion"]').exists()).toBe(false);
+    await settle(async () =>
+      expect((await loadDraft<AddBookForm>(key))?.value).toMatchObject({ seriesId: 4, seriesName: 'Dune Chronicles', seriesOrder: '2' }),
+    );
+  });
+
+  it('offers to use a new series the lookup found, by name', async () => {
+    const suggestion = { seriesId: null, seriesName: 'Dune Chronicles', reason: 'ApiMatchNewSeries', message: 'New series: Dune Chronicles.', suggestedOrder: 1 };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, match: found, seriesSuggestion: suggestion }));
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="use-series"]').exists()).toBe(true));
+
+    await page.get('[data-test="use-series"]').trigger('click');
+
+    await settle(async () =>
+      expect((await loadDraft<AddBookForm>(key))?.value).toMatchObject({ seriesId: null, seriesName: 'Dune Chronicles', seriesOrder: '1' }),
+    );
+  });
+
+  it('offers no "Use this" for a local guess, even one naming an existing series', async () => {
+    const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'AuthorMatch', message: 'This author has one series.', suggestedOrder: null };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, match: found, seriesSuggestion: suggestion }));
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="series-suggestion"]').exists()).toBe(true));
+
+    expect(page.find('[data-test="use-series"]').exists()).toBe(false);
   });
 
   it('shows the existing book with its add another copy action', async () => {
     const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
-    const page = await lookUp(get);
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="existing"]').exists()).toBe(true));
 
     expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
   });
 
   it('says so when no book has that ISBN', async () => {
-    const page = await lookUp(vi.fn().mockResolvedValue(answer(404, { title: 'Not found' })));
+    const page = await lookUp(vi.fn().mockResolvedValue(answer(404, { title: 'Not found' })), (p) =>
+      expect(noticeText(p)).toContain('No book found for that ISBN'),
+    );
 
-    expect(page.get('[data-test="notice"]').text()).toContain('No book found for that ISBN');
+    expect(noticeText(page)).toContain('No book found for that ISBN');
   });
 
   it('puts a 400 on the ISBN field', async () => {
     const problem = { errors: { isbn: ['An ISBN has 10 or 13 characters.'] } };
-    const page = await lookUp(vi.fn().mockResolvedValue(answer(400, problem)));
+    const page = await lookUp(vi.fn().mockResolvedValue(answer(400, problem)), (p) =>
+      expect(p.get('[data-test="isbn"]').text()).toContain('An ISBN has 10 or 13 characters.'),
+    );
 
     expect(page.get('[data-test="isbn"]').text()).toContain('An ISBN has 10 or 13 characters.');
   });
 
   it('keeps the draft and says there is no signal when the lookup cannot run', async () => {
-    const page = await lookUp(vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    await lookUp(vi.fn().mockRejectedValue(new TypeError('Failed to fetch')), (p) =>
+      expect(noticeText(p)).toContain('no signal'),
+    );
 
-    expect(page.get('[data-test="notice"]').text()).toContain('no signal');
     expect(await loadDraft(key)).toBeDefined();
   });
 
@@ -377,14 +478,13 @@ describe('AddBookPage lookups', () => {
     const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune mess', author: 'herbert', isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
-    await settle();
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
     expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'dune mess', author: 'herbert' } } });
     const rows = page.findAll('[data-test="candidate"]');
-    expect(rows).toHaveLength(2);
     expect(rows[0]!.text()).toContain('Frank Herbert, 1965');
 
     await rows[1]!.trigger('click');
-    await settle();
+    await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune Messiah');
     expect((page.get('[data-test="author"] input').element as HTMLInputElement).value).toBe('Frank Herbert');
@@ -406,15 +506,94 @@ describe('AddBookPage lookups', () => {
     const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', author: '', isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
-    await settle();
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
     await page.findAll('[data-test="candidate"]')[0]!.trigger('click');
     await page.get('[data-test="search"]').trigger('click');
-    await settle();
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
     await page.findAll('[data-test="candidate"]')[1]!.trigger('click');
-    await settle();
+    await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
     answerFirst(answer(200, { message: 'Dune is book 1 of Dune.' }));
-    await settle();
+    await flushPromises();
+    await flushPromises();
 
     expect(page.get('[data-test="series-suggestion"]').text()).toBe('Messiah is book 2 of Dune.');
+  });
+});
+
+describe('AddBookPage photo lookup', () => {
+  const hints = { title: 'Dune', author: 'Frank Herbert', publisher: null, year: null, editionNumber: null };
+  const candidate = (title: string) => ({ workKey: `/works/${title}`, title, author: 'Frank Herbert', firstPublishYear: 1965, isEdition: false });
+  const lookup = { existing: null, isbnMatch: null, candidates: [candidate('Dune')], hints, asksYear: true, asksFormat: true };
+
+  // `rank` answers the re-rank requests in the order they are made.
+  async function photoPage(rank: (call: number) => unknown) {
+    await saveDraft(photosKey, { lookup: [await storedCover()], cover: null });
+    let ranks = 0;
+    const post = vi.fn((path: string) =>
+      path === '/api/lookups/photo/rank' ? Promise.resolve(rank(++ranks)) : Promise.resolve(answer(200, lookup)),
+    );
+    const page = await mountWithDraft(fakeClient(post as never));
+    await settle(() => expect(page.find('[data-test="read-photos"]').exists()).toBe(true));
+    await page.get('[data-test="read-photos"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="photo-year"]').exists()).toBe(true));
+    const ranked = () => post.mock.calls.filter(([path]) => path === '/api/lookups/photo/rank').length;
+    const titles = () => page.findAll('[data-test="candidate"]').map((row) => row.text());
+    return { page, post, ranked, titles };
+  }
+
+  it('re-ranks only once the year is whole', async () => {
+    const { page, ranked } = await photoPage(() => answer(200, [candidate('Dune')]));
+
+    await page.get('[data-test="photo-year"] input').setValue('196');
+    await flushPromises();
+    expect(ranked()).toBe(0);
+
+    await page.get('[data-test="photo-year"] input').setValue('1965');
+    await settle(() => expect(ranked()).toBe(1));
+  });
+
+  it('drops a re-rank reply that arrives after a newer request started', async () => {
+    let older: (value: unknown) => void = () => undefined;
+    const { page, titles } = await photoPage((call) =>
+      call === 1 ? new Promise((resolve) => (older = resolve)) : answer(200, [candidate('Newer')]),
+    );
+
+    await page.get('[data-test="photo-year"] input').setValue('1965');
+    await page.get('[data-test="photo-year"] input').setValue('1966');
+    await settle(() => expect(titles()[0]).toContain('Newer'));
+    older(answer(200, [candidate('Older')]));
+    await flushPromises();
+    await flushPromises();
+
+    expect(titles()[0]).toContain('Newer');
+  });
+
+  it('forgets the year and format answers when a new lookup starts', async () => {
+    const { page, post } = await photoPage(() => answer(200, [candidate('Dune')]));
+    await page.get('[data-test="photo-year"] input').setValue('1965');
+    page.findComponent<typeof VSelect>('[data-test="photo-format"]').vm.$emit('update:modelValue', 'Hardcover');
+    await settle(() => expect(post.mock.calls.length).toBeGreaterThan(2));
+
+    await page.get('[data-test="read-photos"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="photo-year"]').exists()).toBe(true));
+
+    expect((page.get('[data-test="photo-year"] input').element as HTMLInputElement).value).toBe('');
+    expect(page.findComponent<typeof VSelect>('[data-test="photo-format"]').props('modelValue')).toBeNull();
+  });
+
+  it('shows no error for a re-rank request a newer one replaced', async () => {
+    let failOlder: (reason: unknown) => void = () => undefined;
+    const { page, titles } = await photoPage((call) =>
+      call === 1 ? new Promise((_, reject) => (failOlder = reject)) : answer(200, [candidate('Newer')]),
+    );
+    await page.get('[data-test="photo-year"] input').setValue('1965');
+    await page.get('[data-test="photo-year"] input').setValue('1966');
+    await settle(() => expect(titles()[0]).toContain('Newer'));
+    failOlder(new Error('network'));
+    await flushPromises();
+    await flushPromises();
+
+    expect(page.text()).not.toContain('the lookup could not run');
+    expect(titles()[0]).toContain('Newer');
   });
 });

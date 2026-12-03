@@ -150,6 +150,11 @@ const serverFields: Record<string, FormField> = {
   rating: 'rating',
   notes: 'notes',
   copycondition: 'copyCondition',
+  series: 'seriesName',
+  'series.name': 'seriesName',
+  'series.seriesid': 'seriesName',
+  'series.orderlabel': 'seriesOrder',
+  'work.genreids': 'genreIds',
 };
 
 // Splits a ValidationProblemDetails errors map into messages for form fields
@@ -161,7 +166,8 @@ export function placeServerErrors(errors: Record<string, string[]> | undefined):
   const fields: FieldErrors = {};
   const general: string[] = [];
   for (const [key, messages] of Object.entries(errors ?? {})) {
-    const field = serverFields[key.toLowerCase()];
+    // work.genreIds[2] is a message about one genre of the list.
+    const field = serverFields[key.toLowerCase().replace(/\[\d+\]$/, '')];
     if (field) fields[field] = messages.join(' ');
     else general.push(...messages);
   }
