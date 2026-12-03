@@ -65,6 +65,18 @@ describe('validateForm', () => {
 
     expect(Object.keys(errors).sort()).toEqual(['notes', 'publisher', 'subtitle', 'title']);
   });
+
+  it('limits the synopsis to 4000 characters', () => {
+    expect(validateForm(valid({ synopsis: 'x'.repeat(4000) })).synopsis).toBeUndefined();
+    expect(validateForm(valid({ synopsis: 'x'.repeat(4001) })).synopsis).toBe('The synopsis can be at most 4000 characters.');
+  });
+
+  it('places the server errors for the cover, the synopsis and the first-published date on their fields', () => {
+    const placed = placeServerErrors({ DefaultCoverArtUrl: ['Bad cover.'], 'Work.Synopsis': ['Too long.'], 'work.firstPublished': ['Bad date.'] });
+
+    expect(placed.fields).toEqual({ coverUrl: 'Bad cover.', synopsis: 'Too long.', firstPublished: 'Bad date.' });
+    expect(placed.general).toEqual([]);
+  });
 });
 
 describe('toRequest', () => {
@@ -80,6 +92,34 @@ describe('toRequest', () => {
     expect(request.copyCondition).toBe('Good');
     expect(request.work).toMatchObject({ subtitle: 'Book one', authors: ['Frank Herbert'], synopsis: null, synopsisSource: 'None' });
     expect(request.edition).toMatchObject({ isbn: '9780441172719', format: 'TradePaperback', publisher: 'Ace', datePrinted: '1990' });
+  });
+
+  it('sends the cover, the first-published date and the synopsis the form holds', () => {
+    const request = toRequest(valid({ coverUrl: ' https://covers.example/dune.jpg ', firstPublished: ' 1965 ', synopsis: ' A desert planet. ' }));
+
+    expect(request.defaultCoverArtUrl).toBe('https://covers.example/dune.jpg');
+    expect(request.work).toMatchObject({ firstPublished: '1965', synopsis: 'A desert planet.' });
+    expect(request.edition?.coverUrl).toBeNull();
+  });
+
+  it('sends none of them when they are blank', () => {
+    const request = toRequest(valid({ coverUrl: ' ', firstPublished: ' ', synopsis: ' ' }));
+
+    expect(request.defaultCoverArtUrl).toBeNull();
+    expect(request.work).toMatchObject({ firstPublished: null, synopsis: null, synopsisSource: 'None' });
+  });
+
+  it('keeps the found source for a synopsis left as found, line breaks aside', () => {
+    const found = { foundSynopsis: 'A desert planet.\nSpice.', foundSynopsisSource: 'OpenLibrary' as const };
+
+    expect(toRequest(valid({ ...found, synopsis: ' A desert planet.\r\nSpice. ' })).work?.synopsisSource).toBe('OpenLibrary');
+  });
+
+  it('calls an edited synopsis Manual, and one with no found source too', () => {
+    const found = { foundSynopsis: 'A desert planet.', foundSynopsisSource: 'GoogleBooks' as const };
+
+    expect(toRequest(valid({ ...found, synopsis: 'A desert world.' })).work?.synopsisSource).toBe('Manual');
+    expect(toRequest(valid({ synopsis: 'Typed by hand.' })).work?.synopsisSource).toBe('Manual');
   });
 
   it('sends no series and no genres when none are chosen', () => {

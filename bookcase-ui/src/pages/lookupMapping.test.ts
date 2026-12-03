@@ -57,6 +57,7 @@ describe('formFromCandidate', () => {
     expect(formFromCandidate(candidate)).toEqual({
       title: 'Dune',
       author: 'Frank Herbert',
+      firstPublished: '1965',
       isbn: '9780441172719',
       publisher: 'Ace',
       datePrinted: '1973',
@@ -67,10 +68,10 @@ describe('formFromCandidate', () => {
     expect(formFromCandidate({ ...candidate, latestEditionYear: 2019 }).datePrinted).toBeUndefined();
   });
 
-  it('fills only the title and author from a work candidate', () => {
-    const work = { ...candidate, isEdition: false, editionNumber: 2, normalizedFormat: 'Hardcover' } as BookSearchCandidate;
+  it('fills only the work details and the cover from a work candidate', () => {
+    const work = { ...candidate, isEdition: false, editionNumber: 2, normalizedFormat: 'Hardcover', coverUrl: 'https://c/x.jpg' } as BookSearchCandidate;
 
-    expect(formFromCandidate(work)).toEqual({ title: 'Dune', author: 'Frank Herbert' });
+    expect(formFromCandidate(work)).toEqual({ title: 'Dune', author: 'Frank Herbert', firstPublished: '1965', coverUrl: 'https://c/x.jpg' });
   });
 
   it('fills the edition number and the normalised format from an edition candidate', () => {
@@ -117,6 +118,57 @@ describe('applyCandidate', () => {
     applyCandidate(form, { ...candidate, subtitle: null });
 
     expect(form.subtitle).toBe('A novel');
+  });
+});
+
+describe('cover, synopsis and first published', () => {
+  const described = { ...result, coverUrl: 'https://c/dune.jpg', description: 'A desert planet.', descriptionSource: 'OpenLibrary' } as BookLookupResult;
+
+  it('fills a blank cover and synopsis from a lookup and remembers where the synopsis came from', () => {
+    const form = emptyForm();
+    fillBlanks(form, formFromLookup(described));
+
+    expect(form).toMatchObject({
+      coverUrl: 'https://c/dune.jpg',
+      synopsis: 'A desert planet.',
+      foundSynopsis: 'A desert planet.',
+      foundSynopsisSource: 'OpenLibrary',
+    });
+  });
+
+  it('keeps a typed cover and synopsis, and the source that goes with the typed one', () => {
+    const form = { ...emptyForm(), coverUrl: 'https://mine/c.jpg', synopsis: 'Mine.', foundSynopsisSource: 'Trove' as const };
+    fillBlanks(form, formFromLookup(described));
+
+    expect(form).toMatchObject({ coverUrl: 'https://mine/c.jpg', synopsis: 'Mine.', foundSynopsis: '', foundSynopsisSource: 'Trove' });
+  });
+
+  it('gives a synopsis with no source the source None', () => {
+    expect(formFromLookup({ ...described, descriptionSource: undefined }).foundSynopsisSource).toBe('None');
+  });
+
+  it('fills a blank first-published year from a picked candidate and keeps a typed one', () => {
+    const blank = emptyForm();
+    applyCandidate(blank, candidate);
+    const typed = { ...emptyForm(), firstPublished: '1966' };
+    applyCandidate(typed, candidate);
+
+    expect(blank.firstPublished).toBe('1965');
+    expect(typed.firstPublished).toBe('1966');
+  });
+
+  it('fills the cover of a picked candidate when blank', () => {
+    const form = emptyForm();
+    applyCandidate(form, { ...candidate, coverUrl: 'https://c/x.jpg' });
+
+    expect(form.coverUrl).toBe('https://c/x.jpg');
+  });
+
+  it('leaves the synopsis and first-published date of a collection alone but fills its cover', () => {
+    const form = { ...emptyForm(), isCollection: true };
+    fillBlanks(form, { ...formFromLookup(described), firstPublished: '1965' });
+
+    expect(form).toMatchObject({ coverUrl: 'https://c/dune.jpg', synopsis: '', foundSynopsis: '', foundSynopsisSource: 'None', firstPublished: '' });
   });
 });
 

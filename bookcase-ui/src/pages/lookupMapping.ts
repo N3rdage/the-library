@@ -26,7 +26,11 @@ export function formFromLookup(result: BookLookupResult): Partial<AddBookForm> {
       isbn: result.isbn,
       publisher: result.publisher,
       datePrinted: result.datePrinted ? formatDate(result.datePrinted, result.datePrintedPrecision) : null,
+      coverUrl: result.coverUrl,
+      synopsis: result.description,
+      foundSynopsis: result.description,
     }),
+    ...(result.description ? { foundSynopsisSource: result.descriptionSource ?? 'None' } : {}),
     ...(result.format ? { format: result.format } : {}),
   };
 }
@@ -34,7 +38,13 @@ export function formFromLookup(result: BookLookupResult): Partial<AddBookForm> {
 // Only an edition candidate names one printing; a work candidate lists many
 // publishers and a span of years, so it fills the title and author alone.
 export function formFromCandidate(candidate: BookSearchCandidate): Partial<AddBookForm> {
-  const fields = { title: candidate.title, subtitle: candidate.subtitle, author: candidate.author };
+  const fields = {
+    title: candidate.title,
+    subtitle: candidate.subtitle,
+    author: candidate.author,
+    coverUrl: candidate.coverUrl,
+    firstPublished: candidate.firstPublishYear == null ? null : String(candidate.firstPublishYear),
+  };
   if (!candidate.isEdition) return present(fields);
   const sameYear = candidate.earliestEditionYear === candidate.latestEditionYear ? candidate.earliestEditionYear : null;
   return {
@@ -49,13 +59,20 @@ export function formFromCandidate(candidate: BookSearchCandidate): Partial<AddBo
   };
 }
 
+// What describes a work, not a collection of them.
+const workOnly: (keyof AddBookForm)[] = ['synopsis', 'foundSynopsis', 'foundSynopsisSource', 'firstPublished'];
+
 // The Blazor page's rule: a lookup fills blanks and never overwrites what was
-// typed. The format counts as blank while it still has its default.
+// typed. The format counts as blank while it still has its default, and the
+// found synopsis and its source follow the synopsis text.
 export function fillBlanks(form: AddBookForm, found: Partial<AddBookForm>): void {
   const target = form as Record<keyof AddBookForm, unknown>;
+  const synopsisBlank = form.synopsis.trim() === '';
   for (const [key, value] of Object.entries(found) as [keyof AddBookForm, unknown][]) {
+    if (form.isCollection && workOnly.includes(key)) continue;
     const typed = form[key];
-    const blank = key === 'format' ? form.format === defaultFormat : typeof typed === 'string' && typed.trim() === '';
+    let blank = key === 'format' ? form.format === defaultFormat : typeof typed === 'string' && typed.trim() === '';
+    if (key === 'foundSynopsis' || key === 'foundSynopsisSource') blank = synopsisBlank;
     if (blank) target[key] = value;
   }
 }

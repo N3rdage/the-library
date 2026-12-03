@@ -45,7 +45,7 @@ import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type SeriesMatch = components['schemas']['SeriesMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
-type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'datePrinted' | 'editionNumber';
+type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'datePrinted' | 'firstPublished' | 'editionNumber';
 
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
 
@@ -60,13 +60,16 @@ const textFields: { key: TextField; label: string; hint?: string }[] = [
   { key: 'isbn', label: 'ISBN', hint: '10 or 13 digits, or leave it blank' },
   { key: 'publisher', label: 'Publisher' },
   { key: 'datePrinted', label: 'Date printed', hint: '1973, 1973-10 or 1973-10-12' },
+  { key: 'firstPublished', label: 'First published', hint: 'When the work itself was first published. Year alone is fine.' },
   { key: 'editionNumber', label: 'Edition number', hint: '1 for a first edition, 2 for a second, or leave it blank' },
 ];
+const collectionFields: TextField[] = ['subtitle', 'author', 'firstPublished'];
 
 const form = reactive<AddBookForm>(emptyForm());
-// A collection's works carry the subtitle and the authors, so the book has neither.
+// A collection's works carry the subtitle, the authors and the first-published date,
+// so the book has none of them.
 const visibleFields = computed(() =>
-  form.isCollection ? textFields.filter((field) => field.key !== 'subtitle' && field.key !== 'author') : textFields,
+  form.isCollection ? textFields.filter((field) => !collectionFields.includes(field.key)) : textFields,
 );
 const detailFields = computed(() => visibleFields.value.filter((field) => field.key !== 'isbn'));
 const isbnField = textFields.find((field) => field.key === 'isbn')!;
@@ -212,7 +215,10 @@ async function lookUpIsbn() {
     });
     if (data) {
       existing.value = data.existing;
-      if (data.match) fillBlanks(form, formFromLookup(data.match));
+      if (data.match) {
+        fillBlanks(form, formFromLookup(data.match));
+        notice.value = { kind: 'info', text: `Prefilled from ${data.match.source}. Edit anything before saving.` };
+      }
       seriesSuggestion.value = data.seriesSuggestion;
     } else if (response.status === 404) {
       notice.value = { kind: 'info', text: 'No book found for that ISBN. You can fill the form in by hand.' };
@@ -260,6 +266,10 @@ async function pick(candidate: BookSearchCandidate) {
   const thisPick = ++latestPick;
   if (photoFound.value) fillBlanks(form, formFromPhoto(photoFound.value.hints, photoAnswers()));
   applyCandidate(form, candidate);
+  const check = candidate.isEdition
+    ? 'Check the details against the book in hand.'
+    : 'Fill in format, exact print date, and publisher from the book in hand.';
+  notice.value ??= { kind: 'info', text: `Prefilled from ${candidate.source}. ${check}` };
   candidates.value = [];
   photoFound.value = null;
   seriesSuggestion.value = null;
@@ -686,6 +696,15 @@ async function addCopy(match: ExistingBookMatch) {
           :error-messages="fieldErrors[field.key]"
           :data-test="field.key"
         />
+        <v-textarea
+          v-if="!form.isCollection"
+          v-model="form.synopsis"
+          label="Synopsis"
+          hint="What the work is about. A lookup fills it in; edit it or leave it blank."
+          counter="4000"
+          :error-messages="fieldErrors.synopsis"
+          data-test="synopsis"
+        />
         <v-select
           v-model="form.format"
           :items="formats"
@@ -734,6 +753,35 @@ async function addCopy(match: ExistingBookMatch) {
             Remove cover photo
           </v-btn>
         </div>
+        <div
+          v-if="form.coverUrl"
+          class="add__photos"
+          data-test="found-cover"
+        >
+          <v-img
+            :src="form.coverUrl"
+            alt="Cover found by the lookup"
+            height="72"
+            width="48"
+            class="add__found-cover"
+          />
+          <span>The lookup found this cover. A cover photo, if you add one, replaces it after saving.</span>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="remove-found-cover"
+            @click="form.coverUrl = ''"
+          >
+            Remove found cover
+          </v-btn>
+        </div>
+        <p
+          v-if="fieldErrors.coverUrl"
+          class="text-error"
+          data-test="cover-error"
+        >
+          {{ fieldErrors.coverUrl }}
+        </p>
       </v-card>
       <collection-rows
         v-if="form.isCollection"
@@ -848,6 +896,10 @@ async function addCopy(match: ExistingBookMatch) {
   align-items: center;
   gap: var(--bc-space-8);
   margin-bottom: var(--bc-space-16);
+}
+
+.add__found-cover {
+  flex: 0 0 48px;
 }
 
 .add__alert {
