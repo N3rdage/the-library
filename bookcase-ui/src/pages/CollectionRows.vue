@@ -26,8 +26,11 @@ function remove(index: number) {
 </script>
 
 <template>
-  <section data-test="collection-rows">
-    <h2 class="collection-rows__title">
+  <v-card
+    class="bc-section"
+    data-test="collection-rows"
+  >
+    <h2 class="bc-section-title">
       Works in this collection
     </h2>
     <v-switch
@@ -75,17 +78,11 @@ function remove(index: number) {
     />
     <v-btn
       variant="outlined"
+      color="primary"
       data-test="add-row"
       @click="form.rows.push(emptyRow())"
     >
       Add another work
     </v-btn>
-  </section>
+  </v-card>
 </template>
-
-<style scoped>
-.collection-rows__title {
-  font-size: 1.25rem;
-  margin-bottom: var(--bc-space-8);
-}
-</style>

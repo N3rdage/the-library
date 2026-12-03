@@ -6,14 +6,11 @@ const session = useSessionStore();
 
 <template>
   <v-container class="home">
-    <h1 class="home__title">
+    <h1 class="bc-page-title">
       Bookcase
     </h1>
 
-    <v-card
-      class="home__card"
-      variant="outlined"
-    >
+    <v-card class="home__card">
       <v-card-text>
         <p
           v-if="session.state.status === 'loading'"
@@ -42,7 +39,6 @@ const session = useSessionStore();
         <v-alert
           v-else-if="session.state.status === 'failed'"
           type="error"
-          variant="tonal"
           data-test="session-failed"
         >
           {{ session.state.message }}
@@ -53,7 +49,7 @@ const session = useSessionStore();
     <v-btn
       class="home__add"
       :to="{ name: 'add' }"
-      color="secondary"
+      color="primary"
       size="large"
       block
       data-test="add-book"
@@ -65,6 +61,7 @@ const session = useSessionStore();
       class="home__back"
       href="/"
       color="primary"
+      variant="outlined"
       size="large"
       block
       data-test="back-to-bookcase"
@@ -76,29 +73,15 @@ const session = useSessionStore();
 
 <style scoped>
 .home {
-  max-width: 600px;
+  max-width: 960px;
   padding: var(--bc-space-20);
 }
 
-.home__title {
-  color: var(--bc-color-leather);
-  font-size: 1.75rem;
-  font-weight: 700;
-  margin-bottom: var(--bc-space-16);
-}
-
 .home__card {
-  border-color: var(--bc-color-brass);
-  background: var(--bc-color-aged-parchment);
   margin-bottom: var(--bc-space-16);
 }
 
 .home__add {
-  font-weight: 700;
   margin-bottom: var(--bc-space-16);
-}
-
-.home__back {
-  font-weight: 700;
 }
 </style>
