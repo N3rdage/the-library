@@ -54,7 +54,7 @@ That led to a second decision, with three options: A, a second, darker "deep bro
 Three PRs did that:
 
 - [#682](https://github.com/N3rdage/the-library/pull/682) changed the Books pages: 14 files and 54 one-line edits. 49 moved to the faded-ink class and 5 labels to oxblood.
-- [#683](https://github.com/N3rdage/the-library/pull/683) changed the Authors, Publishers, Genres and work dialogs: 12 files and 48 edits. 40 moved to faded ink and 6 labels to oxblood.
+- [#683](https://github.com/N3rdage/the-library/pull/683) changed the Authors, Publishers, Genres and work dialogs: 12 files and 48 edits. 42 moved to faded ink and 6 labels to oxblood.
 - [#684](https://github.com/N3rdage/the-library/pull/684) changed Home, Loans, Tidy and the lend dialog: 27 more edits, all to faded ink. It also added `BrassTextTests`, which reads every `.razor` file under the web project and fails with the path and line when `Color.Secondary` sits on a `MudText`, a `MudLink`, or a `MudButton` or `MudChip` that is not filled. Four small facts pin the scanner in both directions. It reads multi-line start tags to their closing `>`, and it skips a `>` inside a quoted lambda.
 
 Brass is no longer text anywhere the scanner can see. It stays on fills, borders and icons, and on the active link in the dark menu bar, where it passes easily.
@@ -64,6 +64,7 @@ Brass is no longer text anywhere the scanner can see. It stays on fills, borders
 Drew's answer to decision two included the words "un-skip the two tests". I could not do that literally. Under option B the brass does not change, so brass as text can never reach 4.5:1. Un-skipping the two tests would have made them red again, and they would stay red.
 
 I said this on the decision before building, not in the PR afterwards. The tests changed shape instead. The two skipped facts were deleted. Brass on the page now runs at the 3:1 icon threshold, which it passes at 3.15:1. The source-scan test holds the rule that brass is never text.
+
 ## The icons on cards
 
 Brass on cards is 2.84:1, which is under 3:1 even for icons. Six brass icons sit on cards or in lists: row chevrons, a book glyph that stands in for a missing cover, and a drag handle. A third decision asked about them. I recommended leaving them brass and treating them as decorative. Drew answered A on 2 December, and [#704](https://github.com/N3rdage/the-library/pull/704) added a line to the style guide: brass icons are decorative only, and anything meaningful uses faded ink or oxblood.
