@@ -452,7 +452,7 @@ Bookcase reports to Application Insights through `Microsoft.ApplicationInsights.
 
 The app is installable on mobile (iOS Safari, Android Chrome) and desktop (Edge, Chrome) as a PWA — home-screen icon, standalone display (no browser chrome), theme-colour integration. Wired up in `App.razor` with a standard `manifest.webmanifest` + icons + apple-touch meta tags.
 
-Interactive Server mode means the app needs a live SignalR connection to function — the service worker is there for asset caching (faster repeat loads), not offline use. Strategy is network-first with cache fallback for same-origin GETs; `/_blazor/*` passes through untouched. Cache version bumps on `service-worker.js` invalidate old caches cleanly.
+Interactive Server mode means the app needs a live SignalR connection to function — the service worker is there for asset caching (faster repeat loads), not offline use. Strategy is network-first with cache fallback for same-origin GETs; `/_blazor/*`, `/.auth/*`, `/app/*` and `/api/*` (bar the bookshop's `/api/catalog-snapshot`) pass through untouched and are never cached, so signed-in responses stay off the device after sign-out. Cache version bumps on `service-worker.js` invalidate old caches cleanly.
 
 Icons live under `wwwroot/icons/`; regenerate them from the script in `scripts/generate-pwa-icons.ps1` (System.Drawing-based so no external tools required). The SVG master is at `wwwroot/icons/icon.svg`.
 

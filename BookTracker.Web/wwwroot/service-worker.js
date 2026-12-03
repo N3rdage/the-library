@@ -14,7 +14,9 @@
 //     everything else still passes through (Blazor Server pages
 //     need a live request to render).
 //
-// The Blazor SignalR hub at /_blazor is always passed straight through.
+// Requests under PASS_THROUGH_PREFIXES are never handled or stored, and
+// neither is the Blazor SignalR hub at /_blazor. The catalog snapshot is
+// the one /api/ path the worker handles.
 //
 // Cache layout: two named caches.
 //   booktracker-vN — assets (network-first), bumps invalidate cleanly.
@@ -22,7 +24,13 @@
 //     versioned independently so SW shape changes don't blow the
 //     catalog cache, and vice versa.
 
-const CACHE_VERSION = 'booktracker-v3';
+// Signed-in responses (session tokens, the wishlist, online lookups,
+// loan calendars) must not outlive the session in Cache Storage, and the
+// Vue app under /app/ has its own worker. These paths go straight to the
+// network.
+const PASS_THROUGH_PREFIXES = ['/.auth/', '/app/', '/api/'];
+
+const CACHE_VERSION = 'booktracker-v4';
 const CATALOG_CACHE = 'booktracker-catalog-v1';
 
 self.addEventListener('install', event => {
@@ -69,6 +77,13 @@ self.addEventListener('fetch', event => {
         } else {
             event.respondWith(cacheFirstWithStaleWhileRevalidate(request, CATALOG_CACHE));
         }
+        return;
+    }
+
+    // Signed-in paths are never handled or stored. The catalog snapshot
+    // exception above has to stay ahead of this check.
+    if (url.pathname === '/app'
+        || PASS_THROUGH_PREFIXES.some(prefix => url.pathname.startsWith(prefix))) {
         return;
     }
 
