@@ -26,6 +26,7 @@ public class ApiCrossSiteFilterTests
         builder.Services.AddRateLimiter(ProgramSetup.ConfigureRateLimiter);
         builder.Services.AddSingleton(Substitute.For<IBookLookupService>());
         builder.Services.AddSingleton(Substitute.For<IDispatcher>());
+        builder.Services.AddTransient<SeriesMatchService>();
         builder.Services.AddSingleton(TimeProvider.System);
 
         var app = builder.Build();

@@ -19,6 +19,7 @@
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="3.2.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <!-- SkiaSharp: cover image decode/resize/encode (replaces SixLabors.ImageSharp,
          which moved to a build-time licence key in v4). NoDependencies on Linux
          because the cover pipeline is headless decode/resize/encode — no fonts, so

@@ -80,6 +80,14 @@ public static class ProgramSetup
     }
 
     /// <summary>
+    /// Enums cross /api as their names. Shared with ApiDocumentTests so the
+    /// committed OpenAPI document describes the same wire format.
+    /// </summary>
+    internal static void ConfigureApiJson(Microsoft.AspNetCore.Http.Json.JsonOptions options) =>
+        options.SerializerOptions.Converters.Add(
+            new System.Text.Json.Serialization.JsonStringEnumConverter());
+
+    /// <summary>
     /// HSTS: one year, including subdomains. Preload is deliberately off —
     /// it is a browser preload-list submission, not a header setting, and
     /// is Drew's call. HstsOptionsTests pins this policy.
@@ -139,11 +147,10 @@ public static class ProgramSetup
         // /api/catalog-snapshot endpoint, and the default int
         // serialization rendered every "Read" book as the badge "2".
         // Sets the convention for all future *Endpoints.cs files.
-        builder.Services.ConfigureHttpJsonOptions(options =>
-        {
-            options.SerializerOptions.Converters.Add(
-                new System.Text.Json.Serialization.JsonStringEnumConverter());
-        });
+        builder.Services.ConfigureHttpJsonOptions(ConfigureApiJson);
+
+        builder.Services.AddProblemDetails();
+        builder.Services.AddApiDocument();
 
         // MudBlazor — used by the converted pages. Coexists with Bootstrap
         // (both stylesheets loaded in App.razor).
@@ -359,6 +366,7 @@ public static class ProgramSetup
         // are gated by Easy Auth at the platform layer (configured in
         // infra/modules/app-config.bicep).
         app.MapApi();
+        app.MapApiDocument();
         // /warmup is anonymous (excluded from Easy Auth) by design —
         // see WarmupEndpoints.cs and infra/modules/app-config.bicep's
         // `publicPaths` list. Used by Azure's slot-swap warmup probe.
