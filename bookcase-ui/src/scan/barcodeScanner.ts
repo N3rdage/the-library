@@ -1,0 +1,67 @@
+import { looksLikeIsbn, normaliseIsbn } from '../pages/addBookRules';
+
+export type ScannerKind = 'barcode-detector' | 'html5-qrcode';
+export type StopScan = () => Promise<void>;
+
+interface Detector {
+  detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
+}
+type DetectorConstructor = new (options: { formats: string[] }) => Detector;
+
+// The browser's own detector where it has one (Chrome on Android), else the
+// html5-qrcode library, which is only loaded when it is chosen.
+export function chooseScanner(win: object): ScannerKind {
+  return 'BarcodeDetector' in win && typeof win.BarcodeDetector === 'function' ? 'barcode-detector' : 'html5-qrcode';
+}
+
+async function startDetector(host: HTMLElement, onCode: (code: string) => void): Promise<StopScan> {
+  const Detect = (window as unknown as { BarcodeDetector: DetectorConstructor }).BarcodeDetector;
+  const detector = new Detect({ formats: ['ean_13'] });
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  const video = document.createElement('video');
+  video.srcObject = stream;
+  video.muted = true;
+  video.setAttribute('playsinline', 'true');
+  video.style.width = '100%';
+  host.appendChild(video);
+  const timer = setInterval(() => {
+    detector.detect(video).then(
+      (found) => {
+        if (found[0]) onCode(found[0].rawValue);
+      },
+      () => undefined,
+    );
+  }, 250);
+  const stop: StopScan = () => {
+    clearInterval(timer);
+    stream.getTracks().forEach((track) => track.stop());
+    video.remove();
+    return Promise.resolve();
+  };
+  try {
+    await video.play();
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return stop;
+}
+
+async function startFallback(host: HTMLElement, onCode: (code: string) => void): Promise<StopScan> {
+  const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
+  const scanner = new Html5Qrcode(host.id, { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13] });
+  await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 80 } }, onCode, () => undefined);
+  return async () => {
+    await scanner.stop();
+    scanner.clear();
+  };
+}
+
+// Reads ISBN-shaped codes into the host element (which needs an id for the
+// fallback) until the returned function stops the camera.
+export function startScan(host: HTMLElement, onIsbn: (isbn: string) => void): Promise<StopScan> {
+  const onCode = (code: string) => {
+    if (looksLikeIsbn(code)) onIsbn(normaliseIsbn(code));
+  };
+  return chooseScanner(window) === 'barcode-detector' ? startDetector(host, onCode) : startFallback(host, onCode);
+}

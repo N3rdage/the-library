@@ -207,3 +207,87 @@ describe('AddBookPage', () => {
     expect(await loadDraft(key)).toBeDefined();
   });
 });
+
+describe('AddBookPage lookups', () => {
+  const found = {
+    isbn: '9780441172719',
+    title: 'Dune',
+    author: 'Frank Herbert',
+    publisher: 'Ace',
+    datePrinted: '1973-10-12',
+    datePrintedPrecision: 'Year',
+  };
+  const work = { workKey: '/works/1', title: 'Dune', author: 'Frank Herbert', firstPublishYear: 1965, isEdition: false };
+
+  async function lookUp(get: Parameters<typeof fakeClient>[1], changes: Partial<AddBookForm> = {}) {
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: '', author: '', ...changes });
+    await page.get('[data-test="look-up"]').trigger('click');
+    await settle();
+    return page;
+  }
+
+  it('fills the blanks from the match and shows the series message', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValue(answer(200, { existing: null, match: found, seriesSuggestion: { message: 'Looks like part of Dune.' } }));
+    const page = await lookUp(get, { publisher: 'Mine' });
+
+    expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } });
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
+    expect((page.get('[data-test="publisher"] input').element as HTMLInputElement).value).toBe('Mine');
+    expect((page.get('[data-test="datePrinted"] input').element as HTMLInputElement).value).toBe('1973');
+    expect(page.get('[data-test="series-suggestion"]').text()).toBe('Looks like part of Dune.');
+  });
+
+  it('shows the existing book with its add another copy action', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
+    const page = await lookUp(get);
+
+    expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
+  });
+
+  it('says so when no book has that ISBN', async () => {
+    const page = await lookUp(vi.fn().mockResolvedValue(answer(404, { title: 'Not found' })));
+
+    expect(page.get('[data-test="notice"]').text()).toContain('No book found for that ISBN');
+  });
+
+  it('puts a 400 on the ISBN field', async () => {
+    const problem = { errors: { isbn: ['An ISBN has 10 or 13 characters.'] } };
+    const page = await lookUp(vi.fn().mockResolvedValue(answer(400, problem)));
+
+    expect(page.get('[data-test="isbn"]').text()).toContain('An ISBN has 10 or 13 characters.');
+  });
+
+  it('keeps the draft and says there is no signal when the lookup cannot run', async () => {
+    const page = await lookUp(vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+    expect(page.get('[data-test="notice"]').text()).toContain('no signal');
+    expect(await loadDraft(key)).toBeDefined();
+  });
+
+  it('lists search candidates and fills the form from the one picked', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
+      .mockResolvedValueOnce(answer(200, { message: 'Part of the Dune series.' }));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'Dune', author: '', isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle();
+    expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'Dune', author: '' } } });
+    const rows = page.findAll('[data-test="candidate"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.text()).toContain('Frank Herbert, 1965');
+
+    await rows[0]!.trigger('click');
+    await settle();
+
+    expect((page.get('[data-test="author"] input').element as HTMLInputElement).value).toBe('Frank Herbert');
+    expect(page.find('[data-test="candidates"]').exists()).toBe(false);
+    expect(get).toHaveBeenLastCalledWith('/api/lookups/series-suggestion', {
+      params: { query: { title: 'Dune', author: 'Frank Herbert' } },
+    });
+    expect(page.get('[data-test="series-suggestion"]').text()).toBe('Part of the Dune series.');
+  });
+});
