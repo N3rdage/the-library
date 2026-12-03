@@ -578,7 +578,7 @@ async function addCopy(match: ExistingBookMatch) {
         >
           <template #append-inner>
             <v-btn
-              variant="outlined"
+              variant="text"
               color="primary"
               :disabled="busy"
               data-test="scan"
@@ -587,7 +587,7 @@ async function addCopy(match: ExistingBookMatch) {
               Scan
             </v-btn>
             <v-btn
-              variant="outlined"
+              variant="text"
               color="primary"
               :disabled="busy"
               data-test="look-up"

@@ -102,6 +102,8 @@ function skipToMain() {
 
 .app__link {
   color: rgba(242, 234, 219, 0.85);
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .app__link.v-btn--active {

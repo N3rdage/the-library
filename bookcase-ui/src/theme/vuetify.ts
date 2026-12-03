@@ -24,7 +24,6 @@ import {
   VNavigationDrawer,
   VProgressCircular,
   VSelect,
-  VSpacer,
   VSwitch,
   VTextarea,
   VTextField,
@@ -85,7 +84,6 @@ export function createBookcaseVuetify() {
       VNavigationDrawer,
       VProgressCircular,
       VSelect,
-      VSpacer,
       VSwitch,
       VTextarea,
       VTextField,
@@ -100,7 +98,6 @@ export function createBookcaseVuetify() {
       VCard: { variant: 'outlined', elevation: 0 },
       VSwitch: { color: 'primary', inset: false },
       VAlert: { variant: 'tonal', density: 'compact' },
-      VBtn: { rounded: 'lg' },
     },
     theme: {
       defaultTheme: 'bookcase',

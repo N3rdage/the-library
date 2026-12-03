@@ -24,9 +24,11 @@ html {
   border-radius: var(--bc-radius);
 }
 
+/* Button text as MudBlazor sets it in the Blazor app. */
 .v-btn {
-  letter-spacing: normal;
-  text-transform: none;
+  font-weight: 500;
+  letter-spacing: 0.02857em;
+  text-transform: uppercase;
 }
 
 /* Page and section headings, as MudBlazor's h4 and h6 in the Blazor app. */
@@ -44,12 +46,6 @@ html {
   font-weight: 500;
   line-height: 1.6;
   margin: 0;
-}
-
-.bc-hint {
-  color: var(--bc-color-faded-ink);
-  font-size: 0.75rem;
-  line-height: 1.66;
 }
 
 .bc-section {
