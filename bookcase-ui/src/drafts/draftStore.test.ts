@@ -35,6 +35,13 @@ describe('draftStore', () => {
     expect(await loadDraft('edit-book')).toBe('b');
   });
 
+  it('swallows a write that fails after the database opened', async () => {
+    await saveDraft('add-book', 'kept');
+
+    await expect(saveDraft('add-book', { notCloneable: () => 'x' })).resolves.toBeUndefined();
+    expect(await loadDraft('add-book')).toBe('kept');
+  });
+
   it('degrades to no drafts when IndexedDB cannot be opened', async () => {
     vi.stubGlobal('indexedDB', undefined);
 
