@@ -11,7 +11,8 @@ function byText(left: string, right: string): number {
 
 // Authors whose name contains the query, whether canonical or a pen-name alias.
 // Each hit is resolved to its canonical author, so searching an alias finds the
-// real author. Duplicates collapse, and the result is sorted by name.
+// real author; an alias whose canonical row is missing is skipped, as the
+// Blazor bookshop does. Duplicates collapse, and the result is sorted by name.
 export function matchAuthors(authors: AuthorSnapshot[], query: string, limit = defaultSearchLimit): AuthorSnapshot[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
@@ -19,8 +20,8 @@ export function matchAuthors(authors: AuthorSnapshot[], query: string, limit = d
   const found = new Map<number, AuthorSnapshot>();
   for (const author of authors) {
     if (!author.name.toLowerCase().includes(needle)) continue;
-    const canonical = canonicalById.get(Number(author.canonicalId)) ?? author;
-    found.set(Number(canonical.id), canonical);
+    const canonical = canonicalById.get(Number(author.canonicalId));
+    if (canonical) found.set(Number(canonical.id), canonical);
   }
   return [...found.values()].sort((left, right) => byText(left.name, right.name)).slice(0, limit);
 }

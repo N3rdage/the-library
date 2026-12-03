@@ -88,7 +88,7 @@ async function pickAuthor(author: AuthorSnapshot) {
     pickedAuthor.value = author;
     bookHits.value = books;
   } catch (failure) {
-    searchProblem.value = `Search failed: ${failure instanceof Error ? failure.message : String(failure)}`;
+    if (run === searchRun) searchProblem.value = `Search failed: ${failure instanceof Error ? failure.message : String(failure)}`;
   }
 }
 
@@ -233,7 +233,7 @@ onMounted(async () => {
           v-for="author in authorHits"
           :key="author.id"
           :title="author.name"
-          :subtitle="`${author.bookCount} books`"
+          :subtitle="author.bookCount === 1 ? '1 book' : `${author.bookCount} books`"
           data-test="author-hit"
           @click="pickAuthor(author)"
         />
