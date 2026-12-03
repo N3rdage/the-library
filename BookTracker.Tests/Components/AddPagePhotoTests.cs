@@ -49,6 +49,8 @@ public class AddPagePhotoTests : ComponentTestBase
         Services.AddSingleton(NullLogger<CoverPhotoPicker>.Instance);
         Services.AddSingleton<SeriesMatchService>();
         Services.AddSingleton<AIProviderFactory>();
+        Services.AddSingleton<BookPhotoMatcher>();
+        Services.AddSingleton(NullLogger<BookPhotoMatcher>.Instance);
         Services.AddTransient<BookAddViewModel>();
         Services.AddTransient<BookFormViewModel>();
         Services.AddTransient<EditionFormViewModel>();
