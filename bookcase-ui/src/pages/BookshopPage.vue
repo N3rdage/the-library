@@ -105,6 +105,14 @@ watch([mode, searchText], () => {
   void runSearch();
 });
 
+// A refresh changes the saved catalogue, so the gaps on screen are reloaded.
+watch(
+  () => catalog.meta,
+  () => {
+    if (mode.value === 'gaps') void runSearch();
+  },
+);
+
 onMounted(async () => {
   await catalog.loadCached();
   if (catalog.online) await catalog.refresh();

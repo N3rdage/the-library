@@ -295,6 +295,19 @@ describe('BookshopPage', () => {
       expect(page.get('[data-test="search-problem"]').text()).toContain('disk full');
       expect(page.find('[data-test="no-gaps"]').exists()).toBe(false);
     });
+
+    it('reloads the gaps after a refresh', async () => {
+      vi.mocked(catalogStore.getSeriesGaps).mockResolvedValueOnce([dune]).mockResolvedValueOnce([]);
+      const page = await mountPage();
+      await openGaps(page);
+      vi.mocked(catalogStore.refreshCatalog).mockResolvedValue({ ...cached, version: 'def' });
+
+      await page.get('[data-test="refresh"]').trigger('click');
+      await flushPromises();
+
+      expect(catalogStore.getSeriesGaps).toHaveBeenCalledTimes(2);
+      expect(page.find('[data-test="no-gaps"]').exists()).toBe(true);
+    });
   });
 
   it('shows the error and keeps the cached numbers when a refresh fails', async () => {
