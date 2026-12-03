@@ -7,6 +7,23 @@ export type BookStatus = Schemas['BookStatus'];
 export type BookCategory = Schemas['BookCategory'];
 export type BookCondition = Schemas['BookCondition'];
 export type CreateBookRequest = Schemas['CreateBookRequest'];
+export type WorkSearchResult = Schemas['WorkSearchResult'];
+
+// One work of a collection: a new one typed in, or an existing one (attachedWorkId
+// set) shown by its title and author while its own fields are kept but not sent.
+export interface WorkRow {
+  attachedWorkId: number | null;
+  attachedAuthor: string;
+  title: string;
+  subtitle: string;
+  firstPublished: string;
+  authors: string[];
+  genreIds: number[];
+}
+
+export type RowField = 'title' | 'subtitle' | 'firstPublished' | 'authors' | 'genreIds';
+export type RowFieldErrors = Partial<Record<RowField, string>>;
+export type RowErrors = Record<number, RowFieldErrors>;
 
 export interface AddBookForm {
   title: string;
@@ -25,6 +42,12 @@ export interface AddBookForm {
   seriesName: string;
   seriesOrder: string;
   genreIds: number[];
+  isCollection: boolean;
+  rows: WorkRow[];
+  singleAuthor: boolean;
+  singleGenre: boolean;
+  sharedAuthors: string[];
+  sharedGenreIds: number[];
 }
 
 export type FormField = keyof AddBookForm;
@@ -35,6 +58,10 @@ export const statuses: BookStatus[] = ['Unread', 'Reading', 'Read', 'Reference']
 export const categories: BookCategory[] = ['Fiction', 'NonFiction'];
 export const conditions: BookCondition[] = ['AsNew', 'Fine', 'VeryGood', 'Good', 'Fair', 'Poor'];
 export const ratings = [0, 1, 2, 3, 4, 5];
+
+export function emptyRow(): WorkRow {
+  return { attachedWorkId: null, attachedAuthor: '', title: '', subtitle: '', firstPublished: '', authors: [], genreIds: [] };
+}
 
 export function emptyForm(): AddBookForm {
   return {
@@ -54,7 +81,50 @@ export function emptyForm(): AddBookForm {
     seriesName: '',
     seriesOrder: '',
     genreIds: [],
+    isCollection: false,
+    rows: [emptyRow()],
+    singleAuthor: false,
+    singleGenre: false,
+    sharedAuthors: [],
+    sharedGenreIds: [],
   };
+}
+
+export function attachWork(row: WorkRow, work: WorkSearchResult): void {
+  row.attachedWorkId = Number(work.id);
+  row.attachedAuthor = work.authorName;
+  row.title = work.title;
+}
+
+export function detachWork(row: WorkRow): void {
+  row.attachedWorkId = null;
+  row.attachedAuthor = '';
+}
+
+function distinctNames(names: string[]): string[] {
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const name of names.map((n) => n.trim())) {
+    if (name !== '' && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      kept.push(name);
+    }
+  }
+  return kept;
+}
+
+// As on the Blazor page, turning a shared list on starts it from what the rows
+// hold, and turning it off gives every row a copy of it, so nothing typed is lost.
+export function setSingleAuthor(form: AddBookForm, on: boolean): void {
+  if (on) form.sharedAuthors = distinctNames(form.rows.flatMap((row) => row.authors));
+  else form.rows.forEach((row) => (row.authors = [...form.sharedAuthors]));
+  form.singleAuthor = on;
+}
+
+export function setSingleGenre(form: AddBookForm, on: boolean): void {
+  if (on) form.sharedGenreIds = [...new Set(form.rows.flatMap((row) => row.genreIds))];
+  else form.rows.forEach((row) => (row.genreIds = [...form.sharedGenreIds]));
+  form.singleGenre = on;
 }
 
 // The Blazor Add page's limits (BookFormViewModel, WorkFormViewModel and
@@ -77,8 +147,11 @@ export function validateForm(form: AddBookForm): FieldErrors {
   const errors: FieldErrors = {};
   if (form.title.trim() === '') errors.title = 'Enter a title.';
   else if (form.title.length > titleMax) errors.title = `The title can be at most ${titleMax} characters.`;
-  if (form.subtitle.length > titleMax) errors.subtitle = `The subtitle can be at most ${titleMax} characters.`;
-  if (form.author.trim() === '') errors.author = 'Enter an author.';
+  // A collection's works carry the subtitle and the authors; the server says what is missing.
+  if (!form.isCollection) {
+    if (form.subtitle.length > titleMax) errors.subtitle = `The subtitle can be at most ${titleMax} characters.`;
+    if (form.author.trim() === '') errors.author = 'Enter an author.';
+  }
   if (form.isbn.trim() !== '' && !isbnShape.test(normaliseIsbn(form.isbn))) {
     errors.isbn = 'Enter a valid 10- or 13-digit ISBN.';
   }
@@ -95,12 +168,56 @@ function textOrNull(text: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
+function listOrNull<T>(items: T[]): T[] | null {
+  return items.length > 0 ? [...items] : null;
+}
+
 // A chosen existing series travels by id alone; a new one by its name, which
 // the server finds or creates. No series at all is null.
 function seriesRequest(form: AddBookForm): CreateBookRequest['series'] {
   const name = form.seriesName.trim();
   if (name === '') return null;
   return { seriesId: form.seriesId, name: form.seriesId === null ? name : null, orderLabel: textOrNull(form.seriesOrder) };
+}
+
+type RowRequest = NonNullable<NonNullable<CreateBookRequest['collection']>['rows']>[number];
+
+// An attached work travels by id alone; a new one by its fields, its authors and
+// genres left out when a shared list stands in for them.
+function rowRequest(row: WorkRow, form: AddBookForm): RowRequest {
+  const attached = row.attachedWorkId !== null;
+  return {
+    attachedWorkId: row.attachedWorkId,
+    title: attached ? null : textOrNull(row.title),
+    subtitle: attached ? null : textOrNull(row.subtitle),
+    firstPublished: attached ? null : textOrNull(row.firstPublished),
+    authors: attached || form.singleAuthor ? null : listOrNull(distinctNames(row.authors)),
+    contributors: null,
+    genreIds: attached || form.singleGenre ? null : listOrNull(row.genreIds),
+  };
+}
+
+function collectionRequest(form: AddBookForm): CreateBookRequest['collection'] {
+  return {
+    rows: form.rows.map((row) => rowRequest(row, form)),
+    singleAuthor: form.singleAuthor,
+    singleGenre: form.singleGenre,
+    sharedAuthors: form.singleAuthor ? listOrNull(distinctNames(form.sharedAuthors)) : null,
+    sharedGenreIds: form.singleGenre ? listOrNull(form.sharedGenreIds) : null,
+  };
+}
+
+function workRequest(form: AddBookForm): CreateBookRequest['work'] {
+  return {
+    title: null,
+    subtitle: textOrNull(form.subtitle),
+    firstPublished: null,
+    authors: [form.author.trim()],
+    contributors: null,
+    genreIds: listOrNull(form.genreIds),
+    synopsis: null,
+    synopsisSource: 'None',
+  };
 }
 
 export function toRequest(form: AddBookForm): CreateBookRequest {
@@ -111,17 +228,8 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
     rating: form.rating,
     notes: textOrNull(form.notes),
     defaultCoverArtUrl: null,
-    work: {
-      title: null,
-      subtitle: textOrNull(form.subtitle),
-      firstPublished: null,
-      authors: [form.author.trim()],
-      contributors: null,
-      genreIds: form.genreIds.length > 0 ? [...form.genreIds] : null,
-      synopsis: null,
-      synopsisSource: 'None',
-    },
-    collection: null,
+    work: form.isCollection ? null : workRequest(form),
+    collection: form.isCollection ? collectionRequest(form) : null,
     edition: {
       isbn: textOrNull(normaliseIsbn(form.isbn)),
       format: form.format,
@@ -157,19 +265,38 @@ const serverFields: Record<string, FormField> = {
   'work.genreids': 'genreIds',
 };
 
-// Splits a ValidationProblemDetails errors map into messages for form fields
-// and messages for keys that are none of them.
+const rowFields: Record<string, RowField> = {
+  title: 'title',
+  subtitle: 'subtitle',
+  firstpublished: 'firstPublished',
+  authors: 'authors',
+  genreids: 'genreIds',
+};
+
+// collection.rows[2].firstPublished is about that field of the third row.
+const rowKey = /^collection\.rows\[(\d+)\]\.(\w+)(\[\d+\])?$/i;
+
+// Splits a ValidationProblemDetails errors map into messages for form fields,
+// for fields of a collection's rows, and for keys that are none of them.
 export function placeServerErrors(errors: Record<string, string[]> | undefined): {
   fields: FieldErrors;
+  rows: RowErrors;
   general: string[];
 } {
   const fields: FieldErrors = {};
+  const rows: RowErrors = {};
   const general: string[] = [];
   for (const [key, messages] of Object.entries(errors ?? {})) {
+    const [, index, name] = rowKey.exec(key) ?? [];
+    const rowField = name ? rowFields[name.toLowerCase()] : undefined;
+    if (index !== undefined && rowField) {
+      (rows[Number(index)] ??= {})[rowField] = messages.join(' ');
+      continue;
+    }
     // work.genreIds[2] is a message about one genre of the list.
     const field = serverFields[key.toLowerCase().replace(/\[\d+\]$/, '')];
     if (field) fields[field] = messages.join(' ');
     else general.push(...messages);
   }
-  return { fields, general };
+  return { fields, rows, general };
 }

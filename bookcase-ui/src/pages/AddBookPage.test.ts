@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AddBookPage from './AddBookPage.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
-import { emptyForm, type AddBookForm } from './addBookRules';
+import { emptyForm, emptyRow, type AddBookForm } from './addBookRules';
 import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
 import type { VSelect } from 'vuetify/components';
@@ -595,5 +595,142 @@ describe('AddBookPage photo lookup', () => {
 
     expect(page.text()).not.toContain('the lookup could not run');
     expect(titles()[0]).toContain('Newer');
+  });
+});
+
+describe('AddBookPage as a collection', () => {
+  const rows = [
+    { ...emptyRow(), title: 'Dune', authors: ['Frank Herbert'], firstPublished: '1965' },
+    { ...emptyRow(), title: 'Emma', authors: ['Jane Austen'] },
+  ];
+  const created = answer(201, { bookId: 7, wishlistMessage: null });
+
+  async function collectionPage(post: ReturnType<typeof vi.fn>, get = vi.fn()) {
+    return mountWithDraft(fakeClient(post, get), { isCollection: true, rows, author: '' });
+  }
+
+  async function flip(page: ReturnType<typeof mountPage>, on: boolean) {
+    await page.get('[data-test="collection"] input').setValue(on);
+    await flushPromises();
+  }
+
+  it('shows a row for each work, and no single-work or photo lookup fields', async () => {
+    const page = await collectionPage(vi.fn());
+
+    expect(page.findAll('[data-test="row-title"] input').map((input) => (input.element as HTMLInputElement).value)).toEqual([
+      'Dune',
+      'Emma',
+    ]);
+    expect(page.find('[data-test="author"]').exists()).toBe(false);
+    expect(page.find('[data-test="subtitle"]').exists()).toBe(false);
+    expect(page.find('[data-test="photo-lookup"]').exists()).toBe(false);
+    expect(page.find('[data-test="add-cover"]').exists()).toBe(true);
+  });
+
+  it('starts with one row, without a remove button, when the switch is turned on', async () => {
+    const page = mountPage(fakeClient(vi.fn()));
+    await flushPromises();
+    await flip(page, true);
+
+    expect(page.findAll('[data-test="collection-row"]')).toHaveLength(1);
+    expect(page.find('[data-test="remove-row"]').exists()).toBe(false);
+
+    await page.get('[data-test="add-row"]').trigger('click');
+    await page.get('[data-test="remove-row"]').trigger('click');
+
+    expect(page.findAll('[data-test="collection-row"]')).toHaveLength(1);
+
+    await flip(page, false);
+
+    expect(page.find('[data-test="photo-lookup"]').exists()).toBe(true);
+    expect(page.find('[data-test="author"]').exists()).toBe(true);
+  });
+
+  it('sends the collection with no single work', async () => {
+    const post = vi.fn().mockResolvedValue(created);
+    const page = await collectionPage(post);
+
+    await save(page, () => expect(post).toHaveBeenCalled());
+
+    const body = post.mock.calls[0]![1].body;
+    expect(body.work).toBeNull();
+    expect(body.collection).toMatchObject({
+      singleAuthor: false,
+      rows: [
+        { attachedWorkId: null, title: 'Dune', authors: ['Frank Herbert'], firstPublished: '1965' },
+        { title: 'Emma', authors: ['Jane Austen'] },
+      ],
+    });
+  });
+
+  it('sends the shared authors once the same-author switch is on', async () => {
+    const post = vi.fn().mockResolvedValue(created);
+    const page = await collectionPage(post);
+
+    await page.get('[data-test="single-author"] input').setValue(true);
+    await flushPromises();
+
+    expect(page.find('[data-test="row-authors"]').exists()).toBe(false);
+    expect(page.get('[data-test="shared-authors"]').text()).toContain('Frank Herbert');
+
+    await save(page, () => expect(post).toHaveBeenCalled());
+
+    expect(post.mock.calls[0]![1].body.collection).toMatchObject({
+      singleAuthor: true,
+      sharedAuthors: ['Frank Herbert', 'Jane Austen'],
+      rows: [{ authors: null }, { authors: null }],
+    });
+  });
+
+  it('keeps the switch and the rows in the draft', async () => {
+    const page = mountPage(fakeClient(vi.fn()));
+    await flushPromises();
+    await flip(page, true);
+    await page.get('[data-test="row-title"] input').setValue('Dune');
+    await page.get('[data-test="add-row"]').trigger('click');
+
+    await settle(async () => {
+      const draft = (await loadDraft<AddBookForm>(key))?.value;
+      expect(draft?.isCollection).toBe(true);
+      expect(draft?.rows.map((row) => row.title)).toEqual(['Dune', '']);
+    });
+
+    const again = mountPage(fakeClient(vi.fn()));
+    await settle(() => expect(again.find('[data-test="draft-restored"]').exists()).toBe(true));
+
+    expect(again.findAll('[data-test="collection-row"]')).toHaveLength(2);
+    expect((again.get('[data-test="row-title"] input').element as HTMLInputElement).value).toBe('Dune');
+  });
+
+  it('shows a server error on the row field it names', async () => {
+    const errors = { 'collection.rows[1].firstPublished': ['Could not read that date.'], body: ['Odd.'] };
+    const post = vi.fn().mockResolvedValue(answer(400, { errors }));
+    const page = await collectionPage(post);
+
+    await save(page, () => expect(page.findAll('[data-test="collection-row"]')[1]!.text()).toContain('Could not read that date.'));
+
+    expect(page.findAll('[data-test="collection-row"]')[0]!.text()).not.toContain('Could not read that date.');
+    expect(page.get('[data-test="general-error"]').text()).toBe('Odd.');
+  });
+
+  it('attaches an existing work found by the title and sends it by id', async () => {
+    const found = { id: 9, title: 'Dune', subtitle: null, authorName: 'Frank Herbert', firstPublishedYear: 1965, bookCount: 2 };
+    const get = vi.fn().mockResolvedValue(answer(200, [found]));
+    const post = vi.fn().mockResolvedValue(created);
+    const page = await collectionPage(post, get);
+
+    await page.get('[data-test="row-title"] input').setValue('Du');
+    await settle(() => expect(page.find('[data-test="row-suggestion"]').exists()).toBe(true));
+
+    expect(get).toHaveBeenCalledWith('/api/works/search', { params: { query: { q: 'Du' } } });
+
+    await page.get('[data-test="row-suggestion"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="attached"]').text()).toContain('Dune by Frank Herbert');
+
+    await save(page, () => expect(post).toHaveBeenCalled());
+
+    expect(post.mock.calls[0]![1].body.collection.rows[0]).toMatchObject({ attachedWorkId: 9, title: null, authors: null });
   });
 });
