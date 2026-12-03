@@ -45,4 +45,14 @@ public class MainLayoutLandmarkTests : ComponentTestBase
 
         Assert.Equal("_top", link.GetAttribute("target"));
     }
+
+    [Fact]
+    public void Nav_linksToTheVueBookshopPage_withAFullPageLoad()
+    {
+        var cut = Render<MainLayout>(p => p.Add(l => l.Body, Body));
+
+        var link = cut.Find("header nav a[href='/app/bookshop']");
+
+        Assert.Equal("_top", link.GetAttribute("target"));
+    }
 }

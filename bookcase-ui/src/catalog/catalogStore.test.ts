@@ -6,6 +6,7 @@ import {
   catalogDatabaseName,
   findBookByIsbn,
   getCatalogMeta,
+  getSeriesGaps,
   refreshCatalog,
   type CatalogSnapshot,
 } from './catalogStore';
@@ -189,6 +190,17 @@ describe('catalogStore', () => {
 
     expect((await findBookByIsbn('080442957X'))?.seriesName).toBeUndefined();
     expect(await findBookByIsbn('9780000000002')).toBeUndefined();
+  });
+
+  it('finds the gaps in a started series from the saved catalogue', async () => {
+    await applySnapshot(
+      snapshot({ books: [{ ...book(1, 'Dune'), seriesId: 1, seriesOrder: 1 }, { ...book(2, 'Dune Messiah'), seriesId: 1, seriesOrder: 2 }, book(3, 'Emma')] }),
+      { delta: false },
+    );
+
+    expect(await getSeriesGaps()).toEqual([
+      { seriesId: 1, seriesName: 'Dune', seriesType: 'Series', expectedCount: 6, ownedCount: 2, missingOrders: [3, 4, 5, 6] },
+    ]);
   });
 
   it('leaves the store untouched when the server answers with an error', async () => {

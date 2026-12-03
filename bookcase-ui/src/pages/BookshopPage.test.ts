@@ -12,6 +12,7 @@ vi.mock('../catalog/catalogStore', () => ({
   searchAuthors: vi.fn(),
   findBooksByAuthor: vi.fn(),
   searchBooksByTitle: vi.fn(),
+  getSeriesGaps: vi.fn(),
 }));
 
 vi.mock('../scan/IsbnScanDialog.vue', () => ({
@@ -251,6 +252,48 @@ describe('BookshopPage', () => {
       await searchFor(page, 'title', 'zzz');
 
       expect(page.get('[data-test="no-matches"]').text()).toBe('Nothing in your collection matches.');
+    });
+  });
+
+  describe('series gaps', () => {
+    const dune = { seriesId: 1, seriesName: 'Dune', seriesType: 'Series', expectedCount: 6, ownedCount: 4, missingOrders: [2, 6] };
+
+    async function openGaps(page: Awaited<ReturnType<typeof mountPage>>) {
+      await page.get('[data-test="mode-gaps"]').trigger('click');
+      await flushPromises();
+    }
+
+    it('lists each series with how many are owned and the missing numbers', async () => {
+      vi.mocked(catalogStore.getSeriesGaps).mockResolvedValue([dune]);
+      const page = await mountPage();
+
+      await openGaps(page);
+
+      const row = page.get('[data-test="gap-series"]');
+      expect(row.text()).toContain('Dune');
+      expect(row.text()).toContain('4 of 6 owned');
+      expect(page.findAll('[data-test="gap-missing"]').map((pill) => pill.text())).toEqual(['#2', '#6']);
+      expect(page.find('[data-test="no-matches"]').exists()).toBe(false);
+      expect(page.find('[data-test="book-hits"]').exists()).toBe(false);
+    });
+
+    it('says when there are no gaps', async () => {
+      vi.mocked(catalogStore.getSeriesGaps).mockResolvedValue([]);
+      const page = await mountPage();
+
+      await openGaps(page);
+
+      expect(page.get('[data-test="no-gaps"]').text()).toBe('No gaps in series with a known length.');
+    });
+
+    it('shows a problem when the gaps cannot be read', async () => {
+      vi.mocked(catalogStore.getSeriesGaps).mockRejectedValue(new Error('disk full'));
+      const page = await mountPage();
+
+      await openGaps(page);
+
+      expect(page.get('[data-test="search-problem"]').text()).toContain('disk full');
+      expect(page.find('[data-test="no-gaps"]').exists()).toBe(false);
     });
   });
 
