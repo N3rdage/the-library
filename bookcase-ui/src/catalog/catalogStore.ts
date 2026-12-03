@@ -2,6 +2,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { booksByAuthor, matchAuthors, matchTitles } from './catalogSearch';
+import { findSeriesGaps, type SeriesGap } from './seriesGaps';
 
 // The offline catalogue for the bookshop. Its own database: the Blazor
 // /bookshop page owns `booktracker-catalog`, and the two must not share it.
@@ -123,6 +124,12 @@ export async function findBooksByAuthor(canonicalId: number): Promise<BookSnapsh
 
 export async function searchBooksByTitle(query: string): Promise<BookSnapshot[]> {
   return withCatalog(async (db) => matchTitles((await db.getAll('books')) as BookSnapshot[], query));
+}
+
+export async function getSeriesGaps(): Promise<SeriesGap[]> {
+  return withCatalog(async (db) =>
+    findSeriesGaps((await db.getAll('series')) as SeriesSnapshot[], (await db.getAll('books')) as BookSnapshot[]),
+  );
 }
 
 export interface IsbnMatch {

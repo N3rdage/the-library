@@ -3,12 +3,14 @@ import { computed, onMounted, ref, watch } from 'vue';
 import {
   findBookByIsbn,
   findBooksByAuthor,
+  getSeriesGaps,
   searchAuthors,
   searchBooksByTitle,
   type AuthorSnapshot,
   type BookSnapshot,
   type IsbnMatch,
 } from '../catalog/catalogStore';
+import type { SeriesGap } from '../catalog/seriesGaps';
 import { authorLine, editionLine, isLookupIsbn, normaliseIsbnInput, seriesLine } from '../catalog/isbnLookup';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { useCatalogStore } from '../stores/catalog';
@@ -50,13 +52,14 @@ async function scanned(isbn: string) {
   await lookUp(isbn);
 }
 
-type Mode = 'isbn' | 'author' | 'title';
+type Mode = 'isbn' | 'author' | 'title' | 'gaps';
 
 const mode = ref<Mode>('isbn');
 const searchText = ref('');
 const authorHits = ref<AuthorSnapshot[]>([]);
 const pickedAuthor = ref<AuthorSnapshot | undefined>(undefined);
 const bookHits = ref<BookSnapshot[]>([]);
+const gaps = ref<SeriesGap[] | undefined>(undefined);
 const searchProblem = ref<string | undefined>(undefined);
 let searchRun = 0;
 
@@ -74,6 +77,9 @@ async function runSearch() {
     } else if (mode.value === 'title') {
       const found = await searchBooksByTitle(searchText.value);
       if (run === searchRun) bookHits.value = found;
+    } else if (mode.value === 'gaps') {
+      const found = await getSeriesGaps();
+      if (run === searchRun) gaps.value = found;
     }
   } catch (failure) {
     if (run === searchRun) searchProblem.value = `Search failed: ${failure instanceof Error ? failure.message : String(failure)}`;
@@ -95,8 +101,17 @@ async function pickAuthor(author: AuthorSnapshot) {
 watch([mode, searchText], () => {
   authorHits.value = [];
   bookHits.value = [];
+  gaps.value = undefined;
   void runSearch();
 });
+
+// A refresh changes the saved catalogue, so the gaps on screen are reloaded.
+watch(
+  () => catalog.meta,
+  () => {
+    if (mode.value === 'gaps') void runSearch();
+  },
+);
 
 onMounted(async () => {
   await catalog.loadCached();
@@ -176,6 +191,12 @@ onMounted(async () => {
           >
             Title
           </v-btn>
+          <v-btn
+            value="gaps"
+            data-test="mode-gaps"
+          >
+            Gaps
+          </v-btn>
         </v-btn-toggle>
         <template v-if="mode === 'isbn'">
           <v-text-field
@@ -207,7 +228,7 @@ onMounted(async () => {
           </div>
         </template>
         <v-text-field
-          v-else
+          v-else-if="mode !== 'gaps'"
           v-model="searchText"
           :label="mode === 'author' ? 'Author name' : 'Title'"
           data-test="search"
@@ -241,7 +262,7 @@ onMounted(async () => {
     </v-card>
 
     <v-card
-      v-if="mode !== 'isbn' && (bookHits.length || pickedAuthor)"
+      v-if="(mode === 'author' || mode === 'title') && (bookHits.length || pickedAuthor)"
       class="bookshop__card"
     >
       <v-card-title
@@ -261,12 +282,47 @@ onMounted(async () => {
     </v-card>
 
     <v-alert
-      v-else-if="mode !== 'isbn' && searchText.trim() && !authorHits.length && !searchProblem"
+      v-else-if="(mode === 'author' || mode === 'title') && searchText.trim() && !authorHits.length && !searchProblem"
       type="info"
       class="bookshop__note"
       data-test="no-matches"
     >
       Nothing in your collection matches.
+    </v-alert>
+
+    <v-card
+      v-if="mode === 'gaps' && gaps?.length"
+      class="bookshop__card"
+    >
+      <v-list data-test="gaps">
+        <v-list-item
+          v-for="gap in gaps"
+          :key="gap.seriesId"
+          :title="gap.seriesName"
+          :subtitle="`${gap.ownedCount} of ${gap.expectedCount} owned`"
+          data-test="gap-series"
+        >
+          <div class="bookshop__missing">
+            <v-chip
+              v-for="order in gap.missingOrders"
+              :key="order"
+              size="small"
+              data-test="gap-missing"
+            >
+              #{{ order }}
+            </v-chip>
+          </div>
+        </v-list-item>
+      </v-list>
+    </v-card>
+
+    <v-alert
+      v-else-if="mode === 'gaps' && gaps && !searchProblem"
+      type="info"
+      class="bookshop__note"
+      data-test="no-gaps"
+    >
+      No gaps in series with a known length.
     </v-alert>
 
     <v-alert
@@ -350,6 +406,13 @@ onMounted(async () => {
 .bookshop__actions {
   display: flex;
   gap: var(--bc-space-8);
+}
+
+.bookshop__missing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-8);
+  margin-top: var(--bc-space-8);
 }
 
 .bookshop__modes {
