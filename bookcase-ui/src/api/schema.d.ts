@@ -158,6 +158,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{bookId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadBookCover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/editions/{editionId}/copies": {
         parameters: {
             query?: never;
@@ -168,6 +184,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AddCopyToEdition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSeriesOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/works/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SearchWorks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genres/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetGenreOptions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -501,6 +565,14 @@ export interface components {
             datePrintedPrecision: components["schemas"]["DatePrecision"];
             format: components["schemas"]["BookFormat"];
         };
+        GenrePickerOption: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            /** Format: int32 */
+            parentGenreId: null | number | string;
+            parentName: null | string;
+        };
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -581,6 +653,12 @@ export interface components {
             suggestedOrder?: null | number | string;
             suggestedOrderDisplay?: null | string;
         };
+        SeriesPickerOption: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            type: components["schemas"]["SeriesType"];
+        };
         SeriesRequest: {
             /** Format: int32 */
             seriesId: null | number | string;
@@ -588,7 +666,7 @@ export interface components {
             orderLabel: null | string;
         };
         /** @enum {unknown} */
-        SeriesType: "Series" | "Collection" | null;
+        SeriesType: "Series" | "Collection";
         SingleWorkRequest: {
             title: null | string;
             subtitle: null | string;
@@ -597,10 +675,24 @@ export interface components {
             contributors: null | components["schemas"]["ContributorInput"][];
             genreIds: null | (number | string)[];
             synopsis: null | string;
-            synopsisSource: null | components["schemas"]["SynopsisSource"];
+            synopsisSource: components["schemas"]["SynopsisSource"];
         };
         /** @enum {unknown} */
-        SynopsisSource: "None" | "OpenLibrary" | "GoogleBooks" | "Trove" | "Ai" | "Manual" | null;
+        SynopsisSource: "None" | "OpenLibrary" | "GoogleBooks" | "Trove" | "Ai" | "Manual";
+        UploadCoverResponse: {
+            coverUrl: string;
+        };
+        WorkSearchResult: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            authorName: string;
+            /** Format: int32 */
+            firstPublishedYear: null | number | string;
+            /** Format: int32 */
+            bookCount: number | string;
+        };
     };
     responses: never;
     parameters: never;
@@ -617,9 +709,9 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": null | components["schemas"]["CreateBookRequest"];
+                "application/json": components["schemas"]["CreateBookRequest"];
             };
         };
         responses: {
@@ -652,6 +744,70 @@ export interface operations {
             };
         };
     };
+    UploadBookCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    cover: components["schemas"]["IFormFileCollection"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadCoverResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     AddCopyToEdition: {
         parameters: {
             query?: never;
@@ -661,9 +817,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": null | components["schemas"]["AddCopyRequest"];
+                "application/json": components["schemas"]["AddCopyRequest"];
             };
         };
         responses: {
@@ -701,6 +857,77 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSeriesOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesPickerOption"][];
+                };
+            };
+        };
+    };
+    SearchWorks: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkSearchResult"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetGenreOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenrePickerOption"][];
                 };
             };
         };
