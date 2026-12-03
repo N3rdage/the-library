@@ -3,6 +3,8 @@ import { deleteDB } from 'idb';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AddBookPage from './AddBookPage.vue';
+import GenrePicker from './GenrePicker.vue';
+import SeriesPicker from './SeriesPicker.vue';
 import { emptyForm, type AddBookForm } from './addBookRules';
 import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
@@ -17,7 +19,7 @@ function storedCover(): Promise<Blob> {
 
 // IndexedDB answers on later timers than a microtask flush waits for.
 async function settle() {
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await new Promise((resolve) => setTimeout(resolve, 120));
   await flushPromises();
 }
 
@@ -28,8 +30,20 @@ function answer(status: number, body: unknown): Answer {
   return status < 400 ? { data: body, response } : { error: body, response };
 }
 
-function fakeClient(post: ReturnType<typeof vi.fn>, get = vi.fn()) {
-  return { POST: post, GET: get } as never;
+interface PickerLists {
+  series: unknown[];
+  genres: unknown[];
+}
+
+// The picker lists load on mount through the same GET; `lists` answers them and
+// `get` the lookups. A null `lists` is no signal at all.
+function fakeClient(post: ReturnType<typeof vi.fn>, get = vi.fn(), lists: PickerLists | null = { series: [], genres: [] }) {
+  const GET = (path: string, init?: unknown) => {
+    if (path !== '/api/series/options' && path !== '/api/genres/options') return get(path, init) as unknown;
+    if (!lists) return Promise.reject(new TypeError('offline'));
+    return Promise.resolve(answer(200, path === '/api/series/options' ? lists.series : lists.genres));
+  };
+  return { POST: post, GET } as never;
 }
 
 function mountPage(client: never) {
@@ -111,6 +125,40 @@ describe('AddBookPage', () => {
     expect(page.get('[data-test="notice"]').text()).toContain('Removed from the wishlist.');
     expect(await loadDraft(key)).toBeUndefined();
     expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
+  });
+
+  it('sends the chosen series, its order and the genres, and keeps them in the draft', async () => {
+    const lists = {
+      series: [{ id: 4, name: 'Dune Chronicles', type: 'Series' }],
+      genres: [{ id: 2, name: 'Space opera', parentGenreId: 1, parentName: 'Science fiction' }],
+    };
+    const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7, wishlistMessage: null }));
+    const page = await mountWithDraft(fakeClient(post, vi.fn(), lists));
+
+    const series = page.findComponent(SeriesPicker).findComponent({ name: 'VAutocomplete' });
+    series.vm.$emit('update:modelValue', { key: 'series-4', title: 'Dune Chronicles', seriesId: 4, name: 'Dune Chronicles' });
+    await settle();
+    await page.get('[data-test="series-order"] input').setValue('2');
+    page.findComponent(GenrePicker).findComponent({ name: 'VAutocomplete' }).vm.$emit('update:modelValue', [2]);
+    await settle();
+
+    expect((await loadDraft<AddBookForm>(key))?.value).toMatchObject({ seriesId: 4, seriesOrder: '2', genreIds: [2] });
+    await save(page);
+
+    expect(post.mock.calls[0]![1]).toMatchObject({
+      body: { series: { seriesId: 4, name: null, orderLabel: '2' }, work: { genreIds: [2] } },
+    });
+  });
+
+  it('still saves when the series and genre lists cannot be loaded', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7, wishlistMessage: null }));
+    const page = await mountWithDraft(fakeClient(post, vi.fn(), null));
+
+    expect(page.text()).toContain('The series list could not be loaded');
+    expect(page.text()).toContain('The genre list could not be loaded');
+    await save(page);
+
+    expect(post.mock.calls[0]![1]).toMatchObject({ body: { series: null, work: { genreIds: null } } });
   });
 
   it('uploads the kept cover photo after a successful save, then clears the photos', async () => {

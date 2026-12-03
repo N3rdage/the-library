@@ -35,4 +35,14 @@ public class MainLayoutLandmarkTests : ComponentTestBase
         Assert.Single(cut.FindAll("footer"));
         Assert.Equal("Main", cut.Find("header nav").GetAttribute("aria-label"));
     }
+
+    [Fact]
+    public void Nav_linksToTheVueAddPage_withAFullPageLoad()
+    {
+        var cut = Render<MainLayout>(p => p.Add(l => l.Body, Body));
+
+        var link = cut.Find("header nav a[href='/app/add']");
+
+        Assert.Equal("_top", link.GetAttribute("target"));
+    }
 }

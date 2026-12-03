@@ -41,6 +41,11 @@
                         <NavLink class="nav-link" href="books/add">Add book</NavLink>
                     </li>
                     <li class="nav-item">
+                        @* The Vue app is not a Blazor route. Blazor's link interception only skips an anchor whose
+                           target is not _self, so target="_top" (same window) forces a full page load. *@
+                        <a class="nav-link" href="/app/add" target="_top" data-enhance-nav="false">Add book (new)</a>
+                    </li>
+                    <li class="nav-item">
                         <NavLink class="nav-link" href="books/bulk-add">Bulk add</NavLink>
                     </li>
                     <li class="nav-item">
