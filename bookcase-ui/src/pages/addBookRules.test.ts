@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { emptyForm, normaliseIsbn, placeServerErrors, toRequest, validateForm, type AddBookForm } from './addBookRules';
+
+function valid(changes: Partial<AddBookForm> = {}): AddBookForm {
+  return { ...emptyForm(), title: 'Dune', author: 'Frank Herbert', ...changes };
+}
+
+describe('validateForm', () => {
+  it('accepts a title and an author', () => {
+    expect(validateForm(valid())).toEqual({});
+  });
+
+  it('requires a title and an author', () => {
+    const errors = validateForm(emptyForm());
+
+    expect(errors.title).toBeDefined();
+    expect(errors.author).toBeDefined();
+    expect(validateForm(valid({ title: '   ' })).title).toBeDefined();
+  });
+
+  it.each(['9780441172719', '0441172717', '978-0-441-17271-9', '044117271x'])('accepts the ISBN %s', (isbn) => {
+    expect(validateForm(valid({ isbn })).isbn).toBeUndefined();
+  });
+
+  it.each(['12345', '97804411727', 'abcdefghij', '9780441172719 1'])('refuses the ISBN %s', (isbn) => {
+    expect(validateForm(valid({ isbn })).isbn).toBeDefined();
+  });
+
+  it('keeps the rating between 0 and 5', () => {
+    expect(validateForm(valid({ rating: 0 })).rating).toBeUndefined();
+    expect(validateForm(valid({ rating: 5 })).rating).toBeUndefined();
+    expect(validateForm(valid({ rating: 6 })).rating).toBeDefined();
+    expect(validateForm(valid({ rating: -1 })).rating).toBeDefined();
+    expect(validateForm(valid({ rating: 2.5 })).rating).toBeDefined();
+  });
+
+  it('limits the text lengths the Add page limits', () => {
+    const errors = validateForm(
+      valid({ title: 'x'.repeat(301), subtitle: 'x'.repeat(301), publisher: 'x'.repeat(201), notes: 'x'.repeat(501) }),
+    );
+
+    expect(Object.keys(errors).sort()).toEqual(['notes', 'publisher', 'subtitle', 'title']);
+  });
+});
+
+describe('toRequest', () => {
+  it('maps the form to a single-work CreateBookRequest with synopsisSource None', () => {
+    const request = toRequest(
+      valid({ subtitle: ' Book one ', isbn: '978-0-441-17271-9', publisher: 'Ace', datePrinted: '1990', notes: '', rating: 4 }),
+    );
+
+    expect(request.title).toBe('Dune');
+    expect(request.rating).toBe(4);
+    expect(request.notes).toBeNull();
+    expect(request.collection).toBeNull();
+    expect(request.copyCondition).toBe('Good');
+    expect(request.work).toMatchObject({ subtitle: 'Book one', authors: ['Frank Herbert'], synopsis: null, synopsisSource: 'None' });
+    expect(request.edition).toMatchObject({ isbn: '9780441172719', format: 'TradePaperback', publisher: 'Ace', datePrinted: '1990' });
+  });
+
+  it('sends no ISBN when the field is blank', () => {
+    expect(toRequest(valid({ isbn: ' ' })).edition?.isbn).toBeNull();
+  });
+});
+
+describe('normaliseIsbn', () => {
+  it('drops hyphens and spaces', () => {
+    expect(normaliseIsbn('978 0-441 17271-9')).toBe('9780441172719');
+  });
+});
+
+describe('placeServerErrors', () => {
+  it('puts errors on their fields whatever the key case and the rest in general', () => {
+    const placed = placeServerErrors({
+      'edition.isbn': ['Bad ISBN.'],
+      'Edition.DatePrinted': ['Bad date.'],
+      'work.authors': ['No author.'],
+      body: ['Odd.'],
+    });
+
+    expect(placed.fields).toEqual({ isbn: 'Bad ISBN.', datePrinted: 'Bad date.', author: 'No author.' });
+    expect(placed.general).toEqual(['Odd.']);
+  });
+
+  it('copes with no errors map', () => {
+    expect(placeServerErrors(undefined)).toEqual({ fields: {}, general: [] });
+  });
+});

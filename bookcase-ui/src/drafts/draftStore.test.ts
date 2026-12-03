@@ -12,7 +12,16 @@ describe('draftStore', () => {
   it('loads what was saved', async () => {
     await saveDraft('add-book', { title: 'Dune', copies: 2 });
 
-    expect(await loadDraft<{ title: string; copies: number }>('add-book')).toEqual({ title: 'Dune', copies: 2 });
+    expect((await loadDraft<{ title: string; copies: number }>('add-book'))?.value).toEqual({ title: 'Dune', copies: 2 });
+  });
+
+  it('loads the time it was saved', async () => {
+    const before = Date.now();
+    await saveDraft('add-book', 'a');
+
+    const savedAt = Date.parse((await loadDraft('add-book'))?.savedAt ?? '');
+    expect(savedAt).toBeGreaterThanOrEqual(before);
+    expect(savedAt).toBeLessThanOrEqual(Date.now());
   });
 
   it('has nothing for a form that was never saved', async () => {
@@ -23,7 +32,7 @@ describe('draftStore', () => {
     await saveDraft('add-book', { title: 'Dune' });
     await saveDraft('add-book', { title: 'Emma' });
 
-    expect(await loadDraft('add-book')).toEqual({ title: 'Emma' });
+    expect((await loadDraft('add-book'))?.value).toEqual({ title: 'Emma' });
   });
 
   it('keeps drafts of different forms apart', async () => {
@@ -32,14 +41,14 @@ describe('draftStore', () => {
     await clearDraft('add-book');
 
     expect(await loadDraft('add-book')).toBeUndefined();
-    expect(await loadDraft('edit-book')).toBe('b');
+    expect((await loadDraft('edit-book'))?.value).toBe('b');
   });
 
   it('swallows a write that fails after the database opened', async () => {
     await saveDraft('add-book', 'kept');
 
     await expect(saveDraft('add-book', { notCloneable: () => 'x' })).resolves.toBeUndefined();
-    expect(await loadDraft('add-book')).toBe('kept');
+    expect((await loadDraft('add-book'))?.value).toBe('kept');
   });
 
   it('degrades to no drafts when IndexedDB cannot be opened', async () => {

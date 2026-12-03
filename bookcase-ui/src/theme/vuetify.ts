@@ -12,6 +12,9 @@ import {
   VContainer,
   VMain,
   VProgressCircular,
+  VSelect,
+  VTextarea,
+  VTextField,
 } from 'vuetify/components';
 import { palette } from './tokens';
 
@@ -54,6 +57,9 @@ export function createBookcaseVuetify() {
       VContainer,
       VMain,
       VProgressCircular,
+      VSelect,
+      VTextarea,
+      VTextField,
     },
     theme: {
       defaultTheme: 'bookcase',

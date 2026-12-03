@@ -1,9 +1,11 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router';
+import AddBookPage from './pages/AddBookPage.vue';
 import HomePage from './pages/HomePage.vue';
 import NotFoundPage from './pages/NotFoundPage.vue';
 
 export const routes = [
   { path: '/', name: 'home', component: HomePage },
+  { path: '/add', name: 'add', component: AddBookPage },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },
 ];
 
