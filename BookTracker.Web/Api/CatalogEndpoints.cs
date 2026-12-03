@@ -58,7 +58,8 @@ public static class CatalogEndpoints
             var snapshot = await dispatcher.Query(
                 new GetCatalogSnapshot(parsedSince, BuildInfo.ShortSha ?? "dev"), ct);
             return Results.Ok(snapshot);
-        });
+        })
+        .Produces<Documented.CatalogSnapshot>();
 
         return app;
     }
