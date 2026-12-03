@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { findBookByIsbn, type IsbnMatch } from '../catalog/catalogStore';
+import { computed, onMounted, ref, watch } from 'vue';
+import {
+  findBookByIsbn,
+  findBooksByAuthor,
+  searchAuthors,
+  searchBooksByTitle,
+  type AuthorSnapshot,
+  type BookSnapshot,
+  type IsbnMatch,
+} from '../catalog/catalogStore';
 import { authorLine, editionLine, isLookupIsbn, normaliseIsbnInput, seriesLine } from '../catalog/isbnLookup';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { useCatalogStore } from '../stores/catalog';
@@ -41,6 +49,54 @@ async function scanned(isbn: string) {
   typed.value = isbn;
   await lookUp(isbn);
 }
+
+type Mode = 'isbn' | 'author' | 'title';
+
+const mode = ref<Mode>('isbn');
+const searchText = ref('');
+const authorHits = ref<AuthorSnapshot[]>([]);
+const pickedAuthor = ref<AuthorSnapshot | undefined>(undefined);
+const bookHits = ref<BookSnapshot[]>([]);
+const searchProblem = ref<string | undefined>(undefined);
+let searchRun = 0;
+
+async function runSearch() {
+  const run = ++searchRun;
+  pickedAuthor.value = undefined;
+  searchProblem.value = undefined;
+  try {
+    if (mode.value === 'author') {
+      const found = await searchAuthors(searchText.value);
+      if (run === searchRun) {
+        authorHits.value = found;
+        bookHits.value = [];
+      }
+    } else if (mode.value === 'title') {
+      const found = await searchBooksByTitle(searchText.value);
+      if (run === searchRun) bookHits.value = found;
+    }
+  } catch (failure) {
+    if (run === searchRun) searchProblem.value = `Search failed: ${failure instanceof Error ? failure.message : String(failure)}`;
+  }
+}
+
+async function pickAuthor(author: AuthorSnapshot) {
+  const run = ++searchRun;
+  try {
+    const books = await findBooksByAuthor(Number(author.id));
+    if (run !== searchRun) return;
+    pickedAuthor.value = author;
+    bookHits.value = books;
+  } catch (failure) {
+    if (run === searchRun) searchProblem.value = `Search failed: ${failure instanceof Error ? failure.message : String(failure)}`;
+  }
+}
+
+watch([mode, searchText], () => {
+  authorHits.value = [];
+  bookHits.value = [];
+  void runSearch();
+});
 
 onMounted(async () => {
   await catalog.loadCached();
@@ -96,38 +152,125 @@ onMounted(async () => {
       class="bookshop__card"
     >
       <v-card-text>
+        <v-btn-toggle
+          v-model="mode"
+          mandatory
+          divided
+          class="bookshop__modes"
+        >
+          <v-btn
+            value="isbn"
+            data-test="mode-isbn"
+          >
+            ISBN
+          </v-btn>
+          <v-btn
+            value="author"
+            data-test="mode-author"
+          >
+            Author
+          </v-btn>
+          <v-btn
+            value="title"
+            data-test="mode-title"
+          >
+            Title
+          </v-btn>
+        </v-btn-toggle>
+        <template v-if="mode === 'isbn'">
+          <v-text-field
+            v-model="typed"
+            label="ISBN"
+            hint="10 or 13 digits"
+            inputmode="numeric"
+            data-test="isbn"
+            @keydown.enter="lookUp(typed)"
+          />
+          <div class="bookshop__actions">
+            <v-btn
+              color="primary"
+              aria-label="Scan an ISBN barcode"
+              data-test="scan"
+              @click="scanning = true"
+            >
+              Scan
+            </v-btn>
+            <v-btn
+              color="primary"
+              variant="outlined"
+              aria-label="Look up this ISBN in the saved catalogue"
+              data-test="look-up"
+              @click="lookUp(typed)"
+            >
+              Look up
+            </v-btn>
+          </div>
+        </template>
         <v-text-field
-          v-model="typed"
-          label="ISBN"
-          hint="10 or 13 digits"
-          inputmode="numeric"
-          data-test="isbn"
-          @keydown.enter="lookUp(typed)"
+          v-else
+          v-model="searchText"
+          :label="mode === 'author' ? 'Author name' : 'Title'"
+          data-test="search"
         />
-        <div class="bookshop__actions">
-          <v-btn
-            color="primary"
-            aria-label="Scan an ISBN barcode"
-            data-test="scan"
-            @click="scanning = true"
-          >
-            Scan
-          </v-btn>
-          <v-btn
-            color="primary"
-            variant="outlined"
-            aria-label="Look up this ISBN in the saved catalogue"
-            data-test="look-up"
-            @click="lookUp(typed)"
-          >
-            Look up
-          </v-btn>
-        </div>
       </v-card-text>
     </v-card>
 
     <v-alert
-      v-if="answer?.kind === 'problem'"
+      v-if="searchProblem"
+      type="warning"
+      class="bookshop__note"
+      data-test="search-problem"
+    >
+      {{ searchProblem }}
+    </v-alert>
+
+    <v-card
+      v-if="mode === 'author' && authorHits.length && !pickedAuthor"
+      class="bookshop__card"
+    >
+      <v-list data-test="author-hits">
+        <v-list-item
+          v-for="author in authorHits"
+          :key="author.id"
+          :title="author.name"
+          :subtitle="author.bookCount === 1 ? '1 book' : `${author.bookCount} books`"
+          data-test="author-hit"
+          @click="pickAuthor(author)"
+        />
+      </v-list>
+    </v-card>
+
+    <v-card
+      v-if="mode !== 'isbn' && (bookHits.length || pickedAuthor)"
+      class="bookshop__card"
+    >
+      <v-card-title
+        v-if="pickedAuthor"
+        data-test="picked-author"
+      >
+        {{ pickedAuthor.name }}
+      </v-card-title>
+      <v-list data-test="book-hits">
+        <v-list-item
+          v-for="book in bookHits"
+          :key="book.id"
+          :title="book.title || '(untitled)'"
+          :subtitle="authorLine(book)"
+        />
+      </v-list>
+    </v-card>
+
+    <v-alert
+      v-else-if="mode !== 'isbn' && searchText.trim() && !authorHits.length && !searchProblem"
+      type="info"
+      class="bookshop__note"
+      data-test="no-matches"
+    >
+      Nothing in your collection matches.
+    </v-alert>
+
+    <v-alert
+      v-if="mode === 'isbn' && answer?.kind === 'problem'"
       type="warning"
       class="bookshop__note"
       data-test="lookup-problem"
@@ -136,7 +279,7 @@ onMounted(async () => {
     </v-alert>
 
     <v-card
-      v-else-if="answer?.kind === 'missing'"
+      v-else-if="mode === 'isbn' && answer?.kind === 'missing'"
       class="bookshop__card"
       data-test="not-found"
     >
@@ -146,7 +289,7 @@ onMounted(async () => {
     </v-card>
 
     <v-card
-      v-else-if="answer?.kind === 'found'"
+      v-else-if="mode === 'isbn' && answer?.kind === 'found'"
       class="bookshop__card"
       data-test="found"
     >
@@ -207,6 +350,10 @@ onMounted(async () => {
 .bookshop__actions {
   display: flex;
   gap: var(--bc-space-8);
+}
+
+.bookshop__modes {
+  margin-bottom: var(--bc-space-16);
 }
 
 .bookshop__note,
