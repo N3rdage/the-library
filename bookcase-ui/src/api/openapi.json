@@ -93,17 +93,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/CreateBookRequest"
-                  }
-                ]
+                "$ref": "#/components/schemas/CreateBookRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "201": {
@@ -139,6 +133,96 @@
         }
       }
     },
+    "/api/books/{bookId}/cover": {
+      "post": {
+        "tags": [
+          "BookEndpoints"
+        ],
+        "operationId": "UploadBookCover",
+        "parameters": [
+          {
+            "name": "bookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "cover"
+                ],
+                "type": "object",
+                "properties": {
+                  "cover": {
+                    "$ref": "#/components/schemas/IFormFileCollection"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadCoverResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/editions/{editionId}/copies": {
       "post": {
         "tags": [
@@ -161,17 +245,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/AddCopyRequest"
-                  }
-                ]
+                "$ref": "#/components/schemas/AddCopyRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "201": {
@@ -210,6 +288,94 @@
               "application/problem\u002Bjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/series/options": {
+      "get": {
+        "tags": [
+          "PickerEndpoints"
+        ],
+        "operationId": "GetSeriesOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SeriesPickerOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/works/search": {
+      "get": {
+        "tags": [
+          "PickerEndpoints"
+        ],
+        "operationId": "SearchWorks",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkSearchResult"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/genres/options": {
+      "get": {
+        "tags": [
+          "PickerEndpoints"
+        ],
+        "operationId": "GetGenreOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GenrePickerOption"
+                  }
                 }
               }
             }
@@ -1277,6 +1443,43 @@
           }
         }
       },
+      "GenrePickerOption": {
+        "required": [
+          "id",
+          "name",
+          "parentGenreId",
+          "parentName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentGenreId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "parentName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -1711,6 +1914,30 @@
           }
         }
       },
+      "SeriesPickerOption": {
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SeriesType"
+          }
+        }
+      },
       "SeriesRequest": {
         "required": [
           "seriesId",
@@ -1745,8 +1972,7 @@
       "SeriesType": {
         "enum": [
           "Series",
-          "Collection",
-          null
+          "Collection"
         ]
       },
       "SingleWorkRequest": {
@@ -1819,14 +2045,7 @@
             ]
           },
           "synopsisSource": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/SynopsisSource"
-              }
-            ]
+            "$ref": "#/components/schemas/SynopsisSource"
           }
         }
       },
@@ -1837,9 +2056,69 @@
           "GoogleBooks",
           "Trove",
           "Ai",
-          "Manual",
-          null
+          "Manual"
         ]
+      },
+      "UploadCoverResponse": {
+        "required": [
+          "coverUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "coverUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "WorkSearchResult": {
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "authorName",
+          "firstPublishedYear",
+          "bookCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authorName": {
+            "type": "string"
+          },
+          "firstPublishedYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       }
     }
   },
@@ -1852,6 +2131,9 @@
     },
     {
       "name": "BookEndpoints"
+    },
+    {
+      "name": "PickerEndpoints"
     },
     {
       "name": "OnlineEndpoints"

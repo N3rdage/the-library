@@ -61,6 +61,23 @@ public class BookEndpointsTests
         return request;
     }
 
+    // A left-out synopsisSource is omitted rather than sent as null, which the
+    // non-nullable enum refuses.
+    private static Dictionary<string, object?> WorkBody(string? workTitle, string? synopsis, string? synopsisSource)
+    {
+        var work = new Dictionary<string, object?>
+        {
+            ["title"] = workTitle,
+            ["firstPublished"] = "1987",
+            ["authors"] = new[] { "Terry Pratchett" },
+            ["contributors"] = new[] { new { name = "Paul Kidby", role = "Illustrator" } },
+            ["genreIds"] = new[] { 4 },
+            ["synopsis"] = synopsis,
+        };
+        if (synopsisSource is not null) work["synopsisSource"] = synopsisSource;
+        return work;
+    }
+
     private static object SingleWorkBody(
         string? bookTitle = "Mort",
         string? workTitle = null,
@@ -75,16 +92,7 @@ public class BookEndpointsTests
             status = "Unread",
             rating = 3,
             notes = "n",
-            work = new
-            {
-                title = workTitle,
-                firstPublished = "1987",
-                authors = new[] { "Terry Pratchett" },
-                contributors = new[] { new { name = "Paul Kidby", role = "Illustrator" } },
-                genreIds = new[] { 4 },
-                synopsis,
-                synopsisSource,
-            },
+            work = WorkBody(workTitle, synopsis, synopsisSource),
             edition = new { isbn = "9780552131063", format = "MassMarketPaperback", datePrinted, publisher = "Corgi", coverUrl },
             copyCondition = "Good",
             series,
@@ -102,7 +110,7 @@ public class BookEndpointsTests
             series: new { seriesId = 7, name = (string?)null, orderLabel = "4" })));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal("/books/42", response.Headers.Location?.OriginalString);
+        Assert.Null(response.Headers.Location);
         Assert.Equal(42, (await ReadAsync(response)).GetProperty("bookId").GetInt32());
         var command = Assert.IsType<CreateBook>(_created);
         Assert.Equal(new NewBook("Mort", BookCategory.Fiction, BookStatus.Unread, 3, "n", null), command.Book);
@@ -138,6 +146,7 @@ public class BookEndpointsTests
     [Theory]
     [InlineData(null, "OpenLibrary", "None")]
     [InlineData("A tale.", null, "Manual")]
+    [InlineData("A tale.", "None", "Manual")]
     [InlineData("A tale.", "OpenLibrary", "OpenLibrary")]
     public async Task Synopsis_blankIsNone_otherwiseTheClientsSourceOrManual(string? synopsis, string? source, string expected)
     {
@@ -203,6 +212,7 @@ public class BookEndpointsTests
             work = new { authors = new[] { "A" } },
             collection = new { rows = Array.Empty<object>() },
             edition = new { format = "Hardcover" },
+            copyCondition = "Good",
         };
 
         var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
@@ -217,7 +227,7 @@ public class BookEndpointsTests
         await using var app = await StartAsync();
 
         var response = await app.GetTestClient().SendAsync(
-            Post("/api/books", new { title = "T", edition = new { format = "Hardcover" } }));
+            Post("/api/books", new { title = "T", edition = new { format = "Hardcover" }, copyCondition = "Good" }));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -256,6 +266,7 @@ public class BookEndpointsTests
             defaultCoverArtUrl = "ftp://example.com/c.jpg",
             work = new { authors = new[] { "A" } },
             edition = new { format = "Hardcover" },
+            copyCondition = "Good",
         };
 
         var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
@@ -368,6 +379,92 @@ public class BookEndpointsTests
             Post("/api/editions/5/copies", new { condition = "Fine" }));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AddCopy_hasNoLocationHeader()
+    {
+        _dispatcher.Send(Arg.Any<AddCopyToEdition>(), Arg.Any<CancellationToken>()).Returns(11);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/editions/5/copies", new { condition = "Fine" }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+    }
+
+    // Edition.AddCopy refuses a label over Copy.LabelMaxLength with a
+    // DomainRuleException, which the api group maps to 409.
+    [Fact]
+    public async Task AddCopy_withATooLongLabel_is409()
+    {
+        _dispatcher.Send(Arg.Any<AddCopyToEdition>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<int>(
+                new DomainRuleException($"The label must be at most {Copy.LabelMaxLength} characters.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/editions/5/copies", new { condition = "Fine", label = new string('x', Copy.LabelMaxLength + 1) }));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(
+            $"The label must be at most {Copy.LabelMaxLength} characters.",
+            (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task AddCopy_withoutACondition_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/editions/5/copies", new { label = "Signed" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddCopyToEdition>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Save_withoutAnEditionFormat_is400Problem()
+    {
+        await using var app = await StartAsync();
+        var body = new
+        {
+            title = "T",
+            work = new { authors = new[] { "A" } },
+            edition = new { isbn = "9780552131063" },
+            copyCondition = "Good",
+        };
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Save_withoutACopyCondition_is400Problem()
+    {
+        await using var app = await StartAsync();
+        var body = new
+        {
+            title = "T",
+            work = new { authors = new[] { "A" } },
+            edition = new { format = "Hardcover" },
+        };
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateBook>(), Arg.Any<CancellationToken>());
+    }
+
+    private static async Task AssertBadRequestProblemAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(400, (await ReadAsync(response)).GetProperty("status").GetInt32());
     }
 
     [Theory]
