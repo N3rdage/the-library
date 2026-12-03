@@ -533,10 +533,10 @@ export interface components {
             seriesId: null | number | string;
             /** Format: int32 */
             seriesOrder: null | number | string;
-            coverUrl: null | string;
-            editions: null | components["schemas"]["EditionSnapshot"][];
-            works: null | components["schemas"]["WorkSnapshot"][];
-            seriesOrderDisplay: null | string;
+            coverUrl?: null | string;
+            editions?: null | components["schemas"]["EditionSnapshot"][];
+            works?: null | components["schemas"]["WorkSnapshot"][];
+            seriesOrderDisplay?: null | string;
         };
         /** @enum {unknown} */
         BookStatus: "Unread" | "Reading" | "Read" | "Reference";
@@ -549,7 +549,7 @@ export interface components {
             series: components["schemas"]["SeriesSnapshot"][];
             /** Format: date-time */
             latestUpdatedAt: string;
-            deletedIds: null | (number | string)[];
+            deletedIds?: null | (number | string)[];
         };
         CollectionRequest: {
             rows: null | components["schemas"]["CollectionRowRequest"][];
@@ -600,7 +600,7 @@ export interface components {
             format: string;
             coverUrl: null | string;
             /** Format: int32 */
-            editionNumber: null | number | string;
+            editionNumber?: null | number | string;
         };
         ExistingBookMatch: {
             /** Format: int32 */
@@ -761,8 +761,11 @@ export interface components {
             id: number | string;
             title: string;
             primaryAuthor: string;
-            contributors: null | components["schemas"]["AuthorContribution"][];
-            /** Format: int32 */
+            contributors?: null | components["schemas"]["AuthorContribution"][];
+            /**
+             * Format: int32
+             * @default 0
+             */
             order: number | string;
         };
     };

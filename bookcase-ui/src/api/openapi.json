@@ -1161,11 +1161,7 @@
           "rating",
           "isbns",
           "seriesId",
-          "seriesOrder",
-          "coverUrl",
-          "editions",
-          "works",
-          "seriesOrderDisplay"
+          "seriesOrder"
         ],
         "type": "object",
         "properties": {
@@ -1271,8 +1267,7 @@
           "books",
           "authors",
           "series",
-          "latestUpdatedAt",
-          "deletedIds"
+          "latestUpdatedAt"
         ],
         "type": "object",
         "properties": {
@@ -1587,8 +1582,7 @@
           "id",
           "isbn",
           "format",
-          "coverUrl",
-          "editionNumber"
+          "coverUrl"
         ],
         "type": "object",
         "properties": {
@@ -2427,9 +2421,7 @@
         "required": [
           "id",
           "title",
-          "primaryAuthor",
-          "contributors",
-          "order"
+          "primaryAuthor"
         ],
         "type": "object",
         "properties": {
@@ -2462,7 +2454,8 @@
               "integer",
               "string"
             ],
-            "format": "int32"
+            "format": "int32",
+            "default": 0
           }
         }
       }

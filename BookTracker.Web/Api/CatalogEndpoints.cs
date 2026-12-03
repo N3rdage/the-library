@@ -1,6 +1,7 @@
 using System.Globalization;
 using BookTracker.Application;
 using BookTracker.Application.Catalog;
+using BookTracker.Shared.Catalog;
 using BookTracker.Web.Services;
 
 namespace BookTracker.Web.Api;
@@ -59,7 +60,7 @@ public static class CatalogEndpoints
                 new GetCatalogSnapshot(parsedSince, BuildInfo.ShortSha ?? "dev"), ct);
             return Results.Ok(snapshot);
         })
-        .Produces<Documented.CatalogSnapshot>();
+        .Produces<CatalogSnapshot>();
 
         return app;
     }
