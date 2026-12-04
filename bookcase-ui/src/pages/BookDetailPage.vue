@@ -5,6 +5,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { mdiOpenInNew } from '../theme/icons';
 import BookEditDialog from './BookEditDialog.vue';
+import EditionEditDialog from './EditionEditDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
 
@@ -127,6 +128,9 @@ function onNotesInput(text: string | null) {
 }
 
 let notesInflight: Promise<boolean> | null = null;
+// Counts finished notes saves, so a reload that started before one does not
+// bring back the older notes it read.
+let notesSavesDone = 0;
 
 // Answers whether the notes are saved when it returns.
 async function saveNotes(): Promise<boolean> {
@@ -140,7 +144,10 @@ async function saveNotes(): Promise<boolean> {
   const ok = await notesInflight;
   notesInflight = null;
   notesSaving.value = false;
-  if (ok) savedNotes.value = sent;
+  if (ok) {
+    savedNotes.value = sent;
+    notesSavesDone++;
+  }
   // Text typed while the save was in flight gets its own save.
   if (ok && notesDirty.value) notesTimer = setTimeout(() => void saveNotes(), notesDebounceMs);
   return ok;
@@ -221,6 +228,9 @@ const router = useRouter();
 const editOpen = ref(false);
 const workEditId = ref<number | null>(null);
 const workEditOpen = ref(false);
+const editionEditId = ref<number | null>(null);
+const editionEditOpen = ref(false);
+const editionAddOpen = ref(false);
 const deleteOpen = ref(false);
 const deleting = ref(false);
 const deleteError = ref('');
@@ -246,10 +256,12 @@ async function deleteBook() {
   }
 }
 
-// A refresh after an edit keeps the page showing, and keeps notes typed since
-// the last save: the reload must not overwrite them.
+// A refresh after an edit keeps the page showing. Every load, the retry after a
+// failed one included, keeps notes typed since the last save, and keeps notes
+// saved while it was in flight: the server's older text must not replace them.
 async function load(refresh = false) {
   if (!refresh) state.value = { status: 'loading' };
+  const savesAtStart = notesSavesDone;
   try {
     const client = props.client ?? getApiClient();
     const { data, response } = await client.GET('/api/books/{bookId}', {
@@ -258,7 +270,7 @@ async function load(refresh = false) {
     if (data) {
       rating.value = Number(data.rating);
       status.value = data.status;
-      if (!(refresh && notesDirty.value)) {
+      if (!notesDirty.value && notesSavesDone === savesAtStart) {
         notes.value = data.notes ?? '';
         savedNotes.value = notes.value;
       }
@@ -609,6 +621,14 @@ onMounted(() => load());
                 class="text-body-2"
               >{{ ordinalEdition(Number(edition.editionNumber)) }}</span>
               <span class="text-body-2">{{ edition.isbn ?? 'no ISBN' }}</span>
+              <v-btn
+                size="small"
+                variant="text"
+                data-test="edit-edition"
+                @click="editionEditId = Number(edition.id); editionEditOpen = true"
+              >
+                Edit
+              </v-btn>
             </div>
             <div class="d-flex ga-3 mt-2">
               <v-img
@@ -738,6 +758,15 @@ onMounted(() => load());
               </template>
             </div>
           </div>
+          <v-btn
+            size="small"
+            variant="text"
+            class="mt-2"
+            data-test="add-edition"
+            @click="editionAddOpen = true"
+          >
+            Add edition
+          </v-btn>
         </v-card-text>
       </v-card>
 
@@ -781,6 +810,23 @@ onMounted(() => load());
         :key="workEditId"
         v-model="workEditOpen"
         :work-id="workEditId"
+        :client="client"
+        @saved="load(true)"
+      />
+
+      <EditionEditDialog
+        v-model="editionAddOpen"
+        :book-id="bookId()"
+        :client="client"
+        @saved="load(true)"
+      />
+
+      <EditionEditDialog
+        v-if="editionEditId !== null"
+        :key="editionEditId"
+        v-model="editionEditOpen"
+        :book-id="bookId()"
+        :edition-id="editionEditId"
         :client="client"
         @saved="load(true)"
       />

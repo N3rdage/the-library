@@ -1,0 +1,216 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import EditionEditDialog from './EditionEditDialog.vue';
+import { createBookcaseVuetify } from '../theme/vuetify';
+
+enableAutoUnmount(afterEach);
+
+function answer(status: number, body: unknown) {
+  const response = new Response(null, { status });
+  return status < 400 ? { data: body, response } : { error: body, response };
+}
+
+const form = {
+  id: 5,
+  bookId: 9,
+  isbn: '9780552131063',
+  format: 'Hardcover',
+  publisher: 'Corgi',
+  datePrinted: 'Oct 1987',
+  coverUrl: 'https://covers.example.com/mort.jpg',
+};
+
+const match = {
+  isbn: '9780552131063',
+  title: 'Mort',
+  subtitle: null,
+  author: 'Terry Pratchett',
+  publisher: 'Gollancz',
+  genreCandidates: [],
+  datePrinted: '1987-10-01',
+  datePrintedPrecision: 'Month',
+  coverUrl: 'https://covers.example.com/found.jpg',
+  source: 'Open Library',
+  format: 'MassMarketPaperback',
+};
+
+const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
+
+async function open(opts: {
+  editionId?: number;
+  lookup?: unknown;
+  post?: ReturnType<typeof vi.fn>;
+  put?: ReturnType<typeof vi.fn>;
+} = {}) {
+  const get = vi.fn((path: string) => Promise.resolve(
+    path === '/api/publishers/options' ? answer(200, [{ id: 1, name: 'Corgi' }, { id: 2, name: 'Gollancz' }])
+      : path === '/api/editions/{editionId}/edit-form' ? answer(200, form)
+        : (opts.lookup ?? answer(200, { existing: null, match, seriesSuggestion: null, matchedGenreIds: [] }))));
+  const post = opts.post ?? vi.fn().mockResolvedValue(answer(201, { editionId: 77 }));
+  const put = opts.put ?? vi.fn().mockResolvedValue(answer(204, undefined));
+  const page = mount(EditionEditDialog, {
+    props: { bookId: 9, editionId: opts.editionId, modelValue: true, client: { GET: get, POST: post, PUT: put } as never },
+    global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+  });
+  await flushPromises();
+  return { page, get, post, put };
+}
+
+const input = (page: ReturnType<typeof mount>, key: string) => page.get(`[data-test="${key}"] input`);
+const value = (page: ReturnType<typeof mount>, key: string) => (input(page, key).element as HTMLInputElement).value;
+
+describe('EditionEditDialog add', () => {
+  it('shows the lookup and the first copy condition, and does not load an edition', async () => {
+    const { page, get } = await open();
+
+    expect(page.text()).toContain('Add edition');
+    expect(page.find('[data-test="edition-lookup"]').exists()).toBe(true);
+    expect(page.find('[data-test="edition-condition"]').exists()).toBe(true);
+    expect(get).not.toHaveBeenCalledWith('/api/editions/{editionId}/edit-form', expect.anything());
+  });
+
+  it('keeps Look up disabled until there is an ISBN', async () => {
+    const { page, get } = await open();
+
+    expect(page.get('[data-test="edition-lookup"]').attributes('disabled')).toBeDefined();
+    await input(page, 'edition-isbn').setValue('9780552131063');
+    expect(page.get('[data-test="edition-lookup"]').attributes('disabled')).toBeUndefined();
+    expect(get).not.toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', expect.anything());
+  });
+
+  it('prefills only empty fields from the lookup and always takes the format', async () => {
+    const { page, get } = await open();
+    await input(page, 'edition-isbn').setValue('978-0-552-13106-3');
+    await input(page, 'edition-date').setValue('1990');
+
+    await page.get('[data-test="edition-lookup"]').trigger('click');
+    await flushPromises();
+
+    expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780552131063' } } });
+    expect(value(page, 'edition-date')).toBe('1990');
+    expect(value(page, 'edition-cover')).toBe('https://covers.example.com/found.jpg');
+    expect(page.get('[data-test="edition-publisher"]').text()).toContain('Gollancz');
+    expect(page.get('[data-test="edition-format"]').text()).toContain('Mass Market Paperback');
+    expect(page.get('[data-test="lookup-message"]').text()).toBe('Prefilled from Open Library. Edit anything before saving.');
+  });
+
+  it('says so when the lookup finds nothing', async () => {
+    const { page } = await open({ lookup: answer(200, { existing: null, match: null, seriesSuggestion: null, matchedGenreIds: [] }) });
+    await input(page, 'edition-isbn').setValue('9780552131063');
+
+    await page.get('[data-test="edition-lookup"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="lookup-message"]').text()).toBe('No match found for ISBN 9780552131063.');
+  });
+
+  it('posts the edition with its first copy and closes', async () => {
+    const { page, post } = await open();
+    await input(page, 'edition-isbn').setValue('9780552131063');
+    await input(page, 'edition-date').setValue('Oct 1987');
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/books/{bookId}/editions', {
+      params: { path: { bookId: 9 } },
+      body: {
+        isbn: '9780552131063',
+        format: 'TradePaperback',
+        publisher: null,
+        datePrinted: 'Oct 1987',
+        coverUrl: '',
+        firstCopyCondition: 'Good',
+      },
+    });
+    expect(page.emitted('saved')).toHaveLength(1);
+    expect(page.emitted('update:modelValue')).toEqual([[false]]);
+  });
+
+  it('keeps the dialog open and shows the server problem', async () => {
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { datePrinted: ['Could not read that date.'] } }));
+    const { page } = await open({ post });
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').text()).toContain('Could not read that date.');
+    expect(page.emitted('saved')).toBeUndefined();
+  });
+
+  it('refuses a cover URL the server would refuse, until it is fixed', async () => {
+    const { page, post } = await open();
+
+    await input(page, 'edition-cover').setValue('http://127.0.0.1/x.jpg');
+    await flushPromises();
+
+    expect(page.get('[data-test="edition-cover"]').text()).toContain('Use an https:// address');
+    expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeDefined();
+    expect(post).not.toHaveBeenCalled();
+
+    await input(page, 'edition-cover').setValue('https://covers.example.com/x.jpg');
+    await flushPromises();
+    expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeUndefined();
+  });
+});
+
+describe('EditionEditDialog edit', () => {
+  it('loads the edition and has no lookup or first copy field', async () => {
+    const { page, get } = await open({ editionId: 5 });
+
+    expect(get).toHaveBeenCalledWith('/api/editions/{editionId}/edit-form', { params: { path: { editionId: 5 } } });
+    expect(page.text()).toContain('Edit edition');
+    expect(value(page, 'edition-isbn')).toBe('9780552131063');
+    expect(value(page, 'edition-date')).toBe('Oct 1987');
+    expect(page.get('[data-test="edition-format"]').text()).toContain('Hardcover');
+    expect(page.get('[data-test="edition-publisher"]').text()).toContain('Corgi');
+    expect(page.find('[data-test="edition-lookup"]').exists()).toBe(false);
+    expect(page.find('[data-test="edition-condition"]').exists()).toBe(false);
+  });
+
+  it('puts the changes', async () => {
+    const { page, put } = await open({ editionId: 5 });
+    await input(page, 'edition-isbn').setValue('');
+    await input(page, 'edition-date').setValue('1988');
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(put).toHaveBeenCalledWith('/api/editions/{editionId}', {
+      params: { path: { editionId: 5 } },
+      body: {
+        isbn: null,
+        format: 'Hardcover',
+        publisher: 'Corgi',
+        datePrinted: '1988',
+        coverUrl: 'https://covers.example.com/mort.jpg',
+      },
+    });
+    expect(page.emitted('saved')).toHaveLength(1);
+  });
+
+  it('leaves a stored cover URL saveable while it is unchanged', async () => {
+    const stored = 'http://127.0.0.1:10000/devstoreaccount1/book-covers/5.jpg';
+    const get = vi.fn((path: string) => Promise.resolve(
+      path === '/api/editions/{editionId}/edit-form' ? answer(200, { ...form, coverUrl: stored }) : answer(200, [])));
+    const page = mount(EditionEditDialog, {
+      props: { bookId: 9, editionId: 5, modelValue: true, client: { GET: get } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+
+    expect(page.get('[data-test="edition-cover"]').text()).not.toContain('Use an https:// address');
+    expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('cannot save when the edition did not load', async () => {
+    const get = vi.fn((path: string) => Promise.resolve(
+      path === '/api/editions/{editionId}/edit-form' ? answer(404, {}) : answer(200, [])));
+    const page = mount(EditionEditDialog, {
+      props: { bookId: 9, editionId: 5, modelValue: true, client: { GET: get } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').text()).toBe('Edition not found.');
+    expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeDefined();
+  });
+});
