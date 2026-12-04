@@ -3,6 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
+vi.mock('../photos/resizeJpeg', () => ({ resizeToJpeg: vi.fn((file: Blob) => Promise.resolve(file)) }));
+
 enableAutoUnmount(afterEach);
 
 function answer(status: number, body: unknown) {
@@ -78,6 +80,63 @@ describe('BookDetailPage editions', () => {
 
     expect(put).toHaveBeenCalledWith('/api/editions/{editionId}', expect.objectContaining({ params: { path: { editionId: 5 } } }));
     expect(bookLoads(get)).toBe(before + 1);
+  });
+});
+
+describe('BookDetailPage edition cover photo', () => {
+  it('offers Upload photo on an edition without a cover and Replace photo on one with', async () => {
+    const { page, get } = mountPage();
+    await flushPromises();
+    expect(page.get('[data-test="edition-photo"]').text()).toBe('Upload photo');
+
+    get.mockImplementation((path: string) => Promise.resolve(path === '/api/books/{bookId}'
+      ? answer(200, { ...book, editions: [{ ...book.editions[0], coverUrl: 'https://covers.example/x.jpg' }] })
+      : answer(200, [])));
+    await page.get('[data-test="edit-edition"]').trigger('click');
+    await flushPromises();
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="edition-photo"]').text()).toBe('Replace photo');
+  });
+
+  it('opens the upload dialog for that edition and refreshes the book after an upload', async () => {
+    const { page, get, post } = mountPage();
+    await flushPromises();
+    await page.get('[data-test="edition-photo"]').trigger('click');
+    await flushPromises();
+    expect(page.get('[data-test="edition-cover-dialog"]').text()).toContain('Upload cover photo');
+
+    const field = page.get('[data-test="cover-file"]');
+    Object.defineProperty(field.element, 'files', { value: [new File(['jpeg'], 'cover.jpg')], configurable: true });
+    await field.trigger('change');
+    await flushPromises();
+    post.mockResolvedValue(answer(200, { coverUrl: 'https://covers.example/x.jpg' }));
+    const before = bookLoads(get);
+    await page.get('[data-test="cover-upload"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/editions/{editionId}/cover', expect.objectContaining({ params: { path: { editionId: 5 } } }));
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.find('[data-test="edition-cover-dialog"]').exists()).toBe(false);
+  });
+
+  it('tells the user when an edition was saved without its cover photo', async () => {
+    const { page, post } = mountPage();
+    await flushPromises();
+    await page.get('[data-test="add-edition"]').trigger('click');
+    await flushPromises();
+    const field = page.get('[data-test="edition-photo-file"]');
+    Object.defineProperty(field.element, 'files', { value: [new File(['jpeg'], 'cover.jpg')], configurable: true });
+    await field.trigger('change');
+    await flushPromises();
+    post.mockResolvedValueOnce(answer(201, { editionId: 77 }))
+      .mockResolvedValueOnce(answer(503, { detail: 'Cover storage is not configured.' }));
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="edit-error"]').text()).toContain('The edition was saved, but its cover photo was not uploaded (Cover storage is not configured).');
   });
 });
 

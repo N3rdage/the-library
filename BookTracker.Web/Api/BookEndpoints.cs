@@ -358,19 +358,8 @@ public static class BookEndpoints
         IDispatcher dispatcher,
         CancellationToken ct)
     {
-        if (!uploader.IsEnabled)
-            return Results.Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Cover storage is not available",
-                detail: "Cover storage is not configured.");
-
-        if (cover.Count != 1)
-            return ApiProblemDetails.Invalid("cover", "Send exactly one cover photo.");
-        var file = cover[0];
-        if (!string.Equals(file.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemDetails.Invalid("cover", "The cover photo must be a JPEG image.");
-        if (file.Length > LookupEndpoints.MaxPhotoBytes)
-            return ApiProblemDetails.Invalid("cover", $"The cover photo must be at most {LookupEndpoints.MaxPhotoBytes / (1024 * 1024)} MiB.");
+        var (file, problem) = CheckCoverPhoto(cover, uploader);
+        if (problem is not null) return problem;
 
         var detail = await dispatcher.Query(new GetBookDetail(bookId), ct);
         var editionId = detail?.Editions.FirstOrDefault()?.Id;
@@ -380,6 +369,39 @@ public static class BookEndpoints
                 title: "Not found",
                 detail: "That book was not found or has no edition to attach a cover to.");
 
+        var (url, failure) = await StoreCoverPhotoAsync(file!, uploader, id, ct);
+        if (failure is not null) return failure;
+
+        await dispatcher.Send(new SetEditionCover(id, url!, IsUserSupplied: true), ct);
+        await dispatcher.Send(new SetBookCover(bookId, url!), ct);
+        return Results.Ok(new UploadCoverResponse(url!));
+    }
+
+    // The checks both cover uploads make before anything is read: storage is
+    // configured and exactly one JPEG within the size cap was sent.
+    internal static (IFormFile? File, IResult? Problem) CheckCoverPhoto(IFormFileCollection cover, CoverPhotoUploader uploader)
+    {
+        if (!uploader.IsEnabled)
+            return (null, Results.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Cover storage is not available",
+                detail: "Cover storage is not configured."));
+
+        if (cover.Count != 1)
+            return (null, ApiProblemDetails.Invalid("cover", "Send exactly one cover photo."));
+        var file = cover[0];
+        if (!string.Equals(file.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+            return (null, ApiProblemDetails.Invalid("cover", "The cover photo must be a JPEG image."));
+        if (file.Length > LookupEndpoints.MaxPhotoBytes)
+            return (null, ApiProblemDetails.Invalid("cover", $"The cover photo must be at most {LookupEndpoints.MaxPhotoBytes / (1024 * 1024)} MiB."));
+        return (file, null);
+    }
+
+    // Reads the checked photo and uploads it for the edition; a refusal from the
+    // uploader is the 502.
+    internal static async Task<(string? Url, IResult? Problem)> StoreCoverPhotoAsync(
+        IFormFile file, CoverPhotoUploader uploader, int editionId, CancellationToken ct)
+    {
         byte[] bytes;
         await using (var stream = file.OpenReadStream())
         using (var buffer = new MemoryStream((int)file.Length))
@@ -388,16 +410,13 @@ public static class BookEndpoints
             bytes = buffer.ToArray();
         }
 
-        var upload = await uploader.UploadAsync(bytes, file.ContentType, id, ct);
-        if (!upload.Success)
-            return Results.Problem(
+        var upload = await uploader.UploadAsync(bytes, file.ContentType, editionId, ct);
+        return upload.Success
+            ? (upload.NewUrl, null)
+            : (null, Results.Problem(
                 statusCode: StatusCodes.Status502BadGateway,
                 title: "Cover upload failed",
-                detail: upload.ErrorMessage);
-
-        await dispatcher.Send(new SetEditionCover(id, upload.NewUrl!, IsUserSupplied: true), ct);
-        await dispatcher.Send(new SetBookCover(bookId, upload.NewUrl!), ct);
-        return Results.Ok(new UploadCoverResponse(upload.NewUrl!));
+                detail: upload.ErrorMessage));
     }
 
     internal static async Task<IResult> AddCopyAsync(

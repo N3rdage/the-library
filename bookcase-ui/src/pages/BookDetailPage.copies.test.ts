@@ -178,6 +178,18 @@ describe('BookDetailPage removing and restoring copies', () => {
     expect(page.get('[data-test="notice"]').text()).toBe('Copy restored');
   });
 
+  it('shows the server reason when a copy cannot be restored', async () => {
+    const { page, del } = mountPage([removedCopy]);
+    await flushPromises();
+    del.mockResolvedValue(answer(409, { detail: 'That copy is already back in the collection.' }));
+
+    await page.get('[data-test="restore-copy"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="edit-error"]').text()).toBe('That copy is already back in the collection.');
+    expect(page.find('[data-test="notice"]').exists()).toBe(false);
+  });
+
   it('edits a removed copy', async () => {
     const { page, get } = mountPage([removedCopy]);
     await flushPromises();
