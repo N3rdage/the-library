@@ -1,11 +1,15 @@
+using Microsoft.AspNetCore.RateLimiting;
+
 namespace BookTracker.Web.Api;
 
 // The one route group every /api endpoint is mapped on, so a new endpoint
 // cannot miss the cross-site guard. Browsers label each request with
-// Sec-Fetch-Site; a cross-site one is refused whatever the method. A write
-// must also carry X-Requested-With, which another site cannot add without a
-// CORS preflight (Bookcase grants none). Bookshelf sends neither browser
-// header and only reads, so it passes.
+// Sec-Fetch-Site; a cross-site one is refused whatever the method, and so is a
+// same-site one (a sibling origin) on a route under the shared online-lookup
+// rate limit, which it could otherwise use up. A write must also carry
+// X-Requested-With, which another site cannot add without a CORS preflight
+// (Bookcase grants none). Bookshelf sends neither browser header and only
+// reads, so it passes.
 public static class ApiGroup
 {
     public static RouteGroupBuilder CreateApiGroup(this IEndpointRouteBuilder app) =>
@@ -34,7 +38,7 @@ public static class ApiGroup
     {
         var request = context.HttpContext.Request;
 
-        if (IsCrossSite(request))
+        if (IsRefused(request, IsRateLimited(context.HttpContext)))
             return Refuse("Cross-site requests are not allowed.");
 
         var isSafeMethod = HttpMethods.IsGet(request.Method)
@@ -46,8 +50,20 @@ public static class ApiGroup
         return next(context);
     }
 
-    internal static bool IsCrossSite(HttpRequest request) =>
-        request.Headers["Sec-Fetch-Site"] == "cross-site";
+    // The rate limiter's partition only runs on rate-limited routes, so there
+    // a refused request is exactly a cross-site or same-site one.
+    internal static bool IsRefusedOnRateLimitedRoute(HttpRequest request) =>
+        IsRefused(request, rateLimited: true);
+
+    private static bool IsRefused(HttpRequest request, bool rateLimited)
+    {
+        var site = request.Headers["Sec-Fetch-Site"];
+        return site == "cross-site" || (rateLimited && site == "same-site");
+    }
+
+    private static bool IsRateLimited(HttpContext context) =>
+        context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName
+            == OnlineEndpoints.RateLimitPolicy;
 
     private static ValueTask<object?> Refuse(string title) =>
         ValueTask.FromResult<object?>(Results.Problem(statusCode: 403, title: title));
