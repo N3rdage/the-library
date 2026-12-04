@@ -62,16 +62,16 @@ public static class ProgramSetup
     /// One fixed window shared by every /api/online/* call and by the
     /// provider-calling /api/lookups routes (see OnlineEndpoints): beyond it
     /// the answer is 429, with no queueing.
-    /// A cross-site request takes no permit: the limiter runs before the
-    /// /api group's filter refuses it (ApiGroup), so counting it would let
-    /// another site use up the window.
+    /// A request the /api group's filter refuses on these routes (cross-site
+    /// or same-site, see ApiGroup) takes no permit: the limiter runs before
+    /// the filter, so counting it would let another site use up the window.
     /// </summary>
     internal static void ConfigureRateLimiter(RateLimiterOptions options)
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.AddPolicy(OnlineEndpoints.RateLimitPolicy, context =>
-            ApiGroup.IsCrossSite(context.Request)
-                ? RateLimitPartition.GetNoLimiter("cross-site")
+            ApiGroup.IsRefusedOnRateLimitedRoute(context.Request)
+                ? RateLimitPartition.GetNoLimiter("refused")
                 : RateLimitPartition.GetFixedWindowLimiter("online-lookups", _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = OnlineEndpoints.PermitLimit,

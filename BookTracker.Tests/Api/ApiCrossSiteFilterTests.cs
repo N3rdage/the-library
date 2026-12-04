@@ -31,7 +31,9 @@ public class ApiCrossSiteFilterTests
 
         var app = builder.Build();
         app.UseRateLimiter();
-        app.MapApi().MapPost("/throwaway", () => Results.Ok());
+        var api = app.MapApi();
+        api.MapPost("/throwaway", () => Results.Ok());
+        api.MapGet("/throwaway", () => Results.Ok());
         await app.StartAsync();
         return app;
     }
@@ -90,17 +92,42 @@ public class ApiCrossSiteFilterTests
     }
 
     [Theory]
-    [InlineData("same-origin")]
-    [InlineData("same-site")]
-    [InlineData("none")]
-    public async Task GetFromTheSameSiteOrTheAddressBar_reachesTheHandler(string site)
+    [InlineData("/api/online/isbn/123")]
+    [InlineData("/api/lookups/isbn/123")]
+    public async Task SameSiteGet_onARateLimitedRoute_isRefusedWith403(string path)
     {
         await using var app = await StartAsync();
 
         var response = await app.GetTestClient().SendAsync(
-            Request(HttpMethod.Get, "/api/online/isbn/123", "Sec-Fetch-Site", site));
+            Request(HttpMethod.Get, path, "Sec-Fetch-Site", "same-site"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/online/isbn/123", "same-origin")]
+    [InlineData("/api/online/isbn/123", "none")]
+    [InlineData("/api/lookups/isbn/123", "same-origin")]
+    [InlineData("/api/lookups/isbn/123", "none")]
+    public async Task GetFromTheSameOriginOrTheAddressBar_reachesTheHandler(string path, string site)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Request(HttpMethod.Get, path, "Sec-Fetch-Site", site));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SameSiteGet_onARouteWithoutTheRateLimit_reachesTheHandler()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Request(HttpMethod.Get, "/api/throwaway", "Sec-Fetch-Site", "same-site"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -113,8 +140,10 @@ public class ApiCrossSiteFilterTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact]
-    public async Task CrossSiteRequests_doNotUseUpTheOnlineLookupLimit()
+    [Theory]
+    [InlineData("cross-site")]
+    [InlineData("same-site")]
+    public async Task RefusedRequests_doNotUseUpTheOnlineLookupLimit(string site)
     {
         await using var app = await StartAsync();
         var client = app.GetTestClient();
@@ -122,7 +151,7 @@ public class ApiCrossSiteFilterTests
         for (var i = 0; i <= OnlineEndpoints.PermitLimit; i++)
         {
             var refused = await client.SendAsync(
-                Request(HttpMethod.Get, "/api/online/isbn/123", "Sec-Fetch-Site", "cross-site"));
+                Request(HttpMethod.Get, "/api/online/isbn/123", "Sec-Fetch-Site", site));
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         }
 
