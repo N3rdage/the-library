@@ -21,6 +21,22 @@ public static class BookEndpoints
             .WithName("GetBook")
             .Produces<BookDetail>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapGet("/books/{bookId:int}/edit-form", GetEditFormAsync)
+            .WithName("GetBookEditForm")
+            .Produces<BookEditFormResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPut("/books/{bookId:int}", UpdateBookAsync)
+            .Accepts<UpdateBookRequest>("application/json")
+            .WithName("UpdateBookDetails")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        app.MapDelete("/books/{bookId:int}", DeleteBookAsync)
+            .WithName("DeleteBook")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         app.MapPut("/books/{bookId:int}/rating", SetRatingAsync)
             .Accepts<SetRatingRequest>("application/json")
             .WithName("SetBookRating")
@@ -91,6 +107,76 @@ public static class BookEndpoints
                 detail: "That book was not found.")
             : Results.Ok(detail);
     }
+
+    // What the Edit details dialog prefills from. The series order comes as the
+    // text the save parses, and only when the book is in a series (a series
+    // delete leaves a stale order behind).
+    internal static async Task<IResult> GetEditFormAsync(int bookId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var form = await dispatcher.Query(new GetBookEditForm(bookId), ct);
+        return form is null
+            ? NotFound()
+            : Results.Ok(new BookEditFormResponse(
+                form.Id,
+                form.Title,
+                form.Category,
+                form.DefaultCoverArtUrl,
+                form.SeriesId,
+                form.SeriesId is null ? null : SeriesOrderParser.Format(form.SeriesOrder, form.SeriesOrderDisplay),
+                form.Synopsis));
+    }
+
+    // BookEditDialogViewModel.SaveAsync: the cover URL as stored stays saveable
+    // while unchanged, an edited one has to be acceptable; the order is parsed
+    // here and only kept when a series is chosen. A domain refusal (title,
+    // synopsis length) is the filter's 409.
+    internal static async Task<IResult> UpdateBookAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<UpdateBookRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (string.IsNullOrWhiteSpace(request.Title))
+            return ApiProblemDetails.Invalid("title", "Title is required.");
+        if (!Enum.IsDefined(request.Category))
+            return ApiProblemDetails.Invalid("category", "That is not a category.");
+
+        var stored = await dispatcher.Query(new GetBookEditForm(bookId), ct);
+        if (stored is null) return NotFound();
+        var unchanged = string.Equals(request.CoverUrl?.Trim(), stored.DefaultCoverArtUrl?.Trim(), StringComparison.Ordinal);
+        if (!unchanged && !CoverFetchPolicy.IsAcceptableCoverUrl(request.CoverUrl))
+            return ApiProblemDetails.Invalid("coverUrl", CoverUrlAttribute.Message);
+
+        int? order = null;
+        string? orderDisplay = null;
+        if (request.SeriesId.HasValue)
+            (order, orderDisplay) = SeriesOrderParser.Parse(request.SeriesOrder);
+
+        await dispatcher.Send(new UpdateBookDetails(
+            bookId,
+            request.Title,
+            request.Category,
+            string.IsNullOrWhiteSpace(request.CoverUrl) ? null : request.CoverUrl.Trim(),
+            request.SeriesId,
+            order,
+            orderDisplay,
+            request.Synopsis), ct);
+        return Results.NoContent();
+    }
+
+    // The domain refuses while a copy is lent out; that is the filter's 409 with
+    // the entity's message.
+    internal static async Task<IResult> DeleteBookAsync(int bookId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        await dispatcher.Send(new DeleteBook(bookId), ct);
+        return Results.NoContent();
+    }
+
+    private static IResult NotFound() => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        title: "Not found",
+        detail: "That book was not found.");
 
     // The Blazor page's RateBook, rejecting an out-of-range rating as a
     // validation problem rather than the domain rule's 409.
@@ -416,6 +502,25 @@ public sealed record CreateBookResponse(int BookId, string? WishlistMessage);
 public sealed record AddCopyRequest([property: JsonRequired] BookCondition Condition, DateTime? DateAcquired, string? Notes, string? Label);
 
 public sealed record AddCopyResponse(int CopyId);
+
+public sealed record BookEditFormResponse(
+    int Id,
+    string Title,
+    BookCategory Category,
+    string? CoverUrl,
+    int? SeriesId,
+    string? SeriesOrder,
+    string? Synopsis);
+
+/// <summary>The order is free text ("4.5", "1A"), parsed here. A null
+/// <see cref="SeriesId"/> clears the series.</summary>
+public sealed record UpdateBookRequest(
+    string? Title,
+    [property: JsonRequired] BookCategory Category,
+    string? CoverUrl,
+    int? SeriesId,
+    string? SeriesOrder,
+    string? Synopsis);
 
 public sealed record SetRatingRequest([property: JsonRequired] int Rating);
 

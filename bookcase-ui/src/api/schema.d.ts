@@ -152,6 +152,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetBook"];
+        put: operations["UpdateBookDetails"];
+        post?: never;
+        delete: operations["DeleteBook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{bookId}/edit-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBookEditForm"];
         put?: never;
         post?: never;
         delete?: never;
@@ -618,6 +634,17 @@ export interface components {
             series: null | components["schemas"]["SeriesInfo"];
             synopsis?: null | components["schemas"]["SynopsisDetail"];
         };
+        BookEditFormResponse: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            category: components["schemas"]["BookCategory"];
+            coverUrl: null | string;
+            /** Format: int32 */
+            seriesId: null | number | string;
+            seriesOrder: null | string;
+            synopsis: null | string;
+        };
         /** @enum {unknown} */
         BookFormat: "Hardcover" | "TradePaperback" | "MassMarketPaperback" | "LargePrint";
         BookLookupResult: {
@@ -968,6 +995,15 @@ export interface components {
             id: number | string;
             name: string;
         };
+        UpdateBookRequest: {
+            title: null | string;
+            category: components["schemas"]["BookCategory"];
+            coverUrl: null | string;
+            /** Format: int32 */
+            seriesId: null | number | string;
+            seriesOrder: null | string;
+            synopsis: null | string;
+        };
         UploadCoverResponse: {
             coverUrl: string;
         };
@@ -1033,6 +1069,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateBookDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBookRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetBookEditForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookEditFormResponse"];
                 };
             };
             /** @description Not Found */

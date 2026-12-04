@@ -776,7 +776,179 @@ public class BookEndpointsTests
         Assert.Equal("discworld", body[0].GetString());
     }
 
+    private static readonly BookEditForm StoredForm =
+        new(9, "Mort", BookCategory.Fiction, "https://covers.example/mort.jpg", 4, 4, null, "Words.");
+
+    [Fact]
+    public async Task EditForm_returnsTheFormWithTheOrderAsText()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns(StoredForm with { SeriesOrder = 4, SeriesOrderDisplay = "4A" });
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/books/9/edit-form");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal("Mort", body.GetProperty("title").GetString());
+        Assert.Equal(4, body.GetProperty("seriesId").GetInt32());
+        Assert.Equal("4A", body.GetProperty("seriesOrder").GetString());
+    }
+
+    [Fact]
+    public async Task EditForm_withoutASeries_hasNoOrder()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns(StoredForm with { SeriesId = null });
+        await using var app = await StartAsync();
+
+        var body = await ReadAsync(await app.GetTestClient().GetAsync("/api/books/9/edit-form"));
+
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("seriesOrder").ValueKind);
+    }
+
+    [Fact]
+    public async Task EditForm_onAMissingBook_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns((BookEditForm?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/books/9/edit-form");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private static object UpdateBody(string? title = "Mort II", string? coverUrl = "https://covers.example/mort.jpg", int? seriesId = 4, string? order = "4.5") =>
+        new { title, category = "NonFiction", coverUrl, seriesId, seriesOrder = order, synopsis = "New words." };
+
+    [Fact]
+    public async Task UpdateBook_dispatchesUpdateBookDetailsWithTheParsedOrder()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns(StoredForm);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9", UpdateBody()));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateBookDetails>(c => c.BookId == 9 && c.Title == "Mort II" && c.Category == BookCategory.NonFiction
+                && c.CoverUrl == "https://covers.example/mort.jpg" && c.SeriesId == 4
+                && c.SeriesOrder == 4 && c.SeriesOrderDisplay == "4.5" && c.Synopsis == "New words."),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateBook_withNoSeries_dropsTheOrder()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns(StoredForm);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9", UpdateBody(seriesId: null, order: "7")));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateBookDetails>(c => c.SeriesId == null && c.SeriesOrder == null && c.SeriesOrderDisplay == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateBook_keepsAnUnchangedStoredCoverUrlThatIsNotAcceptable()
+    {
+        const string stored = "http://127.0.0.1:10000/covers/a.jpg";
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns(StoredForm with { DefaultCoverArtUrl = stored });
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9", UpdateBody(coverUrl: stored)));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateBook_withAnEditedUnacceptableCoverUrl_is400()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns(StoredForm);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9", UpdateBody(coverUrl: "http://127.0.0.1/x.jpg")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await ReadAsync(response)).GetProperty("errors").TryGetProperty("coverUrl", out _));
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateBookDetails>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateBook_blankTitle_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9", UpdateBody(title: "  ")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateBookDetails>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateBook_onAMissingBook_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns((BookEditForm?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9", UpdateBody()));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateBook_domainRefusal_is409WithTheMessage()
+    {
+        _dispatcher.Query(Arg.Any<GetBookEditForm>(), Arg.Any<CancellationToken>()).Returns(StoredForm);
+        _dispatcher.Send(Arg.Any<UpdateBookDetails>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new DomainRuleException("Synopsis is too long.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9", UpdateBody()));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("Synopsis is too long.", (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task DeleteBook_dispatchesAndIs204()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/books/9"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(Arg.Is<DeleteBook>(c => c.BookId == 9), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeleteBook_whileACopyIsLent_is409WithTheMessage()
+    {
+        _dispatcher.Send(Arg.Any<DeleteBook>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new DomainRuleException("A copy is lent out.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/books/9"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("A copy is lent out.", (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task DeleteBook_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<DeleteBook>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Book 9 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/books/9"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Theory]
+    [InlineData("PUT", "/api/books/9")]
+    [InlineData("DELETE", "/api/books/9")]
     [InlineData("PUT", "/api/books/9/rating")]
     [InlineData("PUT", "/api/books/9/status")]
     [InlineData("PUT", "/api/books/9/notes")]
