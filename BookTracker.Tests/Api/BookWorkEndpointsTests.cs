@@ -341,4 +341,160 @@ public class BookWorkEndpointsTests
         await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         await _dispatcher.DidNotReceive().Send(Arg.Any<ReorderWorks>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task Batch_dispatchesNewAndExistingRowsInOrder()
+    {
+        BookExists();
+        _dispatcher.Send(Arg.Any<AttachWorksToBook>(), Arg.Any<CancellationToken>()).Returns(2);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/batch", new
+        {
+            rows = new object[]
+            {
+                new { title = "Eric", authors = new[] { "Terry Pratchett", " " }, firstPublished = "Oct 1990", genreIds = new[] { 2 } },
+                new { attachedWorkId = 9 },
+                new { title = " " },
+            },
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, (await ReadAsync(response)).GetProperty("added").GetInt32());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AttachWorksToBook>(c => c.BookId == 7
+                && c.Rows.Count == 2
+                && c.Rows[0].Title == "Eric"
+                && c.Rows[0].AttachedWorkId == null
+                && c.Rows[0].Authors.SequenceEqual(new[] { "Terry Pratchett" })
+                && c.Rows[0].FirstPublished == new DateOnly(1990, 10, 1)
+                && c.Rows[0].Precision == DatePrecision.Month
+                && c.Rows[0].GenreIds.SequenceEqual(new[] { 2 })
+                && c.Rows[1].AttachedWorkId == 9
+                && !c.SingleAuthor && !c.SingleGenre),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Batch_withSharedAuthorsAndGenres_passesThemAndNeedsNoRowCredit()
+    {
+        BookExists();
+        _dispatcher.Send(Arg.Any<AttachWorksToBook>(), Arg.Any<CancellationToken>()).Returns(2);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/batch", new
+        {
+            singleAuthor = true,
+            singleGenre = true,
+            sharedAuthors = new[] { "Terry Pratchett" },
+            sharedGenreIds = new[] { 3, 4 },
+            rows = new[] { new { title = "One" }, new { title = "Two" } },
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AttachWorksToBook>(c => c.SingleAuthor && c.SingleGenre
+                && c.SharedAuthors.SequenceEqual(new[] { "Terry Pratchett" })
+                && c.SharedGenreIds.SequenceEqual(new[] { 3, 4 })
+                && c.Rows.Count == 2),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Batch_whenEveryRowIsAlreadyOnTheBook_answersAddedZero()
+    {
+        BookExists();
+        _dispatcher.Send(Arg.Any<AttachWorksToBook>(), Arg.Any<CancellationToken>()).Returns(0);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/batch", new
+        {
+            rows = new[] { new { attachedWorkId = 3 } },
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, (await ReadAsync(response)).GetProperty("added").GetInt32());
+    }
+
+    [Fact]
+    public async Task Batch_withNoUsableRows_is400OnRows()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/batch", new
+        {
+            rows = new[] { new { title = " " } },
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty("rows").GetArrayLength());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AttachWorksToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Batch_withANewRowAndNoCredit_is400NamingTheRow()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/batch", new
+        {
+            rows = new object[]
+            {
+                new { title = "Fine", authors = new[] { "Someone" } },
+                new { title = "Orphan" },
+            },
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty("rows[1].authors").GetArrayLength());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AttachWorksToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Batch_withAnUnreadableDate_is400NamingTheRow()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/batch", new
+        {
+            rows = new object[]
+            {
+                new { title = "Fine", authors = new[] { "Someone" } },
+                new { title = "Odd", authors = new[] { "Someone" }, firstPublished = "last Tuesday" },
+            },
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty("rows[1].firstPublished").GetArrayLength());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AttachWorksToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Batch_whenTheBookIsGone_is404Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/batch", new
+        {
+            rows = new[] { new { attachedWorkId = 3 } },
+        }));
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AttachWorksToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Batch_withoutABody_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var request = Send(HttpMethod.Post, "/api/books/7/works/batch");
+        request.Content = JsonContent.Create<object?>(null);
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+    }
 }

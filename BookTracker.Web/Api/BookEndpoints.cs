@@ -87,6 +87,12 @@ public static class BookEndpoints
             .Produces<CreateWorkResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/books/{bookId:int}/works/batch", AttachWorksAsync)
+            .Accepts<AttachWorksRequest>("application/json")
+            .WithName("AttachWorksToBook")
+            .Produces<AttachWorksResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapGet("/tags/suggestions", GetTagSuggestionsAsync)
             .WithName("GetTagSuggestions")
             .Produces<IReadOnlyList<string>>();
@@ -382,6 +388,65 @@ public static class BookEndpoints
         return workId is int id
             ? TypedResults.Created((string?)null, new CreateWorkResponse(id))
             : NotFound();
+    }
+
+    // The compendium flow: rows attach in order, existing works by id and new ones
+    // from their fields. The command throws for no usable row and for a new row
+    // with no credit; both are checked here first so they answer 400 naming the
+    // row, and a row already on the book is skipped, so Added can be 0.
+    internal static async Task<IResult> AttachWorksAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<AttachWorksRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+
+        var sharedAuthors = (request.SharedAuthors ?? []).Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
+        var rows = new List<WorkRow>();
+        foreach (var (row, index) in (request.Rows ?? []).Select((r, i) => (r, i)))
+        {
+            var prefix = $"rows[{index}]";
+            if (row.AttachedWorkId is null && string.IsNullOrWhiteSpace(row.Title)) continue;
+
+            if (ApiProblemDetails.TooLong($"{prefix}.title", row.Title, Book.TitleMaxLength) is { } tooLong)
+                return tooLong;
+            var authors = (row.Authors ?? []).Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
+            var contributors = (row.Contributors ?? []).Where(c => !string.IsNullOrWhiteSpace(c.Name)).ToList();
+            if (contributors.Any(c => !Enum.IsDefined(c.Role)))
+                return ApiProblemDetails.Invalid($"{prefix}.contributors", "That is not a contributor role.");
+            if (contributors.Any(c => c.Role == AuthorRole.Author))
+                return ApiProblemDetails.Invalid($"{prefix}.contributors", "Authors go in the authors list, not the other contributors.");
+            var firstPublished = ParseDate(row.FirstPublished, $"{prefix}.firstPublished", out var dateProblem);
+            if (dateProblem is not null) return dateProblem;
+            if (row.AttachedWorkId is null
+                && (request.SingleAuthor ? sharedAuthors.Count : authors.Count) == 0
+                && contributors.Count == 0)
+                return ApiProblemDetails.Invalid($"{prefix}.authors", "Add an author or another contributor.");
+
+            rows.Add(new WorkRow(
+                row.AttachedWorkId,
+                row.Title,
+                row.Subtitle,
+                firstPublished.Date,
+                firstPublished.Precision,
+                authors,
+                contributors,
+                row.GenreIds ?? []));
+        }
+        if (rows.Count == 0)
+            return ApiProblemDetails.Invalid("rows", "Add at least one work: type a title for a new work, or pick an existing one.");
+
+        if (await dispatcher.Query(new GetBookDetail(bookId), ct) is null) return NotFound();
+
+        var added = await dispatcher.Send(new AttachWorksToBook(
+            bookId,
+            rows,
+            request.SingleAuthor,
+            request.SingleGenre,
+            sharedAuthors,
+            request.SharedGenreIds ?? []), ct);
+        return Results.Ok(new AttachWorksResponse(added));
     }
 
     // Existing tag names containing the text, as the page's tag box suggests them.
@@ -718,6 +783,18 @@ public sealed record CreateWorkRequest(
     IReadOnlyList<int>? GenreIds);
 
 public sealed record CreateWorkResponse(int WorkId);
+
+/// <summary>Rows of the "Add multiple works" dialog, in the Add page's row shape.
+/// With <see cref="SingleAuthor"/> or <see cref="SingleGenre"/> the shared list
+/// stands in for each new row's own.</summary>
+public sealed record AttachWorksRequest(
+    IReadOnlyList<CollectionRowRequest>? Rows,
+    bool SingleAuthor,
+    bool SingleGenre,
+    IReadOnlyList<string>? SharedAuthors,
+    IReadOnlyList<int>? SharedGenreIds);
+
+public sealed record AttachWorksResponse(int Added);
 
 public sealed record ReorderWorksRequest(IReadOnlyList<int>? WorkIds);
 

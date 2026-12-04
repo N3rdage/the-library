@@ -368,6 +368,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{bookId}/works/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttachWorksToBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags/suggestions": {
         parameters: {
             query?: never;
@@ -877,6 +893,17 @@ export interface components {
         };
         AttachWorkResponse: {
             title: string;
+        };
+        AttachWorksRequest: {
+            rows: null | components["schemas"]["CollectionRowRequest"][];
+            singleAuthor: boolean;
+            singleGenre: boolean;
+            sharedAuthors: null | string[];
+            sharedGenreIds: null | (number | string)[];
+        };
+        AttachWorksResponse: {
+            /** Format: int32 */
+            added: number | string;
         };
         AuthorContribution: {
             name: string;
@@ -2038,6 +2065,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateWorkResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AttachWorksToBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachWorksRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachWorksResponse"];
                 };
             };
             /** @description Bad Request */
