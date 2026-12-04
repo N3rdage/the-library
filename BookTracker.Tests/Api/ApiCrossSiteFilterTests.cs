@@ -160,6 +160,20 @@ public class ApiCrossSiteFilterTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    // The Easy Auth session token a bearer token can be exchanged for at
+    // /.auth/login/aad travels in X-ZUMO-AUTH, with no Authorization header.
+    [Fact]
+    public async Task WriteWithAnEasyAuthSessionTokenHeader_isRefusedWith403()
+    {
+        await using var app = await StartAsync();
+        var request = Request(HttpMethod.Post, "/api/throwaway", "X-Requested-With", "XMLHttpRequest");
+        request.Headers.TryAddWithoutValidation("X-ZUMO-AUTH", "session-token");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     // Bookshelf's calls, as ApiClient sends them: a GET with its bearer token
     // and no browser headers.
     [Theory]
