@@ -37,22 +37,10 @@ public class MainLayoutLandmarkTests : ComponentTestBase
     }
 
     [Fact]
-    public void Nav_linksToTheVueAddPage_withAFullPageLoad()
+    public void Nav_hasNoLinkIntoTheVueApp()
     {
         var cut = Render<MainLayout>(p => p.Add(l => l.Body, Body));
 
-        var link = cut.Find("header nav a[href='/app/add']");
-
-        Assert.Equal("_top", link.GetAttribute("target"));
-    }
-
-    [Fact]
-    public void Nav_linksToTheVueBookshopPage_withAFullPageLoad()
-    {
-        var cut = Render<MainLayout>(p => p.Add(l => l.Body, Body));
-
-        var link = cut.Find("header nav a[href='/app/bookshop']");
-
-        Assert.Equal("_top", link.GetAttribute("target"));
+        Assert.Empty(cut.FindAll("a[href^='/app/']"));
     }
 }
