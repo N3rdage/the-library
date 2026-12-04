@@ -14,11 +14,18 @@ const props = defineProps<{ id: string; client?: ApiClient }>();
 type LoadState = { status: 'loading' } | { status: 'ready'; book: BookDetail } | { status: 'not-found' } | { status: 'failed'; message: string };
 
 const state = ref<LoadState>({ status: 'loading' });
-const today = new Date().toISOString().slice(0, 10);
+// Today on the phone's own calendar, as yyyy-mm-dd, for the overdue check.
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
 // The server always sends a disposition; a copy without one is owned.
 function isOwned(copy: CopyDetail): boolean {
   return (copy.disposition ?? 'Owned') === 'Owned';
+}
+
+// Copies are numbered among the owned ones only, so a removed copy leaves no gap.
+function ownedNumber(copies: CopyDetail[], copy: CopyDetail): number {
+  return copies.filter(isOwned).indexOf(copy) + 1;
 }
 
 function singleSubtitle(book: BookDetail): string | null | undefined {
@@ -341,7 +348,7 @@ onMounted(load);
 
             <div class="mt-2">
               <template
-                v-for="(copy, copyIndex) in edition.copies"
+                v-for="copy in edition.copies"
                 :key="copy.id"
               >
                 <div
@@ -350,7 +357,7 @@ onMounted(load);
                   data-test="copy"
                 >
                   <div class="text-body-2">
-                    <strong>Copy {{ copyIndex + 1 }}</strong>
+                    <strong>Copy {{ ownedNumber(edition.copies, copy) }}</strong>
                     <v-chip
                       v-if="copy.label"
                       size="x-small"
