@@ -133,8 +133,8 @@ const appPages = [
 .home__page {
   display: block;
   padding: var(--bc-space-16);
-  border: 1px solid rgba(0, 0, 0, 0.2);
-  border-radius: 8px;
+  border: 1px solid var(--bc-color-faded-ink);
+  border-radius: var(--bc-radius);
   color: inherit;
   text-decoration: none;
 }
