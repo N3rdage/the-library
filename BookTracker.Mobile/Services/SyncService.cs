@@ -171,9 +171,11 @@ public sealed class SyncService : ISyncService
                     : $"delta · {bookChanges} updated, {deletes} removed";
             }
 
-            await RefreshMetaAsync();
+            // Cleared before RefreshMetaAsync raises StateChanged, so no
+            // listener sees fresh meta beside the old error.
             LastSyncError = null;
             LastSyncErrorAt = null;
+            await RefreshMetaAsync();
             return snapshot.Series is null
                 ? $"Synced ✓ ({statusSuffix}, server lacks /series field — redeploy Web)"
                 : $"Synced ✓ ({statusSuffix})";

@@ -32,6 +32,9 @@ public partial class StatusSheetPage : ContentPage
         base.OnAppearing();
         // async void — an unhandled throw (e.g. MSAL on RefreshSignInAsync) would
         // crash the app, so guard and render whatever state we have.
+        // Both messages can apply at once (a failed launch sync, then a failed
+        // status read), so they are joined rather than one replacing the other.
+        var messages = new List<string>();
         try
         {
             await _sync.RefreshSignInAsync();
@@ -39,10 +42,12 @@ public partial class StatusSheetPage : ContentPage
         }
         catch (Exception ex)
         {
-            StatusLabel.Text = $"Couldn't refresh status: {ex.GetType().Name}";
+            messages.Add($"Couldn't refresh status: {ex.GetType().Name}");
         }
         if (_sync.LastSyncError is { } syncError)
-            StatusLabel.Text = $"Last sync failed {SyncService.FormatAge(_sync.LastSyncErrorAt)}:\n{syncError}";
+            messages.Add($"Last sync failed {SyncService.FormatAge(_sync.LastSyncErrorAt)}:\n{syncError}");
+        if (messages.Count > 0)
+            StatusLabel.Text = string.Join("\n\n", messages);
         Render();
     }
 
