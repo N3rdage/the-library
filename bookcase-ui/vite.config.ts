@@ -39,8 +39,10 @@ export default defineConfig(({ mode }) => ({
             },
             manifest: {
               id: '/app/',
-              name: 'Bookcase',
-              short_name: 'Bookcase',
+              // The name differs from the Blazor app's "Bookcase" so the two
+              // installs can be told apart side by side on a home screen.
+              name: 'Bookcase (new)',
+              short_name: 'Bookcase new',
               description: 'Your library, on your phone and in the shop.',
               start_url: '/app/',
               scope: '/app/',
@@ -48,9 +50,12 @@ export default defineConfig(({ mode }) => ({
               background_color: '#FAF6EC',
               // Brand purple: the PWA's brand mark colour (docs/STYLE-GUIDE.md).
               theme_color: '#6750A4',
+              // The same icons as the Blazor manifest.
               icons: [
-                { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-                { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+                { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+                { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+                { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+                { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
               ],
             },
           }),

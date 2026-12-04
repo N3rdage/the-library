@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
+import { mdiOpenInNew } from '../theme/icons';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
 
 type BookDetail = components['schemas']['BookDetail'];
@@ -85,8 +86,10 @@ onMounted(load);
       <v-btn
         href="/books"
         variant="outlined"
+        :append-icon="mdiOpenInNew"
+        aria-label="Library (classic, leaves this app)"
       >
-        Back to library
+        Library (classic)
       </v-btn>
     </template>
 
@@ -447,8 +450,10 @@ onMounted(load);
       <v-btn
         href="/books"
         variant="text"
+        :append-icon="mdiOpenInNew"
+        aria-label="Library (classic, leaves this app)"
       >
-        Back to library
+        Library (classic)
       </v-btn>
     </template>
   </v-container>

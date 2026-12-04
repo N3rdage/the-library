@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { mdiOpenInNew } from './theme/icons';
 
 const links = [
   { label: 'Home', to: { name: 'home' } },
   { label: 'Add book', to: { name: 'add' } },
   { label: 'Bookshop', to: { name: 'bookshop' } },
-  { label: 'Back to Bookcase', href: '/' },
 ];
+
+// The one way out: a full-page link to the classic (Blazor) app.
+const classic = { label: 'Classic Bookcase', href: '/', ariaLabel: 'Classic Bookcase (leaves this app)' };
 
 const drawer = ref(false);
 const main = ref<{ $el: HTMLElement } | null>(null);
@@ -45,13 +48,22 @@ function skipToMain() {
           v-for="link in links"
           :key="link.label"
           :to="link.to"
-          :href="link.href"
           exact
           variant="text"
           class="app__link"
           data-test="nav-link"
         >
           {{ link.label }}
+        </v-btn>
+        <v-btn
+          :href="classic.href"
+          :append-icon="mdiOpenInNew"
+          :aria-label="classic.ariaLabel"
+          variant="text"
+          class="app__link"
+          data-test="classic-link"
+        >
+          {{ classic.label }}
         </v-btn>
       </nav>
       <v-app-bar-nav-icon
@@ -71,11 +83,17 @@ function skipToMain() {
           v-for="link in links"
           :key="link.label"
           :to="link.to"
-          :href="link.href"
           :title="link.label"
           exact
           data-test="drawer-link"
           @click="drawer = false"
+        />
+        <v-list-item
+          :href="classic.href"
+          :title="classic.label"
+          :append-icon="mdiOpenInNew"
+          :aria-label="classic.ariaLabel"
+          data-test="drawer-classic-link"
         />
       </v-list>
     </v-navigation-drawer>

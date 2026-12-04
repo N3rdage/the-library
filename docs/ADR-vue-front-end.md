@@ -72,7 +72,7 @@ Nothing about Bookshelf changes until Drew says so. A properly offline PWA could
 
 ## 7. Migration
 
-- Both front ends are served side by side. Blazor stays at `/`; Vue is under `/app/`. The Blazor menu links to each page that has moved.
+- Both front ends are served side by side. Blazor stays at `/`; Vue is under `/app/`. The Vue app stands as its own app at `/app/`: its own shell, navigation, and PWA install with its own name. The Blazor menu carries no link into it. A Vue page links out to the classic Blazor app, clearly marked, for anything not yet moved.
 - A Blazor page, its ViewModel and their bUnit tests are removed when Drew accepts its Vue page on staging, not when the Vue page merges.
 - **First (the spike):** the landing page and Add book.
 - **Then, phone-critical first:** Bookshop (scan and lookup), Book detail (editions, copies, lending), Library list and search, Wishlist, Series and gaps, Loans, Authors, Bulk add, AI assistant, then Duplicates, Tidy-up, Genres, Publishers, Shelf order, and last Help, Manual and Privacy.
