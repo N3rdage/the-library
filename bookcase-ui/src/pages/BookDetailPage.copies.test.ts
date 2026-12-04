@@ -190,6 +190,19 @@ describe('BookDetailPage removing and restoring copies', () => {
     expect(page.find('[data-test="notice"]').exists()).toBe(false);
   });
 
+  it('says the copy is gone when a restore finds no copy', async () => {
+    const { page, del } = mountPage([removedCopy]);
+    await flushPromises();
+    del.mockResolvedValue(answer(404, { title: 'Not found', status: 404, detail: 'Copy 6 not found.' }));
+
+    await page.get('[data-test="restore-copy"]').trigger('click');
+    await flushPromises();
+
+    const text = page.get('[data-test="edit-error"]').text();
+    expect(text).toBe('That copy no longer exists; the page has been reloaded.');
+    expect(text).not.toContain('Copy 6 not found');
+  });
+
   it('edits a removed copy', async () => {
     const { page, get } = mountPage([removedCopy]);
     await flushPromises();

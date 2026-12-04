@@ -357,6 +357,44 @@ describe('BookDetailPage', () => {
       expect(page.get('[data-test="edit-error"]').text()).toContain('Could not save the tag');
     });
 
+    describe('when the book is gone (404 with the real problem body)', () => {
+      const gone = () => vi.fn().mockResolvedValue(answer(404, { title: 'Not found', status: 404, detail: 'Book 9 not found.' }));
+      const expectBookGone = (page: Awaited<ReturnType<typeof loaded>>) => {
+        const text = page.get('[data-test="edit-error"]').text();
+        expect(text).toBe('That book no longer exists.');
+        expect(text).not.toContain('Book 9 not found');
+      };
+
+      it('says so for a rating', async () => {
+        const page = await loaded({ put: gone() });
+        comp(page, '[data-test="rating"]').vm.$emit('update:modelValue', 1);
+        await flushPromises();
+        expectBookGone(page);
+      });
+
+      it('says so for a status', async () => {
+        const page = await loaded({ put: gone() });
+        comp(page, '[data-test="status"]').vm.$emit('update:modelValue', 'Unread');
+        await flushPromises();
+        expectBookGone(page);
+      });
+
+      it('says so for notes', async () => {
+        const page = await loaded({ put: gone() });
+        await page.get('[data-test="notes-input"] textarea').setValue('x');
+        await page.get('[data-test="notes-input"] textarea').trigger('blur');
+        await flushPromises();
+        expectBookGone(page);
+      });
+
+      it('says so for a tag removal', async () => {
+        const page = await loaded({ del: gone() });
+        comp(page, '[data-test="tag"]').vm.$emit('click:close');
+        await flushPromises();
+        expectBookGone(page);
+      });
+    });
+
     it('asks for tag suggestions after a pause in typing and leaves out tags the book has', async () => {
       vi.useFakeTimers();
       const get = vi.fn().mockImplementation((path: string) =>
