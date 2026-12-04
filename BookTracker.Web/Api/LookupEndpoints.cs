@@ -1,5 +1,6 @@
 using BookTracker.Application;
 using BookTracker.Application.Books;
+using BookTracker.Application.Genres;
 using BookTracker.Data.Models;
 using BookTracker.Web.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -68,7 +69,7 @@ public static class LookupEndpoints
 
         var existing = await dispatcher.Query(new FindEditionByIsbn(clean), ct);
         if (existing is not null)
-            return Results.Ok(new IsbnLookupResponse(existing, null, null));
+            return Results.Ok(new IsbnLookupResponse(existing, null, null, []));
 
         var result = await lookup.LookupByIsbnAsync(clean, ct);
         if (result is null)
@@ -77,7 +78,11 @@ public static class LookupEndpoints
                 title: "Not found",
                 detail: $"No match found for ISBN {isbn}.");
 
-        return Results.Ok(new IsbnLookupResponse(null, result, await seriesMatch.FindMatchAsync(result)));
+        return Results.Ok(new IsbnLookupResponse(
+            null,
+            result,
+            await seriesMatch.FindMatchAsync(result),
+            await dispatcher.Query(new MatchGenres(result.GenreCandidates), ct)));
     }
 
     internal static async Task<IResult> SearchAsync(
@@ -108,6 +113,7 @@ public static class LookupEndpoints
     internal static async Task<IResult> ReadPhotoAsync(
         IFormFileCollection photos,
         [FromServices] BookPhotoMatcher matcher,
+        [FromServices] IDispatcher dispatcher,
         CancellationToken ct)
     {
         if (!matcher.IsAvailable)
@@ -140,6 +146,7 @@ public static class LookupEndpoints
                 detail: "Couldn't read a book from that photo. Try another one, or fill the form in by hand.");
 
         var candidates = match.Candidates;
+        var reading = PhotoReadingResponse.From(match.Reading);
         return Results.Ok(new PhotoLookupResponse(
             match.Existing,
             match.IsbnMatch,
@@ -147,7 +154,9 @@ public static class LookupEndpoints
             match.Hints,
             AsksYear: candidates.Count > 0 && match.Hints is { Year: null },
             AsksFormat: candidates.Count > 0,
-            PhotoReadingResponse.From(match.Reading)));
+            reading,
+            match.IsbnMatch is null ? [] : await dispatcher.Query(new MatchGenres(match.IsbnMatch.GenreCandidates), ct),
+            reading.GenreHint is null ? [] : await dispatcher.Query(new MatchGenres([reading.GenreHint]), ct)));
     }
 
     // The ranking is the server's alone, so the client sends the candidates
@@ -165,16 +174,22 @@ public static class LookupEndpoints
     }
 }
 
+/// <summary><see cref="MatchedGenreIds"/> are the genres the match's subjects fit,
+/// parents included; empty when the book is already owned or nothing fit.</summary>
 public sealed record IsbnLookupResponse(
     ExistingBookMatch? Existing,
     BookLookupResult? Match,
-    SeriesMatch? SeriesSuggestion);
+    SeriesMatch? SeriesSuggestion,
+    IReadOnlyList<int> MatchedGenreIds);
 
 /// <summary>
 /// What a photo found. At most one of <see cref="Existing"/> and
 /// <see cref="IsbnMatch"/> is set; otherwise <see cref="Candidates"/> are the
 /// title/author search results ranked by <see cref="Hints"/>, which the client
 /// sends back to <c>photo/rank</c> with the year and format it asked for.
+/// <see cref="IsbnMatchGenreIds"/> are the genres the ISBN match's subjects fit and
+/// <see cref="ReferenceGenreIds"/> the genres a reference work's hint fits, each with
+/// parents included.
 /// </summary>
 public sealed record PhotoLookupResponse(
     ExistingBookMatch? Existing,
@@ -183,7 +198,9 @@ public sealed record PhotoLookupResponse(
     BookCandidateHints? Hints,
     bool AsksYear,
     bool AsksFormat,
-    PhotoReadingResponse Reading);
+    PhotoReadingResponse Reading,
+    IReadOnlyList<int> IsbnMatchGenreIds,
+    IReadOnlyList<int> ReferenceGenreIds);
 
 /// <summary>What the model read from the photos, for filling the form on "None of these".
 /// Only fields it was confident of are set.</summary>

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BookTracker.Application;
 using BookTracker.Application.Books;
+using BookTracker.Application.Genres;
 using BookTracker.Data.Models;
 using BookTracker.Web;
 using BookTracker.Web.Api;
@@ -236,6 +237,34 @@ public class PhotoLookupEndpointsTests
         Assert.Equal(0, body.GetProperty("candidates").GetArrayLength());
         await _lookup.DidNotReceiveWithAnyArgs().LookupByIsbnAsync(default!, default);
         await _lookup.DidNotReceiveWithAnyArgs().SearchEditionCandidatesAsync(default, default, default, default);
+    }
+
+    [Fact]
+    public async Task IsbnProviderMatch_returnsTheGenresItsSubjectsFit()
+    {
+        await using var app = await StartAsync(reading: Reading(isbn: "9780575041851"));
+        _lookup.LookupByIsbnAsync("9780575041851", Arg.Any<CancellationToken>())
+            .Returns(Hit with { GenreCandidates = ["Fantasy fiction"] });
+        _dispatcher.Query(Arg.Is<MatchGenres>(q => q.Candidates.SequenceEqual(new[] { "Fantasy fiction" })), Arg.Any<CancellationToken>())
+            .Returns(new[] { 4, 1 });
+
+        var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
+
+        Assert.Equal([4, 1], body.GetProperty("isbnMatchGenreIds").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.Equal(0, body.GetProperty("referenceGenreIds").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task ReferenceWork_returnsTheGenresItsHintFits()
+    {
+        await using var app = await StartAsync(reading: Reading(reference: true, kind: "dictionary"));
+        _dispatcher.Query(Arg.Is<MatchGenres>(q => q.Candidates.SequenceEqual(new[] { "Dictionaries" })), Arg.Any<CancellationToken>())
+            .Returns(new[] { 9, 8 });
+
+        var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
+
+        Assert.Equal([9, 8], body.GetProperty("referenceGenreIds").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.Equal(0, body.GetProperty("isbnMatchGenreIds").GetArrayLength());
     }
 
     [Fact]

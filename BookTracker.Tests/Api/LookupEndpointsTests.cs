@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BookTracker.Application;
 using BookTracker.Application.Books;
+using BookTracker.Application.Genres;
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using BookTracker.Web;
@@ -102,6 +103,33 @@ public class LookupEndpointsTests
         Assert.Equal(JsonValueKind.Null, body.GetProperty("existing").ValueKind);
         Assert.Equal("The Colour of Magic", body.GetProperty("match").GetProperty("title").GetString());
         Assert.Equal("Discworld", body.GetProperty("seriesSuggestion").GetProperty("seriesName").GetString());
+    }
+
+    [Fact]
+    public async Task UnownedIsbn_returnsTheGenresTheSubjectsFit()
+    {
+        var withSubjects = Hit with { GenreCandidates = ["Fantasy fiction"] };
+        _lookup.LookupByIsbnAsync("9780552124751", Arg.Any<CancellationToken>()).Returns(withSubjects);
+        _dispatcher.Query(Arg.Is<MatchGenres>(q => q.Candidates.SequenceEqual(new[] { "Fantasy fiction" })), Arg.Any<CancellationToken>())
+            .Returns(new[] { 4, 1 });
+        await using var app = await StartAsync();
+
+        var body = await ReadAsync(await app.GetTestClient().GetAsync("/api/lookups/isbn/9780552124751"));
+
+        Assert.Equal([4, 1], body.GetProperty("matchedGenreIds").EnumerateArray().Select(i => i.GetInt32()));
+    }
+
+    [Fact]
+    public async Task OwnedIsbn_hasNoMatchedGenres()
+    {
+        var owned = new ExistingBookMatch(1, 2, "The Colour of Magic", "Terry Pratchett", 1,
+            null, null, null, null, null, DatePrecision.Day, BookFormat.MassMarketPaperback);
+        _dispatcher.Query(Arg.Any<FindEditionByIsbn>(), Arg.Any<CancellationToken>()).Returns(owned);
+        await using var app = await StartAsync();
+
+        var body = await ReadAsync(await app.GetTestClient().GetAsync("/api/lookups/isbn/9780552124751"));
+
+        Assert.Equal(0, body.GetProperty("matchedGenreIds").GetArrayLength());
     }
 
     [Fact]
