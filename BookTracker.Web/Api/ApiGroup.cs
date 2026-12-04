@@ -23,6 +23,7 @@ public static class ApiGroup
         api.MapLookupEndpoints();
         api.MapBookEndpoints();
         api.MapWorkEndpoints();
+        api.MapEditionEndpoints();
         api.MapPickerEndpoints();
         return api;
     }
