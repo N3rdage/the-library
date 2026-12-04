@@ -158,7 +158,7 @@ async function loadOptions() {
     const { data } = await api().GET('/api/publishers/options');
     if (data) publisherOptions.value = data.map((option) => option.name);
   } catch {
-    publisherOptions.value = [];
+    // Without the list the Publisher field still takes free text.
   }
 }
 
