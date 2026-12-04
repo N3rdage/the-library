@@ -151,6 +151,17 @@ describe('EditionEditDialog add', () => {
     await flushPromises();
     expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeUndefined();
   });
+
+  it('refuses a localhost cover URL', async () => {
+    const { page } = await open();
+
+    for (const url of ['https://localhost/x.jpg', 'https://covers.localhost/x.jpg']) {
+      await input(page, 'edition-cover').setValue(url);
+      await flushPromises();
+      expect(page.get('[data-test="edition-cover"]').text()).toContain('Use an https:// address');
+      expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeDefined();
+    }
+  });
 });
 
 describe('EditionEditDialog edit', () => {

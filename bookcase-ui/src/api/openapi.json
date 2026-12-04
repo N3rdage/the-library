@@ -1072,6 +1072,113 @@
         }
       }
     },
+    "/api/copies/{copyId}/edit-form": {
+      "get": {
+        "tags": [
+          "CopyEndpoints"
+        ],
+        "operationId": "GetCopyEditForm",
+        "parameters": [
+          {
+            "name": "copyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyEditFormResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/copies/{copyId}": {
+      "put": {
+        "tags": [
+          "CopyEndpoints"
+        ],
+        "operationId": "UpdateCopy",
+        "parameters": [
+          {
+            "name": "copyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCopyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/series/options": {
       "get": {
         "tags": [
@@ -2553,6 +2660,47 @@
         ],
         "default": "Owned"
       },
+      "CopyEditFormResponse": {
+        "required": [
+          "id",
+          "condition",
+          "dateAcquired",
+          "notes",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/BookCondition"
+          },
+          "dateAcquired": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CopyLoanDetail": {
         "required": [
           "loanId",
@@ -3823,6 +3971,39 @@
           }
         }
       },
+      "UpdateCopyRequest": {
+        "required": [
+          "condition",
+          "dateAcquired",
+          "notes",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/BookCondition"
+          },
+          "dateAcquired": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "UpdateEditionRequest": {
         "required": [
           "isbn",
@@ -4177,6 +4358,9 @@
     },
     {
       "name": "EditionEndpoints"
+    },
+    {
+      "name": "CopyEndpoints"
     },
     {
       "name": "PickerEndpoints"

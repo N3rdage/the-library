@@ -1257,6 +1257,86 @@ public class BookEndpointsTests
     }
 
     [Fact]
+    public async Task CopyEditForm_returnsTheFieldsWithTheDateAsADay()
+    {
+        _dispatcher.Query(Arg.Any<GetCopyForEdit>(), Arg.Any<CancellationToken>()).Returns(new CopyForEdit(
+            4, 5, BookCondition.Fine, new DateTime(2026, 3, 9), "Gift", Label: "Signed"));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/copies/4/edit-form");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal("Fine", body.GetProperty("condition").GetString());
+        Assert.Equal("2026-03-09", body.GetProperty("dateAcquired").GetString());
+        Assert.Equal("Gift", body.GetProperty("notes").GetString());
+        Assert.Equal("Signed", body.GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public async Task CopyEditForm_onAMissingCopy_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetCopyForEdit>(), Arg.Any<CancellationToken>()).Returns((CopyForEdit?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/copies/4/edit-form");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateCopy_dispatchesUpdateCopy()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/copies/4",
+            new { condition = "Fine", dateAcquired = "2026-03-09", notes = "Gift", label = "Signed" }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateCopy>(c => c.CopyId == 4 && c.Condition == BookCondition.Fine
+                && c.DateAcquired == new DateTime(2026, 3, 9) && c.Notes == "Gift" && c.Label == "Signed"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateCopy_onAMissingCopy_is404()
+    {
+        _dispatcher.Send(Arg.Any<UpdateCopy>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Copy 4 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/copies/4", new { condition = "Fine" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateCopy_withATooLongLabel_is409()
+    {
+        _dispatcher.Send(Arg.Any<UpdateCopy>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(
+                new DomainRuleException($"The label must be at most {Copy.LabelMaxLength} characters.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/copies/4",
+            new { condition = "Fine", label = new string('x', Copy.LabelMaxLength + 1) }));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateCopy_withoutACondition_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/copies/4", new { label = "Signed" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateCopy>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task UpdateWork_domainRefusal_is409WithItsMessage()
     {
         _dispatcher.Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>())
