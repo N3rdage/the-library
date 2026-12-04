@@ -384,6 +384,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/contents/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ParseBookContents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{bookId}/works/contents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddContentsToBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags/suggestions": {
         parameters: {
             query?: never;
@@ -861,6 +893,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddContentsRequest: {
+            defaultAuthor: null | string;
+            lines: null | components["schemas"]["ContentsLineBody"][];
+        };
+        AddContentsResponse: {
+            /** Format: int32 */
+            added: number | string;
+            /** Format: int32 */
+            skipped: number | string;
+        };
         AddCopyRequest: {
             condition: components["schemas"]["BookCondition"];
             /** Format: date-time */
@@ -1062,6 +1104,10 @@ export interface components {
             contributors: null | components["schemas"]["ContributorInput"][];
             genreIds: null | (number | string)[];
         };
+        ContentsLineBody: {
+            title: string;
+            author: null | string;
+        };
         ContributorInput: {
             name: string;
             role: components["schemas"]["AuthorRole"];
@@ -1234,6 +1280,12 @@ export interface components {
             datePrinted: null | string;
             publisher: null | string;
             coverUrl: null | string;
+        };
+        ParseContentsRequest: {
+            text: null | string;
+        };
+        ParseContentsResponse: {
+            lines: components["schemas"]["ContentsLineBody"][];
         };
         PhotoContributorResponse: {
             name: string;
@@ -2109,6 +2161,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachWorksResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ParseBookContents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParseContentsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParseContentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    AddContentsToBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddContentsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddContentsResponse"];
                 };
             };
             /** @description Bad Request */

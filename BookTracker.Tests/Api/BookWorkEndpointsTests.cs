@@ -487,6 +487,195 @@ public class BookWorkEndpointsTests
     }
 
     [Fact]
+    public async Task ParseContents_dropsMarkersAndPageNumbersAndSplitsTheAuthor()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/contents/parse", new
+        {
+            text = "1. Mort / Terry Pratchett\n- Eric ..... 45\n\nFahrenheit 451",
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var lines = (await ReadAsync(response)).GetProperty("lines");
+        Assert.Equal(3, lines.GetArrayLength());
+        Assert.Equal("Mort", lines[0].GetProperty("title").GetString());
+        Assert.Equal("Terry Pratchett", lines[0].GetProperty("author").GetString());
+        Assert.Equal("Eric", lines[1].GetProperty("title").GetString());
+        Assert.Equal(JsonValueKind.Null, lines[1].GetProperty("author").ValueKind);
+        Assert.Equal("Fahrenheit 451", lines[2].GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task ParseContents_withNoText_answersNoLines()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/contents/parse", new { }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, (await ReadAsync(response)).GetProperty("lines").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task ParseContents_withoutABody_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var request = Send(HttpMethod.Post, "/api/books/contents/parse");
+        request.Content = JsonContent.Create<object?>(null);
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Contents_dispatchesTheLinesAndAnswersAddedAndSkipped()
+    {
+        BookExists();
+        _dispatcher.Send(Arg.Any<AddContentsToBook>(), Arg.Any<CancellationToken>())
+            .Returns(new ContentsSaveResult(2, 1));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            defaultAuthor = " Terry Pratchett ",
+            lines = new object[]
+            {
+                new { title = " Eric ", author = (string?)null },
+                new { title = "Work 3" },
+                new { title = " " },
+                new { title = "Sourcery", author = "Someone Else" },
+            },
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal(2, body.GetProperty("added").GetInt32());
+        Assert.Equal(1, body.GetProperty("skipped").GetInt32());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddContentsToBook>(c => c.BookId == 7
+                && c.DefaultAuthor == "Terry Pratchett"
+                && c.Lines.Count == 3
+                && c.Lines[0].Title == "Eric" && c.Lines[0].Author == null
+                && c.Lines[2].Author == "Someone Else"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Contents_aLineAlreadyOnTheBookNeedsNoAuthor()
+    {
+        BookExists();
+        _dispatcher.Send(Arg.Any<AddContentsToBook>(), Arg.Any<CancellationToken>())
+            .Returns(new ContentsSaveResult(1, 1));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            lines = new object[] { new { title = "work 3" }, new { title = "Eric", author = "Someone" } },
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contents_whenTheBookIsGone_is404Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            defaultAuthor = "A",
+            lines = new[] { new { title = "Eric" } },
+        }));
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddContentsToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Contents_withoutABody_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var request = Send(HttpMethod.Post, "/api/books/7/works/contents");
+        request.Content = JsonContent.Create<object?>(null);
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Contents_withNoTitledLine_is400OnLines()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            defaultAuthor = "A",
+            lines = new[] { new { title = " " } },
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty("lines").GetArrayLength());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddContentsToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Contents_withATitleOrAuthorTooLong_is400NamingTheLine()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var longTitle = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            defaultAuthor = "A",
+            lines = new object[] { new { title = "Fine" }, new { title = new string('x', 301) } },
+        }));
+        var titleProblem = await AssertProblemAsync(longTitle, HttpStatusCode.BadRequest);
+        Assert.Equal(1, titleProblem.GetProperty("errors").GetProperty("lines[1].title").GetArrayLength());
+
+        var longAuthor = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            lines = new[] { new { title = "Fine", author = new string('x', 201) } },
+        }));
+        var authorProblem = await AssertProblemAsync(longAuthor, HttpStatusCode.BadRequest);
+        Assert.Equal(1, authorProblem.GetProperty("errors").GetProperty("lines[0].author").GetArrayLength());
+
+        var longDefault = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            defaultAuthor = new string('x', 201),
+            lines = new[] { new { title = "Fine" } },
+        }));
+        var defaultProblem = await AssertProblemAsync(longDefault, HttpStatusCode.BadRequest);
+        Assert.Equal(1, defaultProblem.GetProperty("errors").GetProperty("defaultAuthor").GetArrayLength());
+
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddContentsToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Contents_aNewLineWithNoAuthorAndNoDefault_is400NamingTheLine()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            lines = new object[]
+            {
+                new { title = "Fine", author = "Someone" },
+                new { title = " " },
+                new { title = "Orphan" },
+            },
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty("lines[2].author").GetArrayLength());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddContentsToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Batch_withoutABody_is400Problem()
     {
         await using var app = await StartAsync();
