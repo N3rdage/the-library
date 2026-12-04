@@ -1804,7 +1804,8 @@
         "required": [
           "existing",
           "match",
-          "seriesSuggestion"
+          "seriesSuggestion",
+          "matchedGenreIds"
         ],
         "type": "object",
         "properties": {
@@ -1837,6 +1838,17 @@
                 "$ref": "#/components/schemas/SeriesMatch"
               }
             ]
+          },
+          "matchedGenreIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         }
       },
@@ -1922,7 +1934,9 @@
           "hints",
           "asksYear",
           "asksFormat",
-          "reading"
+          "reading",
+          "isbnMatchGenreIds",
+          "referenceGenreIds"
         ],
         "type": "object",
         "properties": {
@@ -1970,6 +1984,28 @@
           },
           "reading": {
             "$ref": "#/components/schemas/PhotoReadingResponse"
+          },
+          "isbnMatchGenreIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "referenceGenreIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         }
       },

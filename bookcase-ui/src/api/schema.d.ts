@@ -646,6 +646,7 @@ export interface components {
             existing: null | components["schemas"]["ExistingBookMatch"];
             match: null | components["schemas"]["BookLookupResult"];
             seriesSuggestion: null | components["schemas"]["SeriesMatch"];
+            matchedGenreIds: (number | string)[];
         };
         /** @enum {unknown} */
         MatchReason: "AuthorMatch" | "TitleAndAuthorMatch" | "AuthorHasMultipleBooks" | "TitlePattern" | "ApiMatchExisting" | "ApiMatchNewSeries";
@@ -670,6 +671,8 @@ export interface components {
             asksYear: boolean;
             asksFormat: boolean;
             reading: components["schemas"]["PhotoReadingResponse"];
+            isbnMatchGenreIds: (number | string)[];
+            referenceGenreIds: (number | string)[];
         };
         PhotoReadingResponse: {
             title: null | string;

@@ -235,7 +235,7 @@ public class BulkAddViewModel(
         var allGenres = (await dispatcher.Query(new GetGenreOptions())).OrderBy(g => g.Id).ToList();
         foreach (var candidate in candidates)
         {
-            AddWithParent(genres, allGenres, allGenres.FirstOrDefault(g => MudGenrePickerViewModel.FuzzyGenreMatch(candidate, g.Name)), fromAi: false);
+            AddWithParent(genres, allGenres, allGenres.FirstOrDefault(g => GenreMatcher.FuzzyGenreMatch(candidate, g.Name)), fromAi: false);
         }
 
         // A matched child already places the book precisely; a bare top-level

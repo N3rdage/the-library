@@ -1,0 +1,74 @@
+using BookTracker.Application;
+using BookTracker.Application.Genres;
+using NSubstitute;
+
+namespace BookTracker.Tests.Application.Genres;
+
+[Trait("Category", TestCategories.Unit)]
+public class GenreMatcherTests
+{
+    private static readonly IReadOnlyList<GenrePickerOption> Genres =
+    [
+        new(1, "Fiction", null, null),
+        new(2, "Mystery", 1, "Fiction"),
+        new(3, "Romance", 1, "Fiction"),
+        new(4, "Romanticism", null, null),
+        new(5, "Reference", null, null),
+        new(6, "Dictionaries", 5, "Reference"),
+    ];
+
+    [Fact]
+    public void ExactName_matches()
+    {
+        Assert.Equal([5], GenreMatcher.MatchIds(["reference"], Genres));
+    }
+
+    [Fact]
+    public void WordBoundedPhrase_matches_andIncludesTheParentAfterIt()
+    {
+        Assert.Equal([2, 1], GenreMatcher.MatchIds(["Detective and mystery stories, English"], Genres));
+    }
+
+    [Fact]
+    public void Substring_isNotAMatch()
+    {
+        Assert.Equal([4], GenreMatcher.MatchIds(["Romanticism"], Genres));
+        Assert.Empty(GenreMatcher.MatchIds(["Mysteries"], Genres));
+    }
+
+    [Fact]
+    public void RepeatedMatchesAndSharedParents_appearOnce_inCandidateOrder()
+    {
+        var ids = GenreMatcher.MatchIds(["Romance novels", "Mystery", "Romance", "Fiction"], Genres);
+
+        Assert.Equal([3, 1, 2], ids);
+    }
+
+    [Fact]
+    public void NoCandidates_matchNothing()
+    {
+        Assert.Empty(GenreMatcher.MatchIds([], Genres));
+    }
+
+    [Fact]
+    public async Task Handler_matchesAgainstTheGenreOptions()
+    {
+        var dispatcher = Substitute.For<IDispatcher>();
+        dispatcher.Query(Arg.Any<GetGenreOptions>(), Arg.Any<CancellationToken>()).Returns(Genres);
+
+        var ids = await new MatchGenresHandler(dispatcher).HandleAsync(new MatchGenres(["Dictionaries of slang"]));
+
+        Assert.Equal([6, 5], ids);
+    }
+
+    [Fact]
+    public async Task Handler_withNoCandidates_skipsTheGenreQuery()
+    {
+        var dispatcher = Substitute.For<IDispatcher>();
+
+        var ids = await new MatchGenresHandler(dispatcher).HandleAsync(new MatchGenres([]));
+
+        Assert.Empty(ids);
+        await dispatcher.DidNotReceiveWithAnyArgs().Query<IReadOnlyList<GenrePickerOption>>(default!, default);
+    }
+}

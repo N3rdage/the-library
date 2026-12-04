@@ -6,7 +6,6 @@ import {
   formFromReading,
   rankCandidates,
   readPhotos,
-  referenceGenreId,
   restorePhotos,
   uploadCoverAfterSave,
   type PhotoLookup,
@@ -146,19 +145,6 @@ describe('formFromReading', () => {
       datePrinted: '1990',
       editionNumber: '2',
     });
-  });
-});
-
-describe('referenceGenreId', () => {
-  const genres = [
-    { id: 3, name: 'Fiction', parentGenreId: null, parentName: null },
-    { id: 9, name: 'Dictionary', parentGenreId: 1, parentName: 'Reference' },
-  ];
-
-  it('finds the hinted genre by name, ignoring case, and none when it is unknown or there is no hint', () => {
-    expect(referenceGenreId({ genreHint: 'dictionary' } as PhotoLookup['reading'], genres)).toBe(9);
-    expect(referenceGenreId({ genreHint: 'Atlas' } as PhotoLookup['reading'], genres)).toBeNull();
-    expect(referenceGenreId({ genreHint: null } as PhotoLookup['reading'], genres)).toBeNull();
   });
 });
 
