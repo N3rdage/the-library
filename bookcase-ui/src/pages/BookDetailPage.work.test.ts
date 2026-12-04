@@ -91,7 +91,7 @@ describe('BookDetailPage back to library', () => {
     await flushPromises();
     await page.get('[data-test="notes-input"] textarea').setValue('Unsaved');
 
-    await page.get('[data-test="back-to-library"]').trigger('click');
+    await page.get('[data-test="classic-library"]').trigger('click');
     await flushPromises();
 
     expect(put).toHaveBeenCalledWith('/api/books/{bookId}/notes', { params: { path: { bookId: 9 } }, body: { notes: 'Unsaved' } });
@@ -105,7 +105,7 @@ describe('BookDetailPage back to library', () => {
     await flushPromises();
     await page.get('[data-test="notes-input"] textarea').setValue('Unsaved');
 
-    await page.get('[data-test="back-to-library"]').trigger('click');
+    await page.get('[data-test="classic-library"]').trigger('click');
     await flushPromises();
 
     expect(location.href).toBe('');

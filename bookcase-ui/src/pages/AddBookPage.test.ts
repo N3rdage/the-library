@@ -95,7 +95,13 @@ beforeEach(() => {
   URL.revokeObjectURL = revokeObjectURL;
 });
 
+beforeEach(() => {
+  // Vitest runs with base '/'; the built app's base is '/app/' (vite.config.ts).
+  vi.stubEnv('BASE_URL', '/app/');
+});
+
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await deleteDB(draftDatabaseName);
 });
 
@@ -1195,7 +1201,8 @@ describe('AddBookPage chrome', () => {
     await page.get('[data-test="look-up"]').trigger('click');
     await settle(() => expect(page.find('[data-test="existing"]').exists()).toBe(true));
 
-    expect(page.get('[data-test="view-existing"]').attributes('href')).toBe('/books/7');
+    // The Vue Book detail page, inside this app.
+    expect(page.get('[data-test="view-existing"]').attributes('href')).toBe('/app/books/7');
   });
 
   it('links the saved book from the saved message, and drops the link when the next lookup starts', async () => {
@@ -1204,7 +1211,7 @@ describe('AddBookPage chrome', () => {
     const page = await mountWithDraft(fakeClient(post, get));
     await save(page, () => expect(page.find('[data-test="view-saved"]').exists()).toBe(true));
 
-    expect(page.get('[data-test="view-saved"]').attributes('href')).toBe('/books/42');
+    expect(page.get('[data-test="view-saved"]').attributes('href')).toBe('/app/books/42');
 
     await page.get('[data-test="isbn"] input').setValue('9780441172719');
     await page.get('[data-test="look-up"]').trigger('click');
@@ -1263,7 +1270,13 @@ describe('AddBookPage chrome', () => {
     await page.get('[data-test="look-up"]').trigger('click');
     await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
-    expect(page.get('[data-test="view-series"]').attributes()).toMatchObject({ href: '/series/4', target: '_blank' });
+    const viewSeries = page.get('[data-test="view-series"]');
+    expect(viewSeries.attributes()).toMatchObject({
+      href: '/series/4',
+      target: '_blank',
+      'aria-label': 'View series (classic, leaves this app)',
+    });
+    expect(viewSeries.find('.v-icon').exists()).toBe(true);
 
     await page.get('[data-test="dismiss-series"]').trigger('click');
 

@@ -16,13 +16,24 @@ async function mountApp() {
 }
 
 describe('App', () => {
-  it('links to Home, Add book, Bookshop and back to the Blazor app', async () => {
+  it('lists only the Vue pages in the nav', async () => {
     const { app } = await mountApp();
 
     const links = app.findAll('[data-test="nav-link"]');
 
-    expect(links.map((link) => link.text())).toEqual(['Home', 'Add book', 'Bookshop', 'Back to Bookcase']);
-    expect(links[3]!.attributes('href')).toBe('/');
+    expect(links.map((link) => link.text())).toEqual(['Home', 'Add book', 'Bookshop']);
+    app.unmount();
+  });
+
+  it('has one plain link out to the classic Bookcase, marked as leaving the app', async () => {
+    const { app } = await mountApp();
+
+    const link = app.get('[data-test="classic-link"]');
+
+    expect(link.text()).toBe('Classic Bookcase');
+    expect(link.attributes('href')).toBe('/');
+    expect(link.attributes('aria-label')).toBe('Classic Bookcase (leaves this app)');
+    expect(link.find('.v-icon').exists()).toBe(true);
     app.unmount();
   });
 
@@ -33,7 +44,8 @@ describe('App', () => {
     await app.get('[data-test="menu"]').trigger('click');
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
-    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(4);
+    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(3);
+    expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/');
     app.unmount();
   });
 

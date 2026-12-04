@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
+import { mdiOpenInNew } from '../theme/icons';
 import BookEditDialog from './BookEditDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
@@ -316,8 +317,11 @@ onMounted(() => load());
       <v-btn
         href="/books"
         variant="outlined"
+        :append-icon="mdiOpenInNew"
+        aria-label="Library (classic, leaves this app)"
+        data-test="classic-library"
       >
-        Back to library
+        Library (classic)
       </v-btn>
     </template>
 
@@ -533,8 +537,12 @@ onMounted(() => load());
               <a
                 v-if="work.leadAuthorId"
                 :href="`/authors/${work.leadAuthorId}`"
+                :aria-label="`${work.authorName} (classic, leaves this app)`"
                 data-test="author-link"
-              >{{ work.authorName }}</a>
+              >{{ work.authorName }}<v-icon
+                :icon="mdiOpenInNew"
+                size="x-small"
+              /></a>
               <template v-else>
                 {{ work.authorName }}
               </template>
@@ -781,10 +789,12 @@ onMounted(() => load());
         <v-btn
           href="/books"
           variant="text"
-          data-test="back-to-library"
+          :append-icon="mdiOpenInNew"
+          aria-label="Library (classic, leaves this app)"
+          data-test="classic-library"
           @click.prevent="goToLibrary"
         >
-          Back to library
+          Library (classic)
         </v-btn>
       </div>
 

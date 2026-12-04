@@ -60,6 +60,18 @@ const book = {
   synopsis: { text: 'Book-level words.', source: 'Manual' },
 };
 
+// Unmounting clears VImg's size-poll timer, which otherwise can fire after the
+// test environment is torn down ("window is not defined").
+enableAutoUnmount(afterEach);
+
+// The library list is still in the classic app: the link out says it leaves.
+function expectClassicLibraryLink(page: ReturnType<typeof mountPage>) {
+  const link = page.get('[data-test="classic-library"]');
+  expect(link.attributes()).toMatchObject({ href: '/books', 'aria-label': 'Library (classic, leaves this app)' });
+  expect(link.text()).toBe('Library (classic)');
+  expect(link.find('.v-icon').exists()).toBe(true);
+}
+
 type Mock = ReturnType<typeof vi.fn>;
 
 function mountPage(get: Mock, others: { put?: Mock; post?: Mock; del?: Mock } = {}) {
@@ -77,10 +89,6 @@ async function loaded(others: { put?: Mock; post?: Mock; del?: Mock } = {}, get?
   return page;
 }
 
-// Unmounting after each test clears Vuetify's VImg size-poll timer, which
-// otherwise fires after the test environment is torn down.
-enableAutoUnmount(afterEach);
-
 describe('BookDetailPage', () => {
   it('shows the book, its works, editions, an open loan and a removed copy', async () => {
     const get = vi.fn().mockResolvedValue(answer(200, book));
@@ -97,7 +105,12 @@ describe('BookDetailPage', () => {
     expect(page.get('[data-test="book-synopsis"]').text()).toContain('Book-level words.');
     expect(page.get('[data-test="work"]').text()).toContain('First published: 1987');
     expect(page.get('[data-test="work-synopsis"]').text()).toContain('Source: Open Library');
-    expect(page.get('[data-test="author-link"]').attributes('href')).toBe('/authors/5');
+    expect(page.get('[data-test="author-link"]').attributes()).toMatchObject({
+      href: '/authors/5',
+      'aria-label': 'Terry Pratchett (classic, leaves this app)',
+    });
+    expect(page.find('[data-test="author-link"] .v-icon').exists()).toBe(true);
+    expectClassicLibraryLink(page);
     expect(page.get('[data-test="edition"]').text()).toContain('2nd ed.');
     expect(page.get('[data-test="edition"]').text()).toContain('9780552131063');
     expect(page.get('[data-test="copy"]').text()).toContain('Very Good');
@@ -115,6 +128,7 @@ describe('BookDetailPage', () => {
 
     expect(page.get('[data-test="not-found"]').text()).toContain('No book with ID 9 exists.');
     expect(page.find('[data-test="title"]').exists()).toBe(false);
+    expectClassicLibraryLink(page);
   });
 
   it('shows an error, and loads again on retry', async () => {

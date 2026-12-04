@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
-import type { VBtn } from 'vuetify/components';
+import { mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import HomePage from './HomePage.vue';
+import { classicLinks } from './classicLinks';
 import { useSessionStore, type SessionState } from '../stores/session';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
@@ -12,7 +12,7 @@ function mountWith(state: SessionState) {
   const session = useSessionStore();
   session.state = state;
   return mount(HomePage, {
-    global: { plugins: [pinia, createBookcaseVuetify()], stubs: { RouterLink: true } },
+    global: { plugins: [pinia, createBookcaseVuetify()], stubs: { RouterLink: RouterLinkStub } },
   });
 }
 
@@ -41,15 +41,28 @@ describe('HomePage', () => {
     expect(page.get('[data-test="session-failed"]').text()).toContain('/.auth/me answered 500.');
   });
 
-  it('links to the add book page', () => {
+  it('links to the Vue pages by route name', () => {
     const page = mountWith({ status: 'ready', user: { kind: 'local-development' } });
 
-    expect(page.findComponent<typeof VBtn>('[data-test="add-book"]').props('to')).toEqual({ name: 'add' });
+    const tos = page.findAllComponents(RouterLinkStub).map((link) => link.props('to'));
+
+    expect(tos).toEqual([{ name: 'add' }, { name: 'bookshop' }]);
   });
 
-  it('links back to the Blazor app at /', () => {
+  it('lists the pages still in the classic Bookcase with plain links', () => {
     const page = mountWith({ status: 'ready', user: { kind: 'local-development' } });
 
-    expect(page.get('[data-test="back-to-bookcase"]').attributes('href')).toBe('/');
+    expect(page.get('#classic-heading').text()).toBe('Still in the classic Bookcase');
+    const links = page.findAll('[data-test="classic-link"]');
+    expect(links.map((l) => l.attributes('href'))).toEqual(classicLinks.map((l) => l.href));
+    expect(links.map((l) => l.attributes('href'))).toContain('/books/bulk-add');
+    expect(links[0]!.attributes('aria-label')).toBe('Library (classic, leaves this app)');
+    expect(links[0]!.find('.v-icon').exists()).toBe(true);
+  });
+
+  it('no longer has the back-to-bookcase button', () => {
+    const page = mountWith({ status: 'ready', user: { kind: 'local-development' } });
+
+    expect(page.find('[data-test="back-to-bookcase"]').exists()).toBe(false);
   });
 });
