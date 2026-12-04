@@ -31,8 +31,8 @@ public static class LoanEndpoints
         return app;
     }
 
-    // An over-long name is a 400. A missing copy is the filter's 404; a copy already lent or removed, or a
-    // due date before the lent-on date, is its 409.
+    // An over-long name is a 400. A missing copy is the filter's 404; a copy
+    // already lent or removed, or a due date before the lent-on date, is its 409.
     internal static async Task<IResult> LendAsync(HttpContext context, IDispatcher dispatcher, CancellationToken ct)
     {
         var (request, problem) = await ApiProblemDetails.ReadBodyAsync<LendRequest>(context, ct);
