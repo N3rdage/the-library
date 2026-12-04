@@ -1,12 +1,14 @@
 using BookTracker.Application;
 using BookTracker.Application.Genres;
+using BookTracker.Application.Publishers;
 using BookTracker.Application.Series;
 using BookTracker.Application.Works;
 
 namespace BookTracker.Web.Api;
 
 // The Add page's picker reference data for the Vue front end: the series
-// dropdown, the existing-Work typeahead and the genre picker.
+// dropdown, the existing-Work typeahead, the genre picker and the publisher
+// suggestions.
 public static class PickerEndpoints
 {
     public static IEndpointRouteBuilder MapPickerEndpoints(this IEndpointRouteBuilder app)
@@ -21,6 +23,9 @@ public static class PickerEndpoints
         app.MapGet("/genres/options", GetGenreOptionsAsync)
             .WithName("GetGenreOptions")
             .Produces<IReadOnlyList<GenrePickerOption>>();
+        app.MapGet("/publishers/options", GetPublisherOptionsAsync)
+            .WithName("GetPublisherOptions")
+            .Produces<IReadOnlyList<PublisherOption>>();
         return app;
     }
 
@@ -41,4 +46,7 @@ public static class PickerEndpoints
 
     internal static async Task<IResult> GetGenreOptionsAsync(IDispatcher dispatcher, CancellationToken ct) =>
         Results.Ok(await dispatcher.Query(new GetGenreOptions(), ct));
+
+    internal static async Task<IResult> GetPublisherOptionsAsync(IDispatcher dispatcher, CancellationToken ct) =>
+        Results.Ok(await dispatcher.Query(new GetPublisherOptions(), ct));
 }

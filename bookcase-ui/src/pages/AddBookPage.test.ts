@@ -8,7 +8,7 @@ import SeriesPicker from './SeriesPicker.vue';
 import { emptyForm, emptyRow, type AddBookForm, type CreateBookRequest } from './addBookRules';
 import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
-import type { VSelect } from 'vuetify/components';
+import type { VCombobox, VSelect } from 'vuetify/components';
 
 const key = 'add-book';
 const photosKey = 'add-book-photos';
@@ -38,15 +38,22 @@ function answer(status: number, body: unknown): Answer {
 interface PickerLists {
   series: unknown[];
   genres: unknown[];
+  publishers?: unknown[];
 }
 
 // The picker lists load on mount through the same GET; `lists` answers them and
 // `get` the lookups. A null `lists` is no signal at all.
 function fakeClient(post: ReturnType<typeof vi.fn>, get = vi.fn(), lists: PickerLists | null = { series: [], genres: [] }) {
   const GET = (path: string, init?: unknown) => {
-    if (path !== '/api/series/options' && path !== '/api/genres/options') return get(path, init) as unknown;
+    const listed = ['/api/series/options', '/api/genres/options', '/api/publishers/options'];
+    if (!listed.includes(path)) return get(path, init) as unknown;
     if (!lists) return Promise.reject(new TypeError('offline'));
-    return Promise.resolve(answer(200, path === '/api/series/options' ? lists.series : lists.genres));
+    const byPath: Record<string, unknown[]> = {
+      '/api/series/options': lists.series,
+      '/api/genres/options': lists.genres,
+      '/api/publishers/options': lists.publishers ?? [],
+    };
+    return Promise.resolve(answer(200, byPath[path]));
   };
   return { POST: post, GET } as never;
 }
@@ -184,6 +191,37 @@ describe('AddBookPage', () => {
     expect(post.mock.calls[0]![1]).toMatchObject({
       body: { series: { seriesId: 4, name: null, orderLabel: '2' }, work: { genreIds: [2] } },
     });
+  });
+
+  it('suggests the existing publishers the endpoint lists', async () => {
+    const lists = { series: [], genres: [], publishers: [{ id: 1, name: 'Penguin' }, { id: 2, name: 'Ace' }] };
+    const page = await mountWithDraft(fakeClient(vi.fn(), vi.fn(), lists));
+
+    const publisher = page.findComponent<typeof VCombobox>('[data-test="publisher"]');
+    await settle(() => expect(publisher.props('items')).toEqual(['Penguin', 'Ace']));
+  });
+
+  it('sends a typed publisher that matches no suggestion as it was typed', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7 }));
+    const lists = { series: [], genres: [], publishers: [{ id: 1, name: 'Penguin' }] };
+    const page = await mountWithDraft(fakeClient(post, vi.fn(), lists));
+
+    await page.get('[data-test="publisher"] input[type="text"]').setValue('Tiny Press');
+    await save(page, () => expect(post).toHaveBeenCalled());
+
+    expect(post.mock.calls[0]![1].body.edition).toMatchObject({ publisher: 'Tiny Press' });
+  });
+
+  it('sends the suggestion picked as the publisher', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7 }));
+    const lists = { series: [], genres: [], publishers: [{ id: 1, name: 'Penguin' }] };
+    const page = await mountWithDraft(fakeClient(post, vi.fn(), lists));
+
+    page.findComponent<typeof VCombobox>('[data-test="publisher"]').vm.$emit('update:modelValue', 'Penguin');
+    await flushPromises();
+    await save(page, () => expect(post).toHaveBeenCalled());
+
+    expect(post.mock.calls[0]![1].body.edition).toMatchObject({ publisher: 'Penguin' });
   });
 
   it('still saves when the series and genre lists cannot be loaded', async () => {

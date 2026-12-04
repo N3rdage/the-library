@@ -89,6 +89,7 @@ const seriesSuggestion = ref<SeriesMatch | null>(null);
 const photos = shallowRef<StoredPhotos>(noPhotos);
 const seriesOptions = ref<SeriesPickerOption[]>([]);
 const genreOptions = ref<GenrePickerOption[]>([]);
+const publisherOptions = ref<string[]>([]);
 const seriesUnavailable = ref(false);
 const genresUnavailable = ref(false);
 const photoFound = ref<PhotoLookup | null>(null);
@@ -152,6 +153,12 @@ async function loadOptions() {
     else genresUnavailable.value = true;
   } catch {
     genresUnavailable.value = true;
+  }
+  try {
+    const { data } = await api().GET('/api/publishers/options');
+    if (data) publisherOptions.value = data.map((option) => option.name);
+  } catch {
+    publisherOptions.value = [];
   }
 }
 
@@ -823,6 +830,14 @@ async function addCopy(match: ExistingBookMatch) {
               </v-chip>
             </div>
           </template>
+          <v-combobox
+            v-else-if="field.key === 'publisher'"
+            v-model="form.publisher"
+            :items="publisherOptions"
+            :label="field.label"
+            :error-messages="fieldErrors.publisher"
+            data-test="publisher"
+          />
           <v-text-field
             v-else
             v-model="form[field.key]"
