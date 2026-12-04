@@ -510,4 +510,72 @@ public class BookEndpointsTests
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    private static BookDetail SampleDetail() => new(
+        Id: 9,
+        Title: "Mort",
+        Category: BookCategory.Fiction,
+        Status: BookStatus.Read,
+        Rating: 4,
+        Notes: "Lent twice.",
+        CoverUrl: "https://covers.example/mort.jpg",
+        DateAdded: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+        Works: [new WorkDetail(3, "Mort", "A Discworld Novel", "Terry Pratchett", 5, "1987", ["Fantasy"],
+            new SynopsisDetail("Death takes an apprentice.", SynopsisSource.OpenLibrary))],
+        Editions:
+        [
+            new EditionDetail(11, "9780552131063", BookFormat.MassMarketPaperback, "Mass market paperback", "Corgi",
+                "Oct 1987", "https://covers.example/e11.jpg", false,
+                [
+                    new CopyDetail(21, BookCondition.Good, new DateTime(2026, 2, 3), "Signed", Label: "Blue"),
+                    new CopyDetail(22, BookCondition.VeryGood, null, null,
+                        new CopyLoanDetail(31, "Ada", new DateOnly(2026, 3, 1), new DateOnly(2026, 4, 1))),
+                    new CopyDetail(23, BookCondition.Fair, null, null, null,
+                        CopyDisposition.Donated, new DateOnly(2026, 5, 6), "Given to the school fair"),
+                ],
+                EditionNumber: 2),
+        ],
+        Tags: [new TagDetail(1, "discworld")],
+        Series: new SeriesInfo(4, "Discworld", SeriesType.Series, "4"),
+        Synopsis: new SynopsisDetail("Book-level words.", SynopsisSource.Manual));
+
+    [Fact]
+    public async Task GetBook_returnsTheBookDetail()
+    {
+        _dispatcher.Query(Arg.Is<GetBookDetail>(q => q.BookId == 9), Arg.Any<CancellationToken>()).Returns(SampleDetail());
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/books/9");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal("Mort", body.GetProperty("title").GetString());
+        Assert.Equal("Read", body.GetProperty("status").GetString());
+        Assert.Equal("Discworld", body.GetProperty("series").GetProperty("name").GetString());
+        Assert.Equal("4", body.GetProperty("series").GetProperty("orderLabel").GetString());
+        Assert.Equal("OpenLibrary", body.GetProperty("works")[0].GetProperty("synopsis").GetProperty("source").GetString());
+        Assert.Equal(5, body.GetProperty("works")[0].GetProperty("leadAuthorId").GetInt32());
+        Assert.Equal("discworld", body.GetProperty("tags")[0].GetProperty("name").GetString());
+        var copies = body.GetProperty("editions")[0].GetProperty("copies");
+        Assert.Equal(3, copies.GetArrayLength());
+        Assert.Equal("Blue", copies[0].GetProperty("label").GetString());
+        Assert.Equal("Ada", copies[1].GetProperty("openLoan").GetProperty("borrowerName").GetString());
+        Assert.Equal("2026-04-01", copies[1].GetProperty("openLoan").GetProperty("dueOn").GetString());
+        Assert.Equal("Donated", copies[2].GetProperty("disposition").GetString());
+        Assert.Equal("2026-05-06", copies[2].GetProperty("removedOn").GetString());
+    }
+
+    // The query answers null for a missing book and for a soft-deleted one.
+    [Fact]
+    public async Task GetBook_missingOrSoftDeleted_is404Problem()
+    {
+        _dispatcher.Query(Arg.Any<GetBookDetail>(), Arg.Any<CancellationToken>()).Returns((BookDetail?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/books/404");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(404, (await ReadAsync(response)).GetProperty("status").GetInt32());
+    }
 }

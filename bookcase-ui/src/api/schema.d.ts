@@ -144,6 +144,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{bookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books": {
         parameters: {
             query?: never;
@@ -485,6 +501,24 @@ export interface components {
         BookCategory: "Fiction" | "NonFiction";
         /** @enum {unknown} */
         BookCondition: "AsNew" | "Fine" | "VeryGood" | "Good" | "Fair" | "Poor";
+        BookDetail: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            category: components["schemas"]["BookCategory"];
+            status: components["schemas"]["BookStatus"];
+            /** Format: int32 */
+            rating: number | string;
+            notes: null | string;
+            coverUrl: null | string;
+            /** Format: date-time */
+            dateAdded: string;
+            works: components["schemas"]["WorkDetail"][];
+            editions: components["schemas"]["EditionDetail"][];
+            tags: components["schemas"]["TagDetail"][];
+            series: null | components["schemas"]["SeriesInfo"];
+            synopsis?: null | components["schemas"]["SynopsisDetail"];
+        };
         /** @enum {unknown} */
         BookFormat: "Hardcover" | "TradePaperback" | "MassMarketPaperback" | "LargePrint";
         BookLookupResult: {
@@ -588,6 +622,35 @@ export interface components {
             name: string;
             role: components["schemas"]["AuthorRole"];
         };
+        CopyDetail: {
+            /** Format: int32 */
+            id: number | string;
+            condition: components["schemas"]["BookCondition"];
+            /** Format: date-time */
+            dateAcquired: null | string;
+            notes: null | string;
+            openLoan?: null | components["schemas"]["CopyLoanDetail"];
+            disposition?: components["schemas"]["CopyDisposition"];
+            /** Format: date */
+            removedOn?: null | string;
+            removalNote?: null | string;
+            label?: null | string;
+            isOwned?: boolean;
+        };
+        /**
+         * @default Owned
+         * @enum {unknown}
+         */
+        CopyDisposition: "Owned" | "Donated" | "Lost" | "Damaged" | "Sold";
+        CopyLoanDetail: {
+            /** Format: int32 */
+            loanId: number | string;
+            borrowerName: string;
+            /** Format: date */
+            lentOn: string;
+            /** Format: date */
+            dueOn: null | string;
+        };
         CreateBookRequest: {
             title: null | string;
             category: components["schemas"]["BookCategory"];
@@ -609,6 +672,20 @@ export interface components {
         };
         /** @enum {unknown} */
         DatePrecision: "Day" | "Month" | "Year";
+        EditionDetail: {
+            /** Format: int32 */
+            id: number | string;
+            isbn: null | string;
+            format: components["schemas"]["BookFormat"];
+            formatDisplay: string;
+            publisher: null | string;
+            datePrintedDisplay: string;
+            coverUrl: null | string;
+            isUserSupplied: boolean;
+            copies: components["schemas"]["CopyDetail"][];
+            /** Format: int32 */
+            editionNumber?: null | number | string;
+        };
         EditionSnapshot: {
             /** Format: int32 */
             id: number | string;
@@ -721,6 +798,13 @@ export interface components {
             candidates: null | components["schemas"]["BookSearchCandidate"][];
             hints: null | components["schemas"]["BookCandidateHints"];
         };
+        SeriesInfo: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            type: components["schemas"]["SeriesType"];
+            orderLabel: null | string;
+        };
         SeriesMatch: {
             /** Format: int32 */
             seriesId: null | number | string;
@@ -764,10 +848,31 @@ export interface components {
             synopsis: null | string;
             synopsisSource: components["schemas"]["SynopsisSource"];
         };
+        SynopsisDetail: {
+            text: string;
+            source: components["schemas"]["SynopsisSource"];
+        };
         /** @enum {unknown} */
         SynopsisSource: "None" | "OpenLibrary" | "GoogleBooks" | "Trove" | "Ai" | "Manual";
+        TagDetail: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+        };
         UploadCoverResponse: {
             coverUrl: string;
+        };
+        WorkDetail: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            authorName: string;
+            /** Format: int32 */
+            leadAuthorId: number | string;
+            firstPublishedDisplay: string;
+            genres: string[];
+            synopsis?: null | components["schemas"]["SynopsisDetail"];
         };
         WorkSearchResult: {
             /** Format: int32 */
@@ -801,6 +906,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     CreateBook: {
         parameters: {
             query?: never;
