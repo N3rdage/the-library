@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
 import type { VueWrapper } from '@vue/test-utils';
 import { createBookcaseVuetify } from '../theme/vuetify';
@@ -76,6 +76,10 @@ async function loaded(others: { put?: Mock; post?: Mock; del?: Mock } = {}, get?
   await flushPromises();
   return page;
 }
+
+// Unmounting after each test clears Vuetify's VImg size-poll timer, which
+// otherwise fires after the test environment is torn down.
+enableAutoUnmount(afterEach);
 
 describe('BookDetailPage', () => {
   it('shows the book, its works, editions, an open loan and a removed copy', async () => {
@@ -195,30 +199,53 @@ describe('BookDetailPage', () => {
       expect(page.get('[data-test="edit-error"]').text()).toContain('Check your connection');
     });
 
-    it('enables Save notes only once the notes are edited, and clears the dirty state on success', async () => {
+    it('saves edited notes 800 ms after the last keystroke, showing unsaved then saved', async () => {
       const put = ok();
       const page = await loaded({ put });
-      const save = () => page.get('[data-test="notes-save"]');
-      expect(save().attributes('disabled')).toBeDefined();
+      const state = () => page.get('[data-test="notes-state"]').text();
+      expect(state()).toContain('saved');
+      expect(state()).not.toContain('unsaved');
 
-      await page.get('[data-test="notes-input"] textarea').setValue('Lent three times.');
-      expect(save().attributes('disabled')).toBeUndefined();
+      vi.useFakeTimers();
+      try {
+        await page.get('[data-test="notes-input"] textarea').setValue('Lent three');
+        await vi.advanceTimersByTimeAsync(500);
+        await page.get('[data-test="notes-input"] textarea').setValue('Lent three times.');
+        expect(state()).toContain('unsaved');
+        await vi.advanceTimersByTimeAsync(500);
+        expect(put).not.toHaveBeenCalled();
 
-      await save().trigger('click');
+        await vi.advanceTimersByTimeAsync(300);
+      } finally {
+        vi.useRealTimers();
+      }
       await flushPromises();
 
+      expect(put).toHaveBeenCalledTimes(1);
       expect(put).toHaveBeenCalledWith('/api/books/{bookId}/notes', { params: { path: { bookId: 9 } }, body: { notes: 'Lent three times.' } });
-      expect(save().attributes('disabled')).toBeDefined();
+      expect(state()).not.toContain('unsaved');
     });
 
-    it('keeps the notes dirty when the save fails', async () => {
+    it('saves edited notes at once when the box loses focus', async () => {
+      const put = ok();
+      const page = await loaded({ put });
+
+      await page.get('[data-test="notes-input"] textarea').setValue('Lent three times.');
+      await page.get('[data-test="notes-input"] textarea').trigger('blur');
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledTimes(1);
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/notes', { params: { path: { bookId: 9 } }, body: { notes: 'Lent three times.' } });
+    });
+
+    it('keeps the notes unsaved when the save fails', async () => {
       const page = await loaded({ put: vi.fn().mockResolvedValue(answer(500, {})) });
 
       await page.get('[data-test="notes-input"] textarea').setValue('x');
-      await page.get('[data-test="notes-save"]').trigger('click');
+      await page.get('[data-test="notes-input"] textarea').trigger('blur');
       await flushPromises();
 
-      expect(page.get('[data-test="notes-save"]').attributes('disabled')).toBeUndefined();
+      expect(page.get('[data-test="notes-state"]').text()).toContain('unsaved');
       expect(page.get('[data-test="edit-error"]').text()).toContain('Could not save the notes');
     });
 

@@ -105,7 +105,19 @@ async function setStatus(value: BookStatus) {
   if (!ok) status.value = previous;
 }
 
+// Notes save themselves, as the Blazor page's do: 800 ms after the last
+// keystroke, and at once when the box loses focus.
+const notesDebounceMs = 800;
+let notesTimer: ReturnType<typeof setTimeout> | undefined;
+
+function onNotesInput(text: string | null) {
+  notes.value = text ?? '';
+  clearTimeout(notesTimer);
+  notesTimer = setTimeout(() => void saveNotes(), notesDebounceMs);
+}
+
 async function saveNotes() {
+  clearTimeout(notesTimer);
   if (!notesDirty.value || notesSaving.value) return;
   notesSaving.value = true;
   const sent = notes.value;
@@ -113,7 +125,11 @@ async function saveNotes() {
     api().PUT('/api/books/{bookId}/notes', { params: { path: { bookId: bookId() } }, body: { notes: sent } }));
   notesSaving.value = false;
   if (ok) savedNotes.value = sent;
+  // Text typed while the save was in flight gets its own save.
+  if (ok && notesDirty.value) notesTimer = setTimeout(() => void saveNotes(), notesDebounceMs);
 }
+
+const notesState = computed(() => (notesSaving.value ? 'saving…' : notesDirty.value ? 'unsaved' : 'saved'));
 
 async function addTag(name: string | null | undefined) {
   const trimmed = (name ?? '').trim();
@@ -148,7 +164,8 @@ async function removeTag(tag: TagDetail) {
 // Suggestions for the tag box, asked 250 ms after the last keystroke; an answer
 // for text that has since changed is dropped.
 let suggestTimer: ReturnType<typeof setTimeout> | undefined;
-function onTagSearch(text: string | null) {  tagInput.value = text ?? '';
+function onTagSearch(text: string | null) {
+  tagInput.value = text ?? '';
   clearTimeout(suggestTimer);
   const query = tagInput.value.trim();
   if (!query) {
@@ -170,6 +187,7 @@ function onTagSearch(text: string | null) {  tagInput.value = text ?? '';
 // Leaving the page with unsaved notes saves them, as the Blazor page's debounce does.
 onBeforeUnmount(() => {
   clearTimeout(suggestTimer);
+  clearTimeout(notesTimer);
   if (state.value.status === 'ready' && notesDirty.value) void saveNotes();
 });
 
@@ -339,25 +357,22 @@ onMounted(load);
             class="mb-4"
             data-test="notes"
           >
+            <div
+              class="text-caption mb-1"
+              data-test="notes-state"
+            >
+              <span class="text-primary">Notes</span> — {{ notesState }}
+            </div>
             <v-textarea
-              v-model="notes"
-              label="Notes"
+              :model-value="notes"
+              placeholder="Notes about this book..."
               variant="outlined"
-              rows="2"
+              rows="3"
               hide-details
               data-test="notes-input"
+              @update:model-value="onNotesInput"
+              @blur="saveNotes"
             />
-            <v-btn
-              class="mt-2"
-              color="primary"
-              size="small"
-              :disabled="!notesDirty || notesSaving"
-              :loading="notesSaving"
-              data-test="notes-save"
-              @click="saveNotes"
-            >
-              Save notes
-            </v-btn>
           </div>
           <div data-test="tags">
             <div class="text-caption text-primary">
