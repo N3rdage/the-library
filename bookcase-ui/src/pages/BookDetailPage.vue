@@ -87,13 +87,17 @@ function bookId(): number {
   return Number(props.id);
 }
 
+// What a 404 means for each save; the server's "Book 5 not found." is not for people.
+const bookGone = 'That book no longer exists.';
+const copyGone = 'That copy no longer exists; the page has been reloaded.';
+
 // Runs one save; a refusal or a network failure shows a message and answers false.
-// The server's own reason, when it gave one, is what is shown, unless the caller
-// names its own words for a 404 (the server's "Loan 8 not found." is not for people).
+// A 404 shows the caller's own words (notFound, required); any other refusal shows
+// the server's own reason when it gave one.
 async function save(
   what: string,
   run: () => Promise<{ response: Response; error?: unknown }>,
-  notFound?: string,
+  notFound: string,
 ): Promise<boolean> {
   editError.value = '';
   try {
@@ -101,9 +105,7 @@ async function save(
     if (response.ok) return true;
     editError.value = (response.status === 404 && notFound)
       || problemText(error)
-      || (response.status === 404
-        ? 'That book no longer exists.'
-        : `Could not save the ${what}. The server answered ${response.status}.`);
+      || `Could not save the ${what}. The server answered ${response.status}.`;
   } catch {
     editError.value = `Could not save the ${what}. Check your connection and try again.`;
   }
@@ -120,7 +122,7 @@ async function setRating(value: string | number) {
   rating.value = Number(value);
   const sent = rating.value;
   const ok = await save('rating', () =>
-    api().PUT('/api/books/{bookId}/rating', { params: { path: { bookId: bookId() } }, body: { rating: sent } }));
+    api().PUT('/api/books/{bookId}/rating', { params: { path: { bookId: bookId() } }, body: { rating: sent } }), bookGone);
   if (!ok && seq === ratingSeq) rating.value = previous;
 }
 
@@ -128,7 +130,7 @@ async function setStatus(value: BookStatus) {
   const previous = status.value;
   status.value = value;
   const ok = await save('status', () =>
-    api().PUT('/api/books/{bookId}/status', { params: { path: { bookId: bookId() } }, body: { status: value } }));
+    api().PUT('/api/books/{bookId}/status', { params: { path: { bookId: bookId() } }, body: { status: value } }), bookGone);
   if (!ok) status.value = previous;
 }
 
@@ -156,7 +158,7 @@ async function saveNotes(): Promise<boolean> {
   notesSaving.value = true;
   const sent = notes.value;
   notesInflight = save('notes', () =>
-    api().PUT('/api/books/{bookId}/notes', { params: { path: { bookId: bookId() } }, body: { notes: sent } }));
+    api().PUT('/api/books/{bookId}/notes', { params: { path: { bookId: bookId() } }, body: { notes: sent } }), bookGone);
   const ok = await notesInflight;
   notesInflight = null;
   notesSaving.value = false;
@@ -205,7 +207,7 @@ async function addTag(name: string | null | undefined) {
 
 async function removeTag(tag: TagDetail) {
   const ok = await save('tag', () =>
-    api().DELETE('/api/books/{bookId}/tags/{tagId}', { params: { path: { bookId: bookId(), tagId: Number(tag.id) } } }));
+    api().DELETE('/api/books/{bookId}/tags/{tagId}', { params: { path: { bookId: bookId(), tagId: Number(tag.id) } } }), bookGone);
   if (ok) tags.value = tags.value.filter((t) => t.id !== tag.id);
 }
 
@@ -294,7 +296,7 @@ function onRemoved(copyId: number, reason: CopyDisposition) {
 async function restoreCopy(copyId: number) {
   notice.value = '';
   const restored = await save('copy', () =>
-    api().DELETE('/api/copies/{copyId}/removal', { params: { path: { copyId } } }));
+    api().DELETE('/api/copies/{copyId}/removal', { params: { path: { copyId } } }), copyGone);
   if (restored) notice.value = 'Copy restored';
   void load(true);
 }
