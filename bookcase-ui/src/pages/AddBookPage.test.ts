@@ -736,8 +736,18 @@ describe('AddBookPage photo lookup', () => {
   it('does not add a reference work\'s hinted genres to a collection', async () => {
     const reading = { ...noReading, isReferenceWork: true, genreHint: 'dictionary' };
     const isbnMatch = { isbn: '9780441172719', title: 'Dune', source: 'Open Library', genreCandidates: [] };
-    const found = { isbnMatch, referenceGenreIds: [9, 8] };
-    await photoPage(() => answer(200, []), reading, { isCollection: true, genreIds: [3] }, { found });
+    let reply: (value: unknown) => void = () => {};
+    const post = vi.fn(() => new Promise((resolve) => { reply = resolve; }));
+    await saveDraft(photosKey, { lookup: [await storedCover()], cover: null });
+    const page = await mountWithDraft(fakeClient(post as never, vi.fn(), { series: [], genres: [] }), { genreIds: [3] });
+    await settle(() => expect(page.find('[data-test="read-photos"]').exists()).toBe(true));
+    await page.get('[data-test="read-photos"]').trigger('click');
+    await settle(() => expect(post).toHaveBeenCalledWith('/api/lookups/photo', expect.anything()));
+
+    // Switched to a collection while the photo was still being read.
+    await page.get('[data-test="collection"] input').setValue(true);
+    reply(answer(200, { ...lookup, isbnMatch, reading, referenceGenreIds: [9, 8] }));
+    await flushPromises();
 
     await settle(async () => expect((await loadDraft<AddBookForm>(key))?.value.status).toBe('Reference'));
     expect((await loadDraft<AddBookForm>(key))?.value.genreIds).toEqual([3]);
