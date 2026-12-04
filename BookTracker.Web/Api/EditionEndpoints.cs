@@ -5,6 +5,7 @@ using BookTracker.Application.Formatting;
 using BookTracker.Data.Models;
 using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Validation;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BookTracker.Web.Api;
 
@@ -34,7 +35,40 @@ public static class EditionEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        app.MapPost("/editions/{editionId:int}/cover", UploadCoverAsync)
+            // Form binding adds antiforgery metadata, which the Vue client has no
+            // token for; the /api group's X-Requested-With and Sec-Fetch-Site
+            // filter (ApiGroup) is the cross-site defence (ADR section 4).
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(BookEndpoints.MaxCoverRequestBytes))
+            .WithName("UploadEditionCover")
+            .Produces<UploadCoverResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         return app;
+    }
+
+    // The photo becomes this edition's own cover, marked as the user's; the
+    // book's cover is left alone, as the Blazor edition upload dialog does.
+    internal static async Task<IResult> UploadCoverAsync(
+        int editionId,
+        IFormFileCollection cover,
+        [FromServices] CoverPhotoUploader uploader,
+        IDispatcher dispatcher,
+        CancellationToken ct)
+    {
+        var (file, problem) = BookEndpoints.CheckCoverPhoto(cover, uploader);
+        if (problem is not null) return problem;
+
+        if (await dispatcher.Query(new GetEditionForEdit(editionId), ct) is null) return NotFound();
+
+        var (url, failure) = await BookEndpoints.StoreCoverPhotoAsync(file!, uploader, editionId, ct);
+        if (failure is not null) return failure;
+
+        await dispatcher.Send(new SetEditionCover(editionId, url!, IsUserSupplied: true), ct);
+        return Results.Ok(new UploadCoverResponse(url!));
     }
 
     // The print date comes as the text the save parses.

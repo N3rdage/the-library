@@ -1,0 +1,172 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BookTracker.Application;
+using BookTracker.Application.Books;
+using BookTracker.Data.Models;
+using BookTracker.Web;
+using BookTracker.Web.Api;
+using BookTracker.Web.Services.Covers;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+namespace BookTracker.Tests.Api;
+
+// POST /api/editions/{id}/cover behind a TestServer with the real antiforgery
+// middleware in the pipeline, cover storage stubbed and the commands captured
+// off a substituted dispatcher.
+[Trait("Category", TestCategories.Unit)]
+public class EditionCoverUploadEndpointTests
+{
+    private const string BlobUrl = "https://covers.example/editions/7/abc.jpg";
+    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
+
+    private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
+    private readonly IBookCoverStorage _storage = Substitute.For<IBookCoverStorage>();
+
+    private static EditionForEdit Edition() =>
+        new(7, 3, null, BookFormat.Hardcover, null, null, DatePrecision.Year, null);
+
+    private async Task<WebApplication> StartAsync(bool storageEnabled = true, bool editionExists = true)
+    {
+        _storage.IsEnabled.Returns(storageEnabled);
+        _storage.UploadAsync(Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(BlobUrl);
+        _dispatcher.Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>())
+            .Returns(editionExists ? Edition() : null);
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.ConfigureHttpJsonOptions(ProgramSetup.ConfigureApiJson);
+        builder.Services.AddProblemDetails();
+        builder.Services.AddAntiforgery();
+        builder.Services.AddSingleton(_dispatcher);
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddRateLimiter(ProgramSetup.ConfigureRateLimiter);
+        builder.Services.AddSingleton(Substitute.For<BookTracker.Web.Services.IBookLookupService>());
+        builder.Services.AddTransient<BookTracker.Web.Services.SeriesMatchService>();
+        builder.Services.AddSingleton(new CoverPhotoUploader(_storage, NullLogger<CoverPhotoUploader>.Instance));
+
+        var app = builder.Build();
+        app.UseAntiforgery();
+        app.UseRateLimiter();
+        app.MapApi();
+        await app.StartAsync();
+        return app;
+    }
+
+    private static HttpRequestMessage CoverRequest(int count = 1, string contentType = "image/jpeg", int bytes = 4)
+    {
+        var form = new MultipartFormDataContent();
+        for (var i = 0; i < count; i++)
+        {
+            var file = new ByteArrayContent(bytes == Jpeg.Length ? Jpeg : new byte[bytes]);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+            form.Add(file, "cover", $"cover{i}.jpg");
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/editions/7/cover") { Content = form };
+        request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        return request;
+    }
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
+        await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    [Fact]
+    public async Task Upload_setsTheEditionsOwnCoverAsUserSupplied_andLeavesTheBookCoverAlone()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(BlobUrl, (await ReadAsync(response)).GetProperty("coverUrl").GetString());
+        await _storage.Received(1).UploadAsync(
+            Arg.Is<byte[]>(b => b.SequenceEqual(Jpeg)), "image/jpeg", "editions/7", Arg.Any<CancellationToken>());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<SetEditionCover>(c => c.EditionId == 7 && c.Url == BlobUrl && c.IsUserSupplied),
+            Arg.Any<CancellationToken>());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<SetBookCover>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task StorageNotConfigured_is503_beforeAnythingIsRead()
+    {
+        await using var app = await StartAsync(storageEnabled: false);
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        await _dispatcher.DidNotReceive().Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task WrongNumberOfFiles_is400(int count)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest(count: count));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _storage.DidNotReceiveWithAnyArgs().UploadAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task NonJpeg_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest(contentType: "image/png"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            "The cover photo must be a JPEG image.",
+            (await ReadAsync(response)).GetProperty("errors").GetProperty("cover")[0].GetString());
+    }
+
+    [Fact]
+    public async Task OversizePhoto_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest(bytes: (int)LookupEndpoints.MaxPhotoBytes + 1));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _storage.DidNotReceiveWithAnyArgs().UploadAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task MissingEdition_is404()
+    {
+        await using var app = await StartAsync(editionExists: false);
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest());
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await _storage.DidNotReceiveWithAnyArgs().UploadAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task UploadFailure_is502CarryingTheUploadersMessage_andSetsNothing()
+    {
+        await using var app = await StartAsync();
+        _storage.UploadAsync(Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("blob down"));
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest());
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal(
+            "Upload failed. Try again or check the file.",
+            (await ReadAsync(response)).GetProperty("detail").GetString());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<SetEditionCover>(), Arg.Any<CancellationToken>());
+    }
+}
