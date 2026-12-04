@@ -93,6 +93,17 @@ public static class BookEndpoints
             .Produces<AttachWorksResponse>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/books/contents/parse", ParseContents)
+            .Accepts<ParseContentsRequest>("application/json")
+            .WithName("ParseBookContents")
+            .Produces<ParseContentsResponse>()
+            .ProducesValidationProblem();
+        app.MapPost("/books/{bookId:int}/works/contents", AddContentsAsync)
+            .Accepts<AddContentsRequest>("application/json")
+            .WithName("AddContentsToBook")
+            .Produces<AddContentsResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapGet("/tags/suggestions", GetTagSuggestionsAsync)
             .WithName("GetTagSuggestions")
             .Produces<IReadOnlyList<string>>();
@@ -449,6 +460,66 @@ public static class BookEndpoints
         return Results.Ok(new AttachWorksResponse(added));
     }
 
+    // Reads pasted contents text into one line per work; the rules live in
+    // ContentsParser so the page never reimplements them.
+    internal static async Task<IResult> ParseContents(HttpContext context, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<ParseContentsRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        return Results.Ok(new ParseContentsResponse(ContentsParser.Parse(request.Text)
+            .Select(l => new ContentsLineBody(l.Title, l.Author)).ToList()));
+    }
+
+    // The hand-typed table of contents: one new Work per line not already on the
+    // book. What the command would refuse without the database (no line, a
+    // too-long title or author, a line with no author and no default) answers 400
+    // naming the line first; a line whose title is already on the book is skipped
+    // by the command, so a missing author is only flagged when the line is new.
+    internal static async Task<IResult> AddContentsAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<AddContentsRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+
+        if (ApiProblemDetails.TooLong("defaultAuthor", request.DefaultAuthor, 200) is { } defaultTooLong)
+            return defaultTooLong;
+        var defaultAuthor = string.IsNullOrWhiteSpace(request.DefaultAuthor) ? null : request.DefaultAuthor.Trim();
+
+        var lines = new List<(ContentsLine Line, int Index)>();
+        foreach (var (line, index) in (request.Lines ?? []).Select((l, i) => (l, i)))
+        {
+            if (line is null || string.IsNullOrWhiteSpace(line.Title)) continue;
+            if (ApiProblemDetails.TooLong($"lines[{index}].title", line.Title, Book.TitleMaxLength) is { } titleTooLong)
+                return titleTooLong;
+            if (ApiProblemDetails.TooLong($"lines[{index}].author", line.Author, 200) is { } authorTooLong)
+                return authorTooLong;
+            lines.Add((new ContentsLine(line.Title.Trim(), line.Author), index));
+        }
+        if (lines.Count == 0)
+            return ApiProblemDetails.Invalid("lines", "Add at least one line with a title.");
+
+        var detail = await dispatcher.Query(new GetBookDetail(bookId), ct);
+        if (detail is null) return NotFound();
+
+        // Only a line that would be added needs an author: not one already on the
+        // book (or repeating an earlier line), which the command skips.
+        var seen = detail.Works.Select(w => w.Title.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var (line, index) in lines)
+        {
+            if (seen.Add(line.Title) && defaultAuthor is null && string.IsNullOrWhiteSpace(line.Author))
+                return ApiProblemDetails.Invalid($"lines[{index}].author",
+                    "Add an author to this line or fill in the default author.");
+        }
+
+        var result = await dispatcher.Send(
+            new AddContentsToBook(bookId, lines.Select(l => l.Line).ToList(), defaultAuthor), ct);
+        return Results.Ok(new AddContentsResponse(result.Added, result.Skipped));
+    }
+
     // Existing tag names containing the text, as the page's tag box suggests them.
     internal static async Task<IResult> GetTagSuggestionsAsync(string? q, IDispatcher dispatcher, CancellationToken ct) =>
         Results.Ok(await dispatcher.Query(new GetTagSuggestions(q ?? ""), ct));
@@ -795,6 +866,18 @@ public sealed record AttachWorksRequest(
     IReadOnlyList<int>? SharedGenreIds);
 
 public sealed record AttachWorksResponse(int Added);
+
+public sealed record ParseContentsRequest(string? Text);
+
+public sealed record ContentsLineBody(string Title, string? Author);
+
+public sealed record ParseContentsResponse(IReadOnlyList<ContentsLineBody> Lines);
+
+/// <summary>The Contents dialog's lines; a line with no author takes
+/// <see cref="DefaultAuthor"/>.</summary>
+public sealed record AddContentsRequest(string? DefaultAuthor, IReadOnlyList<ContentsLineBody?>? Lines);
+
+public sealed record AddContentsResponse(int Added, int Skipped);
 
 public sealed record ReorderWorksRequest(IReadOnlyList<int>? WorkIds);
 
