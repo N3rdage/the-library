@@ -119,7 +119,7 @@ async function save() {
           {{ info }}
         </v-alert>
         <collection-rows
-          :model-value="form"
+          v-model="form"
           heading="Works to add"
           :genre-options="genreOptions"
           :genres-unavailable="genresUnavailable"
