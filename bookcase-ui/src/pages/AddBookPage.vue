@@ -41,6 +41,8 @@ import { resizeToJpeg } from '../photos/resizeJpeg';
 import CollectionRows from './CollectionRows.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
+import { appHref } from './appLinks';
+import { mdiOpenInNew } from '../theme/icons';
 import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
@@ -607,7 +609,7 @@ async function addCopy(match: ExistingBookMatch) {
       {{ notice.text }}
       <a
         v-if="savedBookId !== null"
-        :href="`/books/${savedBookId}`"
+        :href="appHref(`books/${savedBookId}`)"
         data-test="view-saved"
       >View it</a>
     </v-alert>
@@ -623,7 +625,7 @@ async function addCopy(match: ExistingBookMatch) {
       <template #append>
         <v-btn
           variant="text"
-          :href="`/books/${existing.bookId}`"
+          :href="appHref(`books/${existing.bookId}`)"
           data-test="view-existing"
         >
           View existing book
@@ -652,6 +654,8 @@ async function addCopy(match: ExistingBookMatch) {
           variant="text"
           :href="`/series/${seriesSuggestion.seriesId}`"
           target="_blank"
+          :append-icon="mdiOpenInNew"
+          aria-label="View series (classic, leaves this app)"
           data-test="view-series"
         >
           View series

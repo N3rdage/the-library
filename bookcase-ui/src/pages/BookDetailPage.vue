@@ -88,6 +88,7 @@ onMounted(load);
         variant="outlined"
         :append-icon="mdiOpenInNew"
         aria-label="Library (classic, leaves this app)"
+        data-test="classic-library"
       >
         Library (classic)
       </v-btn>
@@ -244,8 +245,12 @@ onMounted(load);
               <a
                 v-if="work.leadAuthorId"
                 :href="`/authors/${work.leadAuthorId}`"
+                :aria-label="`${work.authorName} (classic, leaves this app)`"
                 data-test="author-link"
-              >{{ work.authorName }}</a>
+              >{{ work.authorName }}<v-icon
+                :icon="mdiOpenInNew"
+                size="x-small"
+              /></a>
               <template v-else>
                 {{ work.authorName }}
               </template>
@@ -452,6 +457,7 @@ onMounted(load);
         variant="text"
         :append-icon="mdiOpenInNew"
         aria-label="Library (classic, leaves this app)"
+        data-test="classic-library"
       >
         Library (classic)
       </v-btn>
