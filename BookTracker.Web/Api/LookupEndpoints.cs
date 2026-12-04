@@ -138,6 +138,9 @@ public static class LookupEndpoints
             bytes.Add(buffer.ToArray());
         }
 
+        if (bytes.Any(b => b.Length < 3 || b[0] != 0xFF || b[1] != 0xD8 || b[2] != 0xFF))
+            return ApiProblemDetails.Invalid("photos", "Photos must be JPEG images.");
+
         var match = await matcher.MatchAsync(bytes, ct);
         if (match is null)
             return Results.Problem(

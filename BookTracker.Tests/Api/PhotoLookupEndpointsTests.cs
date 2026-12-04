@@ -93,12 +93,12 @@ public class PhotoLookupEndpointsTests
     }
 
     private static HttpRequestMessage PhotoRequest(
-        int count = 1, string contentType = "image/jpeg", int bytes = 4, bool withHeader = true)
+        int count = 1, string contentType = "image/jpeg", int bytes = 4, bool withHeader = true, byte[]? payload = null)
     {
         var form = new MultipartFormDataContent { { new StringContent("x"), "other" } };
         for (var i = 0; i < count; i++)
         {
-            var file = new ByteArrayContent(bytes == Jpeg.Length ? Jpeg : new byte[bytes]);
+            var file = new ByteArrayContent(payload ?? (bytes == Jpeg.Length ? Jpeg : new byte[bytes]));
             file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
             form.Add(file, "photos", $"photo{i}.jpg");
         }
@@ -158,6 +158,18 @@ public class PhotoLookupEndpointsTests
         var response = await app.GetTestClient().SendAsync(PhotoRequest(contentType: "image/png"));
 
         Assert.Equal("Photos must be JPEG images.", (await ReadValidationErrorsAsync(response))[0].GetString());
+    }
+
+    [Fact]
+    public async Task JpegContentTypeWithoutJpegMagicBytes_is400_andNoAiCall()
+    {
+        await using var app = await StartAsync(reading: Reading());
+
+        var response = await app.GetTestClient().SendAsync(
+            PhotoRequest(payload: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]));
+
+        Assert.Equal("Photos must be JPEG images.", (await ReadValidationErrorsAsync(response))[0].GetString());
+        await _ai.DidNotReceiveWithAnyArgs().ReadBookFromImagesAsync(default!, default);
     }
 
     [Fact]

@@ -44,8 +44,10 @@ public interface IBookCoverStorage : ICoverImageDownloader
 
     /// <summary>
     /// Upload image bytes (e.g. user-uploaded photo). Same processing rules as
-    /// MirrorFromUrlAsync; throws <see cref="InvalidOperationException"/> when
-    /// the content type is not allowed or the image cannot be decoded.
+    /// MirrorFromUrlAsync; throws <see cref="CoverImageRefusedException"/> when
+    /// the content type is not allowed, the image cannot be decoded, or its
+    /// header declares more than <see cref="CoverImageProcessor.MaxSourcePixels"/>
+    /// pixels, and <see cref="InvalidOperationException"/> when storage is not configured.
     /// </summary>
     Task<string> UploadAsync(byte[] bytes, string contentType, string blobKey, CancellationToken ct);
 }

@@ -5,8 +5,10 @@ namespace BookTracker.Web.Services.Covers;
 // Normalises cover images to a single shape (JPEG, max 1200px on the long
 // edge) before they hit blob storage. Only the raster types in
 // AllowedMediaTypes are accepted; anything else is refused outright. An
-// allowed type that SkiaSharp cannot decode is refused too, so every stored
-// cover is a normalised JPEG. Callers log a refusal and skip the upload.
+// allowed type that SkiaSharp cannot decode is refused too, as is one whose
+// header declares more than MaxSourcePixels (refused before any pixel is
+// decoded), so every stored cover is a normalised JPEG. Callers log a refusal
+// and skip the upload.
 //
 // Uses SkiaSharp, the same imaging library as the Bookshelf cover cache
 // (BookTracker.Mobile.Cache). Decode/resize/encode mirrors
@@ -15,6 +17,8 @@ public static class CoverImageProcessor
 {
     /// <summary>Long-edge max in pixels. 1200 is plenty for retina displays of a cover thumbnail.</summary>
     public const int MaxEdgePixels = 1200;
+    /// <summary>Largest declared width x height (40 megapixels) accepted for decoding; larger images are refused.</summary>
+    public const long MaxSourcePixels = 40_000_000;
     public const int JpegQuality = 85;
     public const string NormalisedContentType = "image/jpeg";
     public const string NormalisedExtension = "jpg";
@@ -72,8 +76,9 @@ public static class CoverImageProcessor
     /// Decodes the input, resizes to the long-edge cap if larger, re-encodes as
     /// JPEG, and returns the normalised payload.
     /// Returns null when <paramref name="sourceContentType"/> is not an allowed
-    /// raster type, or when the bytes cannot be decoded or encoded (corrupt
-    /// bytes etc.). The caller logs the null result and skips the upload.
+    /// raster type, when the header declares more than <see cref="MaxSourcePixels"/>
+    /// pixels (checked before decoding), or when the bytes cannot be decoded or
+    /// encoded (corrupt bytes etc.). The caller logs the null result and skips the upload.
     /// </summary>
     public static ProcessedImage? Process(byte[] inputBytes, string? sourceContentType)
     {
@@ -81,6 +86,9 @@ public static class CoverImageProcessor
 
         try
         {
+            var size = Measure(inputBytes);
+            if (size is null || (long)size.Value.Width * size.Value.Height > MaxSourcePixels) return null;
+
             var normalised = TryNormalise(inputBytes);
             return normalised is null
                 ? null
