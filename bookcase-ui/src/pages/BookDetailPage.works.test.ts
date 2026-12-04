@@ -166,6 +166,36 @@ describe('BookDetailPage works', () => {
     expect(page.find('[data-test="add-work-dialog"]').exists()).toBe(false);
   });
 
+  it('opens Contents with the first work author, then reloads with a notice naming skipped lines', async () => {
+    const post = vi.fn((path: string) => Promise.resolve(path === '/api/books/contents/parse'
+      ? answer(200, { lines: [{ title: 'Mort', author: null }, { title: 'Eric', author: null }] })
+      : answer(200, { added: 1, skipped: 1 })));
+    const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(
+      path === '/api/books/{bookId}' ? answer(200, bookWith([work(3, 'Mort')])) : answer(200, [])));
+    const page = mount(BookDetailPage, {
+      props: { id: '9', client: { GET: get, PUT: vi.fn(), POST: post, DELETE: vi.fn() } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+    const before = bookLoads(get);
+
+    await page.get('[data-test="contents-open"]').trigger('click');
+    expect((page.get('[data-test="contents-default-author"] input').element as HTMLInputElement).value)
+      .toBe('Terry Pratchett');
+    await page.get('[data-test="contents-text"] textarea').setValue('Mort\nEric');
+    await page.get('[data-test="contents-read"]').trigger('click');
+    await flushPromises();
+    await page.get('[data-test="contents-save"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/books/{bookId}/works/contents', expect.objectContaining({
+      params: { path: { bookId: 9 } },
+    }));
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.find('[data-test="contents-dialog"]').exists()).toBe(false);
+    expect(page.get('[data-test="notice"]').text()).toContain('Added 1 work to the book, skipped 1 already on it.');
+  });
+
   it('opens the Add multiple works dialog, then reloads the book with a notice after it saves', async () => {
     const post = vi.fn().mockResolvedValue(answer(200, { added: 2 }));
     const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(

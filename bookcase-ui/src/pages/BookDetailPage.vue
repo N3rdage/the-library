@@ -7,6 +7,7 @@ import { mdiOpenInNew } from '../theme/icons';
 import AddMultipleWorksDialog from './AddMultipleWorksDialog.vue';
 import AddWorkDialog from './AddWorkDialog.vue';
 import BookEditDialog from './BookEditDialog.vue';
+import ContentsDialog from './ContentsDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
@@ -414,6 +415,19 @@ function onWorksAdded(added: number) {
   void load(true);
   notice.value = `Added ${added} ${added === 1 ? 'work' : 'works'} to the book.`;
 }
+const contentsOpen = ref(false);
+
+// The first work's author, unless that credit names more than one person.
+const suggestedContentsAuthor = computed(() => {
+  const name = (state.value.status === 'ready' ? state.value.book.works[0]?.authorName : '') ?? '';
+  return !name.trim() || name.includes(' & ') || name.includes(',') ? '' : name;
+});
+
+function onContentsSaved(result: { added: number; skipped: number }) {
+  void load(true);
+  notice.value = `Added ${result.added} ${result.added === 1 ? 'work' : 'works'} to the book`
+    + `${result.skipped > 0 ? `, skipped ${result.skipped} already on it` : ''}.`;
+}
 const removeWorkTarget = ref<WorkDetail | null>(null);
 const removingWork = ref(false);
 
@@ -772,6 +786,14 @@ onMounted(() => load());
             @click="addMultipleOpen = true"
           >
             Add multiple works
+          </v-btn>
+          <v-btn
+            size="small"
+            variant="text"
+            data-test="contents-open"
+            @click="contentsOpen = true"
+          >
+            Contents
           </v-btn>
           <v-btn
             v-if="state.book.works.length > 1"
@@ -1176,6 +1198,15 @@ onMounted(() => load());
         :book-id="bookId()"
         :client="client"
         @saved="onWorksAdded"
+      />
+
+      <ContentsDialog
+        v-model="contentsOpen"
+        :book-id="bookId()"
+        :work-titles="state.book.works.map((w) => w.title)"
+        :suggested-author="suggestedContentsAuthor"
+        :client="client"
+        @saved="onContentsSaved"
       />
 
       <ReorderWorksDialog
