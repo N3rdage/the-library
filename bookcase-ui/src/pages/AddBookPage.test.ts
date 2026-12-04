@@ -733,6 +733,16 @@ describe('AddBookPage photo lookup', () => {
     await settle(async () => expect((await loadDraft<AddBookForm>(key))?.value.genreIds).toEqual([3, 5, 1, 9, 8]));
   });
 
+  it('does not add a reference work\'s hinted genres to a collection', async () => {
+    const reading = { ...noReading, isReferenceWork: true, genreHint: 'dictionary' };
+    const isbnMatch = { isbn: '9780441172719', title: 'Dune', source: 'Open Library', genreCandidates: [] };
+    const found = { isbnMatch, referenceGenreIds: [9, 8] };
+    await photoPage(() => answer(200, []), reading, { isCollection: true, genreIds: [3] }, { found });
+
+    await settle(async () => expect((await loadDraft<AddBookForm>(key))?.value.status).toBe('Reference'));
+    expect((await loadDraft<AddBookForm>(key))?.value.genreIds).toEqual([3]);
+  });
+
   it('applies an ISBN match with one Prefilled line, stages no more photos and holds the first as the cover', async () => {
     const isbnMatch = { isbn: '9780441172719', title: 'Dune', source: 'Open Library', genreCandidates: [] };
     const { page } = await photoPage(() => answer(200, []), noReading, { title: '' }, { found: { isbnMatch } });
