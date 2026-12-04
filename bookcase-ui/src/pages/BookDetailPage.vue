@@ -7,12 +7,14 @@ import { mdiOpenInNew } from '../theme/icons';
 import BookEditDialog from './BookEditDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
+import RemoveCopyDialog from './RemoveCopyDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
 
 type BookDetail = components['schemas']['BookDetail'];
 type SynopsisDetail = components['schemas']['SynopsisDetail'];
 type CopyDetail = components['schemas']['CopyDetail'];
+type CopyDisposition = components['schemas']['CopyDisposition'];
 
 // `id` is the route's :id; `client` lets tests stand in for the server.
 const props = defineProps<{ id: string; client?: ApiClient }>();
@@ -65,6 +67,7 @@ const tags = ref<TagDetail[]>([]);
 const tagInput = ref('');
 const tagSuggestions = ref<string[]>([]);
 const editError = ref('');
+const notice = ref('');
 
 const notesDirty = computed(() => notes.value !== savedNotes.value);
 
@@ -241,6 +244,59 @@ function openCopyDialog(editionId: number, copyId?: number) {
   copyEditionId.value = editionId;
   copyEditId.value = copyId;
   copyOpen.value = true;
+}
+
+// The remove dialog works on one copy at a time; a copy lost or damaged is then
+// offered for the wishlist.
+const removeCopyId = ref<number | null>(null);
+const removeCopyLabel = ref('');
+const removeOpen = ref(false);
+const wishlistCopyId = ref<number | null>(null);
+const wishlistOpen = ref(false);
+const wishlistAdding = ref(false);
+
+function openRemoveDialog(copyId: number, label: string) {
+  removeCopyId.value = copyId;
+  removeCopyLabel.value = label;
+  removeOpen.value = true;
+}
+
+function onRemoved(copyId: number, reason: CopyDisposition) {
+  editError.value = '';
+  notice.value = 'Copy removed';
+  if (reason === 'Lost' || reason === 'Damaged') {
+    wishlistCopyId.value = copyId;
+    wishlistOpen.value = true;
+  }
+  void load(true);
+}
+
+async function restoreCopy(copyId: number) {
+  notice.value = '';
+  const restored = await save('copy', () =>
+    api().DELETE('/api/copies/{copyId}/removal', { params: { path: { copyId } } }));
+  if (restored) notice.value = 'Copy restored';
+  void load(true);
+}
+
+async function addToWishlist() {
+  const copyId = wishlistCopyId.value;
+  if (copyId === null) return;
+  wishlistAdding.value = true;
+  notice.value = '';
+  editError.value = '';
+  try {
+    const { data, response } = await api().POST('/api/books/{bookId}/copies/{copyId}/wishlist', {
+      params: { path: { bookId: bookId(), copyId } },
+    });
+    if (data) notice.value = data.outcome === 'Added' ? 'Added to your wishlist' : 'Already on your wishlist';
+    else editError.value = `Could not add to the wishlist. The server answered ${response.status}.`;
+  } catch {
+    editError.value = 'Could not add to the wishlist. Check your connection and try again.';
+  } finally {
+    wishlistAdding.value = false;
+    wishlistOpen.value = false;
+  }
 }
 const deleteOpen = ref(false);
 const deleting = ref(false);
@@ -443,6 +499,17 @@ onMounted(() => load());
             data-test="edit-error"
           >
             {{ editError }}
+          </v-alert>
+          <v-alert
+            v-if="notice"
+            type="success"
+            density="compact"
+            closable
+            class="mb-4"
+            data-test="notice"
+            @click:close="notice = ''"
+          >
+            {{ notice }}
           </v-alert>
           <div
             class="mb-4"
@@ -705,6 +772,16 @@ onMounted(() => load());
                     >
                       Edit
                     </v-btn>
+                    <v-btn
+                      size="x-small"
+                      variant="text"
+                      color="error"
+                      :disabled="!!copy.openLoan"
+                      data-test="remove-copy"
+                      @click="openRemoveDialog(Number(copy.id), `Copy ${ownedNumber(edition.copies, copy)}`)"
+                    >
+                      Remove
+                    </v-btn>
                   </div>
                   <div
                     v-if="copy.dateAcquired"
@@ -772,6 +849,24 @@ onMounted(() => load());
                     class="text-caption text-pre-wrap"
                   >
                     {{ copy.removalNote }}
+                  </div>
+                  <div>
+                    <v-btn
+                      size="x-small"
+                      variant="text"
+                      data-test="restore-copy"
+                      @click="restoreCopy(Number(copy.id))"
+                    >
+                      Restore
+                    </v-btn>
+                    <v-btn
+                      size="x-small"
+                      variant="text"
+                      data-test="edit-removed-copy"
+                      @click="openCopyDialog(Number(edition.id), Number(copy.id))"
+                    >
+                      Edit
+                    </v-btn>
                   </div>
                 </div>
               </template>
@@ -867,6 +962,47 @@ onMounted(() => load());
         :client="client"
         @saved="load(true)"
       />
+
+      <RemoveCopyDialog
+        v-if="removeCopyId !== null"
+        :key="removeCopyId"
+        v-model="removeOpen"
+        :copy-id="removeCopyId"
+        :copy-label="removeCopyLabel"
+        :client="client"
+        @removed="onRemoved"
+      />
+
+      <v-dialog
+        v-model="wishlistOpen"
+        max-width="460"
+        :persistent="wishlistAdding"
+      >
+        <v-card data-test="wishlist-dialog">
+          <v-card-title>Add to wishlist?</v-card-title>
+          <v-card-text>
+            "{{ state.book.title }}" is gone from your collection. Add it to your wishlist?
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn
+              :disabled="wishlistAdding"
+              data-test="wishlist-no"
+              @click="wishlistOpen = false"
+            >
+              No thanks
+            </v-btn>
+            <v-btn
+              color="primary"
+              :loading="wishlistAdding"
+              data-test="wishlist-yes"
+              @click="addToWishlist"
+            >
+              Add to wishlist
+            </v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
 
       <v-dialog
         v-model="deleteOpen"
