@@ -8,6 +8,8 @@ import {
   readPhotos,
   restorePhotos,
   uploadCoverAfterSave,
+  uploadEditionCover,
+  uploadEditionCoverAfterSave,
   type PhotoLookup,
 } from './photoLookup';
 import { fitWithin } from '../photos/resizeJpeg';
@@ -179,6 +181,67 @@ describe('uploadCoverAfterSave', () => {
 
     expect(await uploadCoverAfterSave({ POST: post, GET: vi.fn() } as never, 7, new Blob(['c']))).toMatch(
       /^The book was saved, but its cover photo was not uploaded because there is no signal/,
+    );
+  });
+});
+
+describe('uploadEditionCover', () => {
+  it('uploads exactly one file in the cover field to the edition', async () => {
+    const { client, post } = clientAnswering(answer(200, {}));
+
+    expect(await uploadEditionCover(client, 5, new Blob(['c']))).toBeNull();
+    const [path, options] = post.mock.calls[0] as [string, { params: unknown; bodySerializer: () => FormData }];
+    expect(path).toBe('/api/editions/{editionId}/cover');
+    expect(options.params).toEqual({ path: { editionId: 5 } });
+    expect(options.bodySerializer().getAll('cover')).toHaveLength(1);
+  });
+
+  it('answers the server reason without its full stop', async () => {
+    const { client } = clientAnswering(answer(502, { detail: 'Upload failed. Try again or check the file.' }));
+
+    expect(await uploadEditionCover(client, 5, new Blob(['c']))).toEqual({ reason: 'Upload failed. Try again or check the file' });
+  });
+
+  it('answers the status when the problem has no text', async () => {
+    const { client } = clientAnswering(answer(500, {}));
+
+    expect(await uploadEditionCover(client, 5, new Blob(['c']))).toEqual({ reason: 'the server answered 500' });
+  });
+
+  it('answers offline when the request cannot be made', async () => {
+    const post = vi.fn().mockRejectedValue(new TypeError('offline'));
+
+    expect(await uploadEditionCover({ POST: post, GET: vi.fn() } as never, 5, new Blob(['c']))).toEqual({ offline: true });
+  });
+});
+
+describe('uploadEditionCoverAfterSave', () => {
+  it('sends nothing when no photo was chosen', async () => {
+    const { client, post } = clientAnswering();
+
+    expect(await uploadEditionCoverAfterSave(client, 5, null)).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('is quiet when the upload worked', async () => {
+    const { client } = clientAnswering(answer(200, {}));
+
+    expect(await uploadEditionCoverAfterSave(client, 5, new Blob(['c']))).toBeNull();
+  });
+
+  it('reports a refused upload as saved but without a cover photo', async () => {
+    const { client } = clientAnswering(answer(503, { detail: 'Cover storage is not configured.' }));
+
+    expect(await uploadEditionCoverAfterSave(client, 5, new Blob(['c']))).toBe(
+      'The edition was saved, but its cover photo was not uploaded (Cover storage is not configured). You can add it from the book later.',
+    );
+  });
+
+  it('reports a network failure the same way', async () => {
+    const post = vi.fn().mockRejectedValue(new TypeError('offline'));
+
+    expect(await uploadEditionCoverAfterSave({ POST: post, GET: vi.fn() } as never, 5, new Blob(['c']))).toMatch(
+      /^The edition was saved, but its cover photo was not uploaded because there is no signal/,
     );
   });
 });

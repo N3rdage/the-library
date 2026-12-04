@@ -5,6 +5,8 @@ import type { components } from '../api/schema';
 import { conditions, formats, normaliseIsbn } from './addBookRules';
 import { formFromLookup } from './lookupMapping';
 import { splitWords } from './bookDetailFormat';
+import { resizeToJpeg } from '../photos/resizeJpeg';
+import { uploadEditionCoverAfterSave } from './photoLookup';
 
 type Problem = components['schemas']['HttpValidationProblemDetails'];
 type BookFormat = components['schemas']['BookFormat'];
@@ -15,7 +17,8 @@ type BookCondition = components['schemas']['BookCondition'];
 // authority on every rule; the cover check here only keeps Save from a sure refusal.
 const props = defineProps<{ bookId: number; editionId?: number; client?: ApiClient }>();
 const open = defineModel<boolean>({ required: true });
-const emit = defineEmits<{ saved: [] }>();
+// `saved` carries a warning when the edition was saved but its cover photo was not.
+const emit = defineEmits<{ saved: [warning?: string] }>();
 
 const coverMessage = 'Use an https:// address with a host name (no IP address, user name or port).';
 const formatItems = formats.map((value) => ({ value, title: splitWords(value) }));
@@ -36,6 +39,22 @@ const datePrinted = ref('');
 const coverUrl = ref('');
 const firstCopyCondition = ref<BookCondition>('Good');
 const publisherOptions = ref<string[]>([]);
+// An optional cover photo, already redrawn as a JPEG, uploaded once the edition is saved.
+const photo = ref<Blob | null>(null);
+const photoInput = ref<HTMLInputElement | null>(null);
+
+async function chosePhoto(event: Event) {
+  const field = event.target as HTMLInputElement;
+  const file = field.files?.[0];
+  field.value = '';
+  if (!file) return;
+  try {
+    photo.value = await resizeToJpeg(file);
+    error.value = '';
+  } catch {
+    error.value = 'That photo could not be prepared. Try another one.';
+  }
+}
 // The cover URL as loaded: a stored URL stays saveable while unchanged.
 const loadedCoverUrl = ref('');
 
@@ -76,6 +95,7 @@ async function load() {
   datePrinted.value = '';
   coverUrl.value = '';
   loadedCoverUrl.value = '';
+  photo.value = null;
   firstCopyCondition.value = 'Good';
   try {
     const editionId = props.editionId;
@@ -158,15 +178,17 @@ async function save() {
   };
   try {
     const editionId = props.editionId;
-    const { error: body, response } = editionId === undefined
+    const { data, error: body, response } = editionId === undefined
       ? await api().POST('/api/books/{bookId}/editions', {
         params: { path: { bookId: props.bookId } },
         body: { ...fields, firstCopyCondition: firstCopyCondition.value },
       })
       : await api().PUT('/api/editions/{editionId}', { params: { path: { editionId } }, body: fields });
     if (response.ok) {
+      // The save writes the cover URL field, so the photo goes up after it to win.
+      const warning = await uploadEditionCoverAfterSave(api(), editionId ?? Number(data?.editionId), photo.value);
       open.value = false;
-      emit('saved');
+      emit('saved', warning ?? undefined);
     } else {
       error.value = problemText(body, `Could not save the edition. The server answered ${response.status}.`);
     }
@@ -252,6 +274,41 @@ async function save() {
           :error-messages="coverError"
           data-test="edition-cover"
         />
+        <div class="d-flex flex-wrap align-center ga-2 mb-4">
+          <input
+            ref="photoInput"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            data-test="edition-photo-file"
+            @change="chosePhoto"
+          >
+          <v-btn
+            variant="outlined"
+            :disabled="saving"
+            data-test="edition-photo-choose"
+            @click="photoInput?.click()"
+          >
+            {{ photo ? 'Change cover photo' : 'Add a cover photo' }}
+          </v-btn>
+          <v-btn
+            v-if="photo"
+            variant="text"
+            :disabled="saving"
+            data-test="edition-photo-remove"
+            @click="photo = null"
+          >
+            Remove cover photo
+          </v-btn>
+          <span
+            v-if="photo"
+            class="text-caption"
+            data-test="edition-photo-note"
+          >
+            A photo is chosen and is uploaded when you save; it replaces the address above.
+          </span>
+        </div>
         <v-select
           v-if="isNew"
           v-model="firstCopyCondition"

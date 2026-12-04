@@ -3,6 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import EditionEditDialog from './EditionEditDialog.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
+vi.mock('../photos/resizeJpeg', () => ({ resizeToJpeg: vi.fn((file: Blob) => Promise.resolve(file)) }));
+
 enableAutoUnmount(afterEach);
 
 function answer(status: number, body: unknown) {
@@ -161,6 +163,93 @@ describe('EditionEditDialog add', () => {
       expect(page.get('[data-test="edition-cover"]').text()).toContain('Use an https:// address');
       expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeDefined();
     }
+  });
+});
+
+async function choosePhoto(page: ReturnType<typeof mount>) {
+  const field = page.get('[data-test="edition-photo-file"]');
+  Object.defineProperty(field.element, 'files', { value: [new File(['jpeg'], 'cover.jpg')], configurable: true });
+  await field.trigger('change');
+  await flushPromises();
+}
+
+describe('EditionEditDialog cover photo', () => {
+  it('offers to add a photo, then to change or remove it', async () => {
+    const { page } = await open();
+    expect(page.get('[data-test="edition-photo-choose"]').text()).toBe('Add a cover photo');
+    expect(page.find('[data-test="edition-photo-remove"]').exists()).toBe(false);
+    expect(page.get('[data-test="edition-photo-file"]').attributes('capture')).toBe('environment');
+
+    await choosePhoto(page);
+    expect(page.get('[data-test="edition-photo-choose"]').text()).toBe('Change cover photo');
+
+    await page.get('[data-test="edition-photo-remove"]').trigger('click');
+    expect(page.get('[data-test="edition-photo-choose"]').text()).toBe('Add a cover photo');
+  });
+
+  it('uploads the photo for the new edition once it is saved', async () => {
+    const post = vi.fn()
+      .mockResolvedValueOnce(answer(201, { editionId: 77 }))
+      .mockResolvedValueOnce(answer(200, { coverUrl: 'https://covers.example/x.jpg' }));
+    const { page } = await open({ post });
+    await choosePhoto(page);
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(post.mock.calls[1]?.[0]).toBe('/api/editions/{editionId}/cover');
+    expect(post.mock.calls[1]?.[1]).toMatchObject({ params: { path: { editionId: 77 } } });
+    expect(page.emitted('saved')).toEqual([[undefined]]);
+  });
+
+  it('uploads the photo for an edited edition after the put', async () => {
+    const post = vi.fn().mockResolvedValue(answer(200, { coverUrl: 'https://covers.example/x.jpg' }));
+    const { page, put } = await open({ editionId: 5, post });
+    await choosePhoto(page);
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]?.[0]).toBe('/api/editions/{editionId}/cover');
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ params: { path: { editionId: 5 } } });
+  });
+
+  it('uploads nothing when no photo was chosen', async () => {
+    const { page, post } = await open();
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the edition saved and passes on a warning when the upload fails', async () => {
+    const post = vi.fn()
+      .mockResolvedValueOnce(answer(201, { editionId: 77 }))
+      .mockResolvedValueOnce(answer(503, { detail: 'Cover storage is not configured.' }));
+    const { page } = await open({ post });
+    await choosePhoto(page);
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.emitted('saved')).toEqual([[
+      'The edition was saved, but its cover photo was not uploaded (Cover storage is not configured). You can add it from the book later.',
+    ]]);
+    expect(page.emitted('update:modelValue')).toEqual([[false]]);
+  });
+
+  it('uploads nothing when the edition itself is refused', async () => {
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { datePrinted: ['Could not read that date.'] } }));
+    const { page } = await open({ post });
+    await choosePhoto(page);
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(page.emitted('saved')).toBeUndefined();
   });
 });
 

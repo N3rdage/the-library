@@ -32,7 +32,7 @@ function multipart(field: string, blobs: Blob[]): FormData {
   return data;
 }
 
-function problemText(error: unknown): string {
+export function problemText(error: unknown): string {
   const problem = error as (Problem & { detail?: string | null }) | undefined;
   const fields = Object.values(problem?.errors ?? {}).flat().join(' ');
   return fields || problem?.detail || '';
@@ -135,4 +135,43 @@ export async function uploadCoverAfterSave(client: Client, bookId: number, cover
   } catch {
     return `${unsaved} because there is no signal. You can add it from the book later.`;
   }
+}
+
+export type EditionCoverFailure = { reason: string } | { offline: true };
+
+// Sets the photo as the edition's own cover. Resolves to null when it worked,
+// else why not: the server's reason, or that it could not be reached.
+export async function uploadEditionCover(
+  client: Client,
+  editionId: number,
+  cover: Blob,
+): Promise<EditionCoverFailure | null> {
+  try {
+    const { error, response } = await client.POST('/api/editions/{editionId}/cover', {
+      params: { path: { editionId } },
+      body: { cover: [] },
+      bodySerializer: () => multipart('cover', [cover]),
+    });
+    if (response.ok) return null;
+    return { reason: problemText(error).replace(/\.$/, '') || `the server answered ${response.status}` };
+  } catch {
+    return { offline: true };
+  }
+}
+
+// The edition is already saved, so a failed upload is reported and never undoes
+// it. Resolves to the warning to show, or null when there was nothing to upload
+// or it worked.
+export async function uploadEditionCoverAfterSave(
+  client: Client,
+  editionId: number,
+  cover: Blob | null,
+): Promise<string | null> {
+  if (!cover) return null;
+  const failure = await uploadEditionCover(client, editionId, cover);
+  if (!failure) return null;
+  const unsaved = 'The edition was saved, but its cover photo was not uploaded';
+  return 'offline' in failure
+    ? `${unsaved} because there is no signal. You can add it from the book later.`
+    : `${unsaved} (${failure.reason}). You can add it from the book later.`;
 }

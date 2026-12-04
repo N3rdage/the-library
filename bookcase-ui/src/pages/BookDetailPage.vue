@@ -6,7 +6,9 @@ import type { components } from '../api/schema';
 import { mdiOpenInNew } from '../theme/icons';
 import BookEditDialog from './BookEditDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
+import EditionCoverDialog from './EditionCoverDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
+import { problemText } from './photoLookup';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
@@ -84,14 +86,16 @@ function bookId(): number {
 }
 
 // Runs one save; a refusal or a network failure shows a message and answers false.
-async function save(what: string, run: () => Promise<{ response: Response }>): Promise<boolean> {
+// The server's own reason, when it gave one, is what is shown.
+async function save(what: string, run: () => Promise<{ response: Response; error?: unknown }>): Promise<boolean> {
   editError.value = '';
   try {
-    const { response } = await run();
+    const { response, error } = await run();
     if (response.ok) return true;
-    editError.value = response.status === 404
-      ? 'That book no longer exists.'
-      : `Could not save the ${what}. The server answered ${response.status}.`;
+    editError.value = problemText(error)
+      || (response.status === 404
+        ? 'That book no longer exists.'
+        : `Could not save the ${what}. The server answered ${response.status}.`);
   } catch {
     editError.value = `Could not save the ${what}. Check your connection and try again.`;
   }
@@ -239,6 +243,14 @@ const editionAddOpen = ref(false);
 const copyEditionId = ref<number | null>(null);
 const copyEditId = ref<number | undefined>(undefined);
 const copyOpen = ref(false);
+const coverEditionId = ref<number | null>(null);
+const coverOpen = ref(false);
+
+// An edition saved without its cover photo shows why where other save problems show.
+function onEditionSaved(warning?: string) {
+  editError.value = warning ?? '';
+  void load(true);
+}
 
 function openCopyDialog(editionId: number, copyId?: number) {
   copyEditionId.value = editionId;
@@ -707,6 +719,14 @@ onMounted(() => load());
               >
                 Edit
               </v-btn>
+              <v-btn
+                size="small"
+                variant="text"
+                data-test="edition-photo"
+                @click="coverEditionId = Number(edition.id); coverOpen = true"
+              >
+                {{ edition.coverUrl ? 'Replace photo' : 'Upload photo' }}
+              </v-btn>
             </div>
             <div class="d-flex ga-3 mt-2">
               <v-img
@@ -940,7 +960,7 @@ onMounted(() => load());
         v-model="editionAddOpen"
         :book-id="bookId()"
         :client="client"
-        @saved="load(true)"
+        @saved="onEditionSaved"
       />
 
       <EditionEditDialog
@@ -950,7 +970,16 @@ onMounted(() => load());
         :book-id="bookId()"
         :edition-id="editionEditId"
         :client="client"
-        @saved="load(true)"
+        @saved="onEditionSaved"
+      />
+
+      <EditionCoverDialog
+        v-if="coverEditionId !== null"
+        :key="coverEditionId"
+        v-model="coverOpen"
+        :edition-id="coverEditionId"
+        :client="client"
+        @uploaded="load(true)"
       />
 
       <CopyEditDialog
