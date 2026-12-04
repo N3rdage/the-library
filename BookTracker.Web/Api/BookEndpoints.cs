@@ -64,6 +64,17 @@ public static class BookEndpoints
         app.MapDelete("/books/{bookId:int}/tags/{tagId:int}", RemoveTagAsync)
             .WithName("RemoveBookTag")
             .Produces(StatusCodes.Status204NoContent);
+        app.MapDelete("/books/{bookId:int}/works/{workId:int}", RemoveWorkAsync)
+            .WithName("RemoveWorkFromBook")
+            .Produces<RemoveWorkResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        app.MapPut("/books/{bookId:int}/works/order", ReorderWorksAsync)
+            .Accepts<ReorderWorksRequest>("application/json")
+            .WithName("ReorderBookWorks")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapGet("/tags/suggestions", GetTagSuggestionsAsync)
             .WithName("GetTagSuggestions")
             .Produces<IReadOnlyList<string>>();
@@ -253,6 +264,47 @@ public static class BookEndpoints
     {
         await dispatcher.Send(new RemoveTagFromBook(bookId, tagId), ct);
         return Results.NoContent();
+    }
+
+    // A book keeps at least one work, so the only work is refused with a 409; the
+    // detail read answers the count and whether the work is on this book at all.
+    // The command still answers null if the work goes between that read and the write.
+    internal static async Task<IResult> RemoveWorkAsync(
+        int bookId, int workId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var detail = await dispatcher.Query(new GetBookDetail(bookId), ct);
+        if (detail is null) return NotFound();
+        if (detail.Works.All(w => w.Id != workId)) return WorkNotOnBook();
+        if (detail.Works.Count < 2)
+            return Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Conflict",
+                detail: "A book must keep at least one work.");
+
+        var title = await dispatcher.Send(new RemoveWorkFromBook(bookId, workId), ct);
+        return title is null ? WorkNotOnBook() : Results.Ok(new RemoveWorkResponse(title));
+    }
+
+    private static IResult WorkNotOnBook() => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound,
+        title: "Not found",
+        detail: "That work is not on this book.");
+
+    // The full order the page shows; the command keeps works left out after the
+    // listed ones.
+    internal static async Task<IResult> ReorderWorksAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<ReorderWorksRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (request.WorkIds is null)
+            return ApiProblemDetails.Invalid("workIds", "The work ids are required.");
+
+        return await dispatcher.Send(new ReorderWorks(bookId, request.WorkIds), ct)
+            ? Results.NoContent()
+            : NotFound();
     }
 
     // Existing tag names containing the text, as the page's tag box suggests them.
@@ -571,6 +623,10 @@ public sealed record SetStatusRequest([property: JsonRequired] BookStatus Status
 public sealed record SetNotesRequest(string? Notes);
 
 public sealed record AddTagRequest(string? Name);
+
+public sealed record RemoveWorkResponse(string Title);
+
+public sealed record ReorderWorksRequest(IReadOnlyList<int>? WorkIds);
 
 public sealed record UploadCoverResponse(string CoverUrl);
 
