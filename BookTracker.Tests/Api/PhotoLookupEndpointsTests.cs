@@ -118,6 +118,19 @@ public class PhotoLookupEndpointsTests
     }
 
     [Fact]
+    public async Task CrossSitePhoto_is403_andTheFormIsNeverRead()
+    {
+        await using var app = await StartAsync();
+        var request = PhotoRequest();
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await _ai.DidNotReceiveWithAnyArgs().ReadBookFromImagesAsync(default!, default);
+    }
+
+    [Fact]
     public async Task NoProvider_is503_beforeAnythingIsRead()
     {
         await using var app = await StartAsync(providerConfigured: false);

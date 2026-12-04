@@ -276,6 +276,63 @@ public class BookEndpointsTests
     }
 
     [Fact]
+    public async Task OverLongTitle_is400NamingTheField()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books", SingleWorkBody(bookTitle: new string('t', Book.TitleMaxLength + 1))));
+
+        await AssertTooLongAsync(response, "title");
+    }
+
+    [Fact]
+    public async Task OverLongPublisher_is400NamingTheField()
+    {
+        await using var app = await StartAsync();
+        var body = new
+        {
+            title = "T",
+            work = new { authors = new[] { "A" } },
+            edition = new { format = "Hardcover", publisher = new string('p', Publisher.NameMaxLength + 1) },
+            copyCondition = "Good",
+        };
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", body));
+
+        await AssertTooLongAsync(response, "edition.publisher");
+    }
+
+    [Fact]
+    public async Task OverLongCoverUrl_is400NamingTheField()
+    {
+        await using var app = await StartAsync();
+        var url = "https://example.com/" + new string('c', Book.CoverUrlMaxLength);
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody(coverUrl: url)));
+
+        await AssertTooLongAsync(response, "edition.coverUrl");
+    }
+
+    [Fact]
+    public async Task OverLongTagName_is400NamingTheField()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books/3/tags", new { name = new string('g', Tag.NameMaxLength + 1) }));
+
+        await AssertTooLongAsync(response, "name");
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddTagToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    private static async Task AssertTooLongAsync(HttpResponseMessage response, string field)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.StartsWith("Use at most", (await ReadAsync(response)).GetProperty("errors").GetProperty(field)[0].GetString());
+    }
+
+    [Fact]
     public async Task UnreadableDate_is400()
     {
         await using var app = await StartAsync();

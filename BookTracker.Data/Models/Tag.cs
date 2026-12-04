@@ -6,7 +6,9 @@ public class Tag
 {
     public int Id { get; set; }
 
-    [Required, MaxLength(100)]
+    public const int NameMaxLength = 100;
+
+    [Required, MaxLength(NameMaxLength)]
     public string Name { get; set; } = string.Empty;
 
     /// <summary>EF fills it; written from the Book side through <see cref="Book.AddTag"/>.</summary>

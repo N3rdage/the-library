@@ -1073,6 +1073,9 @@ export interface components {
             name: string;
             role: components["schemas"]["AuthorRole"];
         };
+        PhotoLookupForm: {
+            photos: components["schemas"]["IFormFileCollection"];
+        };
         PhotoLookupResponse: {
             existing: null | components["schemas"]["ExistingBookMatch"];
             isbnMatch: null | components["schemas"]["BookLookupResult"];
@@ -1223,6 +1226,9 @@ export interface components {
             firstPublished: null | string;
             genreIds: null | (number | string)[];
             synopsis: null | string;
+        };
+        UploadCoverForm: {
+            cover: components["schemas"]["IFormFileCollection"];
         };
         UploadCoverResponse: {
             coverUrl: string;
@@ -1704,9 +1710,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    cover: components["schemas"]["IFormFileCollection"];
-                };
+                "multipart/form-data": components["schemas"]["UploadCoverForm"];
             };
         };
         responses: {
@@ -2038,9 +2042,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    cover: components["schemas"]["IFormFileCollection"];
-                };
+                "multipart/form-data": components["schemas"]["UploadCoverForm"];
             };
         };
         responses: {
@@ -2496,9 +2498,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "multipart/form-data": {
-                    photos: components["schemas"]["IFormFileCollection"];
-                };
+                "multipart/form-data": components["schemas"]["PhotoLookupForm"];
             };
         };
         responses: {

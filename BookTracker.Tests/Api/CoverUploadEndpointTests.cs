@@ -82,6 +82,42 @@ public class CoverUploadEndpointTests
         await response.Content.ReadFromJsonAsync<JsonElement>();
 
     [Fact]
+    public async Task CrossSiteUpload_is403_andTheFormIsNeverRead()
+    {
+        await using var app = await StartAsync();
+        var request = CoverRequest();
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await _storage.DidNotReceiveWithAnyArgs().UploadAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task NotAForm_is415()
+    {
+        await using var app = await StartAsync();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/books/3/cover") { Content = JsonContent.Create(new { }) };
+        request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BodyOverTheRoutesCap_is413()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest(bytes: (int)BookEndpoints.MaxCoverRequestBytes + 1));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        await _storage.DidNotReceiveWithAnyArgs().UploadAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
     public async Task Upload_setsTheCoverOnTheFirstEditionAndTheBook()
     {
         await using var app = await StartAsync();

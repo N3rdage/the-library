@@ -79,6 +79,19 @@ public class EditionCoverUploadEndpointTests
         await response.Content.ReadFromJsonAsync<JsonElement>();
 
     [Fact]
+    public async Task CrossSiteUpload_is403_andTheFormIsNeverRead()
+    {
+        await using var app = await StartAsync();
+        var request = CoverRequest();
+        request.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        await _storage.DidNotReceiveWithAnyArgs().UploadAsync(default!, default!, default!, default);
+    }
+
+    [Fact]
     public async Task Upload_setsTheEditionsOwnCoverAsUserSupplied_andLeavesTheBookCoverAlone()
     {
         await using var app = await StartAsync();

@@ -646,15 +646,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "required": [
-                  "cover"
-                ],
-                "type": "object",
-                "properties": {
-                  "cover": {
-                    "$ref": "#/components/schemas/IFormFileCollection"
-                  }
-                }
+                "$ref": "#/components/schemas/UploadCoverForm"
               }
             }
           },
@@ -1094,15 +1086,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "required": [
-                  "cover"
-                ],
-                "type": "object",
-                "properties": {
-                  "cover": {
-                    "$ref": "#/components/schemas/IFormFileCollection"
-                  }
-                }
+                "$ref": "#/components/schemas/UploadCoverForm"
               }
             }
           },
@@ -1752,15 +1736,7 @@
           "content": {
             "multipart/form-data": {
               "schema": {
-                "required": [
-                  "photos"
-                ],
-                "type": "object",
-                "properties": {
-                  "photos": {
-                    "$ref": "#/components/schemas/IFormFileCollection"
-                  }
-                }
+                "$ref": "#/components/schemas/PhotoLookupForm"
               }
             }
           },
@@ -3579,6 +3555,17 @@
           }
         }
       },
+      "PhotoLookupForm": {
+        "required": [
+          "photos"
+        ],
+        "type": "object",
+        "properties": {
+          "photos": {
+            "$ref": "#/components/schemas/IFormFileCollection"
+          }
+        }
+      },
       "PhotoLookupResponse": {
         "required": [
           "existing",
@@ -4383,6 +4370,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "UploadCoverForm": {
+        "required": [
+          "cover"
+        ],
+        "type": "object",
+        "properties": {
+          "cover": {
+            "$ref": "#/components/schemas/IFormFileCollection"
           }
         }
       },

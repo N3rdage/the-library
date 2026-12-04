@@ -6,7 +6,9 @@ public class Publisher
 {
     public int Id { get; set; }
 
-    [Required, MaxLength(200)]
+    public const int NameMaxLength = 200;
+
+    [Required, MaxLength(NameMaxLength)]
     public string Name { get; set; } = string.Empty;
 
     /// <summary>EF fills it from each Edition's PublisherId.</summary>

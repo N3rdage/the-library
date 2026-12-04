@@ -30,7 +30,7 @@ public static class VueAppHosting
     public const string ContentSecurityPolicy =
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
         "img-src 'self' data: blob: https:; connect-src 'self'; manifest-src 'self'; " +
-        "worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+        "worker-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
     private const string NoCache = "no-cache";
 

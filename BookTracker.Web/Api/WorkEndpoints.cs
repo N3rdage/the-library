@@ -54,6 +54,8 @@ public static class WorkEndpoints
             return ApiProblemDetails.Invalid("body", "A request body is required.");
         if (string.IsNullOrWhiteSpace(request.Title))
             return ApiProblemDetails.Invalid("title", "Title is required.");
+        if (ApiProblemDetails.TooLong("title", request.Title, Book.TitleMaxLength) is { } tooLong)
+            return tooLong;
 
         var contributors = (request.Contributors ?? [])
             .Where(c => !string.IsNullOrWhiteSpace(c.Name))

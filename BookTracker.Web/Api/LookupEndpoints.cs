@@ -36,6 +36,7 @@ public static class LookupEndpoints
         lookups.MapPost("/photo", ReadPhotoAsync)
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(MaxPhotoRequestBytes))
+            .Accepts<PhotoLookupForm>("multipart/form-data")
             .RequireRateLimiting(OnlineEndpoints.RateLimitPolicy)
             .WithName("LookupPhoto")
             .Produces<PhotoLookupResponse>()
@@ -111,7 +112,7 @@ public static class LookupEndpoints
     }
 
     internal static async Task<IResult> ReadPhotoAsync(
-        IFormFileCollection photos,
+        HttpRequest request,
         [FromServices] BookPhotoMatcher matcher,
         [FromServices] IDispatcher dispatcher,
         CancellationToken ct)
@@ -121,6 +122,10 @@ public static class LookupEndpoints
                 statusCode: StatusCodes.Status503ServiceUnavailable,
                 title: "Photo reading is not available",
                 detail: "No AI provider is configured to read photos.");
+
+        var (form, formProblem) = await ApiProblemDetails.ReadFormAsync(request, ct);
+        if (formProblem is not null) return formProblem;
+        var photos = form!.Files.GetFiles("photos");
 
         if (photos.Count is 0 or > BookPhotoMatcher.MaxPhotos)
             return ApiProblemDetails.Invalid("photos", $"Send 1 to {BookPhotoMatcher.MaxPhotos} photos.");
@@ -184,6 +189,10 @@ public sealed record IsbnLookupResponse(
     BookLookupResult? Match,
     SeriesMatch? SeriesSuggestion,
     IReadOnlyList<int> MatchedGenreIds);
+
+/// <summary>The multipart body of a photo lookup, for the API document only: the
+/// handler reads the form itself, after the cross-site filter.</summary>
+public sealed record PhotoLookupForm(IFormFileCollection Photos);
 
 /// <summary>
 /// What a photo found. At most one of <see cref="Existing"/> and

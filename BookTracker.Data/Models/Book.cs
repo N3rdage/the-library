@@ -44,7 +44,10 @@ public class Book
 
     public int Id { get; set; }
 
-    [Required, MaxLength(300)]
+    public const int TitleMaxLength = 300;
+    public const int CoverUrlMaxLength = 500;
+
+    [Required, MaxLength(TitleMaxLength)]
     public string Title { get; private set; } = string.Empty;
 
     public BookCategory Category { get; private set; } = BookCategory.Fiction;
@@ -91,7 +94,7 @@ public class Book
     /// tests can seed a tombstone directly (InternalsVisibleTo).</summary>
     public DateTime? DeletedAt { get; internal set; }
 
-    [MaxLength(500)]
+    [MaxLength(CoverUrlMaxLength)]
     public string? DefaultCoverArtUrl { get; private set; }
 
     /// <summary>Written only through <see cref="AddEdition"/>,

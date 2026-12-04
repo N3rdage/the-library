@@ -72,7 +72,7 @@ public class Edition
     /// <summary>How precise <see cref="DatePrinted"/> is — drives display formatting.</summary>
     public DatePrecision DatePrintedPrecision { get; private set; } = DatePrecision.Day;
 
-    [MaxLength(500)]
+    [MaxLength(Book.CoverUrlMaxLength)]
     public string? CoverUrl { get; private set; }
 
     /// <summary>
