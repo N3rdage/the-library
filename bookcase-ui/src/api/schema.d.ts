@@ -320,6 +320,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/works/{workId}/edit-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorkEditForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/works/{workId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateWork"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/options": {
         parameters: {
             query?: never;
@@ -1004,6 +1036,15 @@ export interface components {
             seriesOrder: null | string;
             synopsis: null | string;
         };
+        UpdateWorkRequest: {
+            title: null | string;
+            subtitle: null | string;
+            authors: null | string[];
+            contributors: null | components["schemas"]["ContributorInput"][];
+            firstPublished: null | string;
+            genreIds: null | (number | string)[];
+            synopsis: null | string;
+        };
         UploadCoverResponse: {
             coverUrl: string;
         };
@@ -1018,6 +1059,17 @@ export interface components {
             firstPublishedDisplay: string;
             genres: string[];
             synopsis?: null | components["schemas"]["SynopsisDetail"];
+        };
+        WorkEditFormResponse: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            authors: string[];
+            contributors: components["schemas"]["ContributorInput"][];
+            firstPublished: string;
+            genreIds: (number | string)[];
+            synopsis: null | string;
         };
         WorkSearchResult: {
             /** Format: int32 */
@@ -1544,6 +1596,88 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AddCopyResponse"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetWorkEditForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkEditFormResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWorkRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {

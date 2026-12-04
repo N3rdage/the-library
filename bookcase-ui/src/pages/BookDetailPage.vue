@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import BookEditDialog from './BookEditDialog.vue';
+import WorkEditDialog from './WorkEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
 
 type BookDetail = components['schemas']['BookDetail'];
@@ -217,6 +218,8 @@ onBeforeUnmount(() => {
 
 const router = useRouter();
 const editOpen = ref(false);
+const workEditId = ref<number | null>(null);
+const workEditOpen = ref(false);
 const deleteOpen = ref(false);
 const deleting = ref(false);
 const deleteError = ref('');
@@ -242,8 +245,10 @@ async function deleteBook() {
   }
 }
 
-async function load() {
-  state.value = { status: 'loading' };
+// A refresh after an edit keeps the page showing, and keeps notes typed since
+// the last save: the reload must not overwrite them.
+async function load(refresh = false) {
+  if (!refresh) state.value = { status: 'loading' };
   try {
     const client = props.client ?? getApiClient();
     const { data, response } = await client.GET('/api/books/{bookId}', {
@@ -252,8 +257,10 @@ async function load() {
     if (data) {
       rating.value = Number(data.rating);
       status.value = data.status;
-      notes.value = data.notes ?? '';
-      savedNotes.value = notes.value;
+      if (!(refresh && notesDirty.value)) {
+        notes.value = data.notes ?? '';
+        savedNotes.value = notes.value;
+      }
       tags.value = sortTags(data.tags);
       state.value = { status: 'ready', book: data };
     }
@@ -264,7 +271,13 @@ async function load() {
   }
 }
 
-onMounted(load);
+// A plain link would skip the notes save; follow it only once they are saved,
+// and stay here with the error showing if they are not.
+async function goToLibrary() {
+  if (await saveNotes()) window.location.href = '/books';
+}
+
+onMounted(() => load());
 </script>
 
 <template>
@@ -307,7 +320,7 @@ onMounted(load);
       <v-btn
         color="primary"
         data-test="retry"
-        @click="load"
+        @click="load()"
       >
         Try again
       </v-btn>
@@ -533,6 +546,15 @@ onMounted(load);
                 {{ genre }}
               </v-chip>
             </div>
+            <v-btn
+              size="small"
+              variant="text"
+              class="mt-1"
+              data-test="edit-work"
+              @click="workEditId = Number(work.id); workEditOpen = true"
+            >
+              Edit work
+            </v-btn>
             <div
               v-if="work.synopsis"
               class="mt-2"
@@ -730,6 +752,8 @@ onMounted(load);
         <v-btn
           href="/books"
           variant="text"
+          data-test="back-to-library"
+          @click.prevent="goToLibrary"
         >
           Back to library
         </v-btn>
@@ -739,7 +763,16 @@ onMounted(load);
         v-model="editOpen"
         :book-id="bookId()"
         :client="client"
-        @saved="load"
+        @saved="load(true)"
+      />
+
+      <WorkEditDialog
+        v-if="workEditId !== null"
+        :key="workEditId"
+        v-model="workEditOpen"
+        :work-id="workEditId"
+        :client="client"
+        @saved="load(true)"
       />
 
       <v-dialog
