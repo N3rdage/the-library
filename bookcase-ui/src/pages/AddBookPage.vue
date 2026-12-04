@@ -32,7 +32,6 @@ import {
   photosLostMessage,
   rankCandidates,
   readPhotos,
-  referenceGenreId,
   restorePhotos,
   uploadCoverAfterSave,
   type PhotoLookup,
@@ -221,6 +220,12 @@ async function findExisting(isbn: string) {
   }
 }
 
+// Genres a lookup's subjects fit join the picked ones; a genre the user took
+// off stays off, because this runs only when a lookup is applied.
+function addGenres(ids: (number | string)[]) {
+  for (const id of ids.map(Number)) if (!form.genreIds.includes(id)) form.genreIds.push(id);
+}
+
 async function lookUpIsbn() {
   if (busy.value) return;
   clearMessages();
@@ -237,6 +242,7 @@ async function lookUpIsbn() {
       existing.value = data.existing;
       if (data.match) {
         fillBlanks(form, formFromLookup(data.match));
+        addGenres(data.matchedGenreIds);
         notice.value = { kind: 'info', text: `Prefilled from ${data.match.source}. Edit anything before saving.` };
       }
       seriesSuggestion.value = data.seriesSuggestion;
@@ -323,9 +329,8 @@ function finishPhotoMatch(found: PhotoLookup) {
   formatAnswer.value = null;
   if (found.reading.isReferenceWork) {
     form.status = 'Reference';
-    const genreId = form.isCollection ? null : referenceGenreId(found.reading, genreOptions.value);
-    if (genreId !== null && !form.genreIds.includes(genreId)) form.genreIds.push(genreId);
   }
+  if (!form.isCollection) addGenres(found.referenceGenreIds);
 }
 
 function useReading(found: PhotoLookup) {
@@ -390,6 +395,7 @@ async function lookUpPhotos() {
     if (found.existing) return;
     if (found.isbnMatch) {
       fillBlanks(form, { ...formFromPhoto(found.hints, photoAnswers()), ...formFromLookup(found.isbnMatch) });
+      addGenres(found.isbnMatchGenreIds);
       finishPhotoMatch(found);
       notice.value = { kind: 'info', text: `Prefilled from ${found.isbnMatch.source}. Review the form, then save.` };
       return;

@@ -2,7 +2,6 @@ import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import type { AddBookForm } from './addBookRules';
 import type { BookSearchCandidate } from './lookupMapping';
-import type { GenrePickerOption } from './pickerItems';
 
 type Schemas = components['schemas'];
 type Client = Pick<ApiClient, 'GET' | 'POST'>;
@@ -116,14 +115,6 @@ export function formFromReading(
       ? {}
       : { contributors: reading.contributors.map(({ name, role }) => ({ name, role })) }),
   };
-}
-
-// The genre a reference work should get in the picker: the reading's hint,
-// matched to a genre by name ignoring case.
-export function referenceGenreId(reading: Schemas['PhotoReadingResponse'], genres: GenrePickerOption[]): number | null {
-  const hint = reading.genreHint?.trim().toLowerCase();
-  const found = hint ? genres.find((genre) => genre.name.toLowerCase() === hint) : undefined;
-  return found ? Number(found.id) : null;
 }
 
 // The book is already saved, so a failed upload is reported and never undoes
