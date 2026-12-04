@@ -52,4 +52,21 @@ public class GetBookDetailSynopsisTests
         Assert.Null(detail!.Synopsis);
         Assert.Null(Assert.Single(detail.Works).Synopsis);
     }
+
+    [Fact]
+    public async Task SoftDeletedOrMissingBook_returnsNull()
+    {
+        int bookId;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = TestBooks.Book("Gone", deletedAt: DateTime.UtcNow,
+                works: [TestWorks.Work("Gone", Author.Create("Nobody"))]);
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+            bookId = book.Id;
+        }
+
+        Assert.Null(await new GetBookDetailHandler(_factory).HandleAsync(new GetBookDetail(bookId)));
+        Assert.Null(await new GetBookDetailHandler(_factory).HandleAsync(new GetBookDetail(bookId + 1000)));
+    }
 }

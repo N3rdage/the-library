@@ -21,6 +21,36 @@ public static class BookEndpoints
             .WithName("GetBook")
             .Produces<BookDetail>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPut("/books/{bookId:int}/rating", SetRatingAsync)
+            .Accepts<SetRatingRequest>("application/json")
+            .WithName("SetBookRating")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPut("/books/{bookId:int}/status", SetStatusAsync)
+            .Accepts<SetStatusRequest>("application/json")
+            .WithName("SetBookStatus")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPut("/books/{bookId:int}/notes", SetNotesAsync)
+            .Accepts<SetNotesRequest>("application/json")
+            .WithName("SetBookNotes")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/books/{bookId:int}/tags", AddTagAsync)
+            .Accepts<AddTagRequest>("application/json")
+            .WithName("AddBookTag")
+            .Produces<TagDetail>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapDelete("/books/{bookId:int}/tags/{tagId:int}", RemoveTagAsync)
+            .WithName("RemoveBookTag")
+            .Produces(StatusCodes.Status204NoContent);
+        app.MapGet("/tags/suggestions", GetTagSuggestionsAsync)
+            .WithName("GetTagSuggestions")
+            .Produces<IReadOnlyList<string>>();
         app.MapPost("/books", CreateBookAsync)
             .Accepts<CreateBookRequest>("application/json")
             .WithName("CreateBook")
@@ -61,6 +91,80 @@ public static class BookEndpoints
                 detail: "That book was not found.")
             : Results.Ok(detail);
     }
+
+    // The Blazor page's RateBook, rejecting an out-of-range rating as a
+    // validation problem rather than the domain rule's 409.
+    internal static async Task<IResult> SetRatingAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<SetRatingRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (request.Rating is < 0 or > 5)
+            return ApiProblemDetails.Invalid("rating", "Rating must be between 0 and 5.");
+
+        await dispatcher.Send(new RateBook(bookId, request.Rating), ct);
+        return Results.NoContent();
+    }
+
+    internal static async Task<IResult> SetStatusAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<SetStatusRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (!Enum.IsDefined(request.Status))
+            return ApiProblemDetails.Invalid("status", "That is not a reading status.");
+
+        await dispatcher.Send(new SetBookStatus(bookId, request.Status), ct);
+        return Results.NoContent();
+    }
+
+    // Notes are trimmed, and blank clears them, in the entity.
+    internal static async Task<IResult> SetNotesAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<SetNotesRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+
+        await dispatcher.Send(new UpdateBookNotes(bookId, request.Notes), ct);
+        return Results.NoContent();
+    }
+
+    // The command answers null for a blank name and for a missing book alike.
+    internal static async Task<IResult> AddTagAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<AddTagRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return ApiProblemDetails.Invalid("name", "Enter a tag name.");
+
+        var tag = await dispatcher.Send(new AddTagToBook(bookId, request.Name), ct);
+        return tag is null
+            ? Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Not found",
+                detail: "That book was not found.")
+            : Results.Ok(tag);
+    }
+
+    // Idempotent: a tag already gone from the book is still a success.
+    internal static async Task<IResult> RemoveTagAsync(int bookId, int tagId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        await dispatcher.Send(new RemoveTagFromBook(bookId, tagId), ct);
+        return Results.NoContent();
+    }
+
+    // Existing tag names containing the text, as the page's tag box suggests them.
+    internal static async Task<IResult> GetTagSuggestionsAsync(string? q, IDispatcher dispatcher, CancellationToken ct) =>
+        Results.Ok(await dispatcher.Query(new GetTagSuggestions(q ?? ""), ct));
 
     internal static async Task<IResult> CreateBookAsync(
         HttpContext context,
@@ -312,5 +416,13 @@ public sealed record CreateBookResponse(int BookId, string? WishlistMessage);
 public sealed record AddCopyRequest([property: JsonRequired] BookCondition Condition, DateTime? DateAcquired, string? Notes, string? Label);
 
 public sealed record AddCopyResponse(int CopyId);
+
+public sealed record SetRatingRequest([property: JsonRequired] int Rating);
+
+public sealed record SetStatusRequest([property: JsonRequired] BookStatus Status);
+
+public sealed record SetNotesRequest(string? Notes);
+
+public sealed record AddTagRequest(string? Name);
 
 public sealed record UploadCoverResponse(string CoverUrl);
