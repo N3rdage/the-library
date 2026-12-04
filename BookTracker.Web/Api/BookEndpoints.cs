@@ -17,6 +17,10 @@ public static class BookEndpoints
 {
     public static IEndpointRouteBuilder MapBookEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/books/{bookId:int}", GetBookAsync)
+            .WithName("GetBook")
+            .Produces<BookDetail>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapPost("/books", CreateBookAsync)
             .Accepts<CreateBookRequest>("application/json")
             .WithName("CreateBook")
@@ -43,6 +47,19 @@ public static class BookEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
         return app;
+    }
+
+    // The book detail page's read model as the query returns it. The query
+    // answers null for a missing book and for a soft-deleted one alike.
+    internal static async Task<IResult> GetBookAsync(int bookId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var detail = await dispatcher.Query(new GetBookDetail(bookId), ct);
+        return detail is null
+            ? Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Not found",
+                detail: "That book was not found.")
+            : Results.Ok(detail);
     }
 
     internal static async Task<IResult> CreateBookAsync(
