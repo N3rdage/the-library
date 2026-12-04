@@ -110,6 +110,21 @@ public class PickerEndpointsTests
     }
 
     [Fact]
+    public async Task WorkSearch_withABookId_excludesTheWorksAlreadyOnThatBook()
+    {
+        _dispatcher.Query(Arg.Any<SearchWorks>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<WorkSearchResult>());
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/works/search?q=mor&bookId=7");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await _dispatcher.Received(1).Query(
+            Arg.Is<SearchWorks>(q => q.Query == "mor" && q.ExcludeBookId == 7 && q.Max == 20),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task WorkSearch_aOneCharacterQuery_isPassedOnAsTheAddPageDoes()
     {
         _dispatcher.Query(Arg.Any<SearchWorks>(), Arg.Any<CancellationToken>())

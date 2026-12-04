@@ -336,6 +336,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{bookId}/works/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttachWorkToBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{bookId}/works": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateWorkOnBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tags/suggestions": {
         parameters: {
             query?: never;
@@ -839,6 +871,13 @@ export interface components {
         AddTagRequest: {
             name: null | string;
         };
+        AttachWorkRequest: {
+            /** Format: int32 */
+            workId: number | string;
+        };
+        AttachWorkResponse: {
+            title: string;
+        };
         AuthorContribution: {
             name: string;
             role: string;
@@ -1055,6 +1094,18 @@ export interface components {
             /** Format: int32 */
             bookId: number | string;
             wishlistMessage: null | string;
+        };
+        CreateWorkRequest: {
+            title: null | string;
+            subtitle: null | string;
+            authors: null | string[];
+            contributors: null | components["schemas"]["ContributorInput"][];
+            firstPublished: null | string;
+            genreIds: null | (number | string)[];
+        };
+        CreateWorkResponse: {
+            /** Format: int32 */
+            workId: number | string;
         };
         /** @enum {unknown} */
         DatePrecision: "Day" | "Month" | "Year";
@@ -1921,6 +1972,94 @@ export interface operations {
             };
         };
     };
+    AttachWorkToBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachWorkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachWorkResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateWorkOnBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateWorkResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetTagSuggestions: {
         parameters: {
             query?: {
@@ -2606,6 +2745,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                bookId?: number | string;
             };
             header?: never;
             path?: never;

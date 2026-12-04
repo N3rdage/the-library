@@ -35,13 +35,14 @@ public static class PickerEndpoints
         Results.Ok(await dispatcher.Query(new GetSeriesOptions(), ct));
 
     // SearchWorks itself returns nothing for a query under two characters, as the
-    // Add page's typeahead does, so only a blank query is refused here.
-    internal static async Task<IResult> SearchWorksAsync(string? q, IDispatcher dispatcher, CancellationToken ct)
+    // Add page's typeahead does, so only a blank query is refused here. A bookId
+    // leaves out the works already on that book, as the Add work dialog needs.
+    internal static async Task<IResult> SearchWorksAsync(string? q, int? bookId, IDispatcher dispatcher, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(q))
             return ApiProblemDetails.Invalid("q", "Enter some of a work's title to search.");
 
-        return Results.Ok(await dispatcher.Query(new SearchWorks(q, ExcludeBookId: null, Max: MaxWorkResults), ct));
+        return Results.Ok(await dispatcher.Query(new SearchWorks(q, ExcludeBookId: bookId, Max: MaxWorkResults), ct));
     }
 
     internal static async Task<IResult> GetGenreOptionsAsync(IDispatcher dispatcher, CancellationToken ct) =>
