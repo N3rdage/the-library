@@ -1,5 +1,6 @@
 using BookTracker.Application;
 using BookTracker.Data;
+using Microsoft.AspNetCore.Http.Metadata;
 
 namespace BookTracker.Web.Api;
 
@@ -50,6 +51,42 @@ public static class ApiProblemDetails
         {
             var field = string.IsNullOrEmpty(ex.Path) || ex.Path == "$" ? "body" : ex.Path.TrimStart('$', '.');
             return (null, Invalid(field, "A required field is missing or has a value of the wrong type."));
+        }
+    }
+
+    // A value past its column's length would reach the database as a 500; null
+    // when the trimmed text fits.
+    internal static IResult? TooLong(string field, string? value, int max) =>
+        value?.Trim().Length > max
+            ? Invalid(field, $"Use at most {max} characters.")
+            : null;
+
+    // The first over-long field of those given, as (field, value, max).
+    internal static IResult? FirstTooLong(params (string Field, string? Value, int Max)[] fields) =>
+        fields.Select(f => TooLong(f.Field, f.Value, f.Max)).FirstOrDefault(p => p is not null);
+
+    // Multipart bodies are read here, after the group's cross-site filter, not by
+    // parameter binding, which would read the whole body before the filter ran.
+    // The route's RequestSizeLimitAttribute is enforced by the server's body-size
+    // feature (Kestrel has one, TestServer does not), so a declared length over
+    // it is also refused here, whatever hosts the app.
+    internal static async Task<(IFormCollection? Form, IResult? Problem)> ReadFormAsync(HttpRequest request, CancellationToken ct)
+    {
+        if (!request.HasFormContentType)
+            return (null, Invalid("body", "Send the body as multipart/form-data."));
+        var limit = request.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize;
+        if (request.ContentLength > limit)
+            return (null, Results.Problem(
+                statusCode: StatusCodes.Status413PayloadTooLarge,
+                title: "Request too large",
+                detail: "The upload is larger than this route accepts."));
+        try
+        {
+            return (await request.ReadFormAsync(ct), null);
+        }
+        catch (InvalidDataException)
+        {
+            return (null, Invalid("body", "The form could not be read."));
         }
     }
 

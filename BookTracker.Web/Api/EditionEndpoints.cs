@@ -41,6 +41,7 @@ public static class EditionEndpoints
             // filter (ApiGroup) is the cross-site defence (ADR section 4).
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(BookEndpoints.MaxCoverRequestBytes))
+            .Accepts<UploadCoverForm>("multipart/form-data")
             .WithName("UploadEditionCover")
             .Produces<UploadCoverResponse>()
             .ProducesValidationProblem()
@@ -54,12 +55,14 @@ public static class EditionEndpoints
     // book's cover is left alone, as the Blazor edition upload dialog does.
     internal static async Task<IResult> UploadCoverAsync(
         int editionId,
-        IFormFileCollection cover,
+        HttpRequest request,
         [FromServices] CoverPhotoUploader uploader,
         IDispatcher dispatcher,
         CancellationToken ct)
     {
-        var (file, problem) = BookEndpoints.CheckCoverPhoto(cover, uploader);
+        var (form, formProblem) = await ApiProblemDetails.ReadFormAsync(request, ct);
+        if (formProblem is not null) return formProblem;
+        var (file, problem) = BookEndpoints.CheckCoverPhoto(form!.Files.GetFiles("cover"), uploader);
         if (problem is not null) return problem;
 
         if (await dispatcher.Query(new GetEditionForEdit(editionId), ct) is null) return NotFound();
@@ -100,6 +103,8 @@ public static class EditionEndpoints
             return ApiProblemDetails.Invalid("format", "That is not a format.");
         if (!Enum.IsDefined(request.FirstCopyCondition))
             return ApiProblemDetails.Invalid("firstCopyCondition", "That is not a condition.");
+        if (PublisherOrCoverTooLong(request.Publisher, request.CoverUrl) is { } tooLong)
+            return tooLong;
         if (!CoverFetchPolicy.IsAcceptableCoverUrl(request.CoverUrl))
             return ApiProblemDetails.Invalid("coverUrl", CoverUrlAttribute.Message);
         var datePrinted = PartialDateParser.TryParse(request.DatePrinted);
@@ -132,6 +137,8 @@ public static class EditionEndpoints
         var datePrinted = PartialDateParser.TryParse(request.DatePrinted);
         if (datePrinted is null)
             return ApiProblemDetails.Invalid("datePrinted", DateMessage);
+        if (PublisherOrCoverTooLong(request.Publisher, request.CoverUrl) is { } tooLong)
+            return tooLong;
 
         var stored = await dispatcher.Query(new GetEditionForEdit(editionId), ct);
         if (stored is null) return NotFound();
@@ -149,6 +156,11 @@ public static class EditionEndpoints
             CoverOrNull(request.CoverUrl)), ct);
         return Results.NoContent();
     }
+
+    private static IResult? PublisherOrCoverTooLong(string? publisher, string? coverUrl) =>
+        ApiProblemDetails.FirstTooLong(
+            ("publisher", publisher, Publisher.NameMaxLength),
+            ("coverUrl", coverUrl, Book.CoverUrlMaxLength));
 
     private static string? CoverOrNull(string? url) => string.IsNullOrWhiteSpace(url) ? null : url.Trim();
 

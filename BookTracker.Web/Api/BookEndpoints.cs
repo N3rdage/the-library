@@ -79,6 +79,7 @@ public static class BookEndpoints
             // filter (ApiGroup) is the cross-site defence (ADR section 4).
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(MaxCoverRequestBytes))
+            .Accepts<UploadCoverForm>("multipart/form-data")
             .WithName("UploadBookCover")
             .Produces<UploadCoverResponse>()
             .ProducesValidationProblem()
@@ -141,6 +142,10 @@ public static class BookEndpoints
             return ApiProblemDetails.Invalid("title", "Title is required.");
         if (!Enum.IsDefined(request.Category))
             return ApiProblemDetails.Invalid("category", "That is not a category.");
+        if (ApiProblemDetails.FirstTooLong(
+                ("title", request.Title, Book.TitleMaxLength),
+                ("coverUrl", request.CoverUrl, Book.CoverUrlMaxLength)) is { } tooLong)
+            return tooLong;
 
         var stored = await dispatcher.Query(new GetBookEditForm(bookId), ct);
         if (stored is null) return NotFound();
@@ -231,6 +236,8 @@ public static class BookEndpoints
             return ApiProblemDetails.Invalid("body", "A request body is required.");
         if (string.IsNullOrWhiteSpace(request.Name))
             return ApiProblemDetails.Invalid("name", "Enter a tag name.");
+        if (ApiProblemDetails.TooLong("name", request.Name, Tag.NameMaxLength) is { } tooLong)
+            return tooLong;
 
         var tag = await dispatcher.Send(new AddTagToBook(bookId, request.Name), ct);
         return tag is null
@@ -266,6 +273,17 @@ public static class BookEndpoints
             return ApiProblemDetails.Invalid("work", "Send either a work or a collection, not both and not neither.");
         if (request.Edition is null)
             return ApiProblemDetails.Invalid("edition", "The edition is required.");
+        if (ApiProblemDetails.FirstTooLong(
+                ("title", request.Title, Book.TitleMaxLength),
+                ("work.title", request.Work?.Title, Book.TitleMaxLength),
+                ("defaultCoverArtUrl", request.DefaultCoverArtUrl, Book.CoverUrlMaxLength),
+                ("edition.coverUrl", request.Edition.CoverUrl, Book.CoverUrlMaxLength),
+                ("edition.publisher", request.Edition.Publisher, Publisher.NameMaxLength)) is { } tooLong)
+            return tooLong;
+        var longRow = (request.Collection?.Rows ?? [])
+            .Select((row, index) => ApiProblemDetails.TooLong($"collection.rows[{index}].title", row.Title, Book.TitleMaxLength))
+            .FirstOrDefault(p => p is not null);
+        if (longRow is not null) return longRow;
         if (!CoverFetchPolicy.IsAcceptableCoverUrl(request.DefaultCoverArtUrl))
             return ApiProblemDetails.Invalid("defaultCoverArtUrl", CoverUrlAttribute.Message);
         if (!CoverFetchPolicy.IsAcceptableCoverUrl(request.Edition.CoverUrl))
@@ -353,12 +371,14 @@ public static class BookEndpoints
     // AttachCoverPhotoAsync does.
     internal static async Task<IResult> UploadCoverAsync(
         int bookId,
-        IFormFileCollection cover,
+        HttpRequest request,
         [FromServices] CoverPhotoUploader uploader,
         IDispatcher dispatcher,
         CancellationToken ct)
     {
-        var (file, problem) = CheckCoverPhoto(cover, uploader);
+        var (form, formProblem) = await ApiProblemDetails.ReadFormAsync(request, ct);
+        if (formProblem is not null) return formProblem;
+        var (file, problem) = CheckCoverPhoto(form!.Files.GetFiles("cover"), uploader);
         if (problem is not null) return problem;
 
         var detail = await dispatcher.Query(new GetBookDetail(bookId), ct);
@@ -379,7 +399,7 @@ public static class BookEndpoints
 
     // The checks both cover uploads make before anything is read: storage is
     // configured and exactly one JPEG within the size cap was sent.
-    internal static (IFormFile? File, IResult? Problem) CheckCoverPhoto(IFormFileCollection cover, CoverPhotoUploader uploader)
+    internal static (IFormFile? File, IResult? Problem) CheckCoverPhoto(IReadOnlyList<IFormFile> cover,CoverPhotoUploader uploader)
     {
         if (!uploader.IsEnabled)
             return (null, Results.Problem(
@@ -553,3 +573,7 @@ public sealed record SetNotesRequest(string? Notes);
 public sealed record AddTagRequest(string? Name);
 
 public sealed record UploadCoverResponse(string CoverUrl);
+
+/// <summary>The multipart body of a cover upload, for the API document only: the
+/// handlers read the form themselves, after the cross-site filter.</summary>
+public sealed record UploadCoverForm(IFormFileCollection Cover);

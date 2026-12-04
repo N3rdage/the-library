@@ -138,6 +138,7 @@ public sealed class VueAppHostingTests : IDisposable
         Assert.Contains("default-src 'self'", VueAppHosting.ContentSecurityPolicy);
         Assert.Contains("connect-src 'self'", VueAppHosting.ContentSecurityPolicy);
         Assert.Contains("frame-ancestors 'none'", VueAppHosting.ContentSecurityPolicy);
+        Assert.Contains("object-src 'none'", VueAppHosting.ContentSecurityPolicy);
         Assert.DoesNotContain("unsafe-eval", VueAppHosting.ContentSecurityPolicy);
 
         WriteBuiltApp();

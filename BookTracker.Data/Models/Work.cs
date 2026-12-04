@@ -56,7 +56,7 @@ public class Work
 
     public int Id { get; set; }
 
-    [Required, MaxLength(300)]
+    [Required, MaxLength(Book.TitleMaxLength)]
     public string Title { get; private set; } = string.Empty;
 
     [MaxLength(300)]
