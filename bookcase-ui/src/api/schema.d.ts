@@ -400,6 +400,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/copies/{copyId}/edit-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCopyEditForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/copies/{copyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateCopy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/options": {
         parameters: {
             query?: never;
@@ -860,6 +892,14 @@ export interface components {
          * @enum {unknown}
          */
         CopyDisposition: "Owned" | "Donated" | "Lost" | "Damaged" | "Sold";
+        CopyEditFormResponse: {
+            /** Format: int32 */
+            id: number | string;
+            condition: components["schemas"]["BookCondition"];
+            dateAcquired: null | string;
+            notes: null | string;
+            label: null | string;
+        };
         CopyLoanDetail: {
             /** Format: int32 */
             loanId: number | string;
@@ -1106,6 +1146,13 @@ export interface components {
             seriesId: null | number | string;
             seriesOrder: null | string;
             synopsis: null | string;
+        };
+        UpdateCopyRequest: {
+            condition: components["schemas"]["BookCondition"];
+            /** Format: date-time */
+            dateAcquired: null | string;
+            notes: null | string;
+            label: null | string;
         };
         UpdateEditionRequest: {
             isbn: null | string;
@@ -1882,6 +1929,88 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateEditionRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetCopyEditForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                copyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyEditFormResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                copyId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCopyRequest"];
             };
         };
         responses: {

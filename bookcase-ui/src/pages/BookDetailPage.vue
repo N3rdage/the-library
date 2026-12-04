@@ -5,6 +5,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { mdiOpenInNew } from '../theme/icons';
 import BookEditDialog from './BookEditDialog.vue';
+import CopyEditDialog from './CopyEditDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
@@ -231,6 +232,16 @@ const workEditOpen = ref(false);
 const editionEditId = ref<number | null>(null);
 const editionEditOpen = ref(false);
 const editionAddOpen = ref(false);
+// The copy dialog adds to copyEditionId, or edits copyEditId when it is set.
+const copyEditionId = ref<number | null>(null);
+const copyEditId = ref<number | undefined>(undefined);
+const copyOpen = ref(false);
+
+function openCopyDialog(editionId: number, copyId?: number) {
+  copyEditionId.value = editionId;
+  copyEditId.value = copyId;
+  copyOpen.value = true;
+}
 const deleteOpen = ref(false);
 const deleting = ref(false);
 const deleteError = ref('');
@@ -686,6 +697,14 @@ onMounted(() => load());
                   </div>
                   <div class="text-body-2">
                     {{ splitWords(copy.condition) }}
+                    <v-btn
+                      size="x-small"
+                      variant="text"
+                      data-test="edit-copy"
+                      @click="openCopyDialog(Number(edition.id), Number(copy.id))"
+                    >
+                      Edit
+                    </v-btn>
                   </div>
                   <div
                     v-if="copy.dateAcquired"
@@ -757,6 +776,14 @@ onMounted(() => load());
                 </div>
               </template>
             </div>
+            <v-btn
+              size="small"
+              variant="text"
+              data-test="add-copy"
+              @click="openCopyDialog(Number(edition.id))"
+            >
+              Add copy
+            </v-btn>
           </div>
           <v-btn
             size="small"
@@ -827,6 +854,16 @@ onMounted(() => load());
         v-model="editionEditOpen"
         :book-id="bookId()"
         :edition-id="editionEditId"
+        :client="client"
+        @saved="load(true)"
+      />
+
+      <CopyEditDialog
+        v-if="copyEditionId !== null"
+        :key="`${copyEditionId}-${copyEditId ?? 'new'}`"
+        v-model="copyOpen"
+        :edition-id="copyEditionId"
+        :copy-id="copyEditId"
         :client="client"
         @saved="load(true)"
       />

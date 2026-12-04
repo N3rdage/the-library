@@ -49,7 +49,8 @@ function acceptableCover(url: string): boolean {
   try {
     const parsed = new URL(trimmed);
     const isIp = /^[\d.]+$/.test(parsed.hostname) || parsed.hostname.includes(':');
-    return parsed.protocol === 'https:' && !isIp && parsed.username === '' && parsed.password === '' && parsed.port === '';
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname.endsWith('.localhost');
+    return parsed.protocol === 'https:' && !isIp && !isLocal &&parsed.username === '' && parsed.password === '' && parsed.port === '';
   } catch {
     return false;
   }
