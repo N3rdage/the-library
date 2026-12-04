@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { mdiOpenInNew } from '../theme/icons';
+import BookEditDialog from './BookEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
 
 type BookDetail = components['schemas']['BookDetail'];
@@ -90,12 +92,18 @@ async function save(what: string, run: () => Promise<{ response: Response }>): P
   return false;
 }
 
+// Counts rating changes, so a failed save only puts its old value back when no
+// newer change has been made since.
+let ratingSeq = 0;
+
 async function setRating(value: string | number) {
   const previous = rating.value;
+  const seq = ++ratingSeq;
   rating.value = Number(value);
+  const sent = rating.value;
   const ok = await save('rating', () =>
-    api().PUT('/api/books/{bookId}/rating', { params: { path: { bookId: bookId() } }, body: { rating: rating.value } }));
-  if (!ok) rating.value = previous;
+    api().PUT('/api/books/{bookId}/rating', { params: { path: { bookId: bookId() } }, body: { rating: sent } }));
+  if (!ok && seq === ratingSeq) rating.value = previous;
 }
 
 async function setStatus(value: BookStatus) {
@@ -117,18 +125,33 @@ function onNotesInput(text: string | null) {
   notesTimer = setTimeout(() => void saveNotes(), notesDebounceMs);
 }
 
-async function saveNotes() {
+let notesInflight: Promise<boolean> | null = null;
+
+// Answers whether the notes are saved when it returns.
+async function saveNotes(): Promise<boolean> {
   clearTimeout(notesTimer);
-  if (!notesDirty.value || notesSaving.value) return;
+  while (notesInflight) await notesInflight;
+  if (!notesDirty.value) return true;
   notesSaving.value = true;
   const sent = notes.value;
-  const ok = await save('notes', () =>
+  notesInflight = save('notes', () =>
     api().PUT('/api/books/{bookId}/notes', { params: { path: { bookId: bookId() } }, body: { notes: sent } }));
+  const ok = await notesInflight;
+  notesInflight = null;
   notesSaving.value = false;
   if (ok) savedNotes.value = sent;
   // Text typed while the save was in flight gets its own save.
   if (ok && notesDirty.value) notesTimer = setTimeout(() => void saveNotes(), notesDebounceMs);
+  return ok;
 }
+
+// A refused save keeps the user on the page, with the error showing, rather than
+// losing what they typed. After a delete there is nothing left to save to.
+let leaving = false;
+onBeforeRouteLeave(async () => {
+  if (leaving || state.value.status !== 'ready') return true;
+  return await saveNotes();
+});
 
 const notesState = computed(() => (notesSaving.value ? 'saving…' : notesDirty.value ? 'unsaved' : 'saved'));
 
@@ -185,12 +208,40 @@ function onTagSearch(text: string | null) {
   }, 250);
 }
 
-// Leaving the page with unsaved notes saves them, as the Blazor page's debounce does.
+// Leaving through the router saves the notes first (above); this covers the
+// page being unmounted any other way.
 onBeforeUnmount(() => {
   clearTimeout(suggestTimer);
   clearTimeout(notesTimer);
-  if (state.value.status === 'ready' && notesDirty.value) void saveNotes();
+  if (!leaving && state.value.status === 'ready' && notesDirty.value) void saveNotes();
 });
+
+const router = useRouter();
+const editOpen = ref(false);
+const deleteOpen = ref(false);
+const deleting = ref(false);
+const deleteError = ref('');
+
+async function deleteBook() {
+  deleting.value = true;
+  deleteError.value = '';
+  try {
+    const { error, response } = await api().DELETE('/api/books/{bookId}', { params: { path: { bookId: bookId() } } });
+    if (response.ok) {
+      leaving = true;
+      clearTimeout(notesTimer);
+      deleteOpen.value = false;
+      await router.push({ name: 'home' });
+      return;
+    }
+    deleteError.value = (error as { detail?: string } | undefined)?.detail
+      ?? `Could not delete the book. The server answered ${response.status}.`;
+  } catch {
+    deleteError.value = 'Could not delete the book. Check your connection and try again.';
+  } finally {
+    deleting.value = false;
+  }
+}
 
 async function load() {
   state.value = { status: 'loading' };
@@ -668,15 +719,79 @@ onMounted(load);
         </v-card-text>
       </v-card>
 
-      <v-btn
-        href="/books"
-        variant="text"
-        :append-icon="mdiOpenInNew"
-        aria-label="Library (classic, leaves this app)"
-        data-test="classic-library"
+      <div class="d-flex flex-wrap ga-2">
+        <v-btn
+          variant="outlined"
+          data-test="edit-details"
+          @click="editOpen = true"
+        >
+          Edit details
+        </v-btn>
+        <v-btn
+          color="error"
+          variant="outlined"
+          data-test="delete-book"
+          @click="deleteError = ''; deleteOpen = true"
+        >
+          Delete book
+        </v-btn>
+        <v-btn
+          href="/books"
+          variant="text"
+          :append-icon="mdiOpenInNew"
+          aria-label="Library (classic, leaves this app)"
+          data-test="classic-library"
+        >
+          Library (classic)
+        </v-btn>
+      </div>
+
+      <BookEditDialog
+        v-model="editOpen"
+        :book-id="bookId()"
+        :client="client"
+        @saved="load"
+      />
+
+      <v-dialog
+        v-model="deleteOpen"
+        max-width="460"
+        :persistent="deleting"
       >
-        Library (classic)
-      </v-btn>
+        <v-card data-test="delete-dialog">
+          <v-card-title>Delete this book?</v-card-title>
+          <v-card-text>
+            <v-alert
+              v-if="deleteError"
+              type="error"
+              density="compact"
+              class="mb-4"
+              data-test="delete-error"
+            >
+              {{ deleteError }}
+            </v-alert>
+            "{{ state.book.title }}" and all its editions, copies, and exclusive works will be removed. This can't be undone.
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn
+              :disabled="deleting"
+              data-test="delete-cancel"
+              @click="deleteOpen = false"
+            >
+              Cancel
+            </v-btn>
+            <v-btn
+              color="error"
+              :loading="deleting"
+              data-test="delete-confirm"
+              @click="deleteBook"
+            >
+              Delete
+            </v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
     </template>
   </v-container>
 </template>
