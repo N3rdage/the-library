@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BookTracker.Application;
 using BookTracker.Application.Genres;
+using BookTracker.Application.Publishers;
 using BookTracker.Application.Series;
 using BookTracker.Application.Works;
 using BookTracker.Data.Models;
@@ -59,6 +60,21 @@ public class PickerEndpointsTests
         Assert.Equal(7, first.GetProperty("id").GetInt32());
         Assert.Equal("Discworld", first.GetProperty("name").GetString());
         Assert.Equal("Series", first.GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public async Task PublisherOptions_returnsTheQueryResult()
+    {
+        _dispatcher.Query(Arg.Any<GetPublisherOptions>(), Arg.Any<CancellationToken>())
+            .Returns([new PublisherOption(3, "Penguin")]);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/publishers/options");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var first = (await ReadAsync(response))[0];
+        Assert.Equal(3, first.GetProperty("id").GetInt32());
+        Assert.Equal("Penguin", first.GetProperty("name").GetString());
     }
 
     [Fact]

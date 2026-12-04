@@ -240,6 +240,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/publishers/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPublisherOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -696,6 +712,11 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        PublisherOption: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+        };
         RankPhotoCandidatesRequest: {
             candidates: null | components["schemas"]["BookSearchCandidate"][];
             hints: null | components["schemas"]["BookCandidateHints"];
@@ -1006,6 +1027,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenrePickerOption"][];
+                };
+            };
+        };
+    };
+    GetPublisherOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherOption"][];
                 };
             };
         };
