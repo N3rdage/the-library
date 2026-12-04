@@ -2,6 +2,7 @@ import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import type { AddBookForm } from './addBookRules';
 import type { BookSearchCandidate } from './lookupMapping';
+import type { GenrePickerOption } from './pickerItems';
 
 type Schemas = components['schemas'];
 type Client = Pick<ApiClient, 'GET' | 'POST'>;
@@ -89,15 +90,40 @@ export function formFromPhoto(hints: Hints | null, answers: PhotoAnswers): Parti
   };
 }
 
-// The server returns only the credits the photo was confident of (at or above
+// "None of these": what the photo said, then the year and format the user answered.
+// The server returns only the readings it was confident of (at or above
 // BookPhotoMatcher.MinConfidence, the Blazor page's rule), so all of them are used.
-export function formFromReading(reading: Schemas['PhotoReadingResponse']): Partial<AddBookForm> {
-  return {
-    ...(reading.authors.length > 0 ? { authors: [...reading.authors] } : {}),
-    ...(reading.contributors.length > 0
-      ? { contributors: reading.contributors.map(({ name, role }) => ({ name, role })) }
-      : {}),
+// A collection's works carry the subtitle and the credits, so it gets none of them.
+export function formFromReading(
+  reading: Schemas['PhotoReadingResponse'],
+  answers: PhotoAnswers,
+  isCollection: boolean,
+): Partial<AddBookForm> {
+  const year = reading.year ?? answers.year;
+  const text: Record<string, string | null | undefined> = {
+    title: reading.title,
+    isbn: reading.isbn,
+    publisher: reading.publisher,
+    datePrinted: year == null ? null : String(year),
+    editionNumber: reading.editionNumber == null ? null : String(reading.editionNumber),
+    ...(isCollection ? {} : { subtitle: reading.subtitle }),
   };
+  return {
+    ...Object.fromEntries(Object.entries(text).filter(([, value]) => value)),
+    ...(answers.format ? { format: answers.format } : {}),
+    ...(isCollection || reading.authors.length === 0 ? {} : { authors: [...reading.authors] }),
+    ...(isCollection || reading.contributors.length === 0
+      ? {}
+      : { contributors: reading.contributors.map(({ name, role }) => ({ name, role })) }),
+  };
+}
+
+// The genre a reference work should get in the picker: the reading's hint,
+// matched to a genre by name ignoring case.
+export function referenceGenreId(reading: Schemas['PhotoReadingResponse'], genres: GenrePickerOption[]): number | null {
+  const hint = reading.genreHint?.trim().toLowerCase();
+  const found = hint ? genres.find((genre) => genre.name.toLowerCase() === hint) : undefined;
+  return found ? Number(found.id) : null;
 }
 
 // The book is already saved, so a failed upload is reported and never undoes
