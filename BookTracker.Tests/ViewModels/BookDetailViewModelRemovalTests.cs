@@ -3,6 +3,7 @@ using BookTracker.Application.Books;
 using BookTracker.Application.Wishlist;
 using BookTracker.Data;
 using BookTracker.Data.Models;
+using BookTracker.Web.Services;
 using BookTracker.Web.Services.Covers;
 using BookTracker.Web.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
