@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
-import type { components } from '../api/schema';
-
-type Problem = components['schemas']['HttpValidationProblemDetails'];
+import { problemText } from './photoLookup';
 
 // One copy a book can lend: its id and the words that tell it apart.
 export interface LendableCopy {
@@ -42,12 +40,6 @@ const chosen = computed(() => chosenIds.value
 const addable = computed(() => props.copies.filter((c) => !chosenIds.value.includes(c.copyId)));
 const canLend = computed(() => chosen.value.length > 0 && lentOn.value !== '' && borrower.value.trim() !== '' && !saving.value);
 const confirmLabel = computed(() => (saving.value ? 'Lending...' : chosen.value.length > 1 ? `Lend ${chosen.value.length} copies` : 'Lend'));
-
-function problemText(body: unknown, fallback: string): string {
-  const problem = body as Problem | undefined;
-  const first = problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined;
-  return first ?? problem?.detail ?? fallback;
-}
 
 // Lent today unless the user says otherwise, as in Blazor.
 function today(): string {
@@ -112,7 +104,7 @@ async function lend() {
       open.value = false;
       emit('lent', count === 1 ? `Lent to ${name}` : `${count} copies lent to ${name}`);
     } else {
-      error.value = problemText(body, `Could not lend the copies. The server answered ${response.status}.`);
+      error.value = problemText(body) || `Could not lend the copies. The server answered ${response.status}.`;
     }
   } catch {
     error.value = 'Could not lend the copies. Check your connection and try again.';

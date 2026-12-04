@@ -4,6 +4,7 @@ using System.Text.Json;
 using BookTracker.Application;
 using BookTracker.Application.Loans;
 using BookTracker.Data;
+using BookTracker.Data.Models;
 using BookTracker.Web;
 using BookTracker.Web.Api;
 using BookTracker.Web.Services;
@@ -37,7 +38,7 @@ public class LoanEndpointsTests
         builder.Services.AddSingleton(_dispatcher);
         builder.Services.AddSingleton(Substitute.For<IBookLookupService>());
         builder.Services.AddTransient<SeriesMatchService>();
-        builder.Services.AddSingleton<TimeProvider>(new FixedClock(new DateTimeOffset(2026, 11, 19, 1, 0, 0, TimeSpan.Zero)));
+        builder.Services.AddSingleton<TimeProvider>(new FixedClock(new DateTimeOffset(2026, 3, 10, 14, 30, 0, TimeSpan.Zero)));
 
         var app = builder.Build();
         app.UseRateLimiter();
@@ -106,6 +107,31 @@ public class LoanEndpointsTests
     }
 
     [Fact]
+    public async Task Lend_withANameOverTheLimit_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/loans",
+            new { copyIds = new[] { 4 }, borrowerName = new string('a', Loan.BorrowerNameMaxLength + 1), lentOn = "2026-03-09" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<LendCopies>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Lend_withANameAtTheLimit_isAccepted()
+    {
+        var name = new string('a', Loan.BorrowerNameMaxLength);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/loans",
+            new { copyIds = new[] { 4 }, borrowerName = $" {name} ", lentOn = "2026-03-09" }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(Arg.Is<LendCopies>(c => c.BorrowerName == name), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Lend_withNoCopies_is400Problem()
     {
         await using var app = await StartAsync();
@@ -168,7 +194,7 @@ public class LoanEndpointsTests
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         await _dispatcher.Received(1).Send(
-            Arg.Is<ReturnLoan>(c => c.LoanId == 8 && c.ReturnedOn == new DateOnly(2026, 11, 19)),
+            Arg.Is<ReturnLoan>(c => c.LoanId == 8 && c.ReturnedOn == new DateOnly(2026, 3, 11)),
             Arg.Any<CancellationToken>());
     }
 

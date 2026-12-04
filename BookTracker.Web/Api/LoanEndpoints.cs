@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using BookTracker.Application;
 using BookTracker.Application.Formatting;
 using BookTracker.Application.Loans;
+using BookTracker.Data.Models;
 
 namespace BookTracker.Web.Api;
 
@@ -30,8 +31,8 @@ public static class LoanEndpoints
         return app;
     }
 
-    // A missing copy is the filter's 404; a copy already lent or removed, or a
-    // due date before the lent-on date, is its 409.
+    // An over-long name is a 400. A missing copy is the filter's 404; a copy
+    // already lent or removed, or a due date before the lent-on date, is its 409.
     internal static async Task<IResult> LendAsync(HttpContext context, IDispatcher dispatcher, CancellationToken ct)
     {
         var (request, problem) = await ApiProblemDetails.ReadBodyAsync<LendRequest>(context, ct);
@@ -43,6 +44,8 @@ public static class LoanEndpoints
         var borrower = request.BorrowerName?.Trim();
         if (string.IsNullOrEmpty(borrower))
             return ApiProblemDetails.Invalid("borrowerName", "A borrower's name is required.");
+        if (ApiProblemDetails.TooLong("borrowerName", borrower, Loan.BorrowerNameMaxLength) is { } tooLong)
+            return tooLong;
 
         await dispatcher.Send(new LendCopies(request.CopyIds, borrower, request.LentOn, request.DueOn), ct);
         return Results.NoContent();
