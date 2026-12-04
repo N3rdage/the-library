@@ -158,6 +158,52 @@ public class CoverImageProcessorTests
         Assert.Null(CoverImageProcessor.Measure([]));
     }
 
+    [Fact]
+    public void Process_HeaderDeclaringOverThePixelCap_ReturnsNullWithoutDecoding()
+    {
+        var png = MakeHugeHeaderPng(20000, 20000);
+
+        var size = CoverImageProcessor.Measure(png);
+        Assert.Equal(new CoverImageProcessor.ImageSize(20000, 20000), size);
+        Assert.True((long)size!.Value.Width * size.Value.Height > CoverImageProcessor.MaxSourcePixels);
+
+        Assert.Null(CoverImageProcessor.Process(png, "image/png"));
+    }
+
+    // Signature + IHDR + a stub IDAT + IEND only: declares the size but carries no pixel data.
+    private static byte[] MakeHugeHeaderPng(int width, int height)
+    {
+        using var ms = new MemoryStream();
+        ms.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var ihdr = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(0), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(ihdr.AsSpan(4), height);
+        ihdr[8] = 8; // bit depth
+        ihdr[9] = 2; // RGB
+        WriteChunk(ms, "IHDR", ihdr);
+        WriteChunk(ms, "IDAT", [0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01]); // header parsing stops at the first IDAT
+        WriteChunk(ms, "IEND", []);
+        return ms.ToArray();
+    }
+
+    private static void WriteChunk(MemoryStream ms, string type, byte[] data)
+    {
+        var typeBytes = System.Text.Encoding.ASCII.GetBytes(type);
+        var buf = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(buf, data.Length);
+        ms.Write(buf);
+        ms.Write(typeBytes);
+        ms.Write(data);
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in typeBytes.Concat(data))
+        {
+            crc ^= b;
+            for (var k = 0; k < 8; k++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+        }
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(buf, ~crc);
+        ms.Write(buf);
+    }
+
     private static byte[] MakePng(int width, int height) => MakeImage(width, height, SKEncodedImageFormat.Png);
 
     private static byte[] MakeJpeg(int width, int height) => MakeImage(width, height, SKEncodedImageFormat.Jpeg);
