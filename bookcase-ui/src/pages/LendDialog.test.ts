@@ -118,7 +118,7 @@ describe('LendDialog', () => {
       await flushPromises();
 
       expect(get).toHaveBeenCalledWith('/api/loans/borrowers', { params: { query: { prefix: 'An' } } });
-      expect((page.getComponent('[data-test="lend-borrower"]') as VueWrapper<{ items: string[] }>).props('items')).toEqual(['Ann', 'Andy']);
+      expect(((page.getComponent('[data-test="lend-borrower"]') as VueWrapper).vm.$props as { items: string[] }).items).toEqual(['Ann', 'Andy']);
     } finally {
       vi.useRealTimers();
     }
