@@ -22,8 +22,6 @@ namespace BookTracker.Web.ViewModels;
 // RemoveTagFromBook) routes through BookTracker.Application via IDispatcher.
 // The VM keeps only presentation state (the Current* inline-edit fields and
 // the loaded BookDetail snapshot).
-public enum WishlistOfferOutcome { Added, AlreadyOnWishlist, NotAdded }
-
 public class BookDetailViewModel(
     CoverPhotoUploader coverUploader,
     IDispatcher dispatcher,
@@ -210,21 +208,8 @@ public class BookDetailViewModel(
         if (Book is null || Find(copyId) is not var (edition, _)) return WishlistOfferOutcome.NotAdded;
         var book = Book;
 
-        // The wishlist stores a normalised author, so the duplicate check asks with the same one.
-        var author = WishlistItem.NormaliseAuthor(book.Works.FirstOrDefault()?.AuthorName);
-        var outcome = await DispatchAsync<WishlistOfferOutcome?>(async () =>
-        {
-            var duplicate = edition.Isbn is { } isbn
-                && (await dispatcher.Query(new GetWishlistDuplicate(isbn), ct)).WishlistedItemId is not null;
-            if (duplicate || await dispatcher.Query(new GetWishlistItemExists(book.Title, author), ct))
-                return WishlistOfferOutcome.AlreadyOnWishlist;
-
-            await dispatcher.Send(new AddWishlistItem(
-                book.Title, author, WishlistPriority.Medium,
-                edition.Isbn is { } code ? [code] : [],
-                book.CoverUrl ?? edition.CoverUrl), ct);
-            return WishlistOfferOutcome.Added;
-        });
+        var outcome = await DispatchAsync<WishlistOfferOutcome?>(
+            async () => await WishlistOffer.AddAsync(dispatcher, book, edition, ct));
         return outcome ?? WishlistOfferOutcome.NotAdded;
     }
 

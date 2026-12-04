@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
@@ -39,18 +39,35 @@ const copyForm = { id: 4, condition: 'Fine', dateAcquired: null, notes: null, la
 
 const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
 
-function mountPage() {
+const removedCopy = { id: 6, condition: 'Good', label: null, notes: null, dateAcquired: null, disposition: 'Lost', removedOn: '2026-03-09', removalNote: 'Left on a train', openLoan: null };
+const lentCopy = { id: 7, condition: 'Good', label: null, notes: null, dateAcquired: null, disposition: 'Owned', openLoan: { loanId: 2, borrowerName: 'Sam', lentOn: '2026-03-01', dueOn: null } };
+
+function mountPage(extraCopies: object[] = [], wishlist: unknown = answer(200, { outcome: 'Added' })) {
+  const withCopies = { ...book, editions: [{ ...book.editions[0], copies: [...book.editions[0]!.copies, ...extraCopies] }] };
   const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(
-    path === '/api/books/{bookId}' ? answer(200, book)
+    path === '/api/books/{bookId}' ? answer(200, withCopies)
       : path === '/api/copies/{copyId}/edit-form' ? answer(200, copyForm)
         : answer(200, [])));
   const put = vi.fn().mockResolvedValue(answer(204, undefined));
-  const post = vi.fn().mockResolvedValue(answer(201, { copyId: 11 }));
+  const del = vi.fn().mockResolvedValue(answer(204, undefined));
+  const post = vi.fn((path: string) => Promise.resolve(
+    path === '/api/books/{bookId}/copies/{copyId}/wishlist' ? wishlist
+      : path === '/api/copies/{copyId}/removal' ? answer(204, undefined)
+        : answer(201, { copyId: 11 })));
   const page = mount(BookDetailPage, {
-    props: { id: '9', client: { GET: get, PUT: put, POST: post } as never },
+    props: { id: '9', client: { GET: get, PUT: put, POST: post, DELETE: del } as never },
     global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
   });
-  return { page, get, put, post };
+  return { page, get, put, post, del };
+}
+
+async function removeWith(page: ReturnType<typeof mountPage>['page'], reason: string) {
+  await page.get('[data-test="remove-copy"]').trigger('click');
+  await flushPromises();
+  (page.getComponent('[data-test="remove-reason"]') as VueWrapper).vm.$emit('update:modelValue', reason);
+  await flushPromises();
+  await page.get('[data-test="remove-confirm"]').trigger('click');
+  await flushPromises();
 }
 
 const bookLoads = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([path]) => path === '/api/books/{bookId}').length;
@@ -87,5 +104,87 @@ describe('BookDetailPage copies', () => {
 
     expect(put).toHaveBeenCalledWith('/api/copies/{copyId}', expect.objectContaining({ params: { path: { copyId: 4 } } }));
     expect(bookLoads(get)).toBe(before + 1);
+  });
+});
+
+describe('BookDetailPage removing and restoring copies', () => {
+  it('removes a copy, refreshes, and offers no wishlist for a donation', async () => {
+    const { page, get, post } = mountPage();
+    await flushPromises();
+
+    const before = bookLoads(get);
+    await removeWith(page, 'Donated');
+
+    expect(post).toHaveBeenCalledWith('/api/copies/{copyId}/removal', expect.objectContaining({ params: { path: { copyId: 4 } } }));
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.get('[data-test="notice"]').text()).toBe('Copy removed');
+    expect(page.find('[data-test="wishlist-dialog"]').exists()).toBe(false);
+  });
+
+  it('offers the wishlist after a loss and reports it added', async () => {
+    const { page, post } = mountPage();
+    await flushPromises();
+    await removeWith(page, 'Lost');
+
+    expect(page.get('[data-test="wishlist-dialog"]').text()).toContain('"Mort" is gone from your collection. Add it to your wishlist?');
+    await page.get('[data-test="wishlist-yes"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/books/{bookId}/copies/{copyId}/wishlist', { params: { path: { bookId: 9, copyId: 4 } } });
+    expect(page.get('[data-test="notice"]').text()).toBe('Added to your wishlist');
+    expect(page.find('[data-test="wishlist-dialog"]').exists()).toBe(false);
+  });
+
+  it('reports a book already on the wishlist after damage', async () => {
+    const { page } = mountPage([], answer(200, { outcome: 'AlreadyOnWishlist' }));
+    await flushPromises();
+    await removeWith(page, 'Damaged');
+    await page.get('[data-test="wishlist-yes"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="notice"]').text()).toBe('Already on your wishlist');
+  });
+
+  it('declines the wishlist offer without a call', async () => {
+    const { page, post } = mountPage();
+    await flushPromises();
+    await removeWith(page, 'Lost');
+    await page.get('[data-test="wishlist-no"]').trigger('click');
+    await flushPromises();
+
+    expect(post).not.toHaveBeenCalledWith('/api/books/{bookId}/copies/{copyId}/wishlist', expect.anything());
+    expect(page.find('[data-test="wishlist-dialog"]').exists()).toBe(false);
+  });
+
+  it('cannot remove a copy that is lent out', async () => {
+    const { page } = mountPage([lentCopy]);
+    await flushPromises();
+
+    const buttons = page.findAll('[data-test="remove-copy"]');
+    expect(buttons[0]!.attributes('disabled')).toBeUndefined();
+    expect(buttons[1]!.attributes('disabled')).toBeDefined();
+  });
+
+  it('restores a removed copy and refreshes', async () => {
+    const { page, get, del } = mountPage([removedCopy]);
+    await flushPromises();
+
+    const before = bookLoads(get);
+    await page.get('[data-test="restore-copy"]').trigger('click');
+    await flushPromises();
+
+    expect(del).toHaveBeenCalledWith('/api/copies/{copyId}/removal', { params: { path: { copyId: 6 } } });
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.get('[data-test="notice"]').text()).toBe('Copy restored');
+  });
+
+  it('edits a removed copy', async () => {
+    const { page, get } = mountPage([removedCopy]);
+    await flushPromises();
+
+    await page.get('[data-test="edit-removed-copy"]').trigger('click');
+    await flushPromises();
+
+    expect(get).toHaveBeenCalledWith('/api/copies/{copyId}/edit-form', { params: { path: { copyId: 6 } } });
   });
 });

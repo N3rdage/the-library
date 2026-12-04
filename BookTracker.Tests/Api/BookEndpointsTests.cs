@@ -1337,6 +1337,137 @@ public class BookEndpointsTests
     }
 
     [Fact]
+    public async Task RemoveCopy_dispatchesRemoveCopyFromCollection()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/copies/4/removal",
+            new { reason = "Lost", removedOn = "2026-03-09", note = "Left on a train" }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<RemoveCopyFromCollection>(c => c.CopyId == 4 && c.Reason == CopyDisposition.Lost
+                && c.RemovedOn == new DateOnly(2026, 3, 9) && c.Note == "Left on a train"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("Owned")]
+    [InlineData("Stolen")]
+    public async Task RemoveCopy_withANonReason_is400Problem(string reason)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/copies/4/removal",
+            new { reason, removedOn = "2026-03-09" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<RemoveCopyFromCollection>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RemoveCopy_onAMissingCopy_is404()
+    {
+        _dispatcher.Send(Arg.Any<RemoveCopyFromCollection>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Copy 4 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/copies/4/removal",
+            new { reason = "Sold", removedOn = "2026-03-09" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RemoveCopy_onALentCopy_is409()
+    {
+        _dispatcher.Send(Arg.Any<RemoveCopyFromCollection>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new DomainRuleException("A copy that is lent out cannot be removed.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/copies/4/removal",
+            new { reason = "Sold", removedOn = "2026-03-09" }));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RestoreCopy_dispatchesRestoreCopyToCollection()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/copies/4/removal"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<RestoreCopyToCollection>(c => c.CopyId == 4), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RestoreCopy_onACopyStillOwned_is409()
+    {
+        _dispatcher.Send(Arg.Any<RestoreCopyToCollection>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new DomainRuleException("The copy is already in the collection.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/copies/4/removal"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    private static BookDetail BookWithCopy(int copyId, string? isbn = "9780575055483") => new(
+        5, "Mort", BookCategory.Fiction, BookStatus.Read, 0, null, "https://covers/mort.jpg", new DateTime(2026, 1, 1),
+        [new WorkDetail(1, "Mort", null, "Terry Pratchett", 2, "1987", [])],
+        [new EditionDetail(3, isbn, BookFormat.Hardcover, "Hardcover", null, "", null, false,
+            [new CopyDetail(copyId, BookCondition.Good, null, null)])],
+        [], null);
+
+    [Fact]
+    public async Task AddCopyToWishlist_addsTheBookAtMediumPriority()
+    {
+        _dispatcher.Query(Arg.Any<GetBookDetail>(), Arg.Any<CancellationToken>()).Returns(BookWithCopy(4));
+        _dispatcher.Query(Arg.Any<GetWishlistDuplicate>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistDuplicate(null, null));
+        _dispatcher.Query(Arg.Any<GetWishlistItemExists>(), Arg.Any<CancellationToken>()).Returns(false);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/5/copies/4/wishlist"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Added", (await ReadAsync(response)).GetProperty("outcome").GetString());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddWishlistItem>(c => c.Title == "Mort" && c.Priority == WishlistPriority.Medium
+                && c.Isbns.SequenceEqual(new[] { "9780575055483" }) && c.CoverUrl == "https://covers/mort.jpg"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddCopyToWishlist_whenAlreadyThere_addsNothing()
+    {
+        _dispatcher.Query(Arg.Any<GetBookDetail>(), Arg.Any<CancellationToken>()).Returns(BookWithCopy(4));
+        _dispatcher.Query(Arg.Any<GetWishlistDuplicate>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistDuplicate(null, 9));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/5/copies/4/wishlist"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("AlreadyOnWishlist", (await ReadAsync(response)).GetProperty("outcome").GetString());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistItem>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddCopyToWishlist_onACopyOfAnotherBook_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetBookDetail>(), Arg.Any<CancellationToken>()).Returns(BookWithCopy(8));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/5/copies/4/wishlist"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task UpdateWork_domainRefusal_is409WithItsMessage()
     {
         _dispatcher.Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>())
