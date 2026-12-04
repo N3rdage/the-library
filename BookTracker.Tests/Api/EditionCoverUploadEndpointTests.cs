@@ -155,6 +155,22 @@ public class EditionCoverUploadEndpointTests
     }
 
     [Fact]
+    public async Task ImageRefusedByTheProcessor_is400OnCover_andSetsNothing()
+    {
+        await using var app = await StartAsync();
+        _storage.UploadAsync(Arg.Any<byte[]>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new CoverImageRefusedException("over the pixel cap"));
+
+        var response = await app.GetTestClient().SendAsync(CoverRequest());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(
+            "That image couldn't be read, or is larger than 40 megapixels.",
+            (await ReadAsync(response)).GetProperty("errors").GetProperty("cover")[0].GetString());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<SetEditionCover>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task UploadFailure_is502CarryingTheUploadersMessage_andSetsNothing()
     {
         await using var app = await StartAsync();

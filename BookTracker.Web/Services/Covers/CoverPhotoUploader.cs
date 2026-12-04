@@ -8,6 +8,11 @@ public sealed record CoverUploadResult(bool Success, string? ErrorMessage, strin
 {
     public static CoverUploadResult Ok(string url) => new(true, null, url);
     public static CoverUploadResult Failure(string error) => new(false, error, null);
+    public static CoverUploadResult Refused(string error) => new(false, error, null) { ImageRefused = true };
+
+    /// <summary>True when the failure is the image itself (wrong type, unreadable,
+    /// or too many pixels) rather than storage.</summary>
+    public bool ImageRefused { get; init; }
 }
 
 /// <summary>
@@ -49,6 +54,12 @@ public class CoverPhotoUploader(IBookCoverStorage coverStorage, ILogger<CoverPho
         {
             var url = await coverStorage.UploadAsync(bytes, contentType, $"editions/{editionId}", ct);
             return CoverUploadResult.Ok(url);
+        }
+        catch (CoverImageRefusedException)
+        {
+            // BlobBookCoverStorage has already logged the refusal.
+            return CoverUploadResult.Refused(
+                $"That image couldn't be read, or is larger than {CoverImageProcessor.MaxSourcePixels / 1_000_000} megapixels.");
         }
         catch (Exception ex)
         {

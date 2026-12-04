@@ -85,7 +85,7 @@ public class BlobBookCoverStorageTests
     {
         var storage = CreateStorage(new HttpClient(new FakeHandler(new HttpResponseMessage(HttpStatusCode.OK))));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<CoverImageRefusedException>(
             () => storage.UploadAsync([0x01, 0x02, 0x03], "image/png", "editions/1", CancellationToken.None));
 
         AssertNothingUploaded();

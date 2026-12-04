@@ -397,8 +397,9 @@ public static class BookEndpoints
         return (file, null);
     }
 
-    // Reads the checked photo and uploads it for the edition; a refusal from the
-    // uploader is the 502.
+    // Reads the checked photo and uploads it for the edition; an image the
+    // processor refuses (unreadable, or over the pixel cap) is a 400 and any
+    // other failure from the uploader is the 502.
     internal static async Task<(string? Url, IResult? Problem)> StoreCoverPhotoAsync(
         IFormFile file, CoverPhotoUploader uploader, int editionId, CancellationToken ct)
     {
@@ -411,6 +412,8 @@ public static class BookEndpoints
         }
 
         var upload = await uploader.UploadAsync(bytes, file.ContentType, editionId, ct);
+        if (upload.ImageRefused)
+            return (null, ApiProblemDetails.Invalid("cover", upload.ErrorMessage!));
         return upload.Success
             ? (upload.NewUrl, null)
             : (null, Results.Problem(
