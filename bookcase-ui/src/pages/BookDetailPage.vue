@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { mdiOpenInNew } from '../theme/icons';
+import AddWorkDialog from './AddWorkDialog.vue';
 import BookEditDialog from './BookEditDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
@@ -405,6 +406,7 @@ async function addToWishlist() {
 }
 
 const reorderOpen = ref(false);
+const addWorkOpen = ref(false);
 const removeWorkTarget = ref<WorkDetail | null>(null);
 const removingWork = ref(false);
 
@@ -748,6 +750,14 @@ onMounted(() => load());
         <v-card-title class="d-flex align-center">
           {{ state.book.works.length === 1 ? 'Work' : 'Works in this book' }}
           <v-spacer />
+          <v-btn
+            size="small"
+            variant="text"
+            data-test="add-work"
+            @click="addWorkOpen = true"
+          >
+            Add work
+          </v-btn>
           <v-btn
             v-if="state.book.works.length > 1"
             size="small"
@@ -1135,6 +1145,13 @@ onMounted(() => load());
         :key="workEditId"
         v-model="workEditOpen"
         :work-id="workEditId"
+        :client="client"
+        @saved="load(true)"
+      />
+
+      <AddWorkDialog
+        v-model="addWorkOpen"
+        :book-id="bookId()"
         :client="client"
         @saved="load(true)"
       />

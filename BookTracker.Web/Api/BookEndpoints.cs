@@ -75,6 +75,18 @@ public static class BookEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/books/{bookId:int}/works/attach", AttachWorkAsync)
+            .Accepts<AttachWorkRequest>("application/json")
+            .WithName("AttachWorkToBook")
+            .Produces<AttachWorkResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/books/{bookId:int}/works", CreateWorkAsync)
+            .Accepts<CreateWorkRequest>("application/json")
+            .WithName("CreateWorkOnBook")
+            .Produces<CreateWorkResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapGet("/tags/suggestions", GetTagSuggestionsAsync)
             .WithName("GetTagSuggestions")
             .Produces<IReadOnlyList<string>>();
@@ -304,6 +316,71 @@ public static class BookEndpoints
 
         return await dispatcher.Send(new ReorderWorks(bookId, request.WorkIds), ct)
             ? Results.NoContent()
+            : NotFound();
+    }
+
+    // The command answers null when the book or work is gone or the work is
+    // already on the book, so the one 404 says all three.
+    internal static async Task<IResult> AttachWorkAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<AttachWorkRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+
+        var title = await dispatcher.Send(new AttachWorkToBook(bookId, request.WorkId), ct);
+        return title is null
+            ? Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Not found",
+                detail: "That book or work was not found, or the work is already on this book.")
+            : Results.Ok(new AttachWorkResponse(title));
+    }
+
+    // The command answers null for a missing book and, silently, for a work with
+    // no author and no other contributor; the checks here and the detail read tell
+    // those apart, and an unreadable date is a validation problem rather than no date.
+    internal static async Task<IResult> CreateWorkAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<CreateWorkRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (string.IsNullOrWhiteSpace(request.Title))
+            return ApiProblemDetails.Invalid("title", "Title is required.");
+        if (ApiProblemDetails.TooLong("title", request.Title, Book.TitleMaxLength) is { } tooLong)
+            return tooLong;
+
+        var authors = (request.Authors ?? []).Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
+        var contributors = (request.Contributors ?? [])
+            .Where(c => !string.IsNullOrWhiteSpace(c.Name))
+            .ToList();
+        if (contributors.Any(c => !Enum.IsDefined(c.Role)))
+            return ApiProblemDetails.Invalid("contributors", "That is not a contributor role.");
+        if (contributors.Any(c => c.Role == AuthorRole.Author))
+            return ApiProblemDetails.Invalid("contributors", "Authors go in the authors list, not the other contributors.");
+        if (authors.Count == 0 && contributors.Count == 0)
+            return ApiProblemDetails.Invalid("authors", "Add an author or another contributor.");
+
+        var firstPublished = PartialDateParser.TryParse(request.FirstPublished);
+        if (firstPublished is null)
+            return ApiProblemDetails.Invalid("firstPublished", "Couldn't read that date. Try 1973, 1973-10 or 1973-10-12.");
+
+        if (await dispatcher.Query(new GetBookDetail(bookId), ct) is null) return NotFound();
+
+        var workId = await dispatcher.Send(new CreateWorkOnBook(
+            bookId,
+            request.Title,
+            request.Subtitle,
+            authors,
+            contributors,
+            firstPublished.Date,
+            firstPublished.Precision,
+            request.GenreIds ?? []), ct);
+        return workId is int id
+            ? TypedResults.Created((string?)null, new CreateWorkResponse(id))
             : NotFound();
     }
 
@@ -625,6 +702,22 @@ public sealed record SetNotesRequest(string? Notes);
 public sealed record AddTagRequest(string? Name);
 
 public sealed record RemoveWorkResponse(string Title);
+
+public sealed record AttachWorkRequest([property: JsonRequired] int WorkId);
+
+public sealed record AttachWorkResponse(string Title);
+
+/// <summary>A new work for the book. The first-published date is free text
+/// ("1973", "Oct 1973", "1973-10-12"), parsed here; blank is no date.</summary>
+public sealed record CreateWorkRequest(
+    string? Title,
+    string? Subtitle,
+    IReadOnlyList<string>? Authors,
+    IReadOnlyList<ContributorInput>? Contributors,
+    string? FirstPublished,
+    IReadOnlyList<int>? GenreIds);
+
+public sealed record CreateWorkResponse(int WorkId);
 
 public sealed record ReorderWorksRequest(IReadOnlyList<int>? WorkIds);
 

@@ -62,11 +62,13 @@ public class BookWorkEndpointsTests
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>();
 
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status)
+    private static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status)
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal((int)status, (await ReadAsync(response)).GetProperty("status").GetInt32());
+        var problem = await ReadAsync(response);
+        Assert.Equal((int)status, problem.GetProperty("status").GetInt32());
+        return problem;
     }
 
     [Fact]
@@ -168,6 +170,163 @@ public class BookWorkEndpointsTests
 
         await AssertProblemAsync(response, HttpStatusCode.BadRequest);
         await _dispatcher.DidNotReceive().Send(Arg.Any<ReorderWorks>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Attach_dispatchesTheCommandAndAnswersTheTitle()
+    {
+        _dispatcher.Send(Arg.Any<AttachWorkToBook>(), Arg.Any<CancellationToken>()).Returns("Mort");
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Post, "/api/books/7/works/attach", new { workId = 3 }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Mort", (await ReadAsync(response)).GetProperty("title").GetString());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AttachWorkToBook>(c => c.BookId == 7 && c.WorkId == 3), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Attach_whenTheCommandFindsNothing_is404ProblemSayingWhy()
+    {
+        _dispatcher.Send(Arg.Any<AttachWorkToBook>(), Arg.Any<CancellationToken>()).Returns((string?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Post, "/api/books/7/works/attach", new { workId = 3 }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.NotFound);
+        Assert.Contains("already on this book", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Attach_withoutAWorkId_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Post, "/api/books/7/works/attach", new { }));
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AttachWorkToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    private void BookExists() => BookWithWorks(3);
+
+    [Fact]
+    public async Task Create_dispatchesTheCommandWithTheParsedDateAnd201()
+    {
+        BookExists();
+        _dispatcher.Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>()).Returns((int?)42);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works", new
+        {
+            title = "Eric",
+            subtitle = "A tale",
+            authors = new[] { "Terry Pratchett", " " },
+            contributors = new[] { new { name = "Josh Kirby", role = "Illustrator" } },
+            firstPublished = "Oct 1990",
+            genreIds = new[] { 2 },
+        }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(42, (await ReadAsync(response)).GetProperty("workId").GetInt32());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<CreateWorkOnBook>(c => c.BookId == 7
+                && c.Title == "Eric"
+                && c.Subtitle == "A tale"
+                && c.AuthorNames.SequenceEqual(new[] { "Terry Pratchett" })
+                && c.Contributors.Count == 1 && c.Contributors[0].Role == AuthorRole.Illustrator
+                && c.FirstPublished == new DateOnly(1990, 10, 1)
+                && c.Precision == DatePrecision.Month
+                && c.GenreIds.SequenceEqual(new[] { 2 })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withOnlyAContributorAndNoDate_isAccepted()
+    {
+        BookExists();
+        _dispatcher.Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>()).Returns((int?)5);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works", new
+        {
+            title = "Dictionary",
+            contributors = new[] { new { name = "An Editor", role = "Editor" } },
+        }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<CreateWorkOnBook>(c => c.FirstPublished == null && c.AuthorNames.Count == 0),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("", "Someone", "1990", "title")]
+    [InlineData("  ", "Someone", "1990", "title")]
+    [InlineData("Eric", " ", "1990", "authors")]
+    [InlineData("Eric", "Someone", "last Tuesday", "firstPublished")]
+    public async Task Create_invalidInput_is400OnTheField(string title, string author, string date, string field)
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works", new
+        {
+            title,
+            authors = new[] { author },
+            firstPublished = date,
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty(field).GetArrayLength());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withAnAuthorRoleContributor_is400()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works", new
+        {
+            title = "Eric",
+            contributors = new[] { new { name = "Someone", role = "Author" } },
+        }));
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_whenTheBookIsGone_is404Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works", new
+        {
+            title = "Eric",
+            authors = new[] { "Terry Pratchett" },
+        }));
+
+        await AssertProblemAsync(response, HttpStatusCode.NotFound);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withoutABody_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var request = Send(HttpMethod.Post, "/api/books/7/works");
+        request.Content = JsonContent.Create<object?>(null);
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertProblemAsync(response, HttpStatusCode.BadRequest);
     }
 
     [Fact]
