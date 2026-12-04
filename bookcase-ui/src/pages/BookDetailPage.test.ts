@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
@@ -52,6 +52,10 @@ const book = {
   series: { id: 4, name: 'Discworld', type: 'Series', orderLabel: '4' },
   synopsis: { text: 'Book-level words.', source: 'Manual' },
 };
+
+// Unmounting clears VImg's size-poll timer, which otherwise can fire after the
+// test environment is torn down ("window is not defined").
+enableAutoUnmount(afterEach);
 
 function mountPage(get: ReturnType<typeof vi.fn>) {
   return mount(BookDetailPage, {
