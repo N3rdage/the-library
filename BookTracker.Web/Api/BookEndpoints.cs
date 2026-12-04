@@ -399,7 +399,7 @@ public static class BookEndpoints
 
     // The checks both cover uploads make before anything is read: storage is
     // configured and exactly one JPEG within the size cap was sent.
-    internal static (IFormFile? File, IResult? Problem) CheckCoverPhoto(IReadOnlyList<IFormFile> cover,CoverPhotoUploader uploader)
+    internal static (IFormFile? File, IResult? Problem) CheckCoverPhoto(IReadOnlyList<IFormFile> cover, CoverPhotoUploader uploader)
     {
         if (!uploader.IsEnabled)
             return (null, Results.Problem(

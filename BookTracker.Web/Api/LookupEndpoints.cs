@@ -190,6 +190,10 @@ public sealed record IsbnLookupResponse(
     SeriesMatch? SeriesSuggestion,
     IReadOnlyList<int> MatchedGenreIds);
 
+/// <summary>The multipart body of a photo lookup, for the API document only: the
+/// handler reads the form itself, after the cross-site filter.</summary>
+public sealed record PhotoLookupForm(IFormFileCollection Photos);
+
 /// <summary>
 /// What a photo found. At most one of <see cref="Existing"/> and
 /// <see cref="IsbnMatch"/> is set; otherwise <see cref="Candidates"/> are the
@@ -199,10 +203,6 @@ public sealed record IsbnLookupResponse(
 /// <see cref="ReferenceGenreIds"/> the genres a reference work's hint fits, each with
 /// parents included.
 /// </summary>
-/// <summary>The multipart body of a photo lookup, for the API document only: the
-/// handler reads the form itself, after the cross-site filter.</summary>
-public sealed record PhotoLookupForm(IFormFileCollection Photos);
-
 public sealed record PhotoLookupResponse(
     ExistingBookMatch? Existing,
     BookLookupResult? IsbnMatch,
