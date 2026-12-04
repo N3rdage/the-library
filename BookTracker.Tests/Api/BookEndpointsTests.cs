@@ -578,4 +578,216 @@ public class BookEndpointsTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(404, (await ReadAsync(response)).GetProperty("status").GetInt32());
     }
+
+    private static HttpRequestMessage Send(HttpMethod method, string path, object? body = null, bool xhr = true)
+    {
+        var request = new HttpRequestMessage(method, path);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        if (xhr) request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        return request;
+    }
+
+    [Fact]
+    public async Task SetRating_dispatchesRateBook()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/rating", new { rating = 5 }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<RateBook>(c => c.BookId == 9 && c.Rating == 5), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(-1)]
+    public async Task SetRating_outOfRange_is400AndDispatchesNothing(int rating)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/rating", new { rating }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<RateBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetRating_withoutARating_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/rating", new { }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetRating_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<RateBook>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Book 9 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/rating", new { rating = 3 }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetStatus_dispatchesSetBookStatus()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/status", new { status = "Reading" }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<SetBookStatus>(c => c.BookId == 9 && c.Status == BookStatus.Reading), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"status\":\"Nonsense\"}")]
+    [InlineData("{\"status\":99}")]
+    public async Task SetStatus_badStatus_is400(string json)
+    {
+        await using var app = await StartAsync();
+        var request = Send(HttpMethod.Put, "/api/books/9/status");
+        request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<SetBookStatus>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetStatus_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<SetBookStatus>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Book 9 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/status", new { status = "Read" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SetNotes_dispatchesUpdateBookNotes()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/notes", new { notes = "Lent twice." }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateBookNotes>(c => c.BookId == 9 && c.Notes == "Lent twice."), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetNotes_withNullNotes_clearsThem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/notes", new { notes = (string?)null }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateBookNotes>(c => c.BookId == 9 && c.Notes == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetNotes_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<UpdateBookNotes>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Book 9 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/notes", new { notes = "x" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AddTag_returnsTheResolvedTag()
+    {
+        _dispatcher.Send(Arg.Any<AddTagToBook>(), Arg.Any<CancellationToken>()).Returns(new TagDetail(7, "discworld"));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/9/tags", new { name = "Discworld" }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal(7, body.GetProperty("id").GetInt32());
+        Assert.Equal("discworld", body.GetProperty("name").GetString());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddTagToBook>(c => c.BookId == 9 && c.TagName == "Discworld"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddTag_blankName_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/9/tags", new { name = "  " }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddTagToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddTag_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<AddTagToBook>(), Arg.Any<CancellationToken>()).Returns((TagDetail?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/9/tags", new { name = "x" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task RemoveTag_dispatchesAndIs204()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/books/9/tags/7"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<RemoveTagFromBook>(c => c.BookId == 9 && c.TagId == 7), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task TagSuggestions_returnTheNames()
+    {
+        _dispatcher.Query(Arg.Is<GetTagSuggestions>(q => q.Query == "disc"), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<string>)["discworld", "disco"]);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/tags/suggestions?q=disc");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal(2, body.GetArrayLength());
+        Assert.Equal("discworld", body[0].GetString());
+    }
+
+    [Theory]
+    [InlineData("PUT", "/api/books/9/rating")]
+    [InlineData("PUT", "/api/books/9/status")]
+    [InlineData("PUT", "/api/books/9/notes")]
+    [InlineData("POST", "/api/books/9/tags")]
+    [InlineData("DELETE", "/api/books/9/tags/7")]
+    public async Task BookEditWithoutXRequestedWith_is403(string method, string path)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(new HttpMethod(method), path, new { }, xhr: false));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }
