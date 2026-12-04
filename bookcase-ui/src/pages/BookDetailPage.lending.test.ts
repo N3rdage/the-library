@@ -1,0 +1,169 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import BookDetailPage from './BookDetailPage.vue';
+import { createBookcaseVuetify } from '../theme/vuetify';
+
+enableAutoUnmount(afterEach);
+
+function answer(status: number, body: unknown) {
+  const response = new Response(null, { status });
+  return status < 400 ? { data: body, response } : { error: body, response };
+}
+
+const copy = (id: number, extra: object = {}) =>
+  ({ id, condition: 'Good', label: null, notes: null, dateAcquired: null, disposition: 'Owned', openLoan: null, ...extra });
+const loan = (loanId: number, borrowerName: string) => ({ loanId, borrowerName, lentOn: '2026-03-01', dueOn: null });
+const removedCopy = copy(9, { disposition: 'Lost', removedOn: '2026-03-09', removalNote: null });
+
+function bookWith(copies: object[]) {
+  return {
+    id: 9,
+    title: 'Mort',
+    category: 'Fiction',
+    status: 'Read',
+    rating: 4,
+    notes: null,
+    coverUrl: null,
+    dateAdded: '2026-01-02T00:00:00Z',
+    works: [{ id: 3, title: 'Mort', subtitle: null, authorName: 'Terry Pratchett', leadAuthorId: null, firstPublishedDisplay: '1987', genres: [], synopsis: null }],
+    editions: [{
+      id: 5, formatDisplay: 'Hardcover', isbn: '9780552131063', editionNumber: null, publisher: 'Corgi',
+      datePrintedDisplay: 'Oct 1987', coverUrl: null, isUserSupplied: false, copies,
+    }],
+    tags: [],
+    series: null,
+    synopsis: null,
+  };
+}
+
+const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
+
+function mountPage(copies: object[], post = vi.fn().mockResolvedValue(answer(204, undefined))) {
+  const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(
+    path === '/api/books/{bookId}' ? answer(200, bookWith(copies)) : answer(200, [])));
+  const page = mount(BookDetailPage, {
+    props: { id: '9', client: { GET: get, PUT: vi.fn(), POST: post, DELETE: vi.fn() } as never },
+    global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+  });
+  return { page, get, post };
+}
+
+const bookLoads = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([path]) => path === '/api/books/{bookId}').length;
+
+async function typeName(page: ReturnType<typeof mount>, name: string) {
+  (page.getComponent('[data-test="lend-borrower"]') as VueWrapper).vm.$emit('update:modelValue', name);
+  await flushPromises();
+}
+
+describe('BookDetailPage lending', () => {
+  it('lends the first free copy from the header, then reloads and says so', async () => {
+    const { page, get, post } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6)]);
+    await flushPromises();
+
+    await page.get('[data-test="lend"]').trigger('click');
+    await flushPromises();
+    expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(1);
+
+    await typeName(page, 'Ann');
+    const before = bookLoads(get);
+    await page.get('[data-test="lend-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/loans', expect.objectContaining({
+      body: expect.objectContaining({ copyIds: [6], borrowerName: 'Ann' }),
+    }));
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.get('[data-test="notice"]').text()).toContain('Lent to Ann');
+  });
+
+  it('offers Lend on a free copy only, seeded with that copy', async () => {
+    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6), copy(7)]);
+    await flushPromises();
+
+    const buttons = page.findAll('[data-test="lend-copy"]');
+    expect(buttons).toHaveLength(2);
+
+    await buttons[1]!.trigger('click');
+    await flushPromises();
+    expect(page.get('[data-test="lend-entry"]').text()).toContain('Copy 3');
+  });
+
+  it('offers no Lend on a removed copy', async () => {
+    const { page } = mountPage([removedCopy]);
+    await flushPromises();
+
+    expect(page.find('[data-test="lend"]').exists()).toBe(false);
+    expect(page.find('[data-test="lend-copy"]').exists()).toBe(false);
+  });
+
+  it('replaces the header Lend with who has the copies when every owned copy is out', async () => {
+    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Ann') }), copy(6, { openLoan: loan(2, 'Bob') }), copy(7, { openLoan: loan(3, 'Ann') })]);
+    await flushPromises();
+
+    expect(page.find('[data-test="lend"]').exists()).toBe(false);
+    expect(page.get('[data-test="lent-to"]').text()).toBe('Lent to Ann, Bob');
+  });
+
+  it('marks one loan returned and reloads', async () => {
+    const { page, get, post } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })]);
+    await flushPromises();
+
+    const before = bookLoads(get);
+    await page.get('[data-test="return-loan"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/loans/{loanId}/return', { params: { path: { loanId: 1 } } });
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.get('[data-test="notice"]').text()).toContain('Marked returned');
+  });
+
+  it('shows the rule when a return is refused', async () => {
+    const post = vi.fn().mockResolvedValue(answer(409, { detail: 'The loan has already been returned.' }));
+    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
+    await flushPromises();
+
+    await page.get('[data-test="return-loan"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="edit-error"]').text()).toContain('already been returned');
+  });
+
+  it('returns every loan one after another, then reloads once', async () => {
+    const { page, get, post } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') }), copy(7)]);
+    await flushPromises();
+
+    const before = bookLoads(get);
+    await page.get('[data-test="return-all"]').trigger('click');
+    await flushPromises();
+
+    expect(post.mock.calls.map(([path, init]) => [path, init])).toEqual([
+      ['/api/loans/{loanId}/return', { params: { path: { loanId: 1 } } }],
+      ['/api/loans/{loanId}/return', { params: { path: { loanId: 2 } } }],
+    ]);
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.get('[data-test="notice"]').text()).toContain('2 copies marked returned');
+  });
+
+  it('stops at the first refused return, shows it and still reloads once', async () => {
+    const post = vi.fn().mockResolvedValueOnce(answer(204, undefined)).mockResolvedValueOnce(answer(409, { detail: 'The loan has already been returned.' }));
+    const { page, get } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') }), copy(7, { openLoan: loan(3, 'Bob') })], post);
+    await flushPromises();
+
+    const before = bookLoads(get);
+    await page.get('[data-test="return-all"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(page.get('[data-test="edit-error"]').text()).toContain('already been returned');
+    expect(page.find('[data-test="notice"]').exists()).toBe(false);
+    expect(bookLoads(get)).toBe(before + 1);
+  });
+
+  it('offers no Return all when nothing is on loan', async () => {
+    const { page } = mountPage([copy(4)]);
+    await flushPromises();
+
+    expect(page.find('[data-test="return-all"]').exists()).toBe(false);
+    expect(page.find('[data-test="return-loan"]').exists()).toBe(false);
+  });
+});

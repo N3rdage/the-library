@@ -8,6 +8,7 @@ import BookEditDialog from './BookEditDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
+import LendDialog, { type LendableCopy } from './LendDialog.vue';
 import { problemText } from './photoLookup';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
@@ -17,6 +18,7 @@ type BookDetail = components['schemas']['BookDetail'];
 type SynopsisDetail = components['schemas']['SynopsisDetail'];
 type CopyDetail = components['schemas']['CopyDetail'];
 type CopyDisposition = components['schemas']['CopyDisposition'];
+type EditionDetail = components['schemas']['EditionDetail'];
 
 // `id` is the route's :id; `client` lets tests stand in for the server.
 const props = defineProps<{ id: string; client?: ApiClient }>();
@@ -291,6 +293,78 @@ async function restoreCopy(copyId: number) {
   void load(true);
 }
 
+// Lending: the dialog lends the copies of this book that are free, seeded with
+// the copy whose Lend was pressed. A free copy is owned and not on loan.
+const lendOpen = ref(false);
+const lendSeedId = ref<number | null>(null);
+const returning = ref(false);
+
+function ownedCopies(book: BookDetail): { edition: EditionDetail; copy: CopyDetail }[] {
+  return book.editions.flatMap((edition) => edition.copies.filter(isOwned).map((copy) => ({ edition, copy })));
+}
+
+function lendableCopies(book: BookDetail): LendableCopy[] {
+  return ownedCopies(book)
+    .filter(({ copy }) => !copy.openLoan)
+    .map(({ edition, copy }) => ({
+      copyId: Number(copy.id),
+      label: `${edition.formatDisplay} · Copy ${ownedNumber(edition.copies, copy)}${copy.label ? ` (${copy.label})` : ''}`,
+    }));
+}
+
+function firstFreeCopyId(book: BookDetail): number | null {
+  const first = ownedCopies(book).find(({ copy }) => !copy.openLoan);
+  return first ? Number(first.copy.id) : null;
+}
+
+// "Lent to Ann, Bob" when every owned copy is out; null otherwise.
+function lentToLabel(book: BookDetail): string | null {
+  const owned = ownedCopies(book);
+  if (owned.length === 0 || firstFreeCopyId(book) !== null) return null;
+  return `Lent to ${[...new Set(owned.map(({ copy }) => copy.openLoan!.borrowerName))].join(', ')}`;
+}
+
+function openLoanIds(book: BookDetail): number[] {
+  return ownedCopies(book).flatMap(({ copy }) => (copy.openLoan ? [Number(copy.openLoan.loanId)] : []));
+}
+
+function openLendDialog(copyId: number) {
+  lendSeedId.value = copyId;
+  lendOpen.value = true;
+}
+
+function onLent(message: string) {
+  editError.value = '';
+  notice.value = message;
+  void load(true);
+}
+
+async function returnLoan(loanId: number) {
+  notice.value = '';
+  const returned = await save('return', () =>
+    api().POST('/api/loans/{loanId}/return', { params: { path: { loanId } } }));
+  if (returned) notice.value = 'Marked returned';
+  void load(true);
+}
+
+// One return at a time, as the Blazor page does; the first refusal stops the
+// run and shows, and the page reloads once either way.
+async function returnAllLoans(loanIds: number[]) {
+  notice.value = '';
+  returning.value = true;
+  let returned = 0;
+  try {
+    for (const loanId of loanIds) {
+      if (!await save('return', () => api().POST('/api/loans/{loanId}/return', { params: { path: { loanId } } }))) break;
+      returned++;
+    }
+  } finally {
+    returning.value = false;
+  }
+  if (returned === loanIds.length) notice.value = returned === 1 ? 'Marked returned' : `${returned} copies marked returned`;
+  void load(true);
+}
+
 async function addToWishlist() {
   const copyId = wishlistCopyId.value;
   if (copyId === null) return;
@@ -477,6 +551,36 @@ onMounted(() => load());
                 data-test="rating"
                 @update:model-value="setRating"
               />
+            </div>
+            <div class="d-flex flex-wrap align-center ga-2 mt-2">
+              <v-btn
+                v-if="firstFreeCopyId(state.book) !== null"
+                size="small"
+                variant="outlined"
+                data-test="lend"
+                @click="openLendDialog(firstFreeCopyId(state.book)!)"
+              >
+                Lend
+              </v-btn>
+              <v-chip
+                v-else-if="lentToLabel(state.book)"
+                size="small"
+                color="warning"
+                variant="outlined"
+                data-test="lent-to"
+              >
+                {{ lentToLabel(state.book) }}
+              </v-chip>
+              <v-btn
+                v-if="openLoanIds(state.book).length"
+                size="small"
+                variant="outlined"
+                :disabled="returning"
+                data-test="return-all"
+                @click="returnAllLoans(openLoanIds(state.book))"
+              >
+                Return all
+              </v-btn>
             </div>
           </div>
         </v-card-text>
@@ -793,6 +897,15 @@ onMounted(() => load());
                       Edit
                     </v-btn>
                     <v-btn
+                      v-if="!copy.openLoan"
+                      size="x-small"
+                      variant="text"
+                      data-test="lend-copy"
+                      @click="openLendDialog(Number(copy.id))"
+                    >
+                      Lend
+                    </v-btn>
+                    <v-btn
                       size="x-small"
                       variant="text"
                       color="error"
@@ -834,6 +947,15 @@ onMounted(() => load());
                     >
                       {{ copy.openLoan.dueOn ? `due ${formatDay(copy.openLoan.dueOn)}` : 'no return date' }}
                     </div>
+                    <v-btn
+                      size="x-small"
+                      variant="text"
+                      :disabled="returning"
+                      data-test="return-loan"
+                      @click="returnLoan(Number(copy.openLoan.loanId))"
+                    >
+                      Mark returned
+                    </v-btn>
                   </div>
                 </div>
               </template>
@@ -990,6 +1112,16 @@ onMounted(() => load());
         :copy-id="copyEditId"
         :client="client"
         @saved="load(true)"
+      />
+
+      <LendDialog
+        v-if="lendSeedId !== null"
+        :key="lendSeedId"
+        v-model="lendOpen"
+        :copies="lendableCopies(state.book)"
+        :initial-copy-id="lendSeedId"
+        :client="client"
+        @lent="onLent"
       />
 
       <RemoveCopyDialog
