@@ -238,7 +238,7 @@ function rowRequest(row: WorkRow, form: AddBookForm): RowRequest {
   };
 }
 
-function collectionRequest(form: AddBookForm): CreateBookRequest['collection'] {
+export function collectionRequest(form: AddBookForm): NonNullable<CreateBookRequest['collection']> {
   return {
     rows: form.rows.map((row) => rowRequest(row, form)),
     singleAuthor: form.singleAuthor,

@@ -4,6 +4,7 @@ import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { mdiOpenInNew } from '../theme/icons';
+import AddMultipleWorksDialog from './AddMultipleWorksDialog.vue';
 import AddWorkDialog from './AddWorkDialog.vue';
 import BookEditDialog from './BookEditDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
@@ -407,6 +408,12 @@ async function addToWishlist() {
 
 const reorderOpen = ref(false);
 const addWorkOpen = ref(false);
+const addMultipleOpen = ref(false);
+
+function onWorksAdded(added: number) {
+  void load(true);
+  notice.value = `Added ${added} ${added === 1 ? 'work' : 'works'} to the book.`;
+}
 const removeWorkTarget = ref<WorkDetail | null>(null);
 const removingWork = ref(false);
 
@@ -757,6 +764,14 @@ onMounted(() => load());
             @click="addWorkOpen = true"
           >
             Add work
+          </v-btn>
+          <v-btn
+            size="small"
+            variant="text"
+            data-test="add-multiple-works"
+            @click="addMultipleOpen = true"
+          >
+            Add multiple works
           </v-btn>
           <v-btn
             v-if="state.book.works.length > 1"
@@ -1154,6 +1169,13 @@ onMounted(() => load());
         :book-id="bookId()"
         :client="client"
         @saved="load(true)"
+      />
+
+      <AddMultipleWorksDialog
+        v-model="addMultipleOpen"
+        :book-id="bookId()"
+        :client="client"
+        @saved="onWorksAdded"
       />
 
       <ReorderWorksDialog
