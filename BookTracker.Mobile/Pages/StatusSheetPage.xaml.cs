@@ -1,3 +1,4 @@
+using BookTracker.Mobile.Cache.Presentation;
 using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 
@@ -40,6 +41,8 @@ public partial class StatusSheetPage : ContentPage
         {
             StatusLabel.Text = $"Couldn't refresh status: {ex.GetType().Name}";
         }
+        if (_sync.LastSyncError is { } syncError)
+            StatusLabel.Text = $"Last sync failed {SyncService.FormatAge(_sync.LastSyncErrorAt)}:\n{syncError}";
         Render();
     }
 
@@ -116,10 +119,7 @@ public partial class StatusSheetPage : ContentPage
         }
         catch (Exception ex)
         {
-            var topFrame = ex.StackTrace?
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault()?.Trim() ?? "(no stack)";
-            StatusLabel.Text = $"Failed: {ex.GetType().Name}\n{ex.Message}\n→ {topFrame}";
+            StatusLabel.Text = $"Failed: {SyncErrorFormatter.Describe(ex)}";
         }
         finally
         {

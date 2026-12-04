@@ -59,7 +59,11 @@ public partial class AppShell : Shell
         if (_sync.IsSignedIn && _sync.IsOnline)
         {
             try { await _sync.SyncCatalogAsync(); }
-            catch { /* best-effort on launch — the status sheet shows errors on manual refresh */ }
+            catch (Exception ex)
+            {
+                // Best-effort on launch; SyncService keeps the error for the status sheet.
+                _logger.LogWarning(ex, "Bookshelf launch auto-sync failed.");
+            }
         }
     }
 

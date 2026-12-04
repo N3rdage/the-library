@@ -19,6 +19,10 @@ public interface ISyncService
     CacheMeta? Meta { get; }
     bool IsSignedIn { get; }
     bool IsOnline { get; }
+    /// <summary>Description of the last failed <see cref="SyncCatalogAsync"/>;
+    /// null after a successful sync (or none yet).</summary>
+    string? LastSyncError { get; }
+    DateTime? LastSyncErrorAt { get; }
     event EventHandler? StateChanged;
 
     /// <summary>Opens the SQLite cache. Idempotent — safe to call repeatedly.</summary>
@@ -56,6 +60,8 @@ public sealed class SyncService : ISyncService
     public CacheMeta? Meta { get; private set; }
     public bool IsSignedIn { get; private set; }
     public bool IsOnline { get; private set; }
+    public string? LastSyncError { get; private set; }
+    public DateTime? LastSyncErrorAt { get; private set; }
     public event EventHandler? StateChanged;
 
     private void OnConnectivityChanged(object? sender, ConnectivityChangedEventArgs e)
@@ -166,9 +172,18 @@ public sealed class SyncService : ISyncService
             }
 
             await RefreshMetaAsync();
+            LastSyncError = null;
+            LastSyncErrorAt = null;
             return snapshot.Series is null
                 ? $"Synced ✓ ({statusSuffix}, server lacks /series field — redeploy Web)"
                 : $"Synced ✓ ({statusSuffix})";
+        }
+        catch (Exception ex)
+        {
+            LastSyncError = SyncErrorFormatter.Describe(ex);
+            LastSyncErrorAt = DateTime.UtcNow;
+            Raise();
+            throw;
         }
         finally
         {
