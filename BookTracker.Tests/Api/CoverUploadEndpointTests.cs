@@ -95,7 +95,7 @@ public class CoverUploadEndpointTests
     }
 
     [Fact]
-    public async Task NotAForm_is400()
+    public async Task NotAForm_is415()
     {
         await using var app = await StartAsync();
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/books/3/cover") { Content = JsonContent.Create(new { }) };
@@ -103,8 +103,7 @@ public class CoverUploadEndpointTests
 
         var response = await app.GetTestClient().SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("Send the body as multipart/form-data.", (await ReadAsync(response)).GetProperty("errors").GetProperty("body")[0].GetString());
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
     }
 
     [Fact]

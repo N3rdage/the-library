@@ -72,8 +72,6 @@ public static class ApiProblemDetails
     // it is also refused here, whatever hosts the app.
     internal static async Task<(IFormCollection? Form, IResult? Problem)> ReadFormAsync(HttpRequest request, CancellationToken ct)
     {
-        if (!request.HasFormContentType)
-            return (null, Invalid("body", "Send the body as multipart/form-data."));
         var limit = request.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize;
         if (request.ContentLength > limit)
             return (null, Results.Problem(
