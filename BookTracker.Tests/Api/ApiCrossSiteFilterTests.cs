@@ -32,8 +32,7 @@ public class ApiCrossSiteFilterTests
         var app = builder.Build();
         app.UseRateLimiter();
         var api = app.MapApi();
-        api.MapPost("/throwaway", () => Results.Ok());
-        api.MapGet("/throwaway", () => Results.Ok());
+        api.MapMethods("/throwaway", ["GET", "POST", "PUT", "PATCH", "DELETE"], () => Results.Ok());
         await app.StartAsync();
         return app;
     }
@@ -128,6 +127,53 @@ public class ApiCrossSiteFilterTests
             Request(HttpMethod.Get, "/api/throwaway", "Sec-Fetch-Site", "same-site"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("POST")]
+    [InlineData("PUT")]
+    [InlineData("PATCH")]
+    [InlineData("DELETE")]
+    public async Task WriteWithABearerToken_isRefusedWith403(string method)
+    {
+        await using var app = await StartAsync();
+        var request = Request(new HttpMethod(method), "/api/throwaway", "X-Requested-With", "XMLHttpRequest");
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer eyJ.token.sig");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("bearer token may only read", await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("bearer eyJ.token.sig")]
+    [InlineData("  Bearer eyJ.token.sig")]
+    public async Task WriteWithABearerToken_isRefused_whateverTheSchemeCaseOrLeadingSpace(string authorization)
+    {
+        await using var app = await StartAsync();
+        var request = Request(HttpMethod.Post, "/api/throwaway", "X-Requested-With", "XMLHttpRequest");
+        request.Headers.TryAddWithoutValidation("Authorization", authorization);
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    // Bookshelf's calls, as ApiClient sends them: a GET with its bearer token
+    // and no browser headers.
+    [Theory]
+    [InlineData("/api/throwaway", HttpStatusCode.OK)]
+    [InlineData("/api/online/isbn/123", HttpStatusCode.BadRequest)]
+    public async Task GetWithABearerToken_reachesTheHandler(string path, HttpStatusCode expected)
+    {
+        await using var app = await StartAsync();
+        var request = Request(HttpMethod.Get, path);
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer eyJ.token.sig");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Fact]
