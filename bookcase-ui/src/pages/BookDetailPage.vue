@@ -89,14 +89,18 @@ function bookId(): number {
 
 // Runs one save; a refusal or a network failure shows a message and answers false.
 // The server's own reason, when it gave one, is what is shown.
-async function save(what: string, run: () => Promise<{ response: Response; error?: unknown }>): Promise<boolean> {
+async function save(
+  what: string,
+  run: () => Promise<{ response: Response; error?: unknown }>,
+  gone = 'That book no longer exists.',
+): Promise<boolean> {
   editError.value = '';
   try {
     const { response, error } = await run();
     if (response.ok) return true;
     editError.value = problemText(error)
       || (response.status === 404
-        ? 'That book no longer exists.'
+        ? gone
         : `Could not save the ${what}. The server answered ${response.status}.`);
   } catch {
     editError.value = `Could not save the ${what}. Check your connection and try again.`;
@@ -339,11 +343,19 @@ function onLent(message: string) {
   void load(true);
 }
 
+const loanGone = 'That loan no longer exists; the page has been reloaded.';
+
 async function returnLoan(loanId: number) {
+  if (returning.value) return;
   notice.value = '';
-  const returned = await save('return', () =>
-    api().POST('/api/loans/{loanId}/return', { params: { path: { loanId } } }));
-  if (returned) notice.value = 'Marked returned';
+  returning.value = true;
+  try {
+    const returned = await save('return', () =>
+      api().POST('/api/loans/{loanId}/return', { params: { path: { loanId } } }), loanGone);
+    if (returned) notice.value = 'Marked returned';
+  } finally {
+    returning.value = false;
+  }
   void load(true);
 }
 
@@ -355,7 +367,7 @@ async function returnAllLoans(loanIds: number[]) {
   let returned = 0;
   try {
     for (const loanId of loanIds) {
-      if (!await save('return', () => api().POST('/api/loans/{loanId}/return', { params: { path: { loanId } } }))) break;
+      if (!await save('return', () => api().POST('/api/loans/{loanId}/return', { params: { path: { loanId } } }), loanGone)) break;
       returned++;
     }
   } finally {

@@ -128,6 +128,47 @@ describe('BookDetailPage lending', () => {
     expect(page.get('[data-test="edit-error"]').text()).toContain('already been returned');
   });
 
+  it('says the loan is gone when a return finds no loan', async () => {
+    const post = vi.fn().mockResolvedValue(answer(404, undefined));
+    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
+    await flushPromises();
+
+    await page.get('[data-test="return-loan"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="edit-error"]').text()).toContain('That loan no longer exists');
+  });
+
+  it('says the loan is gone when Return all finds no loan', async () => {
+    const post = vi.fn().mockResolvedValue(answer(404, undefined));
+    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
+    await flushPromises();
+
+    await page.get('[data-test="return-all"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="edit-error"]').text()).toContain('That loan no longer exists');
+  });
+
+  it('sends one return when Mark returned is tapped twice, and disables Return all meanwhile', async () => {
+    let finish: (value: unknown) => void = () => {};
+    const post = vi.fn().mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') })], post);
+    await flushPromises();
+
+    const button = page.get('[data-test="return-loan"]');
+    void button.trigger('click');
+    void button.trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(page.get('[data-test="return-all"]').attributes('disabled')).toBeDefined();
+
+    finish(answer(204, undefined));
+    await flushPromises();
+    expect(page.get('[data-test="return-all"]').attributes('disabled')).toBeUndefined();
+  });
+
   it('returns every loan one after another, then reloads once', async () => {
     const { page, get, post } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') }), copy(7)]);
     await flushPromises();
