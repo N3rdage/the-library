@@ -42,6 +42,12 @@ function problemText(body: unknown, fallback: string): string {
   return first ?? problem?.detail ?? fallback;
 }
 
+// A new copy was acquired today unless the user says otherwise, as in Blazor.
+function today(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 function blankToNull(text: string): string | null {
   return text.trim() === '' ? null : text.trim();
 }
@@ -57,6 +63,7 @@ async function load() {
   try {
     const copyId = props.copyId;
     if (copyId === undefined) {
+      dateAcquired.value = today();
       ready.value = true;
       return;
     }

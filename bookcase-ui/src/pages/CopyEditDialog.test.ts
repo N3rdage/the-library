@@ -37,7 +37,9 @@ const value = (page: ReturnType<typeof mount>, key: string, tag = 'input') =>
   (field(page, key, tag).element as HTMLInputElement).value;
 
 describe('CopyEditDialog add', () => {
-  it('does not load a copy and posts the defaults with blanks as null', async () => {
+  it('does not load a copy and posts the defaults, acquired today, with blanks as null', async () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const { page, get, post } = await open();
 
     expect(page.text()).toContain('Add copy');
@@ -47,7 +49,7 @@ describe('CopyEditDialog add', () => {
 
     expect(post).toHaveBeenCalledWith('/api/editions/{editionId}/copies', {
       params: { path: { editionId: 5 } },
-      body: { condition: 'Good', dateAcquired: null, notes: null, label: null },
+      body: { condition: 'Good', dateAcquired: today, notes: null, label: null },
     });
     expect(page.emitted('saved')).toHaveLength(1);
     expect(page.emitted('update:modelValue')).toEqual([[false]]);
