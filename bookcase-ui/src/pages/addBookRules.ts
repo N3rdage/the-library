@@ -9,6 +9,7 @@ export type BookCondition = Schemas['BookCondition'];
 export type SynopsisSource = Schemas['SynopsisSource'];
 export type CreateBookRequest = Schemas['CreateBookRequest'];
 export type WorkSearchResult = Schemas['WorkSearchResult'];
+export type Contributor = Schemas['ContributorInput'];
 
 // One work of a collection: a new one typed in, or an existing one (attachedWorkId
 // set) shown by its title and author while its own fields are kept but not sent.
@@ -32,7 +33,9 @@ export type RowErrors = Record<string, RowFieldErrors>;
 export interface AddBookForm {
   title: string;
   subtitle: string;
-  author: string;
+  authors: string[];
+  // The photo's editors, illustrators and other credits that are not authors.
+  contributors: Contributor[];
   isbn: string;
   format: BookFormat;
   publisher: string;
@@ -90,7 +93,8 @@ export function emptyForm(): AddBookForm {
   return {
     title: '',
     subtitle: '',
-    author: '',
+    authors: [],
+    contributors: [],
     isbn: '',
     format: 'TradePaperback',
     publisher: '',
@@ -181,7 +185,7 @@ export function validateForm(form: AddBookForm): FieldErrors {
   // A collection's works carry the subtitle and the authors; the server says what is missing.
   if (!form.isCollection) {
     if (form.subtitle.length > titleMax) errors.subtitle = `The subtitle can be at most ${titleMax} characters.`;
-    if (form.author.trim() === '') errors.author = 'Enter an author.';
+    if (distinctNames(form.authors).length === 0) errors.authors = 'Enter an author.';
   }
   if (form.isbn.trim() !== '' && !isbnShape.test(normaliseIsbn(form.isbn))) {
     errors.isbn = 'Enter a valid 10- or 13-digit ISBN.';
@@ -259,8 +263,8 @@ function workRequest(form: AddBookForm): CreateBookRequest['work'] {
     title: null,
     subtitle: textOrNull(form.subtitle),
     firstPublished: textOrNull(form.firstPublished),
-    authors: [form.author.trim()],
-    contributors: null,
+    authors: distinctNames(form.authors),
+    contributors: listOrNull(form.contributors),
     genreIds: listOrNull(form.genreIds),
     synopsis: textOrNull(form.synopsis),
     synopsisSource: synopsisSource(form),
@@ -294,8 +298,8 @@ const serverFields: Record<string, FormField> = {
   title: 'title',
   'work.title': 'title',
   'work.subtitle': 'subtitle',
-  'work.authors': 'author',
-  work: 'author',
+  'work.authors': 'authors',
+  work: 'authors',
   'edition.isbn': 'isbn',
   'edition.format': 'format',
   'edition.editionnumber': 'editionNumber',
