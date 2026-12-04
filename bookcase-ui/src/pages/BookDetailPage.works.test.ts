@@ -165,4 +165,28 @@ describe('BookDetailPage works', () => {
     expect(bookLoads(get)).toBe(before + 1);
     expect(page.find('[data-test="add-work-dialog"]').exists()).toBe(false);
   });
+
+  it('opens the Add multiple works dialog, then reloads the book with a notice after it saves', async () => {
+    const post = vi.fn().mockResolvedValue(answer(200, { added: 2 }));
+    const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(
+      path === '/api/books/{bookId}' ? answer(200, bookWith([work(3, 'Mort')])) : answer(200, [])));
+    const page = mount(BookDetailPage, {
+      props: { id: '9', client: { GET: get, PUT: vi.fn(), POST: post, DELETE: vi.fn() } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+    const before = bookLoads(get);
+
+    await page.get('[data-test="add-multiple-works"]').trigger('click');
+    await page.get('[data-test="row-title"] input').setValue('Eric');
+    await page.get('[data-test="add-multiple-save"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/books/{bookId}/works/batch', expect.objectContaining({
+      params: { path: { bookId: 9 } },
+    }));
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.find('[data-test="add-multiple-works-dialog"]').exists()).toBe(false);
+    expect(page.get('[data-test="notice"]').text()).toContain('Added 2 works to the book.');
+  });
 });

@@ -11,12 +11,13 @@ import {
 } from './addBookRules';
 import type { GenrePickerOption } from './pickerItems';
 
-defineProps<{
+withDefaults(defineProps<{
   genreOptions: GenrePickerOption[];
   genresUnavailable: boolean;
   errors: RowErrors;
   search: (query: string) => Promise<WorkSearchResult[]>;
-}>();
+  heading?: string;
+}>(), { heading: 'Works in this collection' });
 
 const form = defineModel<AddBookForm>({ required: true });
 
@@ -31,7 +32,7 @@ function remove(index: number) {
     data-test="collection-rows"
   >
     <h2 class="bc-section-title">
-      Works in this collection
+      {{ heading }}
     </h2>
     <v-switch
       :model-value="form.singleAuthor"
