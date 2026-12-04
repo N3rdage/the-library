@@ -1,7 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
+import type { VueWrapper } from '@vue/test-utils';
 import { createBookcaseVuetify } from '../theme/vuetify';
+
+type Found = { vm: { $emit: (event: string, ...args: unknown[]) => void }; props: (key: string) => unknown };
+
+function comp(page: VueWrapper, selector: string): Found {
+  return page.getComponent(selector) as unknown as Found;
+}
 
 type Answer = { data?: unknown; error?: unknown; response: Response };
 
@@ -53,11 +60,21 @@ const book = {
   synopsis: { text: 'Book-level words.', source: 'Manual' },
 };
 
-function mountPage(get: ReturnType<typeof vi.fn>) {
+type Mock = ReturnType<typeof vi.fn>;
+
+function mountPage(get: Mock, others: { put?: Mock; post?: Mock; del?: Mock } = {}) {
   return mount(BookDetailPage, {
-    props: { id: '9', client: { GET: get } as never },
+    props: { id: '9', client: { GET: get, PUT: others.put, POST: others.post, DELETE: others.del } as never },
     global: { plugins: [createBookcaseVuetify()] },
   });
+}
+
+afterEach(() => vi.useRealTimers());
+
+async function loaded(others: { put?: Mock; post?: Mock; del?: Mock } = {}, get?: Mock) {
+  const page = mountPage(get ?? vi.fn().mockResolvedValue(answer(200, book)), others);
+  await flushPromises();
+  return page;
 }
 
 describe('BookDetailPage', () => {
@@ -70,8 +87,8 @@ describe('BookDetailPage', () => {
     expect(get).toHaveBeenCalledWith('/api/books/{bookId}', { params: { path: { bookId: 9 } } });
     expect(page.get('[data-test="title"]').text()).toBe('Mort');
     expect(page.get('[data-test="series"]').text()).toContain('Discworld (#4)');
-    expect(page.get('[data-test="status"]').text()).toBe('Read');
-    expect(page.get('[data-test="notes"]').text()).toContain('Lent twice.');
+    expect(page.get('[data-test="status"]').text()).toContain('Read');
+    expect((page.get('[data-test="notes-input"] textarea').element as HTMLTextAreaElement).value).toBe('Lent twice.');
     expect(page.get('[data-test="tags"]').text()).toContain('discworld');
     expect(page.get('[data-test="book-synopsis"]').text()).toContain('Book-level words.');
     expect(page.get('[data-test="work"]').text()).toContain('First published: 1987');
@@ -114,5 +131,207 @@ describe('BookDetailPage', () => {
     await flushPromises();
 
     expect(page.get('[data-test="failed"]').text()).toContain('Could not reach the server');
+  });
+
+  it('shows a loan past its due date as overdue, and one not yet due as due', async () => {
+    const overdueBook = {
+      ...book,
+      editions: [{
+        ...book.editions[0]!,
+        copies: [{ ...book.editions[0]!.copies[0], openLoan: { loanId: 31, borrowerName: 'Ada', lentOn: '2020-01-01', dueOn: '2020-02-01' } }],
+      }],
+    };
+    const overdue = await loaded({}, vi.fn().mockResolvedValue(answer(200, overdueBook)));
+    expect(overdue.get('[data-test="loan"]').text()).toContain('overdue, due 1 Feb 2020');
+
+    const notYet = await loaded();
+    expect(notYet.get('[data-test="loan"]').text()).not.toContain('overdue');
+    expect(notYet.get('[data-test="loan"]').text()).toContain('due 1 Apr 2099');
+  });
+
+  describe('editing', () => {
+    const ok = () => vi.fn().mockResolvedValue(answer(204, undefined));
+
+    it('rates the book and keeps the new rating', async () => {
+      const put = ok();
+      const page = await loaded({ put });
+
+      comp(page, '[data-test="rating"]').vm.$emit('update:modelValue', 5);
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/rating', { params: { path: { bookId: 9 } }, body: { rating: 5 } });
+      expect(comp(page, '[data-test="rating"]').props('modelValue')).toBe(5);
+    });
+
+    it('puts the old rating back and says so when the save fails', async () => {
+      const put = vi.fn().mockResolvedValue(answer(500, {}));
+      const page = await loaded({ put });
+
+      comp(page, '[data-test="rating"]').vm.$emit('update:modelValue', 1);
+      await flushPromises();
+
+      expect(comp(page, '[data-test="rating"]').props('modelValue')).toBe(4);
+      expect(page.get('[data-test="edit-error"]').text()).toContain('Could not save the rating');
+    });
+
+    it('changes the status', async () => {
+      const put = ok();
+      const page = await loaded({ put });
+
+      comp(page, '[data-test="status"]').vm.$emit('update:modelValue', 'Reading');
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/status', { params: { path: { bookId: 9 } }, body: { status: 'Reading' } });
+      expect(comp(page, '[data-test="status"]').props('modelValue')).toBe('Reading');
+    });
+
+    it('reverts the status and shows an error when the server cannot be reached', async () => {
+      const page = await loaded({ put: vi.fn().mockRejectedValue(new TypeError('offline')) });
+
+      comp(page, '[data-test="status"]').vm.$emit('update:modelValue', 'Unread');
+      await flushPromises();
+
+      expect(comp(page, '[data-test="status"]').props('modelValue')).toBe('Read');
+      expect(page.get('[data-test="edit-error"]').text()).toContain('Check your connection');
+    });
+
+    it('enables Save notes only once the notes are edited, and clears the dirty state on success', async () => {
+      const put = ok();
+      const page = await loaded({ put });
+      const save = () => page.get('[data-test="notes-save"]');
+      expect(save().attributes('disabled')).toBeDefined();
+
+      await page.get('[data-test="notes-input"] textarea').setValue('Lent three times.');
+      expect(save().attributes('disabled')).toBeUndefined();
+
+      await save().trigger('click');
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/notes', { params: { path: { bookId: 9 } }, body: { notes: 'Lent three times.' } });
+      expect(save().attributes('disabled')).toBeDefined();
+    });
+
+    it('keeps the notes dirty when the save fails', async () => {
+      const page = await loaded({ put: vi.fn().mockResolvedValue(answer(500, {})) });
+
+      await page.get('[data-test="notes-input"] textarea').setValue('x');
+      await page.get('[data-test="notes-save"]').trigger('click');
+      await flushPromises();
+
+      expect(page.get('[data-test="notes-save"]').attributes('disabled')).toBeUndefined();
+      expect(page.get('[data-test="edit-error"]').text()).toContain('Could not save the notes');
+    });
+
+    it('saves dirty notes when the page is left', async () => {
+      const put = ok();
+      const page = await loaded({ put });
+
+      await page.get('[data-test="notes-input"] textarea').setValue('Unsaved');
+      page.unmount();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/notes', { params: { path: { bookId: 9 } }, body: { notes: 'Unsaved' } });
+    });
+
+    it('does not save clean notes when the page is left', async () => {
+      const put = ok();
+      const page = await loaded({ put });
+
+      page.unmount();
+
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it('adds a tag with the name the server stored, keeping the chips sorted by name', async () => {
+      const post = vi.fn().mockResolvedValue(answer(200, { id: 2, name: 'adventure' }));
+      const page = await loaded({ post });
+
+      await page.get('[data-test="tag-input"] input').setValue('Adventure');
+      await page.get('[data-test="tag-add"]').trigger('click');
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/books/{bookId}/tags', { params: { path: { bookId: 9 } }, body: { name: 'Adventure' } });
+      expect(page.findAll('[data-test="tag"]').map((c) => c.text())).toEqual(['adventure', 'discworld']);
+    });
+
+    it('does not add a tag the book already has, whatever its casing', async () => {
+      const post = vi.fn();
+      const page = await loaded({ post });
+
+      await page.get('[data-test="tag-input"] input').setValue('  DiscWorld ');
+      await page.get('[data-test="tag-add"]').trigger('click');
+      await flushPromises();
+
+      expect(post).not.toHaveBeenCalled();
+      expect(page.findAll('[data-test="tag"]')).toHaveLength(1);
+    });
+
+    it('adds a suggested tag when its chip is pressed', async () => {
+      vi.useFakeTimers();
+      const get = vi.fn().mockImplementation((path: string) =>
+        Promise.resolve(path === '/api/tags/suggestions' ? answer(200, ['disco']) : answer(200, book)));
+      const post = vi.fn().mockResolvedValue(answer(200, { id: 5, name: 'disco' }));
+      const page = mountPage(get, { post });
+      await flushPromises();
+
+      await page.get('[data-test="tag-input"] input').setValue('dis');
+      await vi.advanceTimersByTimeAsync(300);
+      await flushPromises();
+      await page.get('[data-test="tag-suggestion"]').trigger('click');
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/books/{bookId}/tags', { params: { path: { bookId: 9 } }, body: { name: 'disco' } });
+      expect(page.findAll('[data-test="tag"]').map((c) => c.text())).toEqual(['disco', 'discworld']);
+      expect(page.find('[data-test="tag-suggestion"]').exists()).toBe(false);
+    });
+
+    it('shows an error and no chip when adding a tag fails',async () => {
+      const page = await loaded({ post: vi.fn().mockResolvedValue(answer(404, {})) });
+
+      await page.get('[data-test="tag-input"] input').setValue('new');
+      await page.get('[data-test="tag-add"]').trigger('click');
+      await flushPromises();
+
+      expect(page.get('[data-test="edit-error"]').text()).toContain('Could not add the tag');
+      expect(page.findAll('[data-test="tag"]')).toHaveLength(1);
+    });
+
+    it('removes a tag', async () => {
+      const del = ok();
+      const page = await loaded({ del });
+
+      comp(page, '[data-test="tag"]').vm.$emit('click:close');
+      await flushPromises();
+
+      expect(del).toHaveBeenCalledWith('/api/books/{bookId}/tags/{tagId}', { params: { path: { bookId: 9, tagId: 1 } } });
+      expect(page.findAll('[data-test="tag"]')).toHaveLength(0);
+    });
+
+    it('keeps the tag when removing it fails', async () => {
+      const page = await loaded({ del: vi.fn().mockResolvedValue(answer(500, {})) });
+
+      comp(page, '[data-test="tag"]').vm.$emit('click:close');
+      await flushPromises();
+
+      expect(page.findAll('[data-test="tag"]')).toHaveLength(1);
+      expect(page.get('[data-test="edit-error"]').text()).toContain('Could not save the tag');
+    });
+
+    it('asks for tag suggestions after a pause in typing and leaves out tags the book has', async () => {
+      vi.useFakeTimers();
+      const get = vi.fn().mockImplementation((path: string) =>
+        Promise.resolve(path === '/api/tags/suggestions' ? answer(200, ['discworld', 'disco']) : answer(200, book)));
+      const page = mountPage(get);
+      await flushPromises();
+
+      await page.get('[data-test="tag-input"] input').setValue('dis');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(get).not.toHaveBeenCalledWith('/api/tags/suggestions', expect.anything());
+
+      await vi.advanceTimersByTimeAsync(200);
+      await flushPromises();
+
+      expect(get).toHaveBeenCalledWith('/api/tags/suggestions', { params: { query: { q: 'dis' } } });
+      expect(page.findAll('[data-test="tag-suggestion"]').map((c) => c.text())).toEqual(['disco']);
+    });
   });
 });

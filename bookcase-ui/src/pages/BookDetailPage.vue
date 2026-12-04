@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
@@ -43,6 +43,136 @@ function synopsisSource(synopsis: SynopsisDetail): string {
   return synopsis.source === 'None' || synopsis.source === 'Manual' ? '' : `Source: ${splitWords(synopsis.source)}`;
 }
 
+type TagDetail = components['schemas']['TagDetail'];
+type BookStatus = components['schemas']['BookStatus'];
+
+const statuses: BookStatus[] = ['Unread', 'Reading', 'Read', 'Reference'];
+
+// The editable fields, copied from the loaded book so a failed save can put the
+// last saved value back.
+const rating = ref(0);
+const status = ref<BookStatus>('Unread');
+const notes = ref('');
+const savedNotes = ref('');
+const notesSaving = ref(false);
+const tags = ref<TagDetail[]>([]);
+const tagInput = ref('');
+const tagSuggestions = ref<string[]>([]);
+const editError = ref('');
+
+const notesDirty = computed(() => notes.value !== savedNotes.value);
+
+function api(): ApiClient {
+  return props.client ?? getApiClient();
+}
+
+function sortTags(list: TagDetail[]): TagDetail[] {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function bookId(): number {
+  return Number(props.id);
+}
+
+// Runs one save; a refusal or a network failure shows a message and answers false.
+async function save(what: string, run: () => Promise<{ response: Response }>): Promise<boolean> {
+  editError.value = '';
+  try {
+    const { response } = await run();
+    if (response.ok) return true;
+    editError.value = response.status === 404
+      ? 'That book no longer exists.'
+      : `Could not save the ${what}. The server answered ${response.status}.`;
+  } catch {
+    editError.value = `Could not save the ${what}. Check your connection and try again.`;
+  }
+  return false;
+}
+
+async function setRating(value: string | number) {
+  const previous = rating.value;
+  rating.value = Number(value);
+  const ok = await save('rating', () =>
+    api().PUT('/api/books/{bookId}/rating', { params: { path: { bookId: bookId() } }, body: { rating: rating.value } }));
+  if (!ok) rating.value = previous;
+}
+
+async function setStatus(value: BookStatus) {
+  const previous = status.value;
+  status.value = value;
+  const ok = await save('status', () =>
+    api().PUT('/api/books/{bookId}/status', { params: { path: { bookId: bookId() } }, body: { status: value } }));
+  if (!ok) status.value = previous;
+}
+
+async function saveNotes() {
+  if (!notesDirty.value || notesSaving.value) return;
+  notesSaving.value = true;
+  const sent = notes.value;
+  const ok = await save('notes', () =>
+    api().PUT('/api/books/{bookId}/notes', { params: { path: { bookId: bookId() } }, body: { notes: sent } }));
+  notesSaving.value = false;
+  if (ok) savedNotes.value = sent;
+}
+
+async function addTag(name: string | null | undefined) {
+  const trimmed = (name ?? '').trim();
+  tagInput.value = '';
+  tagSuggestions.value = [];
+  if (!trimmed) return;
+  // A casing variant of a chip already there is not added again.
+  if (tags.value.some((t) => t.name.toLowerCase() === trimmed.toLowerCase())) return;
+  editError.value = '';
+  try {
+    const { data, response } = await api().POST('/api/books/{bookId}/tags', {
+      params: { path: { bookId: bookId() } },
+      body: { name: trimmed },
+    });
+    if (!data) {
+      editError.value = `Could not add the tag. The server answered ${response.status}.`;
+      return;
+    }
+    // The stored name may differ in casing from what was typed.
+    if (!tags.value.some((t) => t.id === data.id)) tags.value = sortTags([...tags.value, data]);
+  } catch {
+    editError.value = 'Could not add the tag. Check your connection and try again.';
+  }
+}
+
+async function removeTag(tag: TagDetail) {
+  const ok = await save('tag', () =>
+    api().DELETE('/api/books/{bookId}/tags/{tagId}', { params: { path: { bookId: bookId(), tagId: Number(tag.id) } } }));
+  if (ok) tags.value = tags.value.filter((t) => t.id !== tag.id);
+}
+
+// Suggestions for the tag box, asked 250 ms after the last keystroke; an answer
+// for text that has since changed is dropped.
+let suggestTimer: ReturnType<typeof setTimeout> | undefined;
+function onTagSearch(text: string | null) {  tagInput.value = text ?? '';
+  clearTimeout(suggestTimer);
+  const query = tagInput.value.trim();
+  if (!query) {
+    tagSuggestions.value = [];
+    return;
+  }
+  suggestTimer = setTimeout(async () => {
+    try {
+      const { data } = await api().GET('/api/tags/suggestions', { params: { query: { q: query } } });
+      if (tagInput.value.trim() !== query) return;
+      const have = new Set(tags.value.map((t) => t.name.toLowerCase()));
+      tagSuggestions.value = (data ?? []).filter((n) => !have.has(n.toLowerCase()));
+    } catch {
+      tagSuggestions.value = [];
+    }
+  }, 250);
+}
+
+// Leaving the page with unsaved notes saves them, as the Blazor page's debounce does.
+onBeforeUnmount(() => {
+  clearTimeout(suggestTimer);
+  if (state.value.status === 'ready' && notesDirty.value) void saveNotes();
+});
+
 async function load() {
   state.value = { status: 'loading' };
   try {
@@ -50,7 +180,14 @@ async function load() {
     const { data, response } = await client.GET('/api/books/{bookId}', {
       params: { path: { bookId: Number(props.id) } },
     });
-    if (data) state.value = { status: 'ready', book: data };
+    if (data) {
+      rating.value = Number(data.rating);
+      status.value = data.status;
+      notes.value = data.notes ?? '';
+      savedNotes.value = notes.value;
+      tags.value = sortTags(data.tags);
+      state.value = { status: 'ready', book: data };
+    }
     else if (response.status === 404) state.value = { status: 'not-found' };
     else state.value = { status: 'failed', message: `The server answered ${response.status}.` };
   } catch {
@@ -140,22 +277,28 @@ onMounted(load);
               {{ seriesLabel(state.book) }}
             </p>
             <div class="d-flex flex-wrap align-center ga-2 mt-2">
-              <v-chip
-                color="primary"
+              <v-select
+                :model-value="status"
+                :items="statuses"
+                label="Status"
+                density="compact"
+                variant="outlined"
+                hide-details
+                style="max-width: 11rem"
                 data-test="status"
-              >
-                {{ state.book.status }}
-              </v-chip>
+                @update:model-value="setStatus"
+              />
               <v-chip variant="outlined">
                 {{ state.book.category === 'Fiction' ? 'Fiction' : 'Non-Fiction' }}
               </v-chip>
               <v-rating
-                :model-value="Number(state.book.rating)"
-                readonly
+                :model-value="rating"
                 density="compact"
                 size="small"
                 color="secondary"
+                clearable
                 data-test="rating"
+                @update:model-value="setRating"
               />
             </div>
           </div>
@@ -183,33 +326,91 @@ onMounted(load);
               {{ synopsisSource(state.book.synopsis) }}
             </div>
           </div>
+          <v-alert
+            v-if="editError"
+            type="error"
+            density="compact"
+            class="mb-4"
+            data-test="edit-error"
+          >
+            {{ editError }}
+          </v-alert>
           <div
-            v-if="state.book.notes"
             class="mb-4"
             data-test="notes"
           >
-            <div class="text-caption text-primary">
-              Notes
-            </div>
-            <p class="text-pre-wrap">
-              {{ state.book.notes }}
-            </p>
+            <v-textarea
+              v-model="notes"
+              label="Notes"
+              variant="outlined"
+              rows="2"
+              hide-details
+              data-test="notes-input"
+            />
+            <v-btn
+              class="mt-2"
+              color="primary"
+              size="small"
+              :disabled="!notesDirty || notesSaving"
+              :loading="notesSaving"
+              data-test="notes-save"
+              @click="saveNotes"
+            >
+              Save notes
+            </v-btn>
           </div>
-          <div
-            v-if="state.book.tags.length"
-            data-test="tags"
-          >
+          <div data-test="tags">
             <div class="text-caption text-primary">
               Tags
             </div>
             <div class="d-flex flex-wrap ga-1 mt-1">
               <v-chip
-                v-for="tag in state.book.tags"
+                v-for="tag in tags"
                 :key="tag.id"
                 size="small"
                 variant="outlined"
+                closable
+                data-test="tag"
+                @click:close="removeTag(tag)"
               >
                 {{ tag.name }}
+              </v-chip>
+            </div>
+            <div class="d-flex align-center ga-2 mt-2">
+              <v-text-field
+                :model-value="tagInput"
+                label="Add a tag"
+                density="compact"
+                variant="outlined"
+                hide-details
+                data-test="tag-input"
+                @update:model-value="onTagSearch"
+                @keydown.enter.prevent="addTag(tagInput)"
+              />
+              <v-btn
+                size="small"
+                :disabled="!tagInput.trim()"
+                data-test="tag-add"
+                @click="addTag(tagInput)"
+              >
+                Add
+              </v-btn>
+            </div>
+            <div
+              v-if="tagSuggestions.length"
+              class="d-flex flex-wrap ga-1 mt-2"
+              data-test="tag-suggestions"
+            >
+              <v-chip
+                v-for="name in tagSuggestions"
+                :key="name"
+                size="small"
+                color="primary"
+                variant="tonal"
+                data-test="tag-suggestion"
+                @click="addTag(name)"
+              >
+                {{ name }}
               </v-chip>
             </div>
           </div>
