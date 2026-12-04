@@ -26,6 +26,7 @@ import {
 import { applyCandidate, fillBlanks, formFromLookup, type BookSearchCandidate } from './lookupMapping';
 import {
   formFromPhoto,
+  formFromReading,
   maxPhotos,
   noPhotos,
   photosLostMessage,
@@ -45,7 +46,7 @@ import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type SeriesMatch = components['schemas']['SeriesMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
-type TextField = 'title' | 'subtitle' | 'author' | 'isbn' | 'publisher' | 'datePrinted' | 'firstPublished' | 'editionNumber';
+type TextField = 'title' | 'subtitle' | 'authors' | 'isbn' | 'publisher' | 'datePrinted' | 'firstPublished' | 'editionNumber';
 
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
 
@@ -56,14 +57,14 @@ const noSignal = 'There is no signal, so nothing was saved. Your draft is kept; 
 const textFields: { key: TextField; label: string; hint?: string }[] = [
   { key: 'title', label: 'Title' },
   { key: 'subtitle', label: 'Subtitle' },
-  { key: 'author', label: 'Author' },
+  { key: 'authors', label: 'Authors', hint: 'Type a name and press Enter' },
   { key: 'isbn', label: 'ISBN', hint: '10 or 13 digits, or leave it blank' },
   { key: 'publisher', label: 'Publisher' },
   { key: 'datePrinted', label: 'Date printed', hint: '1973, 1973-10 or 1973-10-12' },
   { key: 'firstPublished', label: 'First published', hint: 'When the work itself was first published. Year alone is fine.' },
   { key: 'editionNumber', label: 'Edition number', hint: '1 for a first edition, 2 for a second, or leave it blank' },
 ];
-const collectionFields: TextField[] = ['subtitle', 'author', 'firstPublished'];
+const collectionFields: TextField[] = ['subtitle', 'authors', 'firstPublished'];
 
 const form = reactive<AddBookForm>(emptyForm());
 // A collection's works carry the subtitle, the authors and the first-published date,
@@ -154,7 +155,10 @@ onMounted(async () => {
   const draft = await loadDraft<AddBookForm>(draftKey);
   // Typing that beat the load stays; the watcher saves it as the draft.
   if (!draft || draftJson(form) !== blankDraft) return;
-  Object.assign(form, emptyForm(), draft.value);
+  // A draft saved before several authors were allowed holds one author as text.
+  const { author, ...saved } = draft.value as AddBookForm & { author?: string };
+  Object.assign(form, emptyForm(), saved);
+  if (author && !saved.authors) form.authors = [author];
   form.rows = withRowIds(form.rows);
   lastSeen = draftJson(form);
   restoredAt.value = new Date(draft.savedAt).toLocaleString();
@@ -243,14 +247,14 @@ async function scanned(isbn: string) {
 async function searchByTitle() {
   if (busy.value) return;
   clearMessages();
-  if (form.title.trim() === '' && form.author.trim() === '') {
+  if (form.title.trim() === '' && form.authors.length === 0) {
     notice.value = { kind: 'info', text: 'Enter a title or an author to search for.' };
     return;
   }
   busy.value = true;
   try {
     const { data, response } = await api().GET('/api/lookups/search', {
-      params: { query: { title: form.title.trim(), author: form.author.trim() } },
+      params: { query: { title: form.title.trim(), author: form.authors.join(', ') } },
     });
     candidates.value = data ?? [];
     if (!data) notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
@@ -334,6 +338,7 @@ async function lookUpPhotos() {
     if (found.isbnMatch) {
       fillBlanks(form, { ...formFromPhoto(found.hints, photoAnswers()), ...formFromLookup(found.isbnMatch) });
     }
+    fillBlanks(form, formFromReading(found.reading));
     candidates.value = found.candidates;
     photoFound.value = found.candidates.length > 0 ? found : null;
     if (!found.existing && !found.isbnMatch && found.candidates.length === 0) {
@@ -687,15 +692,46 @@ async function addCopy(match: ExistingBookMatch) {
         <h2 class="bc-section-title">
           Book details
         </h2>
-        <v-text-field
+        <template
           v-for="field in detailFields"
           :key="field.key"
-          v-model="form[field.key]"
-          :label="field.label"
-          :hint="field.hint"
-          :error-messages="fieldErrors[field.key]"
-          :data-test="field.key"
-        />
+        >
+          <template v-if="field.key === 'authors'">
+            <v-combobox
+              v-model="form.authors"
+              multiple
+              chips
+              closable-chips
+              :label="field.label"
+              :hint="field.hint"
+              :error-messages="fieldErrors.authors"
+              data-test="authors"
+            />
+            <div
+              v-if="form.contributors.length > 0"
+              class="add__photos"
+              data-test="contributors"
+            >
+              <v-chip
+                v-for="(contributor, index) in form.contributors"
+                :key="`${contributor.role}-${contributor.name}`"
+                closable
+                data-test="contributor"
+                @click:close="form.contributors.splice(index, 1)"
+              >
+                {{ contributor.name }} ({{ contributor.role }})
+              </v-chip>
+            </div>
+          </template>
+          <v-text-field
+            v-else
+            v-model="form[field.key]"
+            :label="field.label"
+            :hint="field.hint"
+            :error-messages="fieldErrors[field.key]"
+            :data-test="field.key"
+          />
+        </template>
         <v-textarea
           v-if="!form.isCollection"
           v-model="form.synopsis"

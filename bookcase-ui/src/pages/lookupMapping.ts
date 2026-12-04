@@ -13,8 +13,8 @@ function formatDate(date: string, precision: Schemas['DatePrecision'] | undefine
   return date;
 }
 
-function present(fields: Partial<Record<keyof AddBookForm, string | null | undefined>>): Partial<AddBookForm> {
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null && value !== ''));
+function present(fields: Partial<Record<keyof AddBookForm, string | string[] | null | undefined>>): Partial<AddBookForm> {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null && value.length > 0));
 }
 
 export function formFromLookup(result: BookLookupResult): Partial<AddBookForm> {
@@ -22,7 +22,7 @@ export function formFromLookup(result: BookLookupResult): Partial<AddBookForm> {
     ...present({
       title: result.title,
       subtitle: result.subtitle,
-      author: result.author,
+      authors: result.author ? [result.author] : null,
       isbn: result.isbn,
       publisher: result.publisher,
       datePrinted: result.datePrinted ? formatDate(result.datePrinted, result.datePrintedPrecision) : null,
@@ -41,7 +41,7 @@ export function formFromCandidate(candidate: BookSearchCandidate): Partial<AddBo
   const fields = {
     title: candidate.title,
     subtitle: candidate.subtitle,
-    author: candidate.author,
+    authors: candidate.author ? [candidate.author] : null,
     coverUrl: candidate.coverUrl,
     firstPublished: candidate.firstPublishYear == null ? null : String(candidate.firstPublishYear),
   };
@@ -72,6 +72,7 @@ export function fillBlanks(form: AddBookForm, found: Partial<AddBookForm>): void
     if (form.isCollection && workOnly.includes(key)) continue;
     const typed = form[key];
     let blank = key === 'format' ? form.format === defaultFormat : typeof typed === 'string' && typed.trim() === '';
+    if (Array.isArray(typed)) blank = typed.length === 0;
     if (key === 'foundSynopsis' || key === 'foundSynopsisSource') blank = synopsisBlank;
     if (blank) target[key] = value;
   }
@@ -81,7 +82,7 @@ export function fillBlanks(form: AddBookForm, found: Partial<AddBookForm>): void
 // candidate says which book they meant: its title, subtitle and author replace
 // what was typed. The printing's details still only fill blanks.
 export function applyCandidate(form: AddBookForm, candidate: BookSearchCandidate): void {
-  const { title, subtitle, author, ...printing } = formFromCandidate(candidate);
-  Object.assign(form, present({ title, subtitle, author }));
+  const { title, subtitle, authors, ...printing } = formFromCandidate(candidate);
+  Object.assign(form, present({ title, subtitle, authors }));
   fillBlanks(form, printing);
 }

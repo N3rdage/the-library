@@ -89,6 +89,17 @@ export function formFromPhoto(hints: Hints | null, answers: PhotoAnswers): Parti
   };
 }
 
+// The server returns only the credits the photo was confident of (at or above
+// BookPhotoMatcher.MinConfidence, the Blazor page's rule), so all of them are used.
+export function formFromReading(reading: Schemas['PhotoReadingResponse']): Partial<AddBookForm> {
+  return {
+    ...(reading.authors.length > 0 ? { authors: [...reading.authors] } : {}),
+    ...(reading.contributors.length > 0
+      ? { contributors: reading.contributors.map(({ name, role }) => ({ name, role })) }
+      : {}),
+  };
+}
+
 // The book is already saved, so a failed upload is reported and never undoes
 // it. Resolves to the warning to show, or null when there was nothing to
 // upload or it worked.

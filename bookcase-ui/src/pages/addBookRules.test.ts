@@ -14,7 +14,7 @@ import {
 } from './addBookRules';
 
 function valid(changes: Partial<AddBookForm> = {}): AddBookForm {
-  return { ...emptyForm(), title: 'Dune', author: 'Frank Herbert', ...changes };
+  return { ...emptyForm(), title: 'Dune', authors: ['Frank Herbert'], ...changes };
 }
 
 describe('validateForm', () => {
@@ -26,7 +26,8 @@ describe('validateForm', () => {
     const errors = validateForm(emptyForm());
 
     expect(errors.title).toBeDefined();
-    expect(errors.author).toBeDefined();
+    expect(errors.authors).toBeDefined();
+    expect(validateForm(valid({ authors: [' '] })).authors).toBeDefined();
     expect(validateForm(valid({ title: '   ' })).title).toBeDefined();
   });
 
@@ -92,6 +93,14 @@ describe('toRequest', () => {
     expect(request.copyCondition).toBe('Good');
     expect(request.work).toMatchObject({ subtitle: 'Book one', authors: ['Frank Herbert'], synopsis: null, synopsisSource: 'None' });
     expect(request.edition).toMatchObject({ isbn: '9780441172719', format: 'TradePaperback', publisher: 'Ace', datePrinted: '1990' });
+  });
+
+  it('sends every author once and the contributors the form holds', () => {
+    const contributors = [{ name: 'Ed Itor', role: 'Editor' as const }];
+    const request = toRequest(valid({ authors: [' Frank Herbert ', 'frank herbert', 'Brian Herbert'], contributors }));
+
+    expect(request.work).toMatchObject({ authors: ['Frank Herbert', 'Brian Herbert'], contributors });
+    expect(toRequest(valid()).work).toMatchObject({ contributors: null });
   });
 
   it('sends the cover, the first-published date and the synopsis the form holds', () => {
@@ -169,7 +178,7 @@ describe('placeServerErrors', () => {
       body: ['Odd.'],
     });
 
-    expect(placed.fields).toEqual({ isbn: 'Bad ISBN.', datePrinted: 'Bad date.', author: 'No author.' });
+    expect(placed.fields).toEqual({ isbn: 'Bad ISBN.', datePrinted: 'Bad date.', authors: 'No author.' });
     expect(placed.general).toEqual(['Odd.']);
   });
 

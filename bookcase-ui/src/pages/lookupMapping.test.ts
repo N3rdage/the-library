@@ -43,7 +43,7 @@ describe('formFromLookup', () => {
   it('maps the fields it was given and leaves out the rest', () => {
     expect(formFromLookup({ ...result, format: 'Hardcover' })).toEqual({
       title: 'Dune',
-      author: 'Frank Herbert',
+      authors: ['Frank Herbert'],
       isbn: '9780441172719',
       publisher: 'Ace',
       datePrinted: '1973-10-12',
@@ -56,7 +56,7 @@ describe('formFromCandidate', () => {
   it('fills the printing from an edition candidate', () => {
     expect(formFromCandidate(candidate)).toEqual({
       title: 'Dune',
-      author: 'Frank Herbert',
+      authors: ['Frank Herbert'],
       firstPublished: '1965',
       isbn: '9780441172719',
       publisher: 'Ace',
@@ -71,7 +71,7 @@ describe('formFromCandidate', () => {
   it('fills only the work details and the cover from a work candidate', () => {
     const work = { ...candidate, isEdition: false, editionNumber: 2, normalizedFormat: 'Hardcover', coverUrl: 'https://c/x.jpg' } as BookSearchCandidate;
 
-    expect(formFromCandidate(work)).toEqual({ title: 'Dune', author: 'Frank Herbert', firstPublished: '1965', coverUrl: 'https://c/x.jpg' });
+    expect(formFromCandidate(work)).toEqual({ title: 'Dune', authors: ['Frank Herbert'], firstPublished: '1965', coverUrl: 'https://c/x.jpg' });
   });
 
   it('fills the edition number and the normalised format from an edition candidate', () => {
@@ -87,12 +87,12 @@ describe('formFromCandidate', () => {
 
 describe('applyCandidate', () => {
   it('replaces the search terms with the picked title and author, and fills only blank printing details', () => {
-    const form = { ...emptyForm(), title: 'dune mess', author: 'herbert', publisher: 'Gollancz' };
+    const form = { ...emptyForm(), title: 'dune mess', authors: ['herbert', 'Brian Herbert'], publisher: 'Gollancz' };
     applyCandidate(form, { ...candidate, title: 'Dune Messiah' });
 
     expect(form).toMatchObject({
       title: 'Dune Messiah',
-      author: 'Frank Herbert',
+      authors: ['Frank Herbert'],
       publisher: 'Gollancz',
       isbn: '9780441172719',
       datePrinted: '1973',
@@ -177,7 +177,25 @@ describe('fillBlanks', () => {
     const form = { ...emptyForm(), title: 'My title' };
     fillBlanks(form, formFromLookup({ ...result, format: 'Hardcover' }));
 
-    expect(form).toMatchObject({ title: 'My title', author: 'Frank Herbert', format: 'Hardcover' });
+    expect(form).toMatchObject({ title: 'My title', authors: ['Frank Herbert'], format: 'Hardcover' });
+  });
+
+  it('seeds the authors only when the list is empty', () => {
+    const typed = { ...emptyForm(), authors: ['Brian Herbert', 'Kevin J. Anderson'] };
+    fillBlanks(typed, formFromLookup(result));
+    const blank = emptyForm();
+    fillBlanks(blank, formFromLookup(result));
+
+    expect(typed.authors).toEqual(['Brian Herbert', 'Kevin J. Anderson']);
+    expect(blank.authors).toEqual(['Frank Herbert']);
+  });
+
+  it('keeps the contributors a form already holds', () => {
+    const contributors = [{ name: 'Ed Itor', role: 'Editor' as const }];
+    const form = { ...emptyForm(), contributors };
+    fillBlanks(form, { contributors: [{ name: 'Other', role: 'Translator' }] });
+
+    expect(form.contributors).toEqual(contributors);
   });
 
   it('keeps a format that was chosen', () => {

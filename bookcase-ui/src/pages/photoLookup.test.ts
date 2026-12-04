@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emptyForm } from './addBookRules';
-import { applyCandidate, type BookSearchCandidate } from './lookupMapping';
+import { applyCandidate, fillBlanks, type BookSearchCandidate } from './lookupMapping';
 import {
   formFromPhoto,
+  formFromReading,
   rankCandidates,
   readPhotos,
   restorePhotos,
@@ -85,12 +86,40 @@ describe('photo candidates', () => {
 
     expect(form).toMatchObject({
       title: 'Dune',
-      author: 'Frank Herbert',
+      authors: ['Frank Herbert'],
       isbn: '9780441172719',
       publisher: 'Ace',
       datePrinted: '1965',
       format: 'Hardcover',
     });
+  });
+});
+
+describe('formFromReading', () => {
+  const reading = (changes: Partial<PhotoLookup['reading']>) => ({ authors: [], contributors: [], ...changes }) as PhotoLookup['reading'];
+
+  it('takes the authors and the other credits the server kept as confident', () => {
+    const form = emptyForm();
+    fillBlanks(
+      form,
+      formFromReading(
+        reading({ authors: ['Ann', 'Bo'], contributors: [{ name: 'Ed Itor', role: 'Editor' }, { name: 'Ill Ustrator', role: 'Illustrator' }] }),
+      ),
+    );
+
+    expect(form.authors).toEqual(['Ann', 'Bo']);
+    expect(form.contributors).toEqual([
+      { name: 'Ed Itor', role: 'Editor' },
+      { name: 'Ill Ustrator', role: 'Illustrator' },
+    ]);
+  });
+
+  it('leaves out what the reading did not credit, and keeps authors already typed', () => {
+    expect(formFromReading(reading({}))).toEqual({});
+    const form = { ...emptyForm(), authors: ['Typed'] };
+    fillBlanks(form, formFromReading(reading({ authors: ['Ann'] })));
+
+    expect(form.authors).toEqual(['Typed']);
   });
 });
 
