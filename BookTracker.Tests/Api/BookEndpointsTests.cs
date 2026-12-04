@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BookTracker.Application;
 using BookTracker.Application.Books;
+using BookTracker.Application.Formatting;
 using BookTracker.Application.Wishlist;
 using BookTracker.Application.Works;
 using BookTracker.Data;
@@ -954,6 +955,7 @@ public class BookEndpointsTests
     [InlineData("PUT", "/api/books/9/notes")]
     [InlineData("POST", "/api/books/9/tags")]
     [InlineData("DELETE", "/api/books/9/tags/7")]
+    [InlineData("PUT", "/api/works/3")]
     public async Task BookEditWithoutXRequestedWith_is403(string method, string path)
     {
         await using var app = await StartAsync();
@@ -961,5 +963,125 @@ public class BookEndpointsTests
         var response = await app.GetTestClient().SendAsync(Send(new HttpMethod(method), path, new { }, xhr: false));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private static object WorkBody(string? title = "Mort", string? firstPublished = "Oct 1973", object[]? contributors = null, string[]? authors = null) => new
+    {
+        title,
+        subtitle = "A tale",
+        authors = authors ?? ["Terry Pratchett"],
+        contributors = contributors ?? [new { name = "Paul Kidby", role = "Illustrator" }, new { name = " ", role = "Editor" }],
+        firstPublished,
+        genreIds = new[] { 2, 5 },
+        synopsis = "Death takes an apprentice.",
+    };
+
+    [Fact]
+    public async Task WorkEditForm_returnsTheFormWithTheDateAsText()
+    {
+        _dispatcher.Query(Arg.Any<GetWorkForEdit>(), Arg.Any<CancellationToken>()).Returns(new WorkForEdit(
+            3, "Mort", null, ["Terry Pratchett"], [new WorkContributorView("Paul Kidby", AuthorRole.Illustrator)],
+            new DateOnly(1973, 10, 1), DatePrecision.Month, [2, 5], "Words."));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/works/3/edit-form");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal("Mort", body.GetProperty("title").GetString());
+        Assert.Equal("Terry Pratchett", body.GetProperty("authors")[0].GetString());
+        Assert.Equal("Illustrator", body.GetProperty("contributors")[0].GetProperty("role").GetString());
+        Assert.Equal(PartialDateParser.Format(new DateOnly(1973, 10, 1), DatePrecision.Month), body.GetProperty("firstPublished").GetString());
+        Assert.Equal(5, body.GetProperty("genreIds")[1].GetInt32());
+    }
+
+    [Fact]
+    public async Task WorkEditForm_onAMissingWork_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetWorkForEdit>(), Arg.Any<CancellationToken>()).Returns((WorkForEdit?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/works/3/edit-form");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateWork_dispatchesUpdateWorkWithTheParsedDate()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/works/3", WorkBody()));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateWork>(c => c.WorkId == 3 && c.Title == "Mort" && c.Subtitle == "A tale"
+                && c.AuthorNames.SequenceEqual(new[] { "Terry Pratchett" })
+                && c.Contributors.Count == 1 && c.Contributors[0].Name == "Paul Kidby" && c.Contributors[0].Role == AuthorRole.Illustrator
+                && c.FirstPublished == new DateOnly(1973, 10, 1) && c.Precision == DatePrecision.Month
+                && c.GenreIds.SequenceEqual(new[] { 2, 5 }) && c.Synopsis == "Death takes an apprentice."),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateWork_withBlankDate_clearsIt()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/works/3", WorkBody(firstPublished: "  ")));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateWork>(c => c.FirstPublished == null), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("  ", "1973")]
+    [InlineData("Mort", "not a date")]
+    public async Task UpdateWork_withBadTitleOrDate_is400(string title, string date)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/works/3", WorkBody(title, date)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateWork_withAnUnknownRole_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/works/3",
+            WorkBody(contributors: [new { name = "X", role = 99 }])));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateWork_domainRefusal_is409WithItsMessage()
+    {
+        _dispatcher.Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new DomainRuleException("A work needs at least one contributor (author, editor, or other role).")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/works/3", WorkBody(contributors: [], authors: [])));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("at least one contributor", (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateWork_onAMissingWork_is404()
+    {
+        _dispatcher.Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Work 3 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/works/3", WorkBody()));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 }
