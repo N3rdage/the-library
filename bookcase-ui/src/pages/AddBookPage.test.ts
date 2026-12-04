@@ -247,7 +247,7 @@ describe('AddBookPage', () => {
 
     await save(page, async () => {
       expect(post).toHaveBeenCalledTimes(2);
-      expect(noticeText(page)).toBe('Saved.');
+      expect(noticeText(page)).toMatch(/^Saved\./);
       await draftGone(photosKey)();
     });
 
@@ -346,7 +346,7 @@ describe('AddBookPage', () => {
     await page.get('form').trigger('submit');
     await page.get('form').trigger('submit');
     finish(answer(201, { bookId: 7 }));
-    await settle(() => expect(noticeText(page)).toBe('Saved.'));
+    await settle(() => expect(noticeText(page)).toMatch(/^Saved\./));
 
     expect(post).toHaveBeenCalledTimes(1);
   });
@@ -465,7 +465,7 @@ describe('AddBookPage lookups', () => {
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
     expect((page.get('[data-test="publisher"] input').element as HTMLInputElement).value).toBe('Mine');
     expect((page.get('[data-test="datePrinted"] input').element as HTMLInputElement).value).toBe('1973');
-    expect(page.get('[data-test="series-suggestion"]').text()).toBe('Looks like part of Dune.');
+    expect(page.get('[data-test="series-suggestion"]').text()).toContain('Looks like part of Dune.');
     expect(page.find('[data-test="use-series"]').exists()).toBe(false);
   });
 
@@ -580,7 +580,7 @@ describe('AddBookPage lookups', () => {
     expect(get).toHaveBeenLastCalledWith('/api/lookups/series-suggestion', {
       params: { query: { title: 'Dune Messiah', author: 'Frank Herbert' } },
     });
-    expect(page.get('[data-test="series-suggestion"]').text()).toBe('Part of the Dune series.');
+    expect(page.get('[data-test="series-suggestion"]').text()).toContain('Part of the Dune series.');
   });
 
   it('drops a series answer that arrives after a later pick', async () => {
@@ -604,7 +604,7 @@ describe('AddBookPage lookups', () => {
     await flushPromises();
     await flushPromises();
 
-    expect(page.get('[data-test="series-suggestion"]').text()).toBe('Messiah is book 2 of Dune.');
+    expect(page.get('[data-test="series-suggestion"]').text()).toContain('Messiah is book 2 of Dune.');
   });
 });
 
@@ -688,6 +688,14 @@ describe('AddBookPage photo lookup', () => {
 
     expect(page.get('[data-test="authors"]').text()).toContain('Typed');
     expect(page.get('[data-test="authors"]').text()).not.toContain('Ann');
+  });
+
+  it('clears the staged photos when the photo lookup finds the book already in the library', async () => {
+    const { page } = await photoPage(() => answer(200, []), noReading, {}, { found: { existing: existingMatch } });
+
+    expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
+    expect(page.find('[data-test="photo-count"]').exists()).toBe(false);
+    await settle(draftGone(photosKey));
   });
 
   it('replaces the typed authors with the picked candidate\'s, not the reading\'s', async () => {
@@ -982,7 +990,6 @@ describe('AddBookPage as a collection', () => {
     expect(page.find('[data-test="authors"]').exists()).toBe(false);
     expect(page.find('[data-test="subtitle"]').exists()).toBe(false);
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(false);
-    expect(page.find('[data-test="search"]').exists()).toBe(false);
     expect(page.find('[data-test="add-cover"]').exists()).toBe(true);
   });
 
@@ -1140,5 +1147,138 @@ describe('AddBookPage as a collection', () => {
     await save(page, () => expect(post).toHaveBeenCalled());
 
     expect(post.mock.calls[0]![1].body.collection.rows[0]).toMatchObject({ attachedWorkId: 9, title: null, authors: null });
+  });
+
+  it('searches by title for a collection and keeps its rows and authors when a candidate is picked', async () => {
+    const candidate = { workKey: '/works/1', title: 'Great Stories', author: 'Someone Else', firstPublishYear: 1965, isEdition: false };
+    const get = vi.fn((path: string) =>
+      Promise.resolve(path === '/api/lookups/search' ? answer(200, [candidate]) : answer(404, {})),
+    );
+    const page = await collectionPage(vi.fn(), get);
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="candidate"]').exists()).toBe(true));
+    await page.get('[data-test="candidate"]').trigger('click');
+    await flushPromises();
+
+    await settle(async () => {
+      const draft = (await loadDraft<AddBookForm>(key))?.value;
+      expect(draft).toMatchObject({ title: 'Great Stories', authors: ['Frank Herbert'] });
+      expect(draft?.rows.map((row) => row.title)).toEqual(['Dune', 'Emma']);
+    });
+  });
+});
+
+describe('AddBookPage chrome', () => {
+  const inBody = (test: string) => document.body.querySelector<HTMLElement>(`[data-test="${test}"]`);
+
+  // Vuetify positions an open dialog from the visual viewport, which jsdom lacks.
+  beforeEach(() => {
+    vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function pageWithDraft(client: never) {
+    await saveDraft(key, { ...emptyForm(), title: 'Dune' });
+    const page = mount(AddBookPage, { props: { client }, attachTo: document.body, global: { plugins: [createBookcaseVuetify()] } });
+    await settle(() => expect(page.find('[data-test="draft-restored"]').exists()).toBe(true));
+    return page;
+  }
+
+  it('links the existing book from the already-in-the-library warning', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
+    const page = mountPage(fakeClient(vi.fn(), get));
+    await page.get('[data-test="isbn"] input').setValue('9780441172719');
+    await page.get('[data-test="look-up"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="existing"]').exists()).toBe(true));
+
+    expect(page.get('[data-test="view-existing"]').attributes('href')).toBe('/books/7');
+  });
+
+  it('links the saved book from the saved message, and drops the link when the next lookup starts', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { bookId: 42, wishlistMessage: null }));
+    const get = vi.fn().mockResolvedValue(answer(404, {}));
+    const page = await mountWithDraft(fakeClient(post, get));
+    await save(page, () => expect(page.find('[data-test="view-saved"]').exists()).toBe(true));
+
+    expect(page.get('[data-test="view-saved"]').attributes('href')).toBe('/books/42');
+
+    await page.get('[data-test="isbn"] input').setValue('9780441172719');
+    await page.get('[data-test="look-up"]').trigger('click');
+    await flushPromises();
+
+    expect(page.find('[data-test="view-saved"]').exists()).toBe(false);
+  });
+
+  it('asks before cancelling a started form, keeps it on no and discards it on yes', async () => {
+    const page = await pageWithDraft(fakeClient(vi.fn()));
+
+    await page.get('[data-test="cancel"]').trigger('click');
+    await settle(() => expect(inBody('cancel-dialog')).not.toBeNull());
+    inBody('keep-draft')!.click();
+    await flushPromises();
+
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
+    expect(await loadDraft(key)).toBeDefined();
+
+    await page.get('[data-test="cancel"]').trigger('click');
+    await settle(() => expect(inBody('confirm-cancel')).not.toBeNull());
+    inBody('confirm-cancel')!.click();
+    await settle(async () => {
+      expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('');
+      await draftGone(key)();
+    });
+    page.unmount();
+  });
+
+  it('resets an untouched form on cancel without asking', async () => {
+    const page = mountPage(fakeClient(vi.fn()));
+    await flushPromises();
+
+    await page.get('[data-test="cancel"]').trigger('click');
+    await flushPromises();
+
+    expect(document.body.querySelector('[data-test="cancel-dialog"]')).toBeNull();
+  });
+
+  it('opens the help dialog from the header', async () => {
+    const page = await pageWithDraft(fakeClient(vi.fn()));
+
+    await page.get('[aria-label="Help"]').trigger('click');
+    await settle(() => expect(inBody('help-dialog')).not.toBeNull());
+
+    expect(inBody('help-dialog')!.textContent).toContain('For a compendium');
+    page.unmount();
+  });
+
+  it('links to the series a suggestion names and hides the suggestion when dismissed', async () => {
+    const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'AuthorMatch', message: 'This author has one series.', suggestedOrder: null };
+    const found = { isbn: '9780441172719', title: 'Dune', author: 'Frank Herbert', publisher: 'Ace', datePrinted: '1973', datePrintedPrecision: 'Year' };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion }));
+    const page = mountPage(fakeClient(vi.fn(), get));
+    await page.get('[data-test="isbn"] input').setValue('9780441172719');
+    await page.get('[data-test="look-up"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
+
+    expect(page.get('[data-test="view-series"]').attributes()).toMatchObject({ href: '/series/4', target: '_blank' });
+
+    await page.get('[data-test="dismiss-series"]').trigger('click');
+
+    expect(page.find('[data-test="series-suggestion"]').exists()).toBe(false);
+  });
+
+  it('offers no series link for a suggestion with no series id', async () => {
+    const suggestion = { seriesId: null, seriesName: 'Dune Chronicles', reason: 'ApiMatchNewSeries', message: 'New series.', suggestedOrder: 1 };
+    const found = { isbn: '9780441172719', title: 'Dune', author: 'Frank Herbert', publisher: 'Ace', datePrinted: '1973', datePrintedPrecision: 'Year' };
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion }));
+    const page = mountPage(fakeClient(vi.fn(), get));
+    await page.get('[data-test="isbn"] input').setValue('9780441172719');
+    await page.get('[data-test="look-up"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
+
+    expect(page.find('[data-test="view-series"]').exists()).toBe(false);
   });
 });

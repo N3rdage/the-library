@@ -83,6 +83,7 @@ export function fillBlanks(form: AddBookForm, found: Partial<AddBookForm>): void
 // what was typed. The printing's details still only fill blanks.
 export function applyCandidate(form: AddBookForm, candidate: BookSearchCandidate): void {
   const { title, subtitle, authors, ...printing } = formFromCandidate(candidate);
-  Object.assign(form, present({ title, subtitle, authors }));
+  // A collection's works carry the subtitle and the authors; its rows stay as they are.
+  Object.assign(form, present(form.isCollection ? { title } : { title, subtitle, authors }));
   fillBlanks(form, printing);
 }

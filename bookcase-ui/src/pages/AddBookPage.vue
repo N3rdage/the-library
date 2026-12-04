@@ -64,6 +64,12 @@ const textFields: { key: TextField; label: string; hint?: string }[] = [
   { key: 'firstPublished', label: 'First published', hint: 'When the work itself was first published. Year alone is fine.' },
   { key: 'editionNumber', label: 'Edition number', hint: '1 for a first edition, 2 for a second, or leave it blank' },
 ];
+const helpParagraphs = [
+  'Type an ISBN and press Look up (or Enter) to fill the form from Open Library, then Google Books. You can edit anything before saving. Scan reads the ISBN from the barcode with the camera.',
+  'Take a photo of the book reads a photo of the cover or title page and suggests matching books. Press a match to use it, or None of these to fill the form from the photo alone. Nothing is saved until you press Save.',
+  'For an old book with no ISBN, search by title and author, and press a candidate to fill the form. You still enter the format, print date and publisher yourself.',
+  'For a compendium, turn on This is a collection (several works in one book). Each row is then one work, for example one story in an anthology.',
+];
 const collectionFields: TextField[] = ['subtitle', 'authors', 'firstPublished'];
 
 const form = reactive<AddBookForm>(emptyForm());
@@ -78,6 +84,10 @@ const fieldErrors = ref<FieldErrors>({});
 const rowErrors = ref<RowErrors>({});
 const generalErrors = ref<string[]>([]);
 const notice = ref<{ kind: 'success' | 'info' | 'error'; text: string } | null>(null);
+// The book just saved, linked from the saved message until the next lookup or edit.
+const savedBookId = ref<number | null>(null);
+const helping = ref(false);
+const confirmingCancel = ref(false);
 const restoredAt = ref<string | null>(null);
 const existing = ref<ExistingBookMatch | null>(null);
 const busy = ref(false);
@@ -191,6 +201,7 @@ function clearMessages() {
   rowErrors.value = {};
   generalErrors.value = [];
   notice.value = null;
+  savedBookId.value = null;
   existing.value = null;
   candidates.value = [];
   seriesSuggestion.value = null;
@@ -211,9 +222,24 @@ async function discard() {
   clearMessages();
 }
 
-async function finish(text: string) {
+async function finish(text: string, bookId: number | null = null) {
   await discard();
   notice.value = { kind: 'success', text };
+  savedBookId.value = bookId;
+}
+
+const touched = computed(
+  () => draftJson(form) !== blankDraft || photos.value.lookup.length > 0 || photos.value.cover !== null,
+);
+
+async function cancel() {
+  confirmingCancel.value = false;
+  await discard();
+}
+
+function askCancel() {
+  if (touched.value) confirmingCancel.value = true;
+  else void discard();
 }
 
 // The server's 409 carries only a reason. When the ISBN is already in the
@@ -399,7 +425,10 @@ async function lookUpPhotos() {
     }
     const found = reading.found;
     existing.value = found.existing;
-    if (found.existing) return;
+    if (found.existing) {
+      photos.value = { ...photos.value, lookup: [] };
+      return;
+    }
     if (found.isbnMatch) {
       fillBlanks(form, { ...formFromPhoto(found.hints, photoAnswers()), ...formFromLookup(found.isbnMatch) });
       addGenres(found.isbnMatchGenreIds);
@@ -446,6 +475,11 @@ function canUseSeries(suggestion: SeriesMatch) {
 
 // "Use this" fills the series picker. A new series has no id yet; the save
 // creates it by name.
+function dismissSeries() {
+  latestPick++;
+  seriesSuggestion.value = null;
+}
+
 function useSeries(suggestion: SeriesMatch) {
   if (!canUseSeries(suggestion)) return;
   form.seriesId = suggestion.seriesId == null ? null : Number(suggestion.seriesId);
@@ -480,7 +514,7 @@ async function save() {
     const cover = photos.value.cover;
     const { data, error, response } = await api().POST('/api/books', { body: request });
     if (data) {
-      await finish(data.wishlistMessage ? `Saved. ${data.wishlistMessage}` : 'Saved.');
+      await finish(data.wishlistMessage ? `Saved. ${data.wishlistMessage}` : 'Saved.', Number(data.bookId));
       const warning = await uploadCoverAfterSave(api(), Number(data.bookId), cover);
       if (warning) notice.value = { kind: 'error', text: warning };
     } else if (response.status === 400) {
@@ -531,9 +565,19 @@ async function addCopy(match: ExistingBookMatch) {
 
 <template>
   <v-container class="add">
-    <h1 class="bc-page-title">
-      Add a book
-    </h1>
+    <div class="add__header">
+      <h1 class="bc-page-title">
+        Add a book
+      </h1>
+      <v-btn
+        variant="text"
+        aria-label="Help"
+        data-test="help"
+        @click="helping = true"
+      >
+        ?
+      </v-btn>
+    </div>
 
     <v-alert
       v-if="restoredAt"
@@ -560,6 +604,11 @@ async function addCopy(match: ExistingBookMatch) {
       data-test="notice"
     >
       {{ notice.text }}
+      <a
+        v-if="savedBookId !== null"
+        :href="`/books/${savedBookId}`"
+        data-test="view-saved"
+      >View it</a>
     </v-alert>
 
     <v-alert
@@ -571,6 +620,13 @@ async function addCopy(match: ExistingBookMatch) {
       Already in the library: {{ existing.title }} by {{ existing.authors }}
       ({{ existing.copyCount }} {{ Number(existing.copyCount) === 1 ? 'copy' : 'copies' }}).
       <template #append>
+        <v-btn
+          variant="text"
+          :href="`/books/${existing.bookId}`"
+          data-test="view-existing"
+        >
+          View existing book
+        </v-btn>
         <v-btn
           variant="text"
           :disabled="busy"
@@ -589,16 +645,30 @@ async function addCopy(match: ExistingBookMatch) {
       data-test="series-suggestion"
     >
       {{ seriesSuggestion.message }}
-      <template
-        v-if="canUseSeries(seriesSuggestion)"
-        #append
-      >
+      <template #append>
         <v-btn
+          v-if="seriesSuggestion.seriesId != null"
+          variant="text"
+          :href="`/series/${seriesSuggestion.seriesId}`"
+          target="_blank"
+          data-test="view-series"
+        >
+          View series
+        </v-btn>
+        <v-btn
+          v-if="canUseSeries(seriesSuggestion)"
           variant="text"
           data-test="use-series"
           @click="useSeries(seriesSuggestion)"
         >
           Use this
+        </v-btn>
+        <v-btn
+          variant="text"
+          data-test="dismiss-series"
+          @click="dismissSeries"
+        >
+          Dismiss
         </v-btn>
       </template>
     </v-alert>
@@ -681,7 +751,6 @@ async function addCopy(match: ExistingBookMatch) {
           </template>
         </v-text-field>
         <v-btn
-          v-if="!form.isCollection"
           variant="outlined"
           color="primary"
           :disabled="busy"
@@ -1013,7 +1082,71 @@ async function addCopy(match: ExistingBookMatch) {
       >
         Save
       </v-btn>
+      <v-btn
+        class="add__cancel"
+        variant="text"
+        size="large"
+        :disabled="busy"
+        data-test="cancel"
+        @click="askCancel"
+      >
+        Cancel
+      </v-btn>
     </form>
+
+    <v-dialog
+      v-model="confirmingCancel"
+      max-width="420"
+    >
+      <v-card data-test="cancel-dialog">
+        <v-card-title>Discard this book?</v-card-title>
+        <v-card-text>The draft and any photos will be thrown away.</v-card-text>
+        <v-card-actions>
+          <v-btn
+            variant="text"
+            data-test="keep-draft"
+            @click="confirmingCancel = false"
+          >
+            Keep editing
+          </v-btn>
+          <v-btn
+            color="primary"
+            variant="text"
+            data-test="confirm-cancel"
+            @click="cancel"
+          >
+            Discard
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog
+      v-model="helping"
+      max-width="560"
+    >
+      <v-card data-test="help-dialog">
+        <v-card-title>Adding a book</v-card-title>
+        <v-card-text>
+          <p
+            v-for="paragraph in helpParagraphs"
+            :key="paragraph"
+            class="add__help"
+          >
+            {{ paragraph }}
+          </p>
+        </v-card-text>
+        <v-card-actions>
+          <v-btn
+            variant="text"
+            data-test="close-help"
+            @click="helping = false"
+          >
+            Close
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <isbn-scan-dialog
       v-if="scanning"
@@ -1027,6 +1160,20 @@ async function addCopy(match: ExistingBookMatch) {
 .add {
   max-width: 960px;
   padding: var(--bc-space-20);
+}
+
+.add__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.add__help {
+  margin-bottom: var(--bc-space-8);
+}
+
+.add__cancel {
+  margin-left: var(--bc-space-8);
 }
 
 .add__save {
