@@ -129,7 +129,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('says the loan is gone when a return finds no loan', async () => {
-    const post = vi.fn().mockResolvedValue(answer(404, undefined));
+    const post = vi.fn().mockResolvedValue(answer(404, { title: 'Not found', status: 404, detail: 'Loan 1 not found.' }));
     const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
     await flushPromises();
 
@@ -140,7 +140,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('says the loan is gone when Return all finds no loan', async () => {
-    const post = vi.fn().mockResolvedValue(answer(404, undefined));
+    const post = vi.fn().mockResolvedValue(answer(404, { title: 'Not found', status: 404, detail: 'Loan 1 not found.' }));
     const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
     await flushPromises();
 

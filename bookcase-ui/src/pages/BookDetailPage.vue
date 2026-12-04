@@ -88,19 +88,21 @@ function bookId(): number {
 }
 
 // Runs one save; a refusal or a network failure shows a message and answers false.
-// The server's own reason, when it gave one, is what is shown.
+// The server's own reason, when it gave one, is what is shown, unless the caller
+// names its own words for a 404 (the server's "Loan 8 not found." is not for people).
 async function save(
   what: string,
   run: () => Promise<{ response: Response; error?: unknown }>,
-  gone = 'That book no longer exists.',
+  notFound?: string,
 ): Promise<boolean> {
   editError.value = '';
   try {
     const { response, error } = await run();
     if (response.ok) return true;
-    editError.value = problemText(error)
+    editError.value = (response.status === 404 && notFound)
+      || problemText(error)
       || (response.status === 404
-        ? gone
+        ? 'That book no longer exists.'
         : `Could not save the ${what}. The server answered ${response.status}.`);
   } catch {
     editError.value = `Could not save the ${what}. Check your connection and try again.`;
