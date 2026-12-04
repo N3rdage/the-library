@@ -425,8 +425,9 @@ async function lookUpPhotos() {
     }
     const found = reading.found;
     existing.value = found.existing;
+    // As on the Blazor page, a book already owned drops the photos and the cover photo.
     if (found.existing) {
-      photos.value = { ...photos.value, lookup: [] };
+      photos.value = noPhotos;
       return;
     }
     if (found.isbnMatch) {
@@ -473,13 +474,13 @@ function canUseSeries(suggestion: SeriesMatch) {
   return (suggestion.reason === 'ApiMatchExisting' || suggestion.reason === 'ApiMatchNewSeries') && !!suggestion.seriesName;
 }
 
-// "Use this" fills the series picker. A new series has no id yet; the save
-// creates it by name.
 function dismissSeries() {
   latestPick++;
   seriesSuggestion.value = null;
 }
 
+// "Use this" fills the series picker. A new series has no id yet; the save
+// creates it by name.
 function useSeries(suggestion: SeriesMatch) {
   if (!canUseSeries(suggestion)) return;
   form.seriesId = suggestion.seriesId == null ? null : Number(suggestion.seriesId);
@@ -1173,7 +1174,8 @@ async function addCopy(match: ExistingBookMatch) {
 }
 
 .add__cancel {
-  margin-left: var(--bc-space-8);
+  width: 100%;
+  margin-top: var(--bc-space-8);
 }
 
 .add__save {

@@ -690,8 +690,8 @@ describe('AddBookPage photo lookup', () => {
     expect(page.get('[data-test="authors"]').text()).not.toContain('Ann');
   });
 
-  it('clears the staged photos when the photo lookup finds the book already in the library', async () => {
-    const { page } = await photoPage(() => answer(200, []), noReading, {}, { found: { existing: existingMatch } });
+  it('clears the staged photos and the cover photo when the photo lookup finds the book already in the library', async () => {
+    const { page } = await photoPage(() => answer(200, []), noReading, {}, { found: { existing: existingMatch }, cover: await storedCover() });
 
     expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
     expect(page.find('[data-test="photo-count"]').exists()).toBe(false);
