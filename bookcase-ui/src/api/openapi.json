@@ -786,6 +786,113 @@
         }
       }
     },
+    "/api/works/{workId}/edit-form": {
+      "get": {
+        "tags": [
+          "WorkEndpoints"
+        ],
+        "operationId": "GetWorkEditForm",
+        "parameters": [
+          {
+            "name": "workId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkEditFormResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/works/{workId}": {
+      "put": {
+        "tags": [
+          "WorkEndpoints"
+        ],
+        "operationId": "UpdateWork",
+        "parameters": [
+          {
+            "name": "workId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/series/options": {
       "get": {
         "tags": [
@@ -3424,6 +3531,76 @@
           }
         }
       },
+      "UpdateWorkRequest": {
+        "required": [
+          "title",
+          "subtitle",
+          "authors",
+          "contributors",
+          "firstPublished",
+          "genreIds",
+          "synopsis"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "contributors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContributorInput"
+            }
+          },
+          "firstPublished": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "genreIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "synopsis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "UploadCoverResponse": {
         "required": [
           "coverUrl"
@@ -3492,6 +3669,70 @@
               {
                 "$ref": "#/components/schemas/SynopsisDetail"
               }
+            ]
+          }
+        }
+      },
+      "WorkEditFormResponse": {
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "authors",
+          "contributors",
+          "firstPublished",
+          "genreIds",
+          "synopsis"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contributors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContributorInput"
+            }
+          },
+          "firstPublished": {
+            "type": "string"
+          },
+          "genreIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "synopsis": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -3599,6 +3840,9 @@
     },
     {
       "name": "BookEndpoints"
+    },
+    {
+      "name": "WorkEndpoints"
     },
     {
       "name": "PickerEndpoints"
