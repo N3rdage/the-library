@@ -33,7 +33,7 @@ const seriesOptions = ref<SeriesOption[]>([]);
 
 const seriesItems = computed(() => [
   { title: 'None', value: NONE },
-  ...seriesOptions.value.map((s) => ({ title: s.name, value: Number(s.id) })),
+  ...seriesOptions.value.map((s) => ({ title: `${s.name} (${s.type})`, value: Number(s.id) })),
 ]);
 
 function api(): ApiClient {
