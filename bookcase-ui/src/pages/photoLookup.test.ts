@@ -6,6 +6,7 @@ import {
   formFromReading,
   rankCandidates,
   readPhotos,
+  referenceGenreId,
   restorePhotos,
   uploadCoverAfterSave,
   type PhotoLookup,
@@ -98,28 +99,66 @@ describe('photo candidates', () => {
 describe('formFromReading', () => {
   const reading = (changes: Partial<PhotoLookup['reading']>) => ({ authors: [], contributors: [], ...changes }) as PhotoLookup['reading'];
 
-  it('takes the authors and the other credits the server kept as confident', () => {
-    const form = emptyForm();
-    fillBlanks(
-      form,
-      formFromReading(
-        reading({ authors: ['Ann', 'Bo'], contributors: [{ name: 'Ed Itor', role: 'Editor' }, { name: 'Ill Ustrator', role: 'Illustrator' }] }),
-      ),
-    );
-
-    expect(form.authors).toEqual(['Ann', 'Bo']);
-    expect(form.contributors).toEqual([
-      { name: 'Ed Itor', role: 'Editor' },
-      { name: 'Ill Ustrator', role: 'Illustrator' },
-    ]);
+  const noAnswers = { year: null, format: null };
+  const full = reading({
+    title: 'Dune',
+    subtitle: 'A novel',
+    isbn: '9780441172719',
+    publisher: 'Ace',
+    year: 1990,
+    editionNumber: 2,
+    authors: ['Ann', 'Bo'],
+    contributors: [{ name: 'Ed Itor', role: 'Editor' }, { name: 'Ill Ustrator', role: 'Illustrator' }],
   });
 
-  it('leaves out what the reading did not credit, and keeps authors already typed', () => {
-    expect(formFromReading(reading({}))).toEqual({});
-    const form = { ...emptyForm(), authors: ['Typed'] };
-    fillBlanks(form, formFromReading(reading({ authors: ['Ann'] })));
+  it('takes the edition, the authors and the other credits the server kept as confident', () => {
+    const form = emptyForm();
+    fillBlanks(form, formFromReading(full, noAnswers, false));
 
-    expect(form.authors).toEqual(['Typed']);
+    expect(form).toMatchObject({
+      title: 'Dune',
+      subtitle: 'A novel',
+      isbn: '9780441172719',
+      publisher: 'Ace',
+      datePrinted: '1990',
+      editionNumber: '2',
+      authors: ['Ann', 'Bo'],
+      contributors: [
+        { name: 'Ed Itor', role: 'Editor' },
+        { name: 'Ill Ustrator', role: 'Illustrator' },
+      ],
+    });
+  });
+
+  it('uses the answered year and format when the photo gave none, and keeps what was typed', () => {
+    const form = { ...emptyForm(), authors: ['Typed'], title: 'Mine' };
+    fillBlanks(form, formFromReading(reading({ title: 'Dune', authors: ['Ann'] }), { year: 1965, format: 'Hardcover' }, false));
+
+    expect(form).toMatchObject({ title: 'Mine', authors: ['Typed'], datePrinted: '1965', format: 'Hardcover' });
+    expect(formFromReading(reading({}), noAnswers, false)).toEqual({});
+  });
+
+  it('leaves the subtitle and the credits to a collection\'s works', () => {
+    expect(formFromReading(full, noAnswers, true)).toEqual({
+      title: 'Dune',
+      isbn: '9780441172719',
+      publisher: 'Ace',
+      datePrinted: '1990',
+      editionNumber: '2',
+    });
+  });
+});
+
+describe('referenceGenreId', () => {
+  const genres = [
+    { id: 3, name: 'Fiction', parentGenreId: null, parentName: null },
+    { id: 9, name: 'Dictionary', parentGenreId: 1, parentName: 'Reference' },
+  ];
+
+  it('finds the hinted genre by name, ignoring case, and none when it is unknown or there is no hint', () => {
+    expect(referenceGenreId({ genreHint: 'dictionary' } as PhotoLookup['reading'], genres)).toBe(9);
+    expect(referenceGenreId({ genreHint: 'Atlas' } as PhotoLookup['reading'], genres)).toBeNull();
+    expect(referenceGenreId({ genreHint: null } as PhotoLookup['reading'], genres)).toBeNull();
   });
 });
 

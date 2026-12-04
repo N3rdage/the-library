@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
@@ -32,6 +32,7 @@ import {
   photosLostMessage,
   rankCandidates,
   readPhotos,
+  referenceGenreId,
   restorePhotos,
   uploadCoverAfterSave,
   type PhotoLookup,
@@ -116,6 +117,21 @@ watch(form, () => {
   // The parsed copy holds no reactive proxies, which IndexedDB cannot store.
   void (now === blankDraft ? clearDraft(draftKey) : saveDraft(draftKey, JSON.parse(now)));
 });
+
+// One object URL per staged photo, made when it is added and revoked when it goes.
+const thumbnails = shallowRef<{ blob: Blob; url: string }[]>([]);
+
+watch(
+  () => photos.value.lookup,
+  (now) => {
+    const before = new Map(thumbnails.value.map((thumbnail) => [thumbnail.blob, thumbnail]));
+    thumbnails.value = now.map((blob) => before.get(blob) ?? { blob, url: URL.createObjectURL(blob) });
+    before.forEach(({ blob, url }) => now.includes(blob) || URL.revokeObjectURL(url));
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => thumbnails.value.forEach(({ url }) => URL.revokeObjectURL(url)));
 
 watch(photos, (now) => {
   const empty = now.lookup.length === 0 && now.cover === null;
@@ -254,7 +270,7 @@ async function searchByTitle() {
   busy.value = true;
   try {
     const { data, response } = await api().GET('/api/lookups/search', {
-      params: { query: { title: form.title.trim(), author: form.authors.join(', ') } },
+      params: { query: { title: form.title.trim(), author: form.authors[0] ?? '' } },
     });
     candidates.value = data ?? [];
     if (!data) notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
@@ -268,14 +284,15 @@ async function searchByTitle() {
 
 async function pick(candidate: BookSearchCandidate) {
   const thisPick = ++latestPick;
-  if (photoFound.value) fillBlanks(form, formFromPhoto(photoFound.value.hints, photoAnswers()));
+  const found = photoFound.value;
+  if (found) fillBlanks(form, formFromPhoto(found.hints, photoAnswers()));
   applyCandidate(form, candidate);
+  if (found) finishPhotoMatch(found);
   const check = candidate.isEdition
     ? 'Check the details against the book in hand.'
     : 'Fill in format, exact print date, and publisher from the book in hand.';
   notice.value ??= { kind: 'info', text: `Prefilled from ${candidate.source}. ${check}` };
   candidates.value = [];
-  photoFound.value = null;
   seriesSuggestion.value = null;
   let suggestion: SeriesMatch | null = null;
   try {
@@ -292,6 +309,41 @@ async function pick(candidate: BookSearchCandidate) {
 function photoAnswers() {
   const year = yearAnswer.value.trim();
   return { year: /^\d{4}$/.test(year) ? Number(year) : null, format: formatAnswer.value };
+}
+
+// The form is filled by now. With no cover photo chosen and no cover found, the
+// first staged photo becomes the cover and uploads on save; a cover photo the user
+// already chose stays. A reference work gets the Reference status and its genre.
+function finishPhotoMatch(found: PhotoLookup) {
+  const cover = photos.value.cover ?? (form.coverUrl.trim() === '' ? (photos.value.lookup[0] ?? null) : null);
+  photos.value = { lookup: [], cover };
+  photoFound.value = null;
+  candidates.value = [];
+  yearAnswer.value = '';
+  formatAnswer.value = null;
+  if (found.reading.isReferenceWork) {
+    form.status = 'Reference';
+    const genreId = form.isCollection ? null : referenceGenreId(found.reading, genreOptions.value);
+    if (genreId !== null && !form.genreIds.includes(genreId)) form.genreIds.push(genreId);
+  }
+}
+
+function useReading(found: PhotoLookup) {
+  fillBlanks(form, formFromReading(found.reading, photoAnswers(), form.isCollection));
+  finishPhotoMatch(found);
+  notice.value = { kind: 'info', text: 'Prefilled from the photo. Review the form, then save.' };
+}
+
+// Cancel drops the match and the staged photos, as the Blazor page does.
+function dismissPhotoMatch() {
+  clearMessages();
+  yearAnswer.value = '';
+  formatAnswer.value = null;
+  photos.value = { ...photos.value, lookup: [] };
+}
+
+function removePhoto(blob: Blob) {
+  photos.value = { ...photos.value, lookup: photos.value.lookup.filter((photo) => photo !== blob) };
 }
 
 async function resizeAll(files: FileList | null): Promise<Blob[] | null> {
@@ -335,14 +387,17 @@ async function lookUpPhotos() {
     }
     const found = reading.found;
     existing.value = found.existing;
+    if (found.existing) return;
     if (found.isbnMatch) {
       fillBlanks(form, { ...formFromPhoto(found.hints, photoAnswers()), ...formFromLookup(found.isbnMatch) });
+      finishPhotoMatch(found);
+      notice.value = { kind: 'info', text: `Prefilled from ${found.isbnMatch.source}. Review the form, then save.` };
+      return;
     }
-    fillBlanks(form, formFromReading(found.reading));
     candidates.value = found.candidates;
-    photoFound.value = found.candidates.length > 0 ? found : null;
-    if (!found.existing && !found.isbnMatch && found.candidates.length === 0) {
-      notice.value = { kind: 'info', text: 'No matches found for that photo. You can fill the form in by hand.' };
+    photoFound.value = found;
+    if (found.candidates.length === 0) {
+      notice.value = { kind: 'info', text: 'No matches found. Choose "None of these" to fill the form from the photo.' };
     }
   } catch {
     notice.value = { kind: 'error', text: noLookupSignal };
@@ -648,6 +703,28 @@ async function addCopy(match: ExistingBookMatch) {
           </v-btn>
           <template v-if="photos.lookup.length > 0">
             <span data-test="photo-count">{{ photos.lookup.length }} of {{ maxPhotos }} photos</span>
+            <div
+              v-for="(thumbnail, index) in thumbnails"
+              :key="thumbnail.url"
+              class="add__thumbnail"
+              data-test="photo-thumbnail"
+            >
+              <v-img
+                :src="thumbnail.url"
+                :alt="`Photo ${index + 1}`"
+                height="72"
+                width="54"
+              />
+              <v-btn
+                variant="text"
+                size="small"
+                :disabled="busy"
+                data-test="remove-photo"
+                @click="removePhoto(thumbnail.blob)"
+              >
+                Remove
+              </v-btn>
+            </div>
             <v-btn
               variant="outlined"
               color="primary"
@@ -686,6 +763,23 @@ async function addCopy(match: ExistingBookMatch) {
             clearable
             data-test="photo-format"
           />
+          <v-btn
+            variant="outlined"
+            color="primary"
+            :disabled="busy"
+            data-test="none-of-these"
+            @click="useReading(photoFound)"
+          >
+            None of these
+          </v-btn>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="cancel-photo-match"
+            @click="dismissPhotoMatch"
+          >
+            Cancel
+          </v-btn>
         </div>
       </v-card>
       <v-card class="bc-section">
@@ -714,7 +808,7 @@ async function addCopy(match: ExistingBookMatch) {
             >
               <v-chip
                 v-for="(contributor, index) in form.contributors"
-                :key="`${contributor.role}-${contributor.name}`"
+                :key="`${index}-${contributor.role}-${contributor.name}`"
                 closable
                 data-test="contributor"
                 @click:close="form.contributors.splice(index, 1)"
@@ -936,6 +1030,12 @@ async function addCopy(match: ExistingBookMatch) {
 
 .add__found-cover {
   flex: 0 0 48px;
+}
+
+.add__thumbnail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .add__alert {

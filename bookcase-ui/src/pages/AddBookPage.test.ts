@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { deleteDB } from 'idb';
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AddBookPage from './AddBookPage.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
@@ -77,6 +77,16 @@ const existingMatch = {
   copyCount: 1,
   format: 'TradePaperback',
 };
+
+// jsdom has no object URLs.
+const revokeObjectURL = vi.fn();
+let madeUrls = 0;
+
+beforeEach(() => {
+  revokeObjectURL.mockClear();
+  URL.createObjectURL = () => `blob:photo-${++madeUrls}`;
+  URL.revokeObjectURL = revokeObjectURL;
+});
 
 afterEach(async () => {
   await deleteDB(draftDatabaseName);
@@ -556,32 +566,69 @@ describe('AddBookPage lookups', () => {
 describe('AddBookPage photo lookup', () => {
   const hints = { title: 'Dune', author: 'Frank Herbert', publisher: null, year: null, editionNumber: null };
   const candidate = (title: string) => ({ workKey: `/works/${title}`, title, author: 'Frank Herbert', firstPublishYear: 1965, isEdition: false });
-  const noReading = { authors: [], contributors: [] };
+  const noReading = { authors: [], contributors: [], isReferenceWork: false, genreHint: null };
   const lookup = { existing: null, isbnMatch: null, candidates: [candidate('Dune')], hints, asksYear: true, asksFormat: true, reading: noReading };
 
+  interface Setup {
+    found?: Record<string, unknown>;
+    cover?: Blob | null;
+    genres?: unknown[];
+  }
+
   // `rank` answers the re-rank requests in the order they are made.
-  async function photoPage(rank: (call: number) => unknown, reading: unknown = noReading, changes: Partial<AddBookForm> = {}) {
-    await saveDraft(photosKey, { lookup: [await storedCover()], cover: null });
+  async function photoPage(
+    rank: (call: number) => unknown,
+    reading: unknown = noReading,
+    changes: Partial<AddBookForm> = {},
+    setup: Setup = {},
+  ) {
+    await saveDraft(photosKey, { lookup: [await storedCover()], cover: setup.cover ?? null });
     let ranks = 0;
     const post = vi.fn((path: string) =>
-      path === '/api/lookups/photo/rank' ? Promise.resolve(rank(++ranks)) : Promise.resolve(answer(200, { ...lookup, reading })),
+      path === '/api/lookups/photo/rank'
+        ? Promise.resolve(rank(++ranks))
+        : Promise.resolve(answer(200, { ...lookup, ...setup.found, reading })),
     );
-    const page = await mountWithDraft(fakeClient(post as never), changes);
+    const page = await mountWithDraft(fakeClient(post as never, vi.fn(), { series: [], genres: setup.genres ?? [] }), changes);
     await settle(() => expect(page.find('[data-test="read-photos"]').exists()).toBe(true));
     await page.get('[data-test="read-photos"]').trigger('click');
-    await settle(() => expect(page.find('[data-test="photo-year"]').exists()).toBe(true));
+    await settle(() => expect(post).toHaveBeenCalledWith('/api/lookups/photo', expect.anything()));
+    await flushPromises();
     const ranked = () => post.mock.calls.filter(([path]) => path === '/api/lookups/photo/rank').length;
     const titles = () => page.findAll('[data-test="candidate"]').map((row) => row.text());
     return { page, post, ranked, titles };
   }
 
-  it('fills the authors and the other credits the photo read, and sends them on save', async () => {
-    const reading = { authors: ['Ann', 'Bo'], contributors: [{ name: 'Ed Itor', role: 'Editor' }] };
-    const { page, post } = await photoPage(() => answer(200, []), reading, { title: 'Dune', authors: [] });
+  const noneOfThese = (page: ReturnType<typeof mountPage>) => page.get('[data-test="none-of-these"]').trigger('click');
+  const cover = async () => (await loadDraft<{ cover: Blob | null }>(photosKey))?.value.cover;
 
-    expect(page.get('[data-test="authors"]').text()).toContain('Ann');
+  it('does not fill the authors from the reading until "None of these", then fills only the blanks', async () => {
+    const reading = {
+      ...noReading,
+      title: 'Dune',
+      publisher: 'Ace',
+      year: 1990,
+      editionNumber: 2,
+      authors: ['Ann', 'Bo'],
+      contributors: [{ name: 'Ed Itor', role: 'Editor' }],
+    };
+    const { page, post } = await photoPage(() => answer(200, []), reading, { title: 'Mine', authors: [], isbn: '' });
+
+    expect(page.find('[data-test="contributor"]').exists()).toBe(false);
+    expect(page.get('[data-test="authors"]').text()).not.toContain('Ann');
+
+    await noneOfThese(page);
+    await flushPromises();
+
+    expect(noticeText(page)).toBe('Prefilled from the photo. Review the form, then save.');
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Mine');
+    expect((page.get('[data-test="publisher"] input').element as HTMLInputElement).value).toBe('Ace');
+    expect((page.get('[data-test="datePrinted"] input').element as HTMLInputElement).value).toBe('1990');
+    expect((page.get('[data-test="editionNumber"] input').element as HTMLInputElement).value).toBe('2');
     expect(page.get('[data-test="authors"]').text()).toContain('Bo');
     expect(page.get('[data-test="contributor"]').text()).toContain('Ed Itor (Editor)');
+    expect(page.find('[data-test="photo-answers"]').exists()).toBe(false);
+    expect(page.find('[data-test="photo-count"]').exists()).toBe(false);
 
     await save(page, () => expect(post.mock.calls.some(([path]) => path === '/api/books')).toBe(true));
     await settle(draftGone(photosKey));
@@ -589,21 +636,104 @@ describe('AddBookPage photo lookup', () => {
     expect(body.work).toMatchObject({ authors: ['Ann', 'Bo'], contributors: [{ name: 'Ed Itor', role: 'Editor' }] });
   });
 
-  it('keeps the authors already typed when the photo read others, and a picked candidate replaces them', async () => {
-    const reading = { authors: ['Ann'], contributors: [] };
-    const { page } = await photoPage(() => answer(200, []), reading, { authors: ['Typed'] });
+  it('keeps the authors already typed through "None of these"', async () => {
+    const { page } = await photoPage(() => answer(200, []), { ...noReading, authors: ['Ann'] }, { authors: ['Typed'] });
+    await noneOfThese(page);
+    await flushPromises();
 
     expect(page.get('[data-test="authors"]').text()).toContain('Typed');
     expect(page.get('[data-test="authors"]').text()).not.toContain('Ann');
+  });
 
+  it('replaces the typed authors with the picked candidate\'s, not the reading\'s', async () => {
+    const { page } = await photoPage(() => answer(200, []), { ...noReading, authors: ['Ann'] }, { authors: ['Typed'] });
     await page.get('[data-test="candidate"]').trigger('click');
     await settle(() => expect(page.get('[data-test="authors"]').text()).toContain('Frank Herbert'));
+
     expect(page.get('[data-test="authors"]').text()).not.toContain('Typed');
+    expect(page.get('[data-test="authors"]').text()).not.toContain('Ann');
+  });
+
+  it('shows "None of these" when nothing matched, and fills the format answered', async () => {
+    const { page } = await photoPage(() => answer(200, []), { ...noReading, title: 'Dune' }, { title: '' }, { found: { candidates: [] } });
+
+    expect(noticeText(page)).toContain('Choose "None of these"');
+    page.findComponent<typeof VSelect>('[data-test="photo-format"]').vm.$emit('update:modelValue', 'Hardcover');
+    await noneOfThese(page);
+    await flushPromises();
+
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
+    expect(page.findComponent<typeof VSelect>('[data-test="format"]').props('modelValue')).toBe('Hardcover');
+  });
+
+  it('clears the match, the staged photos and the message on Cancel', async () => {
+    const { page } = await photoPage(() => answer(200, []));
+
+    await page.get('[data-test="cancel-photo-match"]').trigger('click');
+    await settle(draftGone(photosKey));
+
+    expect(page.find('[data-test="photo-answers"]').exists()).toBe(false);
+    expect(page.find('[data-test="candidates"]').exists()).toBe(false);
+    expect(page.find('[data-test="photo-count"]').exists()).toBe(false);
+    expect(page.find('[data-test="notice"]').exists()).toBe(false);
+  });
+
+  it('holds the first photo as the cover when a match finishes and no cover was chosen or found', async () => {
+    const { page } = await photoPage(() => answer(200, []));
+
+    await page.get('[data-test="candidate"]').trigger('click');
+    await settle(async () => expect((await cover())?.size).toBe(1));
+
+    expect(page.find('[data-test="photo-count"]').exists()).toBe(false);
+    expect(page.find('[data-test="candidates"]').exists()).toBe(false);
+  });
+
+  it('keeps a cover photo already chosen when a match finishes', async () => {
+    const { page } = await photoPage(() => answer(200, []), noReading, {}, { cover: await new Response('chosen').blob() });
+    await noneOfThese(page);
+
+    await settle(async () => expect((await cover())?.size).toBe(6));
+  });
+
+  it('does not take the photo as the cover when the form already has a found cover', async () => {
+    const { page } = await photoPage(() => answer(200, []), noReading, { coverUrl: 'https://covers.test/a.jpg' });
+    await noneOfThese(page);
+
+    await settle(draftGone(photosKey));
+  });
+
+  it('sets the Reference status and picks the hinted genre of a reference work', async () => {
+    const reading = { ...noReading, isReferenceWork: true, genreHint: 'dictionary' };
+    const genres = [{ id: 9, name: 'Dictionary', parentGenreId: 1, parentName: 'Reference' }];
+    const { page, post } = await photoPage(() => answer(200, []), reading, {}, { genres });
+
+    await noneOfThese(page);
+    await flushPromises();
+    await save(page, () => expect(post.mock.calls.some(([path]) => path === '/api/books')).toBe(true));
+    await settle(draftGone(photosKey));
+
+    const body = (post.mock.calls.find(([path]) => path === '/api/books') as unknown as [string, { body: CreateBookRequest }])[1].body;
+    expect(body.work).toMatchObject({ genreIds: [9] });
+    expect(JSON.stringify(body)).toContain('Reference');
+  });
+
+  it('applies an ISBN match with one Prefilled line, stages no more photos and holds the first as the cover', async () => {
+    const isbnMatch = { isbn: '9780441172719', title: 'Dune', source: 'Open Library', genreCandidates: [] };
+    const { page } = await photoPage(() => answer(200, []), noReading, { title: '' }, { found: { isbnMatch } });
+
+    expect(noticeText(page)).toBe('Prefilled from Open Library. Review the form, then save.');
+    expect(page.findAll('[data-test="notice"]')).toHaveLength(1);
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
+    expect(page.find('[data-test="photo-count"]').exists()).toBe(false);
+    expect(page.find('[data-test="candidates"]').exists()).toBe(false);
+    await settle(async () => expect((await cover())?.size).toBe(1));
   });
 
   it('removes a contributor chip', async () => {
     const reading = { authors: [], contributors: [{ name: 'Ed Itor', role: 'Editor' }, { name: 'Tran Slator', role: 'Translator' }] };
     const { page } = await photoPage(() => answer(200, []), reading);
+    await noneOfThese(page);
+    await flushPromises();
 
     await page.get('[data-test="contributor"] .v-chip__close').trigger('click');
 
@@ -665,6 +795,90 @@ describe('AddBookPage photo lookup', () => {
 
     expect(page.text()).not.toContain('the lookup could not run');
     expect(titles()[0]).toContain('Newer');
+  });
+});
+
+describe('AddBookPage staged photos', () => {
+  async function stagedPage(count: number) {
+    const photos = await Promise.all(Array.from({ length: count }, () => storedCover()));
+    await saveDraft(photosKey, { lookup: photos, cover: null });
+    const page = mountPage(fakeClient(vi.fn()));
+    await settle(() => expect(page.findAll('[data-test="photo-thumbnail"]')).toHaveLength(count));
+    return page;
+  }
+
+  it('shows a thumbnail with its own Remove button for each photo, and the count', async () => {
+    const page = await stagedPage(2);
+
+    expect(page.get('[data-test="photo-count"]').text()).toBe('2 of 4 photos');
+    expect(page.findAll('[data-test="photo-thumbnail"] img').map((img) => img.attributes('src'))).toHaveLength(2);
+  });
+
+  it('removes one photo and revokes only its object URL', async () => {
+    const page = await stagedPage(2);
+
+    await page.findAll('[data-test="remove-photo"]')[0]!.trigger('click');
+
+    await settle(() => expect(page.findAll('[data-test="photo-thumbnail"]')).toHaveLength(1));
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+    expect(page.get('[data-test="photo-count"]').text()).toBe('1 of 4 photos');
+  });
+
+  it('revokes the object URLs when the photos are cleared and when the page goes', async () => {
+    const page = await stagedPage(2);
+    await page.get('[data-test="clear-photos"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="photo-thumbnail"]').exists()).toBe(false));
+    expect(revokeObjectURL).toHaveBeenCalledTimes(2);
+
+    const another = await stagedPage(1);
+    revokeObjectURL.mockClear();
+    another.unmount();
+    expect(revokeObjectURL).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AddBookPage credits and authors', () => {
+  it('shows two credits with the same name and role as two chips', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const twice = { name: 'Ed Itor', role: 'Editor' } as const;
+    const page = await mountWithDraft(fakeClient(vi.fn()), { contributors: [twice, twice] });
+
+    expect(page.findAll('[data-test="contributor"]')).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('Duplicate keys'), expect.anything());
+    warn.mockRestore();
+  });
+
+  it('searches with the first author only', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, []));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { authors: ['Frank Herbert', 'Brian Herbert'], isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+
+    await settle(() =>
+      expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'Dune', author: 'Frank Herbert' } } }),
+    );
+  });
+
+  it('keeps an author typed but not confirmed with Enter once the field loses focus, and sends it on save', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7 }));
+    const page = mount(AddBookPage, {
+      props: { client: fakeClient(post) },
+      global: { plugins: [createBookcaseVuetify()] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await page.get('[data-test="title"] input').setValue('Dune');
+    const input = page.get('[data-test="authors"] input');
+
+    (input.element as HTMLInputElement).focus();
+    await input.setValue('Frank Herbert');
+    (page.get('[data-test="title"] input').element as HTMLInputElement).focus();
+    await flushPromises();
+    expect(page.get('[data-test="authors"]').text()).toContain('Frank Herbert');
+    await save(page, () => expect(post).toHaveBeenCalled());
+
+    expect(post.mock.calls[0]![1].body.work).toMatchObject({ authors: ['Frank Herbert'] });
+    page.unmount();
   });
 });
 
