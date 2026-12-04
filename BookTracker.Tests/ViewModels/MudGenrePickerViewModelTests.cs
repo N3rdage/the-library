@@ -53,11 +53,7 @@ public class MudGenrePickerViewModelTests
     [InlineData("Fantasy", "", false)]
     public void FuzzyGenreMatch_MatchesCorrectly(string candidate, string preset, bool expected)
     {
-        // Ported from the deleted GenrePickerViewModelTests when the
-        // Bootstrap-era picker was retired — the static matcher lives on
-        // MudGenrePickerViewModel now and is shared by BulkAddViewModel's
-        // per-row genre hint.
-        Assert.Equal(expected, MudGenrePickerViewModel.FuzzyGenreMatch(candidate, preset));
+        Assert.Equal(expected, GenreMatcher.FuzzyGenreMatch(candidate, preset));
     }
 
     [Fact]
