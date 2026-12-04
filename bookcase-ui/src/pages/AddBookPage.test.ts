@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AddBookPage from './AddBookPage.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
-import { emptyForm, emptyRow, type AddBookForm } from './addBookRules';
+import { emptyForm, emptyRow, type AddBookForm, type CreateBookRequest } from './addBookRules';
 import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
 import type { VSelect } from 'vuetify/components';
@@ -56,7 +56,7 @@ function mountPage(client: never) {
 }
 
 async function mountWithDraft(client: never, changes: Partial<AddBookForm> = {}) {
-  await saveDraft(key, { ...emptyForm(), title: 'Dune', author: 'Frank Herbert', isbn: '9780441172719', ...changes });
+  await saveDraft(key, { ...emptyForm(), title: 'Dune', authors: ['Frank Herbert'], isbn: '9780441172719', ...changes });
   const page = mountPage(client);
   await settle(() => expect(page.find('[data-test="draft-restored"]').exists()).toBe(true));
   return page;
@@ -97,6 +97,25 @@ describe('AddBookPage', () => {
     await settle(() => expect(page.find('[data-test="draft-restored"]').exists()).toBe(true));
 
     expect((await loadDraft(key))?.savedAt).toBe(before);
+  });
+
+  it('sends every author the draft holds, and a removed author chip is not sent', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7 }));
+    const page = await mountWithDraft(fakeClient(post), { authors: ['Frank Herbert', 'Brian Herbert'] });
+    expect(page.findAll('[data-test="authors"] .v-chip')).toHaveLength(2);
+
+    await page.findAll('[data-test="authors"] .v-chip__close')[1]!.trigger('click');
+    await save(page, () => expect(post).toHaveBeenCalled());
+
+    expect(post.mock.calls[0]![1].body.work).toMatchObject({ authors: ['Frank Herbert'], contributors: null });
+  });
+
+  it('turns the single author of a draft saved earlier into an author chip', async () => {
+    await saveDraft(key, { ...emptyForm(), authors: undefined, title: 'Dune', author: 'Frank Herbert' });
+    const page = mountPage(fakeClient(vi.fn()));
+    await settle(() => expect(page.find('[data-test="draft-restored"]').exists()).toBe(true));
+
+    expect(page.get('[data-test="authors"]').text()).toContain('Frank Herbert');
   });
 
   it('discards the draft and resets the form', async () => {
@@ -230,9 +249,9 @@ describe('AddBookPage', () => {
 
   it('does not call the server while the form breaks a rule', async () => {
     const post = vi.fn();
-    const page = await mountWithDraft(fakeClient(post), { author: '' });
+    const page = await mountWithDraft(fakeClient(post), { authors: [] });
 
-    await save(page, () => expect(page.get('[data-test="author"]').text()).toContain('Enter an author.'));
+    await save(page, () => expect(page.get('[data-test="authors"]').text()).toContain('Enter an author.'));
 
     expect(post).not.toHaveBeenCalled();
   });
@@ -382,7 +401,7 @@ describe('AddBookPage lookups', () => {
     changes: Partial<AddBookForm> = {},
     lists?: PickerLists,
   ) {
-    const page = await mountWithDraft(fakeClient(vi.fn(), get, lists), { title: '', author: '', ...changes });
+    const page = await mountWithDraft(fakeClient(vi.fn(), get, lists), { title: '', authors: [], ...changes });
     await page.get('[data-test="look-up"]').trigger('click');
     await settle(() => until(page));
     return page;
@@ -488,7 +507,7 @@ describe('AddBookPage lookups', () => {
       .fn()
       .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
       .mockResolvedValueOnce(answer(200, { message: 'Part of the Dune series.' }));
-    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune mess', author: 'herbert', isbn: '' });
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune mess', authors: ['herbert'], isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
     await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
@@ -500,7 +519,8 @@ describe('AddBookPage lookups', () => {
     await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune Messiah');
-    expect((page.get('[data-test="author"] input').element as HTMLInputElement).value).toBe('Frank Herbert');
+    expect(page.get('[data-test="authors"]').text()).toContain('Frank Herbert');
+    expect(page.get('[data-test="authors"]').text()).not.toContain('herbert,');
     expect(page.find('[data-test="candidates"]').exists()).toBe(false);
     expect(get).toHaveBeenLastCalledWith('/api/lookups/series-suggestion', {
       params: { query: { title: 'Dune Messiah', author: 'Frank Herbert' } },
@@ -516,7 +536,7 @@ describe('AddBookPage lookups', () => {
       .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
       .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
       .mockResolvedValueOnce(answer(200, { message: 'Messiah is book 2 of Dune.' }));
-    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', author: '', isbn: '' });
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', authors: [], isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
     await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
@@ -536,16 +556,17 @@ describe('AddBookPage lookups', () => {
 describe('AddBookPage photo lookup', () => {
   const hints = { title: 'Dune', author: 'Frank Herbert', publisher: null, year: null, editionNumber: null };
   const candidate = (title: string) => ({ workKey: `/works/${title}`, title, author: 'Frank Herbert', firstPublishYear: 1965, isEdition: false });
-  const lookup = { existing: null, isbnMatch: null, candidates: [candidate('Dune')], hints, asksYear: true, asksFormat: true };
+  const noReading = { authors: [], contributors: [] };
+  const lookup = { existing: null, isbnMatch: null, candidates: [candidate('Dune')], hints, asksYear: true, asksFormat: true, reading: noReading };
 
   // `rank` answers the re-rank requests in the order they are made.
-  async function photoPage(rank: (call: number) => unknown) {
+  async function photoPage(rank: (call: number) => unknown, reading: unknown = noReading, changes: Partial<AddBookForm> = {}) {
     await saveDraft(photosKey, { lookup: [await storedCover()], cover: null });
     let ranks = 0;
     const post = vi.fn((path: string) =>
-      path === '/api/lookups/photo/rank' ? Promise.resolve(rank(++ranks)) : Promise.resolve(answer(200, lookup)),
+      path === '/api/lookups/photo/rank' ? Promise.resolve(rank(++ranks)) : Promise.resolve(answer(200, { ...lookup, reading })),
     );
-    const page = await mountWithDraft(fakeClient(post as never));
+    const page = await mountWithDraft(fakeClient(post as never), changes);
     await settle(() => expect(page.find('[data-test="read-photos"]').exists()).toBe(true));
     await page.get('[data-test="read-photos"]').trigger('click');
     await settle(() => expect(page.find('[data-test="photo-year"]').exists()).toBe(true));
@@ -553,6 +574,42 @@ describe('AddBookPage photo lookup', () => {
     const titles = () => page.findAll('[data-test="candidate"]').map((row) => row.text());
     return { page, post, ranked, titles };
   }
+
+  it('fills the authors and the other credits the photo read, and sends them on save', async () => {
+    const reading = { authors: ['Ann', 'Bo'], contributors: [{ name: 'Ed Itor', role: 'Editor' }] };
+    const { page, post } = await photoPage(() => answer(200, []), reading, { title: 'Dune', authors: [] });
+
+    expect(page.get('[data-test="authors"]').text()).toContain('Ann');
+    expect(page.get('[data-test="authors"]').text()).toContain('Bo');
+    expect(page.get('[data-test="contributor"]').text()).toContain('Ed Itor (Editor)');
+
+    await save(page, () => expect(post.mock.calls.some(([path]) => path === '/api/books')).toBe(true));
+    await settle(draftGone(photosKey));
+    const body = (post.mock.calls.find(([path]) => path === '/api/books') as unknown as [string, { body: CreateBookRequest }])[1].body;
+    expect(body.work).toMatchObject({ authors: ['Ann', 'Bo'], contributors: [{ name: 'Ed Itor', role: 'Editor' }] });
+  });
+
+  it('keeps the authors already typed when the photo read others, and a picked candidate replaces them', async () => {
+    const reading = { authors: ['Ann'], contributors: [] };
+    const { page } = await photoPage(() => answer(200, []), reading, { authors: ['Typed'] });
+
+    expect(page.get('[data-test="authors"]').text()).toContain('Typed');
+    expect(page.get('[data-test="authors"]').text()).not.toContain('Ann');
+
+    await page.get('[data-test="candidate"]').trigger('click');
+    await settle(() => expect(page.get('[data-test="authors"]').text()).toContain('Frank Herbert'));
+    expect(page.get('[data-test="authors"]').text()).not.toContain('Typed');
+  });
+
+  it('removes a contributor chip', async () => {
+    const reading = { authors: [], contributors: [{ name: 'Ed Itor', role: 'Editor' }, { name: 'Tran Slator', role: 'Translator' }] };
+    const { page } = await photoPage(() => answer(200, []), reading);
+
+    await page.get('[data-test="contributor"] .v-chip__close').trigger('click');
+
+    await settle(() => expect(page.findAll('[data-test="contributor"]')).toHaveLength(1));
+    expect(page.get('[data-test="contributor"]').text()).toContain('Tran Slator');
+  });
 
   it('re-ranks only once the year is whole', async () => {
     const { page, ranked } = await photoPage(() => answer(200, [candidate('Dune')]));
@@ -619,7 +676,7 @@ describe('AddBookPage as a collection', () => {
   const created = answer(201, { bookId: 7, wishlistMessage: null });
 
   async function collectionPage(post: ReturnType<typeof vi.fn>, get = vi.fn()) {
-    return mountWithDraft(fakeClient(post, get), { isCollection: true, rows, author: '' });
+    return mountWithDraft(fakeClient(post, get), { isCollection: true, rows });
   }
 
   async function flip(page: ReturnType<typeof mountPage>, on: boolean) {
@@ -634,7 +691,7 @@ describe('AddBookPage as a collection', () => {
       'Dune',
       'Emma',
     ]);
-    expect(page.find('[data-test="author"]').exists()).toBe(false);
+    expect(page.find('[data-test="authors"]').exists()).toBe(false);
     expect(page.find('[data-test="subtitle"]').exists()).toBe(false);
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(false);
     expect(page.find('[data-test="search"]').exists()).toBe(false);
@@ -657,7 +714,7 @@ describe('AddBookPage as a collection', () => {
     await flip(page, false);
 
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(true);
-    expect(page.find('[data-test="author"]').exists()).toBe(true);
+    expect(page.find('[data-test="authors"]').exists()).toBe(true);
     expect(page.find('[data-test="search"]').exists()).toBe(true);
   });
 
@@ -732,7 +789,7 @@ describe('AddBookPage as a collection', () => {
     const three = [...rows, { ...emptyRow(), title: 'Persuasion' }];
 
     async function threeRowPage(post: ReturnType<typeof vi.fn>, get = vi.fn()) {
-      return mountWithDraft(fakeClient(post, get), { isCollection: true, rows: three, author: '' });
+      return mountWithDraft(fakeClient(post, get), { isCollection: true, rows: three });
     }
 
     it('starts no works search for the row that moves up', async () => {
