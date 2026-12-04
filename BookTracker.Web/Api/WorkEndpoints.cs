@@ -1,6 +1,7 @@
 using BookTracker.Application;
 using BookTracker.Application.Formatting;
 using BookTracker.Application.Works;
+using BookTracker.Data.Models;
 
 namespace BookTracker.Web.Api;
 
@@ -59,6 +60,8 @@ public static class WorkEndpoints
             .ToList();
         if (contributors.Any(c => !Enum.IsDefined(c.Role)))
             return ApiProblemDetails.Invalid("contributors", "That is not a contributor role.");
+        if (contributors.Any(c => c.Role == AuthorRole.Author))
+            return ApiProblemDetails.Invalid("contributors", "Authors go in the authors list, not the other contributors.");
 
         var firstPublished = PartialDateParser.TryParse(request.FirstPublished);
         if (firstPublished is null)

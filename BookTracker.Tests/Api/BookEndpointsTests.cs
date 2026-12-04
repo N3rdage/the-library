@@ -1061,6 +1061,202 @@ public class BookEndpointsTests
     }
 
     [Fact]
+    public async Task UpdateWork_withAnAuthorRoleContributor_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/works/3",
+            WorkBody(contributors: [new { name = "X", role = "Author" }])));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>());
+    }
+
+    private static object EditionBody(
+        string? coverUrl = "https://covers.example.com/mort.jpg", string? datePrinted = "Oct 1987") => new
+        {
+            isbn = "9780552131063",
+            format = "MassMarketPaperback",
+            publisher = "Corgi",
+            datePrinted,
+            coverUrl,
+            firstCopyCondition = "VeryGood",
+        };
+
+    private static object EditionUpdateBody(string? coverUrl = "https://covers.example.com/mort.jpg", string? datePrinted = "Oct 1987") => new
+    {
+        isbn = "9780552131063",
+        format = "Hardcover",
+        publisher = "Corgi",
+        datePrinted,
+        coverUrl,
+    };
+
+    [Fact]
+    public async Task EditionEditForm_returnsTheFieldsWithTheDateAsText()
+    {
+        _dispatcher.Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>()).Returns(new EditionForEdit(
+            5, 9, "9780552131063", BookFormat.Hardcover, "Corgi", new DateOnly(1987, 10, 1), DatePrecision.Month, "https://covers.example.com/mort.jpg"));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/editions/5/edit-form");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.Equal(9, body.GetProperty("bookId").GetInt32());
+        Assert.Equal("9780552131063", body.GetProperty("isbn").GetString());
+        Assert.Equal("Hardcover", body.GetProperty("format").GetString());
+        Assert.Equal("Corgi", body.GetProperty("publisher").GetString());
+        Assert.Equal(PartialDateParser.Format(new DateOnly(1987, 10, 1), DatePrecision.Month), body.GetProperty("datePrinted").GetString());
+        Assert.Equal("https://covers.example.com/mort.jpg", body.GetProperty("coverUrl").GetString());
+    }
+
+    [Fact]
+    public async Task EditionEditForm_onAMissingEdition_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>()).Returns((EditionForEdit?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/editions/5/edit-form");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AddEdition_dispatchesAddEditionToBookAndAnswers201WithTheId()
+    {
+        _dispatcher.Send(Arg.Any<AddEditionToBook>(), Arg.Any<CancellationToken>()).Returns(77);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books/9/editions", EditionBody()));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(77, (await ReadAsync(response)).GetProperty("editionId").GetInt32());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddEditionToBook>(c => c.BookId == 9 && c.Isbn == "9780552131063"
+                && c.Format == BookFormat.MassMarketPaperback && c.PublisherName == "Corgi"
+                && c.DatePrinted == new DateOnly(1987, 10, 1) && c.DatePrintedPrecision == DatePrecision.Month
+                && c.CoverUrl == "https://covers.example.com/mort.jpg"
+                && c.FirstCopyCondition == BookCondition.VeryGood),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddEdition_withABlankCoverAndDate_savesNeither()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books/9/editions", EditionBody(coverUrl: "  ", datePrinted: "")));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddEditionToBook>(c => c.CoverUrl == null && c.DatePrinted == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddEdition_withAnUnacceptableCoverUrl_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books/9/editions", EditionBody(coverUrl: "http://127.0.0.1/x.jpg")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddEditionToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddEdition_withAnUnreadableDate_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books/9/editions", EditionBody(datePrinted: "not a date")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddEditionToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddEdition_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<AddEditionToBook>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<int>(new NotFoundException("Book 9 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books/9/editions", EditionBody()));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateEdition_dispatchesUpdateEdition()
+    {
+        _dispatcher.Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>()).Returns(new EditionForEdit(
+            5, 9, null, BookFormat.Hardcover, null, null, DatePrecision.Year, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/editions/5", EditionUpdateBody()));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateEdition>(c => c.EditionId == 5 && c.Isbn == "9780552131063"
+                && c.Format == BookFormat.Hardcover && c.PublisherName == "Corgi"
+                && c.DatePrinted == new DateOnly(1987, 10, 1) && c.DatePrintedPrecision == DatePrecision.Month
+                && c.CoverUrl == "https://covers.example.com/mort.jpg"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateEdition_keepsAStoredCoverUrlTheRuleWouldRefuse_whileItIsUnchanged()
+    {
+        const string stored = "http://127.0.0.1:10000/devstoreaccount1/book-covers/5.jpg";
+        _dispatcher.Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>()).Returns(new EditionForEdit(
+            5, 9, null, BookFormat.Hardcover, null, null, DatePrecision.Year, stored));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/editions/5", EditionUpdateBody(coverUrl: stored)));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(Arg.Is<UpdateEdition>(c => c.CoverUrl == stored), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateEdition_withAnEditedUnacceptableCoverUrl_is400()
+    {
+        _dispatcher.Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>()).Returns(new EditionForEdit(
+            5, 9, null, BookFormat.Hardcover, null, null, DatePrecision.Year, "http://127.0.0.1/old.jpg"));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/editions/5", EditionUpdateBody(coverUrl: "http://127.0.0.1/new.jpg")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateEdition>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateEdition_withAnUnreadableDate_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/editions/5", EditionUpdateBody(datePrinted: "not a date")));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateEdition>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateEdition_onAMissingEdition_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetEditionForEdit>(), Arg.Any<CancellationToken>()).Returns((EditionForEdit?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/editions/5", EditionUpdateBody()));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateEdition>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task UpdateWork_domainRefusal_is409WithItsMessage()
     {
         _dispatcher.Send(Arg.Any<UpdateWork>(), Arg.Any<CancellationToken>())
