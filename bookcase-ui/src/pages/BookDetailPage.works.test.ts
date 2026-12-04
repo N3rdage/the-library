@@ -140,4 +140,29 @@ describe('BookDetailPage works', () => {
     expect(bookLoads(get)).toBe(before + 1);
     expect(page.find('[data-test="reorder-dialog"]').exists()).toBe(false);
   });
+
+  it('offers Add work even for a book with one work, and reloads the book after a work is added', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { workId: 8 }));
+    const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(
+      path === '/api/books/{bookId}' ? answer(200, bookWith([work(3, 'Mort')])) : answer(200, [])));
+    const page = mount(BookDetailPage, {
+      props: { id: '9', client: { GET: get, PUT: vi.fn(), POST: post, DELETE: vi.fn() } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+    const before = bookLoads(get);
+
+    await page.get('[data-test="add-work"]').trigger('click');
+    await page.get('[data-test="work-title"] input').setValue('Eric');
+    await page.get('[data-test="contributor-name"] input').setValue('Jo Editor');
+    await page.get('[data-test="contributor-add"]').trigger('click');
+    await page.get('[data-test="add-work-save"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/books/{bookId}/works', expect.objectContaining({
+      params: { path: { bookId: 9 } },
+    }));
+    expect(bookLoads(get)).toBe(before + 1);
+    expect(page.find('[data-test="add-work-dialog"]').exists()).toBe(false);
+  });
 });
