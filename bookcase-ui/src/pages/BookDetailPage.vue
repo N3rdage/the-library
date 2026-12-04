@@ -11,6 +11,7 @@ import EditionEditDialog from './EditionEditDialog.vue';
 import LendDialog, { type LendableCopy } from './LendDialog.vue';
 import { problemText } from './photoLookup';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
+import ReorderWorksDialog from './ReorderWorksDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
 
@@ -19,6 +20,7 @@ type SynopsisDetail = components['schemas']['SynopsisDetail'];
 type CopyDetail = components['schemas']['CopyDetail'];
 type CopyDisposition = components['schemas']['CopyDisposition'];
 type EditionDetail = components['schemas']['EditionDetail'];
+type WorkDetail = components['schemas']['WorkDetail'];
 
 // `id` is the route's :id; `client` lets tests stand in for the server.
 const props = defineProps<{ id: string; client?: ApiClient }>();
@@ -90,6 +92,7 @@ function bookId(): number {
 // What a 404 means for each save; the server's "Book 5 not found." is not for people.
 const bookGone = 'That book no longer exists.';
 const copyGone = 'That copy no longer exists; the page has been reloaded.';
+const workGone = 'That work is no longer on this book; the page has been reloaded.';
 
 // Runs one save; a refusal or a network failure shows a message and answers false.
 // A 404 shows the caller's own words (notFound, required); any other refusal shows
@@ -400,6 +403,25 @@ async function addToWishlist() {
     wishlistOpen.value = false;
   }
 }
+
+const reorderOpen = ref(false);
+const removeWorkTarget = ref<WorkDetail | null>(null);
+const removingWork = ref(false);
+
+async function removeWork() {
+  const target = removeWorkTarget.value;
+  if (!target) return;
+  removingWork.value = true;
+  const removed = await save('work', () =>
+    api().DELETE('/api/books/{bookId}/works/{workId}', {
+      params: { path: { bookId: bookId(), workId: Number(target.id) } },
+    }), workGone);
+  removingWork.value = false;
+  removeWorkTarget.value = null;
+  if (removed) notice.value = 'Work removed';
+  void load(true);
+}
+
 const deleteOpen = ref(false);
 const deleting = ref(false);
 const deleteError = ref('');
@@ -723,7 +745,19 @@ onMounted(() => load());
       </v-card>
 
       <v-card class="mb-4">
-        <v-card-title>{{ state.book.works.length === 1 ? 'Work' : 'Works in this book' }}</v-card-title>
+        <v-card-title class="d-flex align-center">
+          {{ state.book.works.length === 1 ? 'Work' : 'Works in this book' }}
+          <v-spacer />
+          <v-btn
+            v-if="state.book.works.length > 1"
+            size="small"
+            variant="text"
+            data-test="reorder-works"
+            @click="reorderOpen = true"
+          >
+            Reorder
+          </v-btn>
+        </v-card-title>
         <v-card-text>
           <div
             v-for="(work, index) in state.book.works"
@@ -784,6 +818,17 @@ onMounted(() => load());
               @click="workEditId = Number(work.id); workEditOpen = true"
             >
               Edit work
+            </v-btn>
+            <v-btn
+              v-if="state.book.works.length > 1"
+              size="small"
+              variant="text"
+              color="error"
+              class="mt-1"
+              data-test="remove-work"
+              @click="removeWorkTarget = work"
+            >
+              Remove from book
             </v-btn>
             <div
               v-if="work.synopsis"
@@ -1093,6 +1138,46 @@ onMounted(() => load());
         :client="client"
         @saved="load(true)"
       />
+
+      <ReorderWorksDialog
+        v-model="reorderOpen"
+        :book-id="bookId()"
+        :works="state.book.works.map((w) => ({ id: Number(w.id), title: w.title }))"
+        :client="client"
+        @saved="load(true)"
+      />
+
+      <v-dialog
+        :model-value="removeWorkTarget !== null"
+        max-width="460"
+        :persistent="removingWork"
+        @update:model-value="removeWorkTarget = null"
+      >
+        <v-card data-test="remove-work-dialog">
+          <v-card-title>Remove this work?</v-card-title>
+          <v-card-text>
+            "{{ removeWorkTarget?.title }}" will be detached from this book. If it's not attached to any other book, it'll be deleted.
+          </v-card-text>
+          <v-card-actions>
+            <v-spacer />
+            <v-btn
+              :disabled="removingWork"
+              data-test="remove-work-cancel"
+              @click="removeWorkTarget = null"
+            >
+              Cancel
+            </v-btn>
+            <v-btn
+              color="error"
+              :loading="removingWork"
+              data-test="remove-work-confirm"
+              @click="removeWork"
+            >
+              Remove
+            </v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
 
       <EditionEditDialog
         v-model="editionAddOpen"
