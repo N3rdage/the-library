@@ -68,10 +68,11 @@ public static class WishlistEndpoints
         var isbns = request.Isbns ?? [];
         if (isbns.Any(i => i is null))
             return ApiProblemDetails.Invalid("isbns", "Each ISBN must be text.");
+        // The aggregate trims each field, so the column limits apply to the trimmed values.
         if (ApiProblemDetails.FirstTooLong(
-                ("title", request.Title, 300),
-                ("author", request.Author, 200),
-                ("coverUrl", request.CoverUrl, 500)) is { } tooLong)
+                ("title", request.Title.Trim(), 300),
+                ("author", request.Author?.Trim(), 200),
+                ("coverUrl", request.CoverUrl?.Trim(), 500)) is { } tooLong)
             return tooLong;
         if (isbns.Any(i => i.Trim().Length > 20))
             return ApiProblemDetails.Invalid("isbns", "Use at most 20 characters per ISBN.");

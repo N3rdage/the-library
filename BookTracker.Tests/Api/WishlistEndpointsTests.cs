@@ -143,6 +143,42 @@ public class WishlistEndpointsTests
         await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistItem>(), Arg.Any<CancellationToken>());
     }
 
+    public static TheoryData<string> TooLongBodies => new()
+    {
+        "{\"title\":\"" + new string('t', 301) + "\"}",
+        "{\"title\":\"Dune\",\"author\":\"" + new string('a', 201) + "\"}",
+        "{\"title\":\"Dune\",\"coverUrl\":\"https://x/" + new string('c', 491) + "\"}",
+        "{\"title\":\"Dune\",\"isbns\":[\"" + new string('9', 21) + "\"]}",
+        "{\"title\":\"Dune\",\"isbns\":[null]}",
+    };
+
+    [Theory]
+    [MemberData(nameof(TooLongBodies))]
+    public async Task Add_withAFieldPastItsColumnOrANullIsbn_is400Problem(string body)
+    {
+        await using var app = await StartAsync();
+
+        var request = Send(HttpMethod.Post, "/api/wishlist");
+        request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistItem>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Add_atTheColumnLimitsAfterTrimming_isAccepted()
+    {
+        _dispatcher.Send(Arg.Any<AddWishlistItem>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistItemResult(9, new string('t', 300), new string('a', 200), WishlistPriority.Medium, null, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/wishlist",
+            new { title = "  " + new string('t', 300) + "  ", author = new string('a', 200), isbns = new[] { new string('9', 20) } }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     [Fact]
     public async Task Remove_dispatchesRemoveWishlistItemAndReturns204()
     {
