@@ -198,6 +198,22 @@ describe('AssistantPage', () => {
       expect(page.find('[data-test="suggest"]').exists()).toBe(true);
     });
 
+    it.each([
+      ['a problem response', () => answer(400, { detail: 'Title is required.' }), 'Title is required.'],
+      ['a thrown error', () => Promise.reject(new Error('offline')), 'offline'],
+    ])('shows %s on that recommendation when adding to the wishlist fails', async (_name, fail, reason) => {
+      const { client } = serve((path) => (path === '/api/ai/shopping-suggestions' ? answer(200, suggestions) : fail()));
+      const page = await mountPage(client);
+      await suggest(page);
+
+      await page.findAll('[data-test="add"]')[0]!.trigger('click');
+      await flushPromises();
+
+      const rows = page.findAll('[data-test="recommendation"]');
+      expect(rows[0]!.get('[data-test="add-error"]').text()).toBe(`Could not add to the wishlist: ${reason}`);
+      expect(rows[1]!.find('[data-test="add-error"]').exists()).toBe(false);
+    });
+
     it('adds a recommendation to the wishlist and leaves the list as it was, added or not', async () => {
       let added = true;
       const { client, POST } = serve((path) => (path === '/api/ai/shopping-suggestions' ? answer(200, suggestions) : answer(200, { added })));
@@ -214,6 +230,26 @@ describe('AssistantPage', () => {
       expect(page.findAll('[data-test="recommendation"]')).toHaveLength(2);
       expect(page.find('[data-test="shopping-error"]').exists()).toBe(false);
     });
+  });
+
+  it('reloads the usage after suggesting genres and groupings', async () => {
+    const { client, GET } = serve((path) => (path.includes('collection') ? answer(200, { summary: '', groupings: [] }) : answer(200, { suggestedGenres: [], reasoning: '' })));
+    const usage = GET.getMockImplementation()!;
+    GET.mockImplementation((path: string) => (path === '/api/ai/genre-cleanup'
+      ? Promise.resolve(answer(200, { books: [{ id: 1, title: 'Dune', subtitle: null, author: 'F', currentGenres: [] }] }))
+      : usage(path)));
+    const page = await mountPage(client);
+    const before = usageCalls(GET);
+
+    await page.get('[data-test="load-books"]').trigger('click');
+    await flushPromises();
+    await page.get('[data-test="suggest-genres"]').trigger('click');
+    await flushPromises();
+    expect(usageCalls(GET)).toBe(before + 1);
+
+    await page.get('[data-test="suggest-collections"]').trigger('click');
+    await flushPromises();
+    expect(usageCalls(GET)).toBe(before + 2);
   });
 
   it('passes the provider picked in the picker', async () => {

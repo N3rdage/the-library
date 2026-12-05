@@ -3,6 +3,8 @@ import { onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import AssistantAdvisorCard from './AssistantAdvisorCard.vue';
+import AssistantCollectionCard from './AssistantCollectionCard.vue';
+import AssistantGenreCleanupCard from './AssistantGenreCleanupCard.vue';
 import AssistantShoppingCard from './AssistantShoppingCard.vue';
 import { formatUsageLine } from './assistantUsage';
 
@@ -70,6 +72,16 @@ onMounted(() => Promise.all([loadProviders(), loadUsage()]));
     </p>
 
     <AssistantAdvisorCard
+      :client="api()"
+      :provider="provider"
+      @used="loadUsage"
+    />
+    <AssistantGenreCleanupCard
+      :client="api()"
+      :provider="provider"
+      @used="loadUsage"
+    />
+    <AssistantCollectionCard
       :client="api()"
       :provider="provider"
       @used="loadUsage"

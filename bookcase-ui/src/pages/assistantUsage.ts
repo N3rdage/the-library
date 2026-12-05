@@ -5,6 +5,11 @@ type AiUsageLine = components['schemas']['AiUsageLine'];
 const count = (value: number): string => value.toLocaleString('en-US');
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
+// Two places, halves away from zero as .NET's {0:0.00} rounds a decimal; toFixed can round a half down.
+export function roundHalfAwayFromZero(value: number): number {
+  return (Math.sign(value) * Math.round((Math.abs(value) + Number.EPSILON) * 100)) / 100;
+}
+
 // The one-line reading of this month's usage, totalled across providers, as the
 // Blazor assistant page words it.
 export function formatUsageLine(lines: readonly AiUsageLine[]): string {
@@ -14,7 +19,7 @@ export function formatUsageLine(lines: readonly AiUsageLine[]): string {
   let text = `This month: ${count(calls)} ${plural(calls, 'call', 'calls')}, ${count(input)} in / ${count(output)} out tokens`;
 
   const priced = lines.filter((l) => l.costUsd !== null);
-  if (priced.length > 0) text += `, about $${priced.reduce((sum, l) => sum + Number(l.costUsd), 0).toFixed(2)}`;
+  if (priced.length > 0) text += `, about $${roundHalfAwayFromZero(priced.reduce((sum, l) => sum + Number(l.costUsd), 0)).toFixed(2)}`;
 
   const unpriced = lines.length - priced.length;
   if (unpriced > 0) text += ` (${unpriced} ${plural(unpriced, 'model', 'models')} without a price in AI:Prices)`;

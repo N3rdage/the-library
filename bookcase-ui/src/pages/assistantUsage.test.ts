@@ -21,6 +21,10 @@ describe('formatUsageLine', () => {
       .toBe('This month: 3 calls, 3 in / 3 out tokens, about $0.50 (2 models without a price in AI:Prices)');
   });
 
+  it.each([[0.125, '0.13'], [0.005, '0.01'], [1.005, '1.01'], [2.675, '2.68'], [0.004, '0.00']])('rounds a cost of %s to $%s', (cost, text) => {
+    expect(formatUsageLine([line(1, 1, 1, cost)])).toContain(`about $${text}`);
+  });
+
   it('reads an empty month as zeros', () => {
     expect(formatUsageLine([])).toBe('This month: 0 calls, 0 in / 0 out tokens');
   });
