@@ -159,6 +159,7 @@ public class ContentsParserTests
     {
         Assert.False(ContentsParser.ExceedsMaxLines(string.Join('\n', Enumerable.Repeat("a", ContentsParser.MaxLines))));
         Assert.True(ContentsParser.ExceedsMaxLines(string.Join('\n', Enumerable.Repeat("a", ContentsParser.MaxLines + 1))));
+        Assert.False(ContentsParser.ExceedsMaxLines(string.Join('\n', Enumerable.Repeat("a", ContentsParser.MaxLines)) + "\n\n"));
         Assert.False(ContentsParser.ExceedsMaxLines(null));
     }
 }

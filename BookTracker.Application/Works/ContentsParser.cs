@@ -23,9 +23,10 @@ public static partial class ContentsParser
 
     public static string TooManyLinesMessage => $"Use at most {MaxLines} lines.";
 
-    /// <summary>True when the text has more than <see cref="MaxLines"/> lines.</summary>
+    /// <summary>True when the text has more than <see cref="MaxLines"/> lines;
+    /// trailing blank lines do not count.</summary>
     public static bool ExceedsMaxLines(string? text) =>
-        text is not null && text.AsSpan().Count('\n') >= MaxLines;
+        text is not null && text.AsSpan().TrimEnd().Count('\n') >= MaxLines;
 
     public static IReadOnlyList<ContentsLine> Parse(string? text)
     {
