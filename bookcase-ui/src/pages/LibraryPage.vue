@@ -5,12 +5,18 @@ import { useDisplay } from 'vuetify';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import {
+  bookCountLabel,
   booksRequest,
   categories,
+  drillQuery,
   genreItems,
+  groupings,
+  groupsRequest,
+  isGrouped,
   optionItems,
   queryFromState,
   sameFilters,
+  sameState,
   showingLine,
   stateFromQuery,
   statuses,
@@ -19,6 +25,7 @@ import {
 } from './libraryList';
 
 type BookListItem = components['schemas']['BookListItem'];
+type GroupRow = components['schemas']['GroupRow'];
 type BookStatus = components['schemas']['BookStatus'];
 type FilterOptions = components['schemas']['LibraryFilterOptions'];
 
@@ -28,6 +35,7 @@ const props = defineProps<{ client?: ApiClient }>();
 type LoadState =
   | { status: 'loading' }
   | { status: 'ready'; books: BookListItem[]; totalCount: number; totalPages: number; page: number }
+  | { status: 'grouped'; groups: GroupRow[] }
   | { status: 'failed'; message: string };
 
 const route = useRoute();
@@ -44,6 +52,11 @@ const showFilters = ref(false);
 const genres = computed(() => genreItems(options.value.genres));
 const tags = computed(() => optionItems(options.value.tags));
 const series = computed(() => optionItems(options.value.series, '(no series)'));
+
+// A two-line list item's height in Vuetify, and the group list's height (capped at
+// 70% of the screen); the virtual list needs both to lay rows out.
+const groupRowHeight = 56;
+const groupListHeight = 600;
 
 const statusColors: Record<BookStatus, string> = {
   Unread: 'default',
@@ -62,6 +75,14 @@ async function load() {
   state.value = { status: 'loading' };
   try {
     const client = props.client ?? getApiClient();
+    if (isGrouped(requested)) {
+      const { data, response } = await client.GET('/api/library/groups', { params: { query: groupsRequest(requested) } });
+      if (run !== loads) return;
+      state.value = data
+        ? { status: 'grouped', groups: data }
+        : { status: 'failed', message: `The server answered ${response.status}.` };
+      return;
+    }
     const { data, response } = await client.GET('/api/library/books', {
       params: { query: booksRequest(requested) },
     });
@@ -103,6 +124,17 @@ function goToPage(page: number) {
   void router.replace({ query: queryFromState({ ...current.value, page }) });
 }
 
+// A pushed navigation, so Back returns to the grouped view.
+function drill(row: GroupRow) {
+  void router.push({ query: drillQuery(current.value, row) });
+}
+
+const empty = computed(() => {
+  const shown = state.value;
+  if (shown.status === 'ready') return !shown.books.length;
+  return shown.status === 'grouped' && !shown.groups.length;
+});
+
 // A page the server clamped to is already on screen by the time it reaches the URL.
 function alreadyShown(next: LibraryListState) {
   return state.value.status === 'ready' && state.value.page === next.page;
@@ -110,7 +142,7 @@ function alreadyShown(next: LibraryListState) {
 
 watch(current, (next, previous) => {
   if (next.q !== previous.q) draft.value = next.q;
-  if (JSON.stringify(next) === JSON.stringify(previous)) return;
+  if (sameState(next, previous)) return;
   if (!(sameFilters(next, previous) && alreadyShown(next))) void load();
 });
 
@@ -165,6 +197,19 @@ onMounted(() => {
         </v-btn>
       </v-col>
       <template v-if="mdAndUp || showFilters">
+        <v-col
+          cols="6"
+          md="2"
+        >
+          <v-select
+            :model-value="current.group"
+            :items="[...groupings]"
+            label="Group by"
+            hide-details
+            data-test="group-by"
+            @update:model-value="change({ group: $event })"
+          />
+        </v-col>
         <v-col
           cols="6"
           md="2"
@@ -293,7 +338,7 @@ onMounted(() => {
     </v-alert>
 
     <div
-      v-else-if="!state.books.length"
+      v-else-if="empty"
       class="library__empty"
       data-test="empty"
     >
@@ -308,6 +353,23 @@ onMounted(() => {
       </v-btn>
     </div>
 
+    <v-virtual-scroll
+      v-else-if="state.status === 'grouped'"
+      :items="state.groups"
+      :item-height="groupRowHeight"
+      :height="groupListHeight"
+      max-height="70vh"
+      data-test="groups"
+    >
+      <template #default="{ item }">
+        <v-list-item
+          :title="item.label"
+          :subtitle="bookCountLabel(item.count)"
+          data-test="group-row"
+          @click="drill(item)"
+        />
+      </template>
+    </v-virtual-scroll>
     <template v-else>
       <table
         v-if="mdAndUp"
