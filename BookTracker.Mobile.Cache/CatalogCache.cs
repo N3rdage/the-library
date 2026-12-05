@@ -44,6 +44,12 @@ public class CatalogCache : ICatalogCache
     private const int CoverLongEdgePx = 200;
     private const int CoverJpegQuality = 80;
 
+    /// <summary>Largest source image (width x height) decoded for a cover.
+    /// Twin of <c>CoverImageProcessor.MaxSourcePixels</c> in BookTracker.Web,
+    /// which Mobile.Cache cannot reference. A small, highly compressed image
+    /// can declare huge dimensions and exhaust memory on a full decode.</summary>
+    private const long MaxCoverSourcePixels = 40_000_000;
+
     private SQLiteAsyncConnection? _db;
     private string? _coversDir;
 
@@ -766,6 +772,14 @@ public class CatalogCache : ICatalogCache
             return null;
         }
 
+        if (!Uri.TryCreate(book.CoverUrl, UriKind.Absolute, out var coverUri) || coverUri.Scheme != Uri.UriSchemeHttps)
+        {
+            _logger.LogWarning(
+                "Cover cache skip: CoverUrl for book {BookId} is not an absolute https URL ({CoverUrl})",
+                bookId, book.CoverUrl);
+            return null;
+        }
+
         _logger.LogInformation("Fetching cover for book {BookId} from {CoverUrl}", bookId, book.CoverUrl);
         byte[] sourceBytes;
         try
@@ -839,7 +853,11 @@ public class CatalogCache : ICatalogCache
         SKBitmap? source;
         try
         {
-            source = SKBitmap.Decode(sourceBytes);
+            using var codec = SKCodec.Create(new MemoryStream(sourceBytes));
+            if (codec is null) return null;
+            // Read the declared size from the header before any pixel decode.
+            if ((long)codec.Info.Width * codec.Info.Height > MaxCoverSourcePixels) return null;
+            source = SKBitmap.Decode(codec);
         }
         catch (ArgumentNullException)
         {
