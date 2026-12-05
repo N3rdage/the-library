@@ -5,6 +5,7 @@ import BulkAddPage from './BulkAddPage.vue';
 import type { ApiClient } from '../api/client';
 import * as scanner from '../scan/barcodeScanner';
 import { createBookcaseVuetify } from '../theme/vuetify';
+import * as camera from './BulkAddCamera';
 
 vi.mock('../scan/barcodeScanner', () => ({ startScan: vi.fn() }));
 
@@ -26,17 +27,18 @@ function answer(status: number, body?: unknown) {
 
 type Lookups = Record<string, ReturnType<typeof answer> | Error>;
 
-function serve(lookups: Lookups, post = vi.fn()) {
+function serve(lookups: Lookups, post = vi.fn(), providers: string[] = []) {
   const GET = vi.fn((path: string, init?: { params: { path: { isbn: string } } }) => {
     if (path === '/api/genres/options') return Promise.resolve(answer(200, [{ id: 3, name: 'Science fiction', parentGenreId: null, parentName: null }]));
+    if (path === '/api/ai/providers') return Promise.resolve(answer(200, { providers, defaultProvider: providers[0] ?? null }));
     const result = lookups[init!.params.path.isbn] ?? answer(404, {});
     return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
   });
   return { GET, POST: post, client: { GET, POST: post } as unknown as ApiClient };
 }
 
-const dune = answer(200, { existing: null, match, seriesSuggestion: null, matchedGenreIds: [3] });
-const emma = answer(200, { existing: owned, match: null, seriesSuggestion: null, matchedGenreIds: [] });
+const dune = answer(200, { existing: null, match, seriesSuggestion: null, matchedGenreIds: [3], aiGenreIds: [] });
+const emma = answer(200, { existing: owned, match: null, seriesSuggestion: null, matchedGenreIds: [], aiGenreIds: [] });
 
 async function mountPage(client: ApiClient) {
   const router = createRouter({ history: createMemoryHistory('/app/'), routes: [{ path: '/', name: 'home', component: { render: () => null } }] });
@@ -208,6 +210,167 @@ describe('BulkAddPage', () => {
     await flushPromises();
 
     expect(page.get('[data-test="scan-error"]').text()).toContain('camera could not be opened');
+  });
+
+  const lookupQuery = (get: { mock: { calls: unknown[][] } }) =>
+    (get.mock.calls.find(([path]) => path === '/api/lookups/isbn/{isbn}')![1] as { params: { query: unknown } }).params.query;
+
+  it('passes the chosen provider to the lookup and leaves the AI switch off', async () => {
+    const { client, GET } = serve({ '9780441172719': dune }, vi.fn(), ['Anthropic', 'AzureOpenAI']);
+    const page = await mountPage(client);
+
+    await add(page, '9780441172719');
+
+    expect(page.find('[data-test="provider"]').exists()).toBe(true);
+    expect(lookupQuery(GET)).toEqual({ provider: 'Anthropic' });
+  });
+
+  it('disables the AI genres switch without providers', async () => {
+    const page = await mountPage(serve({ '9780441172719': dune }).client);
+
+    expect(page.find('[data-test="provider"]').exists()).toBe(false);
+    expect(page.get('[data-test="ask-ai"] input').attributes('disabled')).toBeDefined();
+  });
+
+  it('asks AI for genres and marks the ones it suggested', async () => {
+    const withAi = answer(200, { existing: null, match, seriesSuggestion: null, matchedGenreIds: [3], aiGenreIds: [3] });
+    const { client, GET } = serve({ '9780441172719': withAi }, vi.fn(), ['Anthropic']);
+    const page = await mountPage(client);
+
+    await page.get('[data-test="ask-ai"] input').setValue(true);
+    await add(page, '9780441172719');
+
+    expect(lookupQuery(GET)).toEqual({ provider: 'Anthropic', askAiForGenres: true });
+    expect(page.get('[data-test="genre"]').text()).toBe('Science fictionAI');
+    expect(page.find('[data-test="ai-genre"]').exists()).toBe(true);
+  });
+
+  describe('photo ISBN', () => {
+    const stopCamera = vi.fn();
+    const capture = vi.fn();
+
+    beforeEach(() => {
+      stopCamera.mockReset();
+      capture.mockReset().mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }));
+      vi.spyOn(camera, 'startCamera').mockResolvedValue({ capture, stop: stopCamera });
+    });
+
+    async function photographWith(post: Parameters<typeof serve>[1]) {
+      const page = await mountPage(serve({ '9780441172719': dune }, post, ['Anthropic']).client);
+      await page.get('[data-test="photo"]').trigger('click');
+      await flushPromises();
+      await page.get('[data-test="capture"]').trigger('click');
+      await flushPromises();
+      return page;
+    }
+
+    it('adds a row from the ISBN read off the photo, sends the provider, and keeps the camera until cancelled', async () => {
+      const post = vi.fn().mockResolvedValue(answer(200, { isbn: '978-0441172719' }));
+      const page = await photographWith(post);
+
+      expect(post.mock.calls[0]![0]).toBe('/api/lookups/photo/isbn');
+      expect(post.mock.calls[0]![1].params.query).toEqual({ provider: 'Anthropic' });
+      expect((post.mock.calls[0]![1].bodySerializer() as FormData).get('photo')).toBeInstanceOf(Blob);
+      expect(titles(page)).toEqual(['Dune']);
+      expect(stopCamera).not.toHaveBeenCalled();
+
+      await page.get('[data-test="photo"]').trigger('click');
+
+      expect(stopCamera).toHaveBeenCalled();
+    });
+
+    it('ignores an ISBN already in the grid', async () => {
+      const post = vi.fn().mockResolvedValue(answer(200, { isbn: '9780441172719' }));
+      const page = await photographWith(post);
+      await page.get('[data-test="capture"]').trigger('click');
+      await flushPromises();
+
+      expect(titles(page)).toEqual(['Dune']);
+    });
+
+    it('shows the server detail on 422 and 503', async () => {
+      const post = vi.fn()
+        .mockResolvedValueOnce(answer(422, { detail: 'No ISBN seen.' }))
+        .mockResolvedValueOnce(answer(503, { detail: 'No provider.' }));
+      const page = await photographWith(post);
+      expect(page.get('[data-test="photo-error"]').text()).toBe('No ISBN seen.');
+
+      await page.get('[data-test="capture"]').trigger('click');
+      await flushPromises();
+
+      expect(page.get('[data-test="photo-error"]').text()).toBe('No provider.');
+      expect(page.find('[data-test="row"]').exists()).toBe(false);
+    });
+
+    it('rejects a returned ISBN that is not 10 or 13 characters', async () => {
+      const page = await photographWith(vi.fn().mockResolvedValue(answer(200, { isbn: '12-345' })));
+
+      expect(page.get('[data-test="photo-error"]').text()).toContain('did not look like an ISBN');
+      expect(page.find('[data-test="row"]').exists()).toBe(false);
+    });
+
+    it('stops the scanner when photo opens and the camera when the page goes', async () => {
+      const stopScan = vi.fn().mockResolvedValue(undefined);
+      vi.mocked(scanner.startScan).mockResolvedValue(stopScan);
+      const page = await mountPage(serve({}).client);
+
+      await page.get('[data-test="scan"]').trigger('click');
+      await flushPromises();
+      await page.get('[data-test="photo"]').trigger('click');
+      await flushPromises();
+      expect(stopScan).toHaveBeenCalled();
+
+      page.unmount();
+      expect(stopCamera).toHaveBeenCalled();
+    });
+  });
+
+  it('shows a series suggestion on a pending row, accepts an existing series and undoes it', async () => {
+    const suggestion = { seriesId: 5, seriesName: 'Dune Chronicles', seriesType: 'Series', reason: 'ApiMatchExisting', message: 'Part of Dune Chronicles', suggestedOrder: 1 };
+    const post = vi.fn().mockResolvedValue(answer(404, {}));
+    const page = await mountPage(serve({ '9780441172719': answer(200, { existing: null, match, seriesSuggestion: suggestion, matchedGenreIds: [], aiGenreIds: [] }) }, post).client);
+    await add(page, '9780441172719');
+
+    expect(page.get('[data-test="series-suggestion"]').text()).toContain('Part of Dune Chronicles');
+    expect(page.get('[data-test="view-series"]').attributes('href')).toBe('/series/5');
+
+    await page.get('[data-test="accept-series"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="series-suggestion"]').text()).toContain('Series: Dune Chronicles #1');
+    expect(post).not.toHaveBeenCalled();
+
+    await page.get('[data-test="undo-series"]').trigger('click');
+    expect(page.find('[data-test="accept-series"]').exists()).toBe(true);
+  });
+
+  it('creates a new series on accept and sends it with the book', async () => {
+    const suggestion = { seriesId: null, seriesName: 'Foundation', seriesType: 'Series', reason: 'ApiMatchNewSeries', message: 'Looks like Foundation', suggestedOrderDisplay: '2a' };
+    const post = vi.fn((path: string) => {
+      if (path === '/api/series') return Promise.resolve(answer(201, { id: 11 }));
+      if (path === '/api/books/scanned-copies') return Promise.resolve(answer(404, {}));
+      return Promise.resolve(answer(201, { bookId: 1 }));
+    });
+    const page = await mountPage(serve({ '9780441172719': answer(200, { existing: null, match, seriesSuggestion: suggestion, matchedGenreIds: [], aiGenreIds: [] }) }, post).client);
+    await add(page, '9780441172719');
+
+    await page.get('[data-test="accept-series"]').trigger('click');
+    await flushPromises();
+    await page.get('[data-test="accept"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/series', { body: { name: 'Foundation', author: null, type: 'Series', expectedCount: null, description: null } });
+    const calls = post.mock.calls as unknown as [string, { body: { series: unknown } }][];
+    expect(calls.find(([path]) => path === '/api/books')![1].body.series).toEqual({ seriesId: 11, name: null, orderLabel: '2a' });
+  });
+
+  it('offers no Accept for a local guess', async () => {
+    const guess = { seriesId: null, seriesName: 'Guess', seriesType: 'Series', reason: 'AuthorMatch', message: 'Maybe a series' };
+    const page = await mountPage(serve({ '9780441172719': answer(200, { existing: null, match, seriesSuggestion: guess, matchedGenreIds: [], aiGenreIds: [] }) }).client);
+    await add(page, '9780441172719');
+
+    expect(page.get('[data-test="series-suggestion"]').text()).toContain('Maybe a series');
+    expect(page.find('[data-test="accept-series"]').exists()).toBe(false);
   });
 
   it('links back to home', async () => {
