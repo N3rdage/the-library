@@ -49,6 +49,14 @@ public static class WishlistEndpoints
             .WithName("MarkWishlistItemBought")
             .Produces<WishlistBoughtResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapGet("/wishlist/gaps", GetSeriesGapsAsync)
+            .WithName("GetWishlistSeriesGaps")
+            .Produces<SeriesGapsResult>();
+        app.MapPost("/wishlist/series/{seriesId:int}/slots", AddSeriesSlotsAsync)
+            .Accepts<AddWishlistSeriesSlotsRequest>("application/json")
+            .WithName("AddWishlistSeriesSlots")
+            .Produces<WishlistSeriesSlotsResponse>()
+            .ProducesValidationProblem();
 
         return app;
     }
@@ -154,6 +162,29 @@ public static class WishlistEndpoints
             : TypedResults.Created((string?)null, result);
     }
 
+    internal static async Task<IResult> GetSeriesGapsAsync(IDispatcher dispatcher, CancellationToken ct) =>
+        Results.Ok(await dispatcher.Query(new GetSeriesGaps(), ct));
+
+    private const int MaxSeriesSlots = 100;
+
+    // Adds placeholder wishlist stubs for the given series slots; answers how many were
+    // new (0 when the series is gone or every slot is already covered). Bounded to 100 slots.
+    internal static async Task<IResult> AddSeriesSlotsAsync(
+        int seriesId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<AddWishlistSeriesSlotsRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request?.Slots is not { Count: > 0 } slots)
+            return ApiProblemDetails.Invalid("slots", "Pick at least one slot.");
+        if (slots.Count > MaxSeriesSlots)
+            return ApiProblemDetails.Invalid("slots", $"Add at most {MaxSeriesSlots} slots at a time.");
+        if (slots.Any(s => s < 1))
+            return ApiProblemDetails.Invalid("slots", "Each slot must be 1 or more.");
+
+        var added = await dispatcher.Send(new AddWishlistSeriesSlots(seriesId, slots), ct);
+        return Results.Ok(new WishlistSeriesSlotsResponse(added));
+    }
+
     // Removing an item that is already gone is still a 204.
     internal static async Task<IResult> RemoveAsync(int itemId, IDispatcher dispatcher, CancellationToken ct)
     {
@@ -183,6 +214,10 @@ public static class WishlistEndpoints
 
 public sealed record AddWishlistItemRequest(
     string? Title, string? Author, string? Priority, IReadOnlyList<string>? Isbns, string? CoverUrl);
+
+public sealed record AddWishlistSeriesSlotsRequest(IReadOnlyList<int>? Slots);
+
+public sealed record WishlistSeriesSlotsResponse(int Added);
 
 public sealed record WishlistBoughtResponse(int BookId);
 

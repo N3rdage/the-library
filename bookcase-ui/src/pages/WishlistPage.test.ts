@@ -266,6 +266,28 @@ describe('WishlistPage', () => {
     expect(page.find('[data-test="quick-add"]').exists()).toBe(true);
   });
 
+  it('shows the gaps notice and reloads the list without dropping the gaps', async () => {
+    const gaps = { gaps: [], openSeries: [] };
+    const get = vi.fn((path: string) => ok(path === '/api/wishlist/gaps' ? gaps : [emma]));
+    const post = vi.fn(() => ok({ added: 1 }));
+    const { page } = await mountPage({ GET: get, POST: post });
+    await page.get('[data-test="check-gaps"]').trigger('click');
+    await flushPromises();
+    get.mockImplementation((path: string) => ok(path === '/api/wishlist/gaps' ? gaps : [emma, dune]));
+    page.findComponent({ name: 'WishlistGapsCard' }).vm.$emit('added', 'Added 1 stub to your wishlist.');
+    await flushPromises();
+    expect(page.get('[data-test="notice"]').text()).toContain('Added 1 stub to your wishlist.');
+    expect(titles(page)).toEqual(['Emma', 'Dune']);
+    expect(page.find('[data-test="gaps-empty"]').exists()).toBe(true);
+  });
+
+  it('shows a gaps failure as the page error', async () => {
+    const { page } = await mountPage({ GET: vi.fn(() => ok([])) });
+    page.findComponent({ name: 'WishlistGapsCard' }).vm.$emit('failed', 'Pick at least one slot.');
+    await flushPromises();
+    expect(page.get('[data-test="error"]').text()).toBe('Pick at least one slot.');
+  });
+
   it('dismisses the notice', async () => {
     const post = vi.fn(() => ok({ id: 9, title: 'Archer', author: '', priority: 'Medium', primaryIsbn: null, coverUrl: null }, 201));
     const { page } = await mountPage({ GET: vi.fn(() => ok([])), POST: post });

@@ -215,6 +215,87 @@ public class WishlistEndpointsTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
+    [Fact]
+    public async Task Gaps_returnsTheQueryResult()
+    {
+        _dispatcher.Query(Arg.Any<GetSeriesGaps>(), Arg.Any<CancellationToken>()).Returns(new SeriesGapsResult(
+            [new SeriesGap(3, "Foundation", "Asimov", 1, 3, [2, 3], [new OwnedSeriesBook(9, "Foundation", "1")])],
+            [new OpenSeries(4, "Discworld", null, 2, 5, [1, 5])]));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/wishlist/gaps"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(2, json.GetProperty("gaps")[0].GetProperty("missingPositions")[0].GetInt32());
+        Assert.Equal(5, json.GetProperty("openSeries")[0].GetProperty("highestOwnedOrder").GetInt32());
+    }
+
+    [Fact]
+    public async Task Slots_dispatchesAndReturnsTheAddedCount()
+    {
+        _dispatcher.Send(Arg.Any<AddWishlistSeriesSlots>(), Arg.Any<CancellationToken>()).Returns(2);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Post, "/api/wishlist/series/3/slots", new { slots = new[] { 2, 3 } }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, (await ReadAsync(response)).GetProperty("added").GetInt32());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddWishlistSeriesSlots>(c => c.SeriesId == 3 && c.Slots.SequenceEqual(new[] { 2, 3 })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Slots_withNoBody_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var request = Send(HttpMethod.Post, "/api/wishlist/series/3/slots");
+        request.Content = new StringContent("null", System.Text.Encoding.UTF8, "application/json");
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistSeriesSlots>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Slots_withNoSlots_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Post, "/api/wishlist/series/3/slots", new { slots = Array.Empty<int>() }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistSeriesSlots>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Slots_withASlotBelowOne_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Post, "/api/wishlist/series/3/slots", new { slots = new[] { 2, 0 } }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistSeriesSlots>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Slots_withMoreThan100_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Post, "/api/wishlist/series/3/slots", new { slots = Enumerable.Range(1, 101).ToArray() }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistSeriesSlots>(), Arg.Any<CancellationToken>());
+    }
+
     private static IBookLookupService LookupOf(WebApplication app) => app.Services.GetRequiredService<IBookLookupService>();
 
     private static BookLookupResult Hit(string isbn) =>
