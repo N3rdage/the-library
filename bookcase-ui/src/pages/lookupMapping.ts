@@ -7,7 +7,7 @@ export type BookSearchCandidate = Schemas['BookSearchCandidate'];
 
 const defaultFormat = emptyForm().format;
 
-function formatDate(date: string, precision: Schemas['DatePrecision'] | undefined): string {
+export function formatDate(date: string, precision: Schemas['DatePrecision'] | undefined): string {
   if (precision === 'Year') return date.slice(0, 4);
   if (precision === 'Month') return date.slice(0, 7);
   return date;
