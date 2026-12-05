@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using BookTracker.Application;
+using BookTracker.Application.Formatting;
 using BookTracker.Application.Series;
 using BookTracker.Data.Models;
 
@@ -36,6 +37,24 @@ public static class SeriesEndpoints
         app.MapDelete("/series/{seriesId:int}", DeleteAsync)
             .WithName("DeleteSeries")
             .Produces(StatusCodes.Status204NoContent);
+        app.MapGet("/series/{seriesId:int}/book-candidates", BookCandidatesAsync)
+            .WithName("GetSeriesBookCandidates")
+            .Produces<IReadOnlyList<SeriesBookSearchResult>>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/series/{seriesId:int}/books/{bookId:int}", AddBookAsync)
+            .WithName("AddBookToSeries")
+            .Produces<SeriesBookRow>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapDelete("/series/{seriesId:int}/books/{bookId:int}", RemoveBookAsync)
+            .WithName("RemoveBookFromSeries")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPut("/series/{seriesId:int}/books/{bookId:int}/order", SetBookOrderAsync)
+            .Accepts<SetBookOrderRequest>("application/json")
+            .WithName("SetSeriesBookOrder")
+            .Produces<SetBookOrderResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return app;
     }
@@ -94,6 +113,66 @@ public static class SeriesEndpoints
         return Results.NoContent();
     }
 
+    // A blank q is an empty list; the series' current books are never offered.
+    internal static async Task<IResult> BookCandidatesAsync(
+        int seriesId, string? q, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var series = await dispatcher.Query(new GetSeriesDetail(seriesId), ct);
+        if (series is null) return SeriesNotFound();
+
+        return Results.Ok(await dispatcher.Query(
+            new SearchBooksForSeries(q ?? "", series.Books.Select(b => b.Id).ToList()), ct));
+    }
+
+    // The row carries the order the handler assigned (one past the series' last).
+    internal static async Task<IResult> AddBookAsync(
+        int seriesId, int bookId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        if (await dispatcher.Query(new GetSeriesDetail(seriesId), ct) is null) return SeriesNotFound();
+        if (await dispatcher.Query(new GetSeriesBookRow(bookId), ct) is null) return BookNotFound();
+
+        await dispatcher.Send(new AddBookToSeries(seriesId, bookId), ct);
+        var row = await dispatcher.Query(new GetSeriesBookRow(bookId), ct);
+        return row is null ? BookNotFound() : Results.Ok(row);
+    }
+
+    // A book that is not in this series is already out of it, so that is a 204 too.
+    internal static async Task<IResult> RemoveBookAsync(
+        int seriesId, int bookId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var series = await dispatcher.Query(new GetSeriesDetail(seriesId), ct);
+        if (series is null) return SeriesNotFound();
+
+        if (series.Books.Any(b => b.Id == bookId))
+            await dispatcher.Send(new RemoveBookFromSeries(bookId), ct);
+        return Results.NoContent();
+    }
+
+    internal static async Task<IResult> SetBookOrderAsync(
+        int seriesId, int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<SetBookOrderRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        var (order, display) = SeriesOrderParser.Parse(request.Order);
+        if (order is null)
+            return ApiProblemDetails.Invalid("order", "Use a whole number from 1, or a number like 4.5.");
+
+        var series = await dispatcher.Query(new GetSeriesDetail(seriesId), ct);
+        if (series is null) return SeriesNotFound();
+        if (!series.Books.Any(b => b.Id == bookId)) return BookNotFound();
+
+        await dispatcher.Send(new SetBookSeriesOrder(bookId, order, display), ct);
+        return Results.Ok(new SetBookOrderResponse(order.Value, SeriesOrderParser.Format(order, display)!));
+    }
+
+    private static IResult SeriesNotFound() => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: "That series was not found.");
+
+    private static IResult BookNotFound() => Results.Problem(
+        statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: "That book was not found.");
+
     // The aggregate trims name and author, so the column limits apply to the trimmed values.
     private static async Task<(SaveSeriesRequest? Request, IResult? Problem)> ReadValidAsync(
         HttpContext context, CancellationToken ct)
@@ -124,3 +203,7 @@ public sealed record SaveSeriesRequest(
     string? Description);
 
 public sealed record CreateSeriesResponse(int Id);
+
+public sealed record SetBookOrderRequest([property: JsonRequired] string Order);
+
+public sealed record SetBookOrderResponse(int Order, string Display);

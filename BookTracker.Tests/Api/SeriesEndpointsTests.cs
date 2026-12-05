@@ -316,4 +316,195 @@ public class SeriesEndpointsTests
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         await _dispatcher.Received(1).Send(Arg.Is<DeleteSeries>(c => c.SeriesId == 4), Arg.Any<CancellationToken>());
     }
+
+    private void SeriesExists(params SeriesBookRow[] books) =>
+        _dispatcher.Query(Arg.Any<GetSeriesDetail>(), Arg.Any<CancellationToken>()).Returns(
+            new SeriesDetail(4, "Foundation", "Isaac Asimov", SeriesType.Series, 7, null, books));
+
+    private void SeriesIsMissing() =>
+        _dispatcher.Query(Arg.Any<GetSeriesDetail>(), Arg.Any<CancellationToken>()).Returns((SeriesDetail?)null);
+
+    [Fact]
+    public async Task BookCandidates_searchesExcludingTheSeriesBooks()
+    {
+        SeriesExists(new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null));
+        _dispatcher.Query(Arg.Any<SearchBooksForSeries>(), Arg.Any<CancellationToken>())
+            .Returns(new List<SeriesBookSearchResult> { new(12, "Second Foundation", "Isaac Asimov", null) });
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series/4/book-candidates?q=second"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(12, (await ReadAsync(response))[0].GetProperty("id").GetInt32());
+        await _dispatcher.Received(1).Query(
+            Arg.Is<SearchBooksForSeries>(q => q.Term == "second" && q.ExcludeIds.SequenceEqual(new[] { 9 })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BookCandidates_withoutATerm_asksWithABlankTerm()
+    {
+        SeriesExists();
+        _dispatcher.Query(Arg.Any<SearchBooksForSeries>(), Arg.Any<CancellationToken>())
+            .Returns(new List<SeriesBookSearchResult>());
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series/4/book-candidates"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await _dispatcher.Received(1).Query(Arg.Is<SearchBooksForSeries>(q => q.Term == ""), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BookCandidates_ofAMissingSeries_is404Problem()
+    {
+        SeriesIsMissing();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series/99/book-candidates?q=a"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await _dispatcher.DidNotReceive().Query(Arg.Any<SearchBooksForSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddBook_dispatchesTheCommandAndReturnsTheRowWithItsOrder()
+    {
+        SeriesExists();
+        _dispatcher.Query(Arg.Any<GetSeriesBookRow>(), Arg.Any<CancellationToken>())
+            .Returns(new SeriesBookRow(12, "Second Foundation", "Isaac Asimov", 3, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series/4/books/12"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(12, json.GetProperty("id").GetInt32());
+        Assert.Equal(3, json.GetProperty("seriesOrder").GetInt32());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<AddBookToSeries>(c => c.SeriesId == 4 && c.BookId == 12), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddBook_ofAMissingBook_is404AndAddsNothing()
+    {
+        SeriesExists();
+        _dispatcher.Query(Arg.Any<GetSeriesBookRow>(), Arg.Any<CancellationToken>()).Returns((SeriesBookRow?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series/4/books/99"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddBookToSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddBook_toAMissingSeries_is404AndAddsNothing()
+    {
+        SeriesIsMissing();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series/99/books/12"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddBookToSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RemoveBook_dispatchesTheCommandAndReturns204()
+    {
+        SeriesExists(new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/series/4/books/9"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(Arg.Is<RemoveBookFromSeries>(c => c.BookId == 9), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RemoveBook_notInThisSeries_is204AndLeavesItsOwnSeriesAlone()
+    {
+        SeriesExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/series/4/books/9"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<RemoveBookFromSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RemoveBook_ofAMissingSeries_is404Problem()
+    {
+        SeriesIsMissing();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/series/99/books/9"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("4", 4, null, "4")]
+    [InlineData(" 4.5 ", 4, "4.5", "4.5")]
+    [InlineData("1A", 1, "1A", "1A")]
+    public async Task SetOrder_parsesTheTextAndReturnsTheOrderAndDisplay(
+        string text, int order, string? storedDisplay, string display)
+    {
+        SeriesExists(new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4/books/9/order",
+            new { order = text }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(order, json.GetProperty("order").GetInt32());
+        Assert.Equal(display, json.GetProperty("display").GetString());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<SetBookSeriesOrder>(c => c.BookId == 9 && c.Order == order && c.OrderDisplay == storedDisplay),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("0")]
+    [InlineData("-2")]
+    [InlineData("II")]
+    public async Task SetOrder_withAnUnparseableOrder_is400Problem(string text)
+    {
+        SeriesExists(new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4/books/9/order",
+            new { order = text }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<SetBookSeriesOrder>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetOrder_withoutAnOrder_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4/books/9/order", new { }));
+
+        await AssertBadRequestProblemAsync(response);
+    }
+
+    [Fact]
+    public async Task SetOrder_forABookNotInTheSeries_is404Problem()
+    {
+        SeriesExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4/books/9/order",
+            new { order = "2" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<SetBookSeriesOrder>(), Arg.Any<CancellationToken>());
+    }
 }
