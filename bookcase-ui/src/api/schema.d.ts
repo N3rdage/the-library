@@ -327,7 +327,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["GetOpenLoans"];
         put?: never;
         post: operations["LendCopies"];
         delete?: never;
@@ -360,6 +360,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetBorrowerNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/loans/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLoanHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/loans/lendable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SearchLendableBooks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1546,6 +1578,20 @@ export interface components {
             seriesSuggestion: null | components["schemas"]["SeriesMatch"];
             matchedGenreIds: (number | string)[];
         };
+        LendableBook: {
+            /** Format: int32 */
+            bookId: number | string;
+            title: string;
+            author: null | string;
+            copies: components["schemas"]["LendableCopy"][];
+        };
+        LendableCopy: {
+            /** Format: int32 */
+            copyId: number | string;
+            editionLabel: string;
+            condition: components["schemas"]["BookCondition"];
+            label?: null | string;
+        };
         LendRequest: {
             copyIds: null | (number | string)[];
             borrowerName: null | string;
@@ -1569,6 +1615,18 @@ export interface components {
             series: components["schemas"]["SeriesOption"][];
             authors: string[];
         };
+        LoanHistoryRow: {
+            /** Format: int32 */
+            loanId: number | string;
+            /** Format: int32 */
+            bookId: number | string;
+            title: string;
+            borrowerName: string;
+            /** Format: date */
+            lentOn: string;
+            /** Format: date */
+            returnedOn: string;
+        };
         MarkReadRequest: {
             /** Format: int32 */
             rating: number | string;
@@ -1584,6 +1642,24 @@ export interface components {
             datePrinted: null | string;
             publisher: null | string;
             coverUrl: null | string;
+        };
+        OpenLoanResponse: {
+            /** Format: int32 */
+            loanId: number | string;
+            /** Format: int32 */
+            copyId: number | string;
+            /** Format: int32 */
+            bookId: number | string;
+            title: string;
+            author: null | string;
+            coverUrl: null | string;
+            borrowerName: string;
+            /** Format: date */
+            lentOn: string;
+            /** Format: date */
+            dueOn: null | string;
+            copyLabel: null | string;
+            isOverdue: boolean;
         };
         OpenSeries: {
             /** Format: int32 */
@@ -2469,6 +2545,26 @@ export interface operations {
             };
         };
     };
+    GetOpenLoans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenLoanResponse"][];
+                };
+            };
+        };
+    };
     LendCopies: {
         parameters: {
             query?: never;
@@ -2574,6 +2670,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+        };
+    };
+    GetLoanHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanHistoryRow"][];
+                };
+            };
+        };
+    };
+    SearchLendableBooks: {
+        parameters: {
+            query?: {
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendableBook"][];
                 };
             };
         };
