@@ -4,10 +4,23 @@ import { useRoute, useRouter } from 'vue-router';
 import { useDisplay } from 'vuetify';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
-import { queryFromState, showingLine, stateFromQuery, subtitleLine } from './libraryList';
+import {
+  booksRequest,
+  categories,
+  genreItems,
+  optionItems,
+  queryFromState,
+  sameFilters,
+  showingLine,
+  stateFromQuery,
+  statuses,
+  subtitleLine,
+  type LibraryListState,
+} from './libraryList';
 
 type BookListItem = components['schemas']['BookListItem'];
 type BookStatus = components['schemas']['BookStatus'];
+type FilterOptions = components['schemas']['LibraryFilterOptions'];
 
 // `client` lets tests stand in for the server.
 const props = defineProps<{ client?: ApiClient }>();
@@ -21,10 +34,16 @@ const route = useRoute();
 const router = useRouter();
 const { mdAndUp } = useDisplay();
 
-// The URL holds q and page and nothing else; the search box is a draft of q.
+// The URL holds the search, the filters and the page; the search box is a draft of q.
 const current = computed(() => stateFromQuery(route.query));
 const draft = ref(current.value.q);
 const state = ref<LoadState>({ status: 'loading' });
+// The filter dropdowns' contents; empty if they could not be loaded, and the list still works.
+const options = ref<FilterOptions>({ genres: [], tags: [], series: [], authors: [] });
+const showFilters = ref(false);
+const genres = computed(() => genreItems(options.value.genres));
+const tags = computed(() => optionItems(options.value.tags));
+const series = computed(() => optionItems(options.value.series, '(no series)'));
 
 const statusColors: Record<BookStatus, string> = {
   Unread: 'default',
@@ -38,12 +57,13 @@ let loads = 0;
 
 async function load() {
   const run = ++loads;
-  const { q, page } = current.value;
+  const requested = current.value;
+  const { page } = requested;
   state.value = { status: 'loading' };
   try {
     const client = props.client ?? getApiClient();
     const { data, response } = await client.GET('/api/library/books', {
-      params: { query: { ...(q ? { q } : {}), page } },
+      params: { query: booksRequest(requested) },
     });
     if (run !== loads) return;
     if (!data) {
@@ -52,32 +72,61 @@ async function load() {
     }
     const served = Number(data.page);
     state.value = { status: 'ready', books: data.books, totalCount: Number(data.totalCount), totalPages: Number(data.totalPages), page: served };
-    if (served !== page) await router.replace({ query: queryFromState({ q, page: served }) });
+    if (served !== page) await router.replace({ query: queryFromState({ ...requested, page: served }) });
   } catch {
     if (run === loads) state.value = { status: 'failed', message: 'Could not reach the server. Check your connection and try again.' };
   }
 }
 
-// Enter commits the draft as the search, starting again at page 1.
+// A change of search or filter replaces the URL and starts again at page 1. The
+// fields also announce values they already hold (on mount, for one); those change nothing.
+function change(patch: Partial<LibraryListState>) {
+  const next = { ...current.value, ...patch };
+  if (!sameFilters(next, current.value)) void router.replace({ query: queryFromState({ ...next, page: 1 }) });
+}
+
+// Enter commits the draft as the search. On an unchanged search on page 1 the
+// URL stays as it is, so the list is reloaded directly.
 function search() {
-  void router.replace({ query: queryFromState({ q: draft.value.trim(), page: 1 }) });
+  const q = draft.value.trim();
+  if (q !== current.value.q) change({ q });
+  else if (current.value.page === 1) void load();
+  else goToPage(1);
+}
+
+function clearFilters() {
+  draft.value = '';
+  void router.replace({ query: {} });
 }
 
 function goToPage(page: number) {
-  void router.replace({ query: queryFromState({ q: current.value.q, page }) });
+  void router.replace({ query: queryFromState({ ...current.value, page }) });
 }
 
 // A page the server clamped to is already on screen by the time it reaches the URL.
-function alreadyShown(next: { q: string; page: number }, previous: { q: string }) {
-  return next.q === previous.q && state.value.status === 'ready' && state.value.page === next.page;
+function alreadyShown(next: LibraryListState) {
+  return state.value.status === 'ready' && state.value.page === next.page;
 }
 
 watch(current, (next, previous) => {
   if (next.q !== previous.q) draft.value = next.q;
-  if ((next.q !== previous.q || next.page !== previous.page) && !alreadyShown(next, previous)) void load();
+  if (JSON.stringify(next) === JSON.stringify(previous)) return;
+  if (!(sameFilters(next, previous) && alreadyShown(next))) void load();
 });
 
-onMounted(load);
+async function loadOptions() {
+  try {
+    const { data } = await (props.client ?? getApiClient()).GET('/api/library/filter-options');
+    if (data) options.value = data;
+  } catch {
+    // The dropdowns stay empty; the list does not need them.
+  }
+}
+
+onMounted(() => {
+  void load();
+  void loadOptions();
+});
 </script>
 
 <template>
@@ -86,15 +135,143 @@ onMounted(load);
       Library
     </h1>
 
-    <v-text-field
-      v-model="draft"
-      label="Search"
-      placeholder="Title or author..."
-      hide-details
-      class="library__search"
-      data-test="search"
-      @keydown.enter="search"
-    />
+    <v-row
+      density="compact"
+      class="library__filters"
+    >
+      <v-col
+        cols="12"
+        md="3"
+      >
+        <v-text-field
+          v-model="draft"
+          label="Search"
+          placeholder="Title or author..."
+          hide-details
+          data-test="search"
+          @keydown.enter="search"
+        />
+      </v-col>
+      <v-col
+        v-if="!mdAndUp"
+        cols="12"
+      >
+        <v-btn
+          variant="outlined"
+          data-test="toggle-filters"
+          @click="showFilters = !showFilters"
+        >
+          Filters
+        </v-btn>
+      </v-col>
+      <template v-if="mdAndUp || showFilters">
+        <v-col
+          cols="6"
+          md="2"
+        >
+          <v-select
+            :model-value="current.category"
+            :items="[...categories]"
+            label="Category"
+            hide-details
+            data-test="category"
+            @update:model-value="change({ category: $event })"
+          />
+        </v-col>
+        <v-col
+          cols="6"
+          md="2"
+        >
+          <v-select
+            :model-value="current.genre"
+            :items="genres"
+            label="Genre"
+            hide-details
+            data-test="genre-filter"
+            @update:model-value="change({ genre: $event })"
+          />
+        </v-col>
+        <v-col
+          cols="6"
+          md="2"
+        >
+          <v-select
+            :model-value="current.tag"
+            :items="tags"
+            label="Tag"
+            hide-details
+            data-test="tag-filter"
+            @update:model-value="change({ tag: $event })"
+          />
+        </v-col>
+        <v-col
+          cols="6"
+          md="2"
+        >
+          <v-select
+            :model-value="current.series"
+            :items="series"
+            label="Series"
+            hide-details
+            data-test="series-filter"
+            @update:model-value="change({ series: $event })"
+          />
+        </v-col>
+        <v-col
+          cols="6"
+          md="2"
+        >
+          <v-select
+            :model-value="current.status"
+            :items="[...statuses]"
+            label="Status"
+            hide-details
+            data-test="status-filter"
+            @update:model-value="change({ status: $event })"
+          />
+        </v-col>
+        <v-col
+          cols="6"
+          md="2"
+        >
+          <v-switch
+            :model-value="current.removed"
+            label="Removed"
+            hide-details
+            data-test="removed-filter"
+            @update:model-value="change({ removed: $event === true })"
+          />
+        </v-col>
+        <v-col
+          cols="12"
+          md="3"
+        >
+          <!-- The filter matches an author name exactly, so it commits only on a
+               picked suggestion or a clear; typed text that is not picked reverts. -->
+          <v-autocomplete
+            :model-value="current.author || null"
+            :items="options.authors"
+            label="Author"
+            clearable
+            hide-details
+            data-test="author-filter"
+            @update:model-value="change({ author: $event ?? '' })"
+          />
+        </v-col>
+      </template>
+      <v-col
+        cols="12"
+        md="auto"
+      >
+        <v-btn
+          variant="outlined"
+          data-test="clear-filters"
+          @click="clearFilters"
+        >
+          Clear filters
+        </v-btn>
+      </v-col>
+    </v-row>
 
     <div
       v-if="state.status === 'loading'"
@@ -399,11 +576,11 @@ onMounted(load);
 
 <style scoped>
 .library {
-  max-width: 1280px;
+  max-width: var(--bc-page-width);
   padding: var(--bc-space-20);
 }
 
-.library__search {
+.library__filters {
   margin-bottom: var(--bc-space-16);
 }
 
@@ -435,15 +612,15 @@ onMounted(load);
 }
 
 .library__cover-column {
-  width: 60px;
+  width: var(--bc-cover-column);
 }
 
 .library__cover {
   border-radius: var(--bc-radius);
   display: block;
-  height: 56px;
+  height: var(--bc-cover-height);
   object-fit: cover;
-  width: 40px;
+  width: var(--bc-cover-width);
 }
 
 .library__cover--none {

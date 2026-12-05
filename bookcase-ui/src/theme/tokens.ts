@@ -34,10 +34,22 @@ export const spacing = [4, 6, 8, 12, 14, 16, 20, 24, 32] as const;
 
 export const cornerRadius = '8px';
 
+// Sizes the list pages share: the page width, and the cover thumbnail with its table column.
+export const sizes = {
+  pageWidth: '1280px',
+  coverWidth: '40px',
+  coverHeight: '56px',
+  coverColumn: '60px',
+} as const;
+
 export function cssCustomProperties(): Record<string, string> {
   const properties: Record<string, string> = {
     '--bc-font-family': typography.fontFamily,
     '--bc-radius': cornerRadius,
+    '--bc-page-width': sizes.pageWidth,
+    '--bc-cover-width': sizes.coverWidth,
+    '--bc-cover-height': sizes.coverHeight,
+    '--bc-cover-column': sizes.coverColumn,
   };
   for (const [name, value] of Object.entries(palette)) {
     properties[`--bc-color-${kebab(name)}`] = value;
