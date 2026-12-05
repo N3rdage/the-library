@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises as flushOnce, mount, type VueWrapper } from '@vue/test-utils';
 import type { ComponentPublicInstance } from 'vue';
 import { createMemoryHistory, createRouter, type Router } from 'vue-router';
@@ -68,7 +68,8 @@ const filterOptions = {
 
 // Answers each books or groups request with the next result, and the filter options with `filterOptions`.
 function answering(...results: unknown[]) {
-  const queue = [...results];
+  // Copies, so a row the page patches does not change what a later test is served.
+  const queue = structuredClone(results);
   return vi.fn((path: string) => {
     const data = path === '/api/library/filter-options' ? filterOptions : queue.shift();
     return Promise.resolve({ data, response: new Response(null, { status: 200 }) });
@@ -102,7 +103,7 @@ async function goBack(router: Router) {
   await flushPromises();
 }
 
-async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library?group=None', width = 1200) {
+async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library?group=None', width = 1200, put = vi.fn()) {
   window.innerWidth = width;
   const router = createRouter({
     history: createMemoryHistory('/app/'),
@@ -126,7 +127,7 @@ async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library?group=No
     navigations.push(navigation);
     return navigation;
   });
-  const client = { GET: get } as unknown as ApiClient;
+  const client = { GET: get, PUT: put } as unknown as ApiClient;
   const page = mount(LibraryPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
   await flushPromises();
   return { page, router, replace, push };
@@ -498,5 +499,142 @@ describe('LibraryPage', () => {
     const { page } = await mountPage(get);
 
     expect(page.get('[data-test="failed"]').text()).toContain('Could not reach the server');
+  });
+
+  describe('inline actions', () => {
+    beforeEach(() => {
+      vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+      vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
+    });
+
+    afterEach(() => {
+      document.body.innerHTML = '';
+    });
+
+    const saved = () => vi.fn().mockResolvedValue({ response: new Response(null, { status: 204 }) });
+
+    // The menu and the dialog render in an overlay outside the page's own element.
+    function overlay(test: string) {
+      return document.body.querySelector<HTMLElement>(`[data-test="${test}"]`);
+    }
+
+    function rowRatings(page: VueWrapper) {
+      return page.findAll('[data-test="row"]').map((row) => row.getComponent(VRating).props('modelValue'));
+    }
+
+    async function pickStatus(page: VueWrapper, row: number, status: string) {
+      await page.findAll('[data-test="row"]')[row]?.get('[data-test="status"]').trigger('click');
+      await flushPromises();
+      overlay(`status-option-${status}`)?.click();
+      await flushPromises();
+    }
+
+    it('sets another status in place without reloading the list', async () => {
+      const get = answering(result([mort, omnibus], { totalCount: 2 }));
+      const put = saved();
+      const { page } = await mountPage(get, '/library?group=None&status=Read', 1200, put);
+
+      await pickStatus(page, 0, 'Reading');
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/status', { params: { path: { bookId: 9 } }, body: { status: 'Reading' } });
+      expect(page.findAll('[data-test="row"]')[0]?.get('[data-test="status"]').text()).toBe('Reading');
+      expect(bookRequests(get)).toHaveLength(1);
+    });
+
+    it('asks for a rating and notes when Read is picked, and makes one call', async () => {
+      const put = saved();
+      const { page } = await mountPage(answering(result([mort, omnibus])), '/library?group=None', 1200, put);
+
+      await pickStatus(page, 1, 'Read');
+
+      expect(put).not.toHaveBeenCalled();
+      const stars = document.body.querySelectorAll<HTMLElement>('[data-test="mark-read-rating"] .v-rating__item button');
+      stars[2]?.click();
+      await flushPromises();
+      const notes = document.body.querySelector<HTMLTextAreaElement>('[data-test="mark-read-notes"] textarea');
+      if (notes) {
+        notes.value = 'Fun';
+        notes.dispatchEvent(new Event('input'));
+      }
+      await flushPromises();
+      overlay('mark-read-save')?.click();
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledTimes(1);
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/mark-read', { params: { path: { bookId: 12 } }, body: { rating: 3, notes: 'Fun' } });
+      const row = page.findAll('[data-test="row"]')[1];
+      expect(row?.get('[data-test="status"]').text()).toBe('Read');
+      expect(rowRatings(page)).toEqual([4, 3]);
+    });
+
+    it('starts the Mark as read dialog at the book\'s own rating, and saves without a change', async () => {
+      const put = saved();
+      const reading = { ...mort, status: 'Reading' };
+      const { page } = await mountPage(answering(result([reading])), '/library?group=None', 1200, put);
+
+      await pickStatus(page, 0, 'Read');
+      overlay('mark-read-save')?.click();
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/mark-read', { params: { path: { bookId: 9 } }, body: { rating: 4, notes: null } });
+      expect(page.get('[data-test="status"]').text()).toBe('Read');
+    });
+
+    it('does nothing when a row\'s own status is picked', async () => {
+      const put = saved();
+      const { page } = await mountPage(answering(result([mort])), '/library?group=None', 1200, put);
+
+      await pickStatus(page, 0, 'Read');
+
+      expect(put).not.toHaveBeenCalled();
+      expect(overlay('mark-read-save')).toBeNull();
+    });
+
+    it('changes nothing when the Mark as read dialog is cancelled', async () => {
+      const put = saved();
+      const { page } = await mountPage(answering(result([omnibus])), '/library?group=None', 1200, put);
+
+      await pickStatus(page, 0, 'Read');
+      overlay('mark-read-cancel')?.click();
+      await flushPromises();
+
+      expect(put).not.toHaveBeenCalled();
+      expect(page.get('[data-test="status"]').text()).toBe('Unread');
+    });
+
+    it('sets the rating of a row in place', async () => {
+      const put = saved();
+      const { page } = await mountPage(answering(result([mort, omnibus])), '/library?group=None', 1200, put);
+
+      page.findAllComponents(VRating)[1]?.vm.$emit('update:modelValue', 5);
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/rating', { params: { path: { bookId: 12 } }, body: { rating: 5 } });
+      expect(rowRatings(page)).toEqual([4, 5]);
+    });
+
+    it('shows a refusal above the rows and leaves the row as it was', async () => {
+      const put = vi.fn().mockResolvedValue({
+        error: { errors: { rating: ['Rating must be between 0 and 5.'] } },
+        response: new Response(null, { status: 400 }),
+      });
+      const { page } = await mountPage(answering(result([mort])), '/library?group=None', 1200, put);
+
+      page.getComponent(VRating).vm.$emit('update:modelValue', 2);
+      await flushPromises();
+
+      expect(page.get('[data-test="action-error"]').text()).toContain('Rating must be between 0 and 5.');
+      expect(page.getComponent(VRating).props('modelValue')).toBe(4);
+    });
+
+    it('says so when the server cannot be reached', async () => {
+      const put = vi.fn().mockRejectedValue(new TypeError('offline'));
+      const { page } = await mountPage(answering(result([mort])), '/library?group=None', 1200, put);
+
+      await pickStatus(page, 0, 'Reference');
+
+      expect(page.get('[data-test="action-error"]').text()).toContain('Check your connection');
+      expect(page.get('[data-test="status"]').text()).toBe('Read');
+    });
   });
 });
