@@ -194,7 +194,8 @@ export async function acceptSeries(client: Pick<ApiClient, 'POST'>, row: BulkRow
   const suggestion = row.seriesSuggestion;
   if (!suggestion || !canAcceptSeries(suggestion)) return;
   const name = suggestion.seriesName!;
-  const order = suggestion.suggestedOrderDisplay ?? suggestion.suggestedOrder;
+  const display = suggestion.suggestedOrderDisplay?.trim();
+  const order = display ? display : suggestion.suggestedOrder;
   const accepted: AcceptedSeries = {
     id: suggestion.seriesId == null ? null : Number(suggestion.seriesId),
     name,
