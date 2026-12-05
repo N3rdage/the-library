@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { failureText } from './assistantUsage';
+import { problemText } from './photoLookup';
 
 const props = defineProps<{ client: ApiClient; provider: components['schemas']['AIProvider'] | null }>();
 const emit = defineEmits<{ used: [] }>();
@@ -10,11 +11,15 @@ const emit = defineEmits<{ used: [] }>();
 const suggesting = ref(false);
 const error = ref<string | null>(null);
 const suggestion = ref<components['schemas']['ShoppingSuggestionResult'] | null>(null);
+const addErrors = ref<Record<string, string>>({});
+
+const recKey = (rec: components['schemas']['BookRecommendation']) => `${rec.title}|${rec.author}`;
 
 async function suggest() {
   suggesting.value = true;
   suggestion.value = null;
   error.value = null;
+  addErrors.value = {};
   try {
     const { data, error: problem, response } = await props.client.POST('/api/ai/shopping-suggestions', {
       params: { query: props.provider ? { provider: props.provider } : {} },
@@ -29,18 +34,26 @@ async function suggest() {
   emit('used');
 }
 
-// A book already on the wishlist is a quiet no-op on the server, and the classic page shows nothing either way.
+// A book already on the wishlist is a quiet no-op on the server; a failure shows on that recommendation.
 async function addToList(rec: components['schemas']['BookRecommendation']) {
+  const key = recKey(rec);
+  addErrors.value = { ...addErrors.value, [key]: '' };
+  let reason: string | null = null;
   try {
-    await props.client.POST('/api/ai/shopping-suggestions/wishlist', { body: { title: rec.title, author: rec.author } });
-  } catch {
-    return;
+    const { error: problem, response } = await props.client.POST('/api/ai/shopping-suggestions/wishlist', {
+      body: { title: rec.title, author: rec.author },
+    });
+    if (problem) reason = problemText(problem) || `the server answered ${response.status}`;
+  } catch (e) {
+    reason = e instanceof Error ? e.message : 'could not reach the server';
   }
+  if (reason) addErrors.value = { ...addErrors.value, [key]: `Could not add to the wishlist: ${reason}` };
 }
 
 function dismiss() {
   suggestion.value = null;
   error.value = null;
+  addErrors.value = {};
 }
 </script>
 
@@ -99,40 +112,51 @@ function dismiss() {
         </p>
         <div
           v-for="rec in suggestion.recommendations"
-          :key="`${rec.title}|${rec.author}`"
-          class="d-flex ga-3 align-start py-2"
+          :key="recKey(rec)"
+          class="py-2"
           data-test="recommendation"
         >
-          <div class="flex-grow-1">
-            <div class="font-weight-medium">
-              {{ rec.title }}
+          <div class="d-flex ga-3 align-start">
+            <div class="flex-grow-1">
+              <div class="font-weight-medium">
+                {{ rec.title }}
+              </div>
+              <div class="text-body-2 text-medium-emphasis">
+                {{ rec.author }}
+              </div>
+              <div class="text-body-2 text-medium-emphasis mt-1">
+                {{ rec.reasoning }}
+              </div>
+              <v-chip
+                v-if="rec.seriesContext"
+                size="small"
+                variant="outlined"
+                class="mt-1"
+                data-test="series-context"
+              >
+                {{ rec.seriesContext }}
+              </v-chip>
             </div>
-            <div class="text-body-2 text-medium-emphasis">
-              {{ rec.author }}
-            </div>
-            <div class="text-body-2 text-medium-emphasis mt-1">
-              {{ rec.reasoning }}
-            </div>
-            <v-chip
-              v-if="rec.seriesContext"
-              size="small"
+            <v-btn
               variant="outlined"
-              class="mt-1"
-              data-test="series-context"
+              color="success"
+              size="small"
+              title="Add to shopping list"
+              data-test="add"
+              @click="addToList(rec)"
             >
-              {{ rec.seriesContext }}
-            </v-chip>
+              + List
+            </v-btn>
           </div>
-          <v-btn
-            variant="outlined"
-            color="success"
-            size="small"
-            title="Add to shopping list"
-            data-test="add"
-            @click="addToList(rec)"
+          <v-alert
+            v-if="addErrors[recKey(rec)]"
+            type="warning"
+            density="compact"
+            class="mt-2"
+            data-test="add-error"
           >
-            + List
-          </v-btn>
+            {{ addErrors[recKey(rec)] }}
+          </v-alert>
         </div>
         <div class="mt-2 d-flex ga-2">
           <v-btn
