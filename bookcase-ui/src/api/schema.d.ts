@@ -74,6 +74,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWishlist"];
+        put?: never;
+        post: operations["AddWishlistItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlist/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["RemoveWishlistItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlist/{itemId}/bought": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MarkWishlistItemBought"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/loans/{loanId}/calendar.ics": {
         parameters: {
             query?: never;
@@ -993,6 +1041,13 @@ export interface components {
         AddTagRequest: {
             name: null | string;
         };
+        AddWishlistItemRequest: {
+            title: null | string;
+            author: null | string;
+            priority: null | string;
+            isbns: null | string[];
+            coverUrl: null | string;
+        };
         AttachWorkRequest: {
             /** Format: int32 */
             workId: number | string;
@@ -1581,10 +1636,37 @@ export interface components {
         UploadCoverResponse: {
             coverUrl: string;
         };
+        WishlistBoughtResponse: {
+            /** Format: int32 */
+            bookId: number | string;
+        };
+        WishlistItemResult: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            author: string;
+            priority: components["schemas"]["WishlistPriority"];
+            primaryIsbn: null | string;
+            coverUrl: null | string;
+        };
         /** @enum {unknown} */
         WishlistOfferOutcome: "Added" | "AlreadyOnWishlist" | "NotAdded";
         WishlistOfferResponse: {
             outcome: components["schemas"]["WishlistOfferOutcome"];
+        };
+        /** @enum {unknown} */
+        WishlistPriority: "Low" | "Medium" | "High";
+        WishlistRow: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            author: string;
+            priority: components["schemas"]["WishlistPriority"];
+            isbn: null | string;
+            coverUrl: null | string;
+            seriesName: null | string;
+            /** Format: int32 */
+            seriesOrder: null | number | string;
         };
         WorkDetail: {
             /** Format: int32 */
@@ -1641,6 +1723,110 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistRow"][];
+                };
+            };
+        };
+    };
+    AddWishlistItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWishlistItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistItemResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    RemoveWishlistItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MarkWishlistItemBought: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistBoughtResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     LendCopies: {
         parameters: {
             query?: never;
