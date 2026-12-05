@@ -496,6 +496,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AssessBookWithAi"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/shopping-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SuggestShoppingList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/shopping-suggestions/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddRecommendationToWishlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/{bookId}": {
         parameters: {
             query?: never;
@@ -1326,6 +1390,13 @@ export interface components {
             /** Format: int32 */
             editionId: number | string;
         };
+        AddRecommendationRequest: {
+            title: null | string;
+            author: null | string;
+        };
+        AddRecommendationResponse: {
+            added: boolean;
+        };
         AddTagRequest: {
             name: null | string;
         };
@@ -1344,6 +1415,21 @@ export interface components {
         AiProvidersResponse: {
             providers: components["schemas"]["AIProvider"][];
             defaultProvider: null | components["schemas"]["AIProvider"];
+        };
+        AiUsageLine: {
+            provider: string;
+            model: string;
+            /** Format: int32 */
+            calls: number | string;
+            /** Format: int64 */
+            inputTokens: number | string;
+            /** Format: int64 */
+            outputTokens: number | string;
+            /** Format: double */
+            costUsd: null | number | string;
+        };
+        AiUsageResponse: {
+            lines: components["schemas"]["AiUsageLine"][];
         };
         AttachWorkRequest: {
             /** Format: int32 */
@@ -1414,6 +1500,18 @@ export interface components {
             canonicalId: number | string;
             /** Format: int32 */
             bookCount: number | string;
+        };
+        BookAdviceRequest: {
+            query: null | string;
+        };
+        BookAdvisorResult: {
+            verdict: string;
+            /** Format: int32 */
+            suitabilityScore: number | string;
+            analysis: string;
+            pros: string[];
+            cons: string[];
+            similarInLibrary: string[];
         };
         BookCandidateHints: {
             title: null | string;
@@ -1497,6 +1595,12 @@ export interface components {
             workKey?: null | string;
             description?: null | string;
             descriptionSource?: components["schemas"]["SynopsisSource"];
+        };
+        BookRecommendation: {
+            title: string;
+            author: string;
+            reasoning: string;
+            seriesContext: null | string;
         };
         BookRef: {
             /** Format: int32 */
@@ -2080,6 +2184,10 @@ export interface components {
         };
         SetStatusRequest: {
             status: components["schemas"]["BookStatus"];
+        };
+        ShoppingSuggestionResult: {
+            recommendations: components["schemas"]["BookRecommendation"][];
+            summary: string;
         };
         SingleWorkRequest: {
             title: null | string;
@@ -3191,6 +3299,161 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiProvidersResponse"];
+                };
+            };
+        };
+    };
+    GetAiUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsageResponse"];
+                };
+            };
+        };
+    };
+    AssessBookWithAi: {
+        parameters: {
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookAdviceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookAdvisorResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SuggestShoppingList: {
+        parameters: {
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingSuggestionResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AddRecommendationToWishlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddRecommendationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddRecommendationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };
