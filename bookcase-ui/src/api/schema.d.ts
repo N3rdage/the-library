@@ -138,6 +138,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wishlist/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWishlistSeriesGaps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wishlist/series/{seriesId}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddWishlistSeriesSlots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/loans/{loanId}/calendar.ics": {
         parameters: {
             query?: never;
@@ -1064,6 +1096,9 @@ export interface components {
             isbns: null | string[];
             coverUrl: null | string;
         };
+        AddWishlistSeriesSlotsRequest: {
+            slots: null | (number | string)[];
+        };
         AttachWorkRequest: {
             /** Format: int32 */
             workId: number | string;
@@ -1466,6 +1501,23 @@ export interface components {
             publisher: null | string;
             coverUrl: null | string;
         };
+        OpenSeries: {
+            /** Format: int32 */
+            seriesId: number | string;
+            seriesName: string;
+            author: null | string;
+            /** Format: int32 */
+            ownedCount: number | string;
+            /** Format: int32 */
+            highestOwnedOrder: number | string;
+            ownedOrders: (number | string)[];
+        };
+        OwnedSeriesBook: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            seriesOrderLabel: null | string;
+        };
         ParseContentsRequest: {
             text: null | string;
         };
@@ -1532,6 +1584,22 @@ export interface components {
         };
         ReorderWorksRequest: {
             workIds: null | (number | string)[];
+        };
+        SeriesGap: {
+            /** Format: int32 */
+            seriesId: number | string;
+            seriesName: string;
+            author: null | string;
+            /** Format: int32 */
+            ownedCount: number | string;
+            /** Format: int32 */
+            expectedCount: number | string;
+            missingPositions: (number | string)[];
+            ownedBooks: components["schemas"]["OwnedSeriesBook"][];
+        };
+        SeriesGapsResult: {
+            gaps: components["schemas"]["SeriesGap"][];
+            openSeries: components["schemas"]["OpenSeries"][];
         };
         SeriesInfo: {
             /** Format: int32 */
@@ -1693,6 +1761,10 @@ export interface components {
             seriesName: null | string;
             /** Format: int32 */
             seriesOrder: null | number | string;
+        };
+        WishlistSeriesSlotsResponse: {
+            /** Format: int32 */
+            added: number | string;
         };
         WorkDetail: {
             /** Format: int32 */
@@ -1883,6 +1955,61 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetWishlistSeriesGaps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesGapsResult"];
+                };
+            };
+        };
+    };
+    AddWishlistSeriesSlots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWishlistSeriesSlotsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishlistSeriesSlotsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };

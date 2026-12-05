@@ -236,6 +236,78 @@
         }
       }
     },
+    "/api/wishlist/gaps": {
+      "get": {
+        "tags": [
+          "WishlistEndpoints"
+        ],
+        "operationId": "GetWishlistSeriesGaps",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesGapsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wishlist/series/{seriesId}/slots": {
+      "post": {
+        "tags": [
+          "WishlistEndpoints"
+        ],
+        "operationId": "AddWishlistSeriesSlots",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddWishlistSeriesSlotsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistSeriesSlotsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/loans/{loanId}/calendar.ics": {
       "get": {
         "tags": [
@@ -3089,6 +3161,28 @@
           }
         }
       },
+      "AddWishlistSeriesSlotsRequest": {
+        "required": [
+          "slots"
+        ],
+        "type": "object",
+        "properties": {
+          "slots": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
       "AttachWorkRequest": {
         "required": [
           "workId"
@@ -5146,6 +5240,90 @@
           }
         }
       },
+      "OpenSeries": {
+        "required": [
+          "seriesId",
+          "seriesName",
+          "author",
+          "ownedCount",
+          "highestOwnedOrder",
+          "ownedOrders"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "seriesName": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "highestOwnedOrder": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "ownedOrders": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "OwnedSeriesBook": {
+        "required": [
+          "id",
+          "title",
+          "seriesOrderLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "seriesOrderLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ParseContentsRequest": {
         "required": [
           "text"
@@ -5501,6 +5679,91 @@
                 "string"
               ],
               "format": "int32"
+            }
+          }
+        }
+      },
+      "SeriesGap": {
+        "required": [
+          "seriesId",
+          "seriesName",
+          "author",
+          "ownedCount",
+          "expectedCount",
+          "missingPositions",
+          "ownedBooks"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "seriesName": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ownedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "expectedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "missingPositions": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "ownedBooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnedSeriesBook"
+            }
+          }
+        }
+      },
+      "SeriesGapsResult": {
+        "required": [
+          "gaps",
+          "openSeries"
+        ],
+        "type": "object",
+        "properties": {
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesGap"
+            }
+          },
+          "openSeries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenSeries"
             }
           }
         }
@@ -6290,6 +6553,22 @@
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "WishlistSeriesSlotsResponse": {
+        "required": [
+          "added"
+        ],
+        "type": "object",
+        "properties": {
+          "added": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
               "integer",
               "string"
             ],
