@@ -5,6 +5,7 @@ import BookshopPage from './pages/BookshopPage.vue';
 import HomePage from './pages/HomePage.vue';
 import LibraryPage from './pages/LibraryPage.vue';
 import NotFoundPage from './pages/NotFoundPage.vue';
+import SeriesEditPage from './pages/SeriesEditPage.vue';
 import SeriesListPage from './pages/SeriesListPage.vue';
 import WishlistPage from './pages/WishlistPage.vue';
 
@@ -15,6 +16,8 @@ export const routes = [
   { path: '/library', name: 'library', component: LibraryPage },
   { path: '/bookshop', name: 'bookshop', component: BookshopPage },
   { path: '/series', name: 'series', component: SeriesListPage },
+  { path: '/series/new', name: 'series-new', component: SeriesEditPage },
+  { path: '/series/:id(\\d+)', name: 'series-edit', component: SeriesEditPage, props: true },
   { path: '/wishlist', name: 'wishlist', component: WishlistPage },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },
 ];
