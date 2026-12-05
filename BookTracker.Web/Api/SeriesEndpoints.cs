@@ -156,15 +156,15 @@ public static class SeriesEndpoints
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
         var (order, display) = SeriesOrderParser.Parse(request.Order);
-        if (order is null)
-            return ApiProblemDetails.Invalid("order", "Use a whole number from 1, or a number like 4.5.");
+        if (order is null && display is null && !string.IsNullOrWhiteSpace(request.Order))
+            return ApiProblemDetails.Invalid("order", "Use a whole number from 1, or a label such as 4.5 or 1A.");
 
         var series = await dispatcher.Query(new GetSeriesDetail(seriesId), ct);
         if (series is null) return SeriesNotFound();
         if (!series.Books.Any(b => b.Id == bookId)) return BookNotFound();
 
         await dispatcher.Send(new SetBookSeriesOrder(bookId, order, display), ct);
-        return Results.Ok(new SetBookOrderResponse(order.Value, SeriesOrderParser.Format(order, display)!));
+        return Results.Ok(new SetBookOrderResponse(order, SeriesOrderParser.Format(order, display)));
     }
 
     private static IResult SeriesNotFound() => Results.Problem(
@@ -206,4 +206,4 @@ public sealed record CreateSeriesResponse(int Id);
 
 public sealed record SetBookOrderRequest([property: JsonRequired] string Order);
 
-public sealed record SetBookOrderResponse(int Order, string Display);
+public sealed record SetBookOrderResponse(int? Order, string? Display);

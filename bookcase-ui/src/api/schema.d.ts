@@ -1782,8 +1782,8 @@ export interface components {
         };
         SetBookOrderResponse: {
             /** Format: int32 */
-            order: number | string;
-            display: string;
+            order: null | number | string;
+            display: null | string;
         };
         SetNotesRequest: {
             notes: null | string;

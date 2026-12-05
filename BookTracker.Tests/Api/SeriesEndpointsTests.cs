@@ -468,11 +468,8 @@ public class SeriesEndpointsTests
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("  ")]
     [InlineData("0")]
     [InlineData("-2")]
-    [InlineData("II")]
     public async Task SetOrder_withAnUnparseableOrder_is400Problem(string text)
     {
         SeriesExists(new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null));
@@ -483,6 +480,44 @@ public class SeriesEndpointsTests
 
         await AssertBadRequestProblemAsync(response);
         await _dispatcher.DidNotReceive().Send(Arg.Any<SetBookSeriesOrder>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetOrder_withALabelOnly_keepsTheLabelWithNoSortKey()
+    {
+        SeriesExists(new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4/books/9/order",
+            new { order = "II" }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("order").ValueKind);
+        Assert.Equal("II", json.GetProperty("display").GetString());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<SetBookSeriesOrder>(c => c.BookId == 9 && c.Order == null && c.OrderDisplay == "II"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task SetOrder_withABlankOrder_clearsIt(string text)
+    {
+        SeriesExists(new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4/books/9/order",
+            new { order = text }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("order").ValueKind);
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("display").ValueKind);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<SetBookSeriesOrder>(c => c.BookId == 9 && c.Order == null && c.OrderDisplay == null),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
