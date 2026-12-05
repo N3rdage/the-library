@@ -23,7 +23,9 @@ const notice = ref('');
 const error = ref('');
 const busy = ref(false);
 // What the confirm dialog is asking about: one author, or every shown unused row.
-const confirming = ref<{ kind: 'one'; author: AuthorRow } | { kind: 'all' } | null>(null);
+// The dialog's own state is `confirmOpen`, so what it asks stays put while it fades out.
+const confirming = ref<{ kind: 'one'; author: AuthorRow } | { kind: 'all'; count: number } | null>(null);
+const confirmOpen = ref(false);
 
 const filtered = computed(() => filterAuthors(authors.value, {
   search: search.value,
@@ -63,7 +65,7 @@ async function deleteOne(id: number): Promise<{ message: string } | { failure: s
 
 async function confirmed() {
   const asked = confirming.value;
-  confirming.value = null;
+  confirmOpen.value = false;
   if (!asked || busy.value) return;
   busy.value = true;
   notice.value = '';
@@ -206,7 +208,7 @@ onMounted(load);
         :prepend-icon="mdiDeleteSweep"
         :disabled="busy"
         data-test="delete-all"
-        @click="confirming = { kind: 'all' }"
+        @click="confirming = { kind: 'all', count: shownUnused.length }; confirmOpen = true"
       >
         Delete all shown ({{ filtered.length }})
       </v-btn>
@@ -218,13 +220,13 @@ onMounted(load);
           class="author-row d-flex align-center ga-3 pa-3"
           data-test="row"
         >
-          <a
-            :href="`/authors/${author.id}`"
+          <router-link
+            :to="{ name: 'author-detail', params: { id: String(author.id) } }"
             class="author-row__name font-weight-medium text-decoration-none text-high-emphasis flex-grow-1"
             data-test="name"
           >
             {{ author.name }}
-          </a>
+          </router-link>
           <v-chip
             size="small"
             variant="text"
@@ -256,23 +258,23 @@ onMounted(load);
             :aria-label="`Delete ${author.name}`"
             :disabled="busy"
             data-test="delete"
-            @click="confirming = { kind: 'one', author }"
+            @click="confirming = { kind: 'one', author }; confirmOpen = true"
           />
         </div>
       </v-sheet>
     </template>
 
     <v-dialog
-      :model-value="confirming !== null"
+      :model-value="confirmOpen"
       max-width="420"
-      @update:model-value="confirming = null"
+      @update:model-value="confirmOpen = false"
     >
       <v-card data-test="confirm">
         <v-card-title v-if="confirming?.kind === 'one'">
           Delete this author?
         </v-card-title>
         <v-card-title v-else>
-          Delete {{ plural(shownUnused.length, 'unused author') }}?
+          Delete {{ plural(confirming?.kind === 'all' ? confirming.count : 0, 'unused author') }}?
         </v-card-title>
         <v-card-text v-if="confirming?.kind === 'one'">
           "{{ confirming.author.name }}" is not credited on any work and has no pen names. It will be deleted. This can't be undone.
@@ -284,7 +286,7 @@ onMounted(load);
           <v-spacer />
           <v-btn
             data-test="confirm-cancel"
-            @click="confirming = null"
+            @click="confirmOpen = false"
           >
             Cancel
           </v-btn>
