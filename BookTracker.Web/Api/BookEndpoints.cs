@@ -139,6 +139,14 @@ public static class BookEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        // The Bulk add page's save-time re-check: a second scan of an ISBN accepted
+        // earlier adds a copy rather than a second book.
+        app.MapPost("/books/scanned-copies", AddScannedCopyAsync)
+            .Accepts<ScannedCopyRequest>("application/json")
+            .WithName("AddScannedCopy")
+            .Produces<AddCopyResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         return app;
     }
 
@@ -576,6 +584,9 @@ public static class BookEndpoints
         if (!CoverFetchPolicy.IsAcceptableCoverUrl(request.Edition.CoverUrl))
             return ApiProblemDetails.Invalid("edition.coverUrl", CoverUrlAttribute.Message);
 
+        var tagNames = NormaliseTags(request.Tags, out var tagsProblem);
+        if (tagsProblem is not null) return tagsProblem;
+
         var datePrinted = ParseDate(request.Edition.DatePrinted, "edition.datePrinted", out var datePrintedProblem);
         if (datePrintedProblem is not null) return datePrintedProblem;
 
@@ -644,7 +655,7 @@ public static class BookEndpoints
                 edition.CoverUrl),
             request.CopyCondition,
             new SeriesChoice(series?.SeriesId, series?.Name, series?.OrderLabel),
-            []), ct);
+            tagNames), ct);
 
         // No Location header: the resource URLs are Blazor pages or have no route.
         return TypedResults.Created((string?)null, new CreateBookResponse(
@@ -745,6 +756,47 @@ public static class BookEndpoints
         return TypedResults.Created((string?)null, new AddCopyResponse(copyId));
     }
 
+    internal static async Task<IResult> AddScannedCopyAsync(
+        HttpContext context,
+        IDispatcher dispatcher,
+        CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<ScannedCopyRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        var isbn = request.Isbn?.Trim();
+        if (string.IsNullOrEmpty(isbn))
+            return ApiProblemDetails.Invalid("isbn", "An ISBN is required.");
+        var tagNames = NormaliseTags(request.Tags, out var tagsProblem);
+        if (tagsProblem is not null) return tagsProblem;
+
+        var copyId = await dispatcher.Send(new AddScannedCopy(isbn, tagNames), ct);
+        return copyId is { } id
+            ? TypedResults.Created((string?)null, new AddCopyResponse(id))
+            : Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Not found",
+                detail: "No edition has that ISBN.");
+    }
+
+    // Trimmed, non-blank, distinct ignoring case, in the order given; a name over
+    // the limit is a problem on tags[i].
+    private static IReadOnlyList<string> NormaliseTags(IReadOnlyList<string>? tags, out IResult? problem)
+    {
+        problem = null;
+        var names = new List<string>();
+        for (var index = 0; index < (tags?.Count ?? 0); index++)
+        {
+            problem = ApiProblemDetails.TooLong($"tags[{index}]", tags![index], Tag.NameMaxLength);
+            if (problem is not null) return [];
+            var name = tags[index]?.Trim();
+            if (!string.IsNullOrEmpty(name) && !names.Contains(name, StringComparer.OrdinalIgnoreCase))
+                names.Add(name);
+        }
+        return names;
+    }
+
     // The book is already saved when this runs, so a failure is logged and never
     // fails the save.
     private static async Task<string?> ResolveWishlistMessageAsync(
@@ -785,7 +837,8 @@ public sealed record CreateBookRequest(
     CollectionRequest? Collection,
     NewEditionRequest? Edition,
     [property: JsonRequired] BookCondition CopyCondition,
-    SeriesRequest? Series);
+    SeriesRequest? Series,
+    IReadOnlyList<string>? Tags = null);
 
 /// <summary>The one Work of a single-work book; a blank title falls back to the
 /// book's. A blank synopsis means none; a synopsis sent with source None is Manual.</summary>
@@ -831,6 +884,8 @@ public sealed record CreateBookResponse(int BookId, string? WishlistMessage);
 public sealed record AddCopyRequest([property: JsonRequired] BookCondition Condition, DateTime? DateAcquired, string? Notes, string? Label);
 
 public sealed record AddCopyResponse(int CopyId);
+
+public sealed record ScannedCopyRequest(string? Isbn, IReadOnlyList<string>? Tags);
 
 public sealed record BookEditFormResponse(
     int Id,
