@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
-import WishlistSearchCard from '../components/WishlistSearchCard.vue';
+import WishlistSearchCard from './WishlistSearchCard.vue';
 import { problemText } from './photoLookup';
 
 type WishlistRow = components['schemas']['WishlistRow'];

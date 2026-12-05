@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
-import { problemText } from '../pages/photoLookup';
+import { problemText } from './photoLookup';
 
 type Candidate = components['schemas']['WishlistCandidateResponse'];
 
