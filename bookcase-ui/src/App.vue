@@ -4,6 +4,7 @@ import { mdiOpenInNew } from './theme/icons';
 
 const links = [
   { label: 'Home', to: { name: 'home' } },
+  { label: 'Library', to: { name: 'library' } },
   { label: 'Add book', to: { name: 'add' } },
   { label: 'Bookshop', to: { name: 'bookshop' } },
 ];

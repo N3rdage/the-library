@@ -17,11 +17,13 @@ async function mountApp() {
 
 describe('App', () => {
   it('lists only the Vue pages in the nav', async () => {
-    const { app } = await mountApp();
+    const { app, router } = await mountApp();
 
     const links = app.findAll('[data-test="nav-link"]');
 
-    expect(links.map((link) => link.text())).toEqual(['Home', 'Add book', 'Bookshop']);
+    expect(links.map((link) => link.text())).toEqual(['Home', 'Library', 'Add book', 'Bookshop']);
+    expect(router.resolve({ name: 'library' }).path).toBe('/library');
+    expect(links[1]!.attributes('href')).toBe(router.resolve({ name: 'library' }).href);
     app.unmount();
   });
 
@@ -44,7 +46,7 @@ describe('App', () => {
     await app.get('[data-test="menu"]').trigger('click');
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
-    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(3);
+    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(4);
     expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/');
     app.unmount();
   });

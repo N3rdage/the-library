@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
 import type { VueWrapper } from '@vue/test-utils';
+import { createMemoryHistory } from 'vue-router';
+import { createBookcaseRouter } from '../router';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 type Found = { vm: { $emit: (event: string, ...args: unknown[]) => void }; props: (key: string) => unknown };
@@ -64,12 +66,13 @@ const book = {
 // test environment is torn down ("window is not defined").
 enableAutoUnmount(afterEach);
 
-// The library list is still in the classic app: the link out says it leaves.
-function expectClassicLibraryLink(page: ReturnType<typeof mountPage>) {
-  const link = page.get('[data-test="classic-library"]');
-  expect(link.attributes()).toMatchObject({ href: '/books', 'aria-label': 'Library (classic, leaves this app)' });
-  expect(link.text()).toBe('Library (classic)');
-  expect(link.find('.v-icon').exists()).toBe(true);
+// The library list is a page of this app: an in-app link to its route.
+function expectLibraryLink(page: ReturnType<typeof mountPage>) {
+  const link = page.get('[data-test="library-link"]');
+  expect(link.attributes('href')).toBe('/library');
+  expect(link.attributes('aria-label')).toBeUndefined();
+  expect(link.text()).toBe('Library');
+  expect(link.find('.v-icon').exists()).toBe(false);
 }
 
 type Mock = ReturnType<typeof vi.fn>;
@@ -77,7 +80,7 @@ type Mock = ReturnType<typeof vi.fn>;
 function mountPage(get: Mock, others: { put?: Mock; post?: Mock; del?: Mock } = {}) {
   return mount(BookDetailPage, {
     props: { id: '9', client: { GET: get, PUT: others.put, POST: others.post, DELETE: others.del } as never },
-    global: { plugins: [createBookcaseVuetify()] },
+    global: { plugins: [createBookcaseVuetify(), createBookcaseRouter(createMemoryHistory())] },
   });
 }
 
@@ -110,7 +113,7 @@ describe('BookDetailPage', () => {
       'aria-label': 'Terry Pratchett (classic, leaves this app)',
     });
     expect(page.find('[data-test="author-link"] .v-icon').exists()).toBe(true);
-    expectClassicLibraryLink(page);
+    expectLibraryLink(page);
     expect(page.get('[data-test="edition"]').text()).toContain('2nd ed.');
     expect(page.get('[data-test="edition"]').text()).toContain('9780552131063');
     expect(page.get('[data-test="copy"]').text()).toContain('Very Good');
@@ -128,7 +131,7 @@ describe('BookDetailPage', () => {
 
     expect(page.get('[data-test="not-found"]').text()).toContain('No book with ID 9 exists.');
     expect(page.find('[data-test="title"]').exists()).toBe(false);
-    expectClassicLibraryLink(page);
+    expectLibraryLink(page);
   });
 
   it('shows an error, and loads again on retry', async () => {
