@@ -498,12 +498,6 @@ async function load(refresh = false) {
   }
 }
 
-// A plain link would skip the notes save; follow it only once they are saved,
-// and stay here with the error showing if they are not.
-async function goToLibrary() {
-  if (await saveNotes()) window.location.href = '/books';
-}
-
 onMounted(() => load());
 </script>
 
@@ -529,13 +523,11 @@ onMounted(() => load());
         No book with ID {{ id }} exists.
       </v-alert>
       <v-btn
-        href="/books"
+        :to="{ name: 'library' }"
         variant="outlined"
-        :append-icon="mdiOpenInNew"
-        aria-label="Library (classic, leaves this app)"
-        data-test="classic-library"
+        data-test="library-link"
       >
-        Library (classic)
+        Library
       </v-btn>
     </template>
 
@@ -1159,14 +1151,11 @@ onMounted(() => load());
           Delete book
         </v-btn>
         <v-btn
-          href="/books"
+          :to="{ name: 'library' }"
           variant="text"
-          :append-icon="mdiOpenInNew"
-          aria-label="Library (classic, leaves this app)"
-          data-test="classic-library"
-          @click.prevent="goToLibrary"
+          data-test="library-link"
         >
-          Library (classic)
+          Library
         </v-btn>
       </div>
 

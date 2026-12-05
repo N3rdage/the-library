@@ -6,6 +6,7 @@ import { classicLinks } from './classicLinks';
 const session = useSessionStore();
 
 const appPages = [
+  { name: 'library', label: 'Library', description: 'Search, filter and group the books you own.' },
   { name: 'add', label: 'Add a book', description: 'Scan or type an ISBN, or photograph a cover, and save it to the library.' },
   { name: 'bookshop', label: 'Bookshop', description: 'Check what you own while you are in a shop.' },
 ];

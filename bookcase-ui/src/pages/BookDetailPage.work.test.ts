@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 enableAutoUnmount(afterEach);
-afterEach(() => vi.unstubAllGlobals());
 
 function answer(status: number, body: unknown) {
   const response = new Response(null, { status });
@@ -84,31 +84,44 @@ describe('BookDetailPage edit work', () => {
 });
 
 describe('BookDetailPage back to library', () => {
-  it('saves dirty notes, then follows the link', async () => {
-    const location = { href: '' };
-    vi.stubGlobal('location', location);
-    const { page, put } = mountPage();
+  // The page sits in a real route, so its leave guard runs on navigation.
+  async function mountInRoute(put: ReturnType<typeof vi.fn>) {
+    const get = vi.fn((path: string) => Promise.resolve(answer(200, path === '/api/books/{bookId}' ? book : [])));
+    const client = { GET: get, PUT: put } as never;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/books/:id', name: 'book-detail', component: BookDetailPage, props: (route) => ({ id: route.params.id, client }) },
+        { path: '/library', name: 'library', component: { template: '<div data-test="library-page" />' } },
+      ],
+    });
+    await router.push('/books/9');
+    const page = mount({ template: '<router-view />' }, { global: { plugins: [createBookcaseVuetify(), router] } });
     await flushPromises();
+    return { page, router };
+  }
+
+  it('saves dirty notes once, then goes to the library list', async () => {
+    const put = vi.fn().mockResolvedValue(answer(204, undefined));
+    const { page, router } = await mountInRoute(put);
     await page.get('[data-test="notes-input"] textarea').setValue('Unsaved');
 
-    await page.get('[data-test="classic-library"]').trigger('click');
+    await page.get('[data-test="library-link"]').trigger('click');
     await flushPromises();
 
+    expect(put).toHaveBeenCalledTimes(1);
     expect(put).toHaveBeenCalledWith('/api/books/{bookId}/notes', { params: { path: { bookId: 9 } }, body: { notes: 'Unsaved' } });
-    expect(location.href).toBe('/books');
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('library'));
   });
 
   it('stays on the page with the error when the notes cannot be saved', async () => {
-    const location = { href: '' };
-    vi.stubGlobal('location', location);
-    const { page } = mountPage({ put: vi.fn().mockResolvedValue(answer(500, {})) });
-    await flushPromises();
+    const { page, router } = await mountInRoute(vi.fn().mockResolvedValue(answer(500, {})));
     await page.get('[data-test="notes-input"] textarea').setValue('Unsaved');
 
-    await page.get('[data-test="classic-library"]').trigger('click');
+    await page.get('[data-test="library-link"]').trigger('click');
     await flushPromises();
 
-    expect(location.href).toBe('');
+    expect(router.currentRoute.value.name).toBe('book-detail');
     expect(page.get('[data-test="edit-error"]').text()).toContain('Could not save the notes');
   });
 });

@@ -552,10 +552,9 @@ describe('LibraryPage', () => {
       stars[2]?.click();
       await flushPromises();
       const notes = document.body.querySelector<HTMLTextAreaElement>('[data-test="mark-read-notes"] textarea');
-      if (notes) {
-        notes.value = 'Fun';
-        notes.dispatchEvent(new Event('input'));
-      }
+      expect(notes).not.toBeNull();
+      notes!.value = 'Fun';
+      notes!.dispatchEvent(new Event('input'));
       await flushPromises();
       overlay('mark-read-save')?.click();
       await flushPromises();

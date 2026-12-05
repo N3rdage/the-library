@@ -21,7 +21,7 @@ watch(() => props.open, (open) => {
   <v-dialog
     :model-value="open"
     max-width="28rem"
-    @update:model-value="emit('cancel')"
+    @update:model-value="(open: boolean) => { if (!open) emit('cancel'); }"
   >
     <v-card :title="`Mark as read: ${title}`">
       <v-card-text>

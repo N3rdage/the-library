@@ -41,6 +41,7 @@ async function mountRouted(others: { get?: Mock; put?: Mock; del?: Mock }) {
     routes: [
       { path: '/', name: 'home', component: { render: () => h('div', { 'data-test': 'home' }) } },
       { path: '/books/:id', name: 'book-detail', component: BookDetailPage, props: (r) => ({ id: r.params.id, client }) },
+      { path: '/library', name: 'library', component: { render: () => h('div', { 'data-test': 'library' }) } },
       { path: '/elsewhere', name: 'elsewhere', component: { render: () => h('div', { 'data-test': 'elsewhere' }) } },
     ],
   });
