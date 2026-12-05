@@ -26,7 +26,7 @@ const match = {
 
 function found(isbn: string, id = 0): BulkRow {
   const row = newRow(id, isbn);
-  applyLookup(row, { existing: null, match: match as never, seriesSuggestion: null, matchedGenreIds: [3, '4'] });
+  applyLookup(row, { existing: null, match: match as never, seriesSuggestion: null, matchedGenreIds: [3, '4'], aiGenreIds: [] });
   return row;
 }
 
@@ -45,7 +45,7 @@ describe('parseAuthors', () => {
 describe('applyLookup', () => {
   it('takes an owned edition as Found, owned, from the local library', () => {
     const row = newRow(0, '9');
-    applyLookup(row, { existing: existing as never, match: match as never, seriesSuggestion: null, matchedGenreIds: [] });
+    applyLookup(row, { existing: existing as never, match: match as never, seriesSuggestion: null, matchedGenreIds: [], aiGenreIds: [] });
 
     expect(row).toMatchObject({
       owned: true, status: 'found', title: 'Dune', source: 'Local library', datePrinted: '1990-05', format: 'Hardcover',
@@ -63,7 +63,7 @@ describe('applyLookup', () => {
 
   it('treats no match as a miss', () => {
     const row = newRow(0, '5');
-    applyLookup(row, { existing: null, match: null, seriesSuggestion: null, matchedGenreIds: [] });
+    applyLookup(row, { existing: null, match: null, seriesSuggestion: null, matchedGenreIds: [], aiGenreIds: [] });
 
     expect(row).toMatchObject({ status: 'notFound', title: 'Unknown book - 5' });
     applyMiss(row);
@@ -154,7 +154,7 @@ describe('saveRow', () => {
 describe('acceptAll', () => {
   it('takes found, pending, not-owned rows in grid order and stops at a refusal', async () => {
     const owned = newRow(1, '2');
-    applyLookup(owned, { existing: existing as never, match: null, seriesSuggestion: null, matchedGenreIds: [] });
+    applyLookup(owned, { existing: existing as never, match: null, seriesSuggestion: null, matchedGenreIds: [], aiGenreIds: [] });
     const skipped = found('3', 2);
     skipped.action = 'skipped';
     const missing = newRow(3, '4');

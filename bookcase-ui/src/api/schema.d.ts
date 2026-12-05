@@ -480,6 +480,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAiProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/{bookId}": {
         parameters: {
             query?: never;
@@ -1241,6 +1257,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lookups/photo/isbn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LookupPhotoIsbn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lookups/photo/rank": {
         parameters: {
             query?: never;
@@ -1306,6 +1338,12 @@ export interface components {
         };
         AddWishlistSeriesSlotsRequest: {
             slots: null | (number | string)[];
+        };
+        /** @enum {unknown} */
+        AIProvider: "Anthropic" | "MicrosoftFoundry" | "AzureOpenAI";
+        AiProvidersResponse: {
+            providers: components["schemas"]["AIProvider"][];
+            defaultProvider: null | components["schemas"]["AIProvider"];
         };
         AttachWorkRequest: {
             /** Format: int32 */
@@ -1731,6 +1769,7 @@ export interface components {
             match: null | components["schemas"]["BookLookupResult"];
             seriesSuggestion: null | components["schemas"]["SeriesMatch"];
             matchedGenreIds: (number | string)[];
+            aiGenreIds: (number | string)[];
         };
         LendableBook: {
             /** Format: int32 */
@@ -1846,6 +1885,12 @@ export interface components {
             name: string;
             role: components["schemas"]["AuthorRole"];
         };
+        PhotoIsbnForm: {
+            photo: components["schemas"]["IFormFile"];
+        };
+        PhotoIsbnResponse: {
+            isbn: string;
+        };
         PhotoLookupForm: {
             photos: components["schemas"]["IFormFileCollection"];
         };
@@ -1916,7 +1961,7 @@ export interface components {
         };
         ScannedCopyRequest: {
             isbn: null | string;
-            tags: null | string[];
+            tags?: null | string[];
         };
         SeriesBookRow: {
             /** Format: int32 */
@@ -3126,6 +3171,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListAiProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiProvidersResponse"];
                 };
             };
         };
@@ -4701,7 +4766,10 @@ export interface operations {
     };
     LookupIsbn: {
         parameters: {
-            query?: never;
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+                askAiForGenres?: boolean;
+            };
             header?: never;
             path: {
                 isbn: string;
@@ -4803,7 +4871,9 @@ export interface operations {
     };
     LookupPhoto: {
         parameters: {
-            query?: never;
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4821,6 +4891,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhotoLookupResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    LookupPhotoIsbn: {
+        parameters: {
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PhotoIsbnForm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoIsbnResponse"];
                 };
             };
             /** @description Bad Request */
