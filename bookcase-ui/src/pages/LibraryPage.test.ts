@@ -1,0 +1,222 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import LibraryPage from './LibraryPage.vue';
+import type { ApiClient } from '../api/client';
+import { createBookcaseVuetify } from '../theme/vuetify';
+
+enableAutoUnmount(afterEach);
+
+const mort = {
+  id: 9,
+  title: 'Mort',
+  subtitle: 'A Discworld Novel',
+  author: 'Terry Pratchett',
+  coverUrl: 'https://covers.example/mort.jpg',
+  status: 'Read',
+  rating: 4,
+  workCount: 1,
+  genres: ['Fantasy'],
+  tags: ['discworld'],
+  lentTo: 'Ada',
+  removed: null,
+};
+
+const omnibus = {
+  id: 12,
+  title: 'Three Plays',
+  subtitle: null,
+  author: 'A. Writer',
+  coverUrl: null,
+  status: 'Unread',
+  rating: 0,
+  workCount: 3,
+  genres: [],
+  tags: [],
+  lentTo: null,
+  removed: 'Donated 3 Mar 2026',
+};
+
+type Result = { books: unknown[]; totalCount: number; totalPages: number; page: number };
+
+function result(books: unknown[], overrides: Partial<Result> = {}): Result {
+  return { books, totalCount: books.length, totalPages: 1, page: 1, ...overrides };
+}
+
+function answering(...results: Result[]) {
+  const get = vi.fn();
+  for (const data of results) get.mockResolvedValueOnce({ data, response: new Response(null, { status: 200 }) });
+  return get;
+}
+
+async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library', width = 1200) {
+  window.innerWidth = width;
+  const router = createRouter({
+    history: createMemoryHistory('/app/'),
+    routes: [
+      { path: '/library', name: 'library', component: LibraryPage },
+      { path: '/books/:id', name: 'book-detail', component: { render: () => null } },
+      { path: '/add', name: 'add', component: { render: () => null } },
+    ],
+  });
+  await router.push(url);
+  const replace = vi.spyOn(router, 'replace');
+  const push = vi.spyOn(router, 'push');
+  const client = { GET: get } as unknown as ApiClient;
+  const page = mount(LibraryPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
+  await flushPromises();
+  return { page, router, replace, push };
+}
+
+describe('LibraryPage', () => {
+  it('asks for the page named in the URL and shows each row read-only', async () => {
+    const get = answering(result([mort, omnibus], { totalCount: 2 }));
+    const { page } = await mountPage(get, '/library?q=mort&page=1');
+
+    expect(get).toHaveBeenCalledWith('/api/library/books', { params: { query: { q: 'mort', page: 1 } } });
+    const rows = page.findAll('[data-test="row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.get('[data-test="title"]').text()).toBe('Mort');
+    expect(rows[0]?.get('[data-test="subtitle"]').text()).toBe('A Discworld Novel');
+    expect(rows[0]?.get('[data-test="author"]').text()).toBe('Terry Pratchett');
+    expect(rows[0]?.get('[data-test="genre"]').text()).toBe('Fantasy');
+    expect(rows[0]?.get('[data-test="tag"]').text()).toBe('discworld');
+    expect(rows[0]?.get('[data-test="status"]').text()).toBe('Read');
+    expect(rows[0]?.get('[data-test="lent"]').text()).toBe('Lent to Ada');
+    expect(rows[0]?.find('[data-test="removed"]').exists()).toBe(false);
+    expect(rows[1]?.get('[data-test="subtitle"]').text()).toBe('3 works');
+    expect(rows[1]?.get('[data-test="removed"]').text()).toBe('Donated 3 Mar 2026');
+    expect(page.get('[data-test="showing"]').text()).toBe('Showing 1–2 of 2 books');
+    expect(page.find('[data-test="pager"]').exists()).toBe(false);
+  });
+
+  it('sends no q when the search is empty', async () => {
+    const get = answering(result([mort]));
+    await mountPage(get);
+
+    expect(get).toHaveBeenCalledWith('/api/library/books', { params: { query: { page: 1 } } });
+  });
+
+  it('links only the cover to the Vue book page', async () => {
+    const { page } = await mountPage(answering(result([mort])));
+
+    const links = page.findAll('a');
+    expect(links).toHaveLength(1);
+    expect(links[0]?.attributes('data-test')).toBe('cover-link');
+    expect(links[0]?.attributes('href')).toBe('/app/books/9');
+    expect(page.get('[data-test="title"]').element.closest('a')).toBeNull();
+  });
+
+  it('lays rows out as cards on a narrow screen', async () => {
+    const { page } = await mountPage(answering(result([mort])), '/library', 400);
+
+    expect(page.find('[data-test="table"]').exists()).toBe(false);
+    expect(page.get('[data-test="cards"]').findAll('[data-test="row"]')).toHaveLength(1);
+    expect(page.get('[data-test="cover-link"]').attributes('href')).toBe('/app/books/9');
+  });
+
+  it('commits the search on Enter, not on each keystroke, and replaces the URL', async () => {
+    const get = answering(result([mort]), result([omnibus]));
+    const { page, router, replace, push } = await mountPage(get, '/library?page=1');
+
+    const box = page.get('[data-test="search"] input');
+    await box.setValue(' plays ');
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
+
+    await box.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+
+    expect(replace).toHaveBeenCalledWith({ query: { q: 'plays' } });
+    expect(push).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.query).toEqual({ q: 'plays' });
+    expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { q: 'plays', page: 1 } } });
+    expect(page.get('[data-test="title"]').text()).toBe('Three Plays');
+  });
+
+  it('starts a new search on page 1 and drops the page from the URL', async () => {
+    const get = answering(result([mort], { totalCount: 45, totalPages: 3, page: 2 }), result([omnibus]));
+    const { page, router } = await mountPage(get, '/library?page=2');
+
+    await page.get('[data-test="search"] input').setValue('plays');
+    await page.get('[data-test="search"] input').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+
+    expect(router.currentRoute.value.query).toEqual({ q: 'plays' });
+  });
+
+  it('pages with Previous and Next, replacing the URL and leaving page 1 out of it', async () => {
+    const get = answering(
+      result([mort], { totalCount: 45, totalPages: 3 }),
+      result([omnibus], { totalCount: 45, totalPages: 3, page: 2 }),
+      result([mort], { totalCount: 45, totalPages: 3 }),
+    );
+    const { page, router, replace, push } = await mountPage(get);
+
+    expect(page.get('[data-test="showing"]').text()).toBe('Showing 1–20 of 45 books');
+    expect(page.get('[data-test="previous"]').attributes('disabled')).toBeDefined();
+
+    await page.get('[data-test="next"]').trigger('click');
+    await flushPromises();
+    expect(replace).toHaveBeenLastCalledWith({ query: { page: '2' } });
+    expect(router.currentRoute.value.query).toEqual({ page: '2' });
+    expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { page: 2 } } });
+    expect(page.get('[data-test="showing"]').text()).toBe('Showing 21–40 of 45 books');
+
+    await page.get('[data-test="previous"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({});
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('keeps the search when paging', async () => {
+    const get = answering(
+      result([mort], { totalCount: 45, totalPages: 3 }),
+      result([omnibus], { totalCount: 45, totalPages: 3, page: 2 }),
+    );
+    const { page, router } = await mountPage(get, '/library?q=a');
+
+    await page.get('[data-test="next"]').trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.query).toEqual({ q: 'a', page: '2' });
+  });
+
+  it('writes the page the server clamped to back into the URL', async () => {
+    const get = answering(result([mort], { totalCount: 21, totalPages: 2, page: 2 }));
+    const { router, replace } = await mountPage(get, '/library?page=9');
+
+    expect(replace).toHaveBeenCalledWith({ query: { page: '2' } });
+    expect(router.currentRoute.value.query).toEqual({ page: '2' });
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the empty state with a link to the Add page', async () => {
+    const { page } = await mountPage(answering(result([], { totalCount: 0 })));
+
+    expect(page.get('[data-test="empty"]').text()).toContain('No books found.');
+    expect(page.get('[data-test="add-first"]').attributes('href')).toBe('/app/add');
+    expect(page.find('[data-test="pager"]').exists()).toBe(false);
+  });
+
+  it('shows a spinner while loading', async () => {
+    const get = vi.fn().mockReturnValue(new Promise(() => undefined));
+    const { page } = await mountPage(get);
+
+    expect(page.find('[data-test="loading"]').exists()).toBe(true);
+  });
+
+  it('says so when the server refuses', async () => {
+    const get = vi.fn().mockResolvedValue({ error: {}, response: new Response(null, { status: 500 }) });
+    const { page } = await mountPage(get);
+
+    expect(page.get('[data-test="failed"]').text()).toContain('500');
+  });
+
+  it('says so when the server cannot be reached', async () => {
+    const get = vi.fn().mockRejectedValue(new TypeError('offline'));
+    const { page } = await mountPage(get);
+
+    expect(page.get('[data-test="failed"]').text()).toContain('Could not reach the server');
+  });
+});
