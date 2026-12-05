@@ -36,6 +36,7 @@ async function mountPage(client: ApiClient) {
     routes: [
       { path: '/authors', name: 'authors', component: AuthorsListPage },
       { path: '/add', name: 'add', component: { render: () => null } },
+      { path: '/authors/:id', name: 'author-detail', component: { render: () => null } },
     ],
   });
   await router.push('/authors');
@@ -55,7 +56,7 @@ async function unusedOn(page: Page) {
 }
 
 describe('AuthorsListPage', () => {
-  it('lists each author with a chip, counts and a classic link', async () => {
+  it('lists each author with a chip, counts and a link to the author page', async () => {
     const page = await mountPage(serve([king, bachman, unusedA]).client);
 
     const rows = page.findAll('[data-test="row"]');
@@ -64,7 +65,7 @@ describe('AuthorsListPage', () => {
     expect(rows[0]!.get('[data-test="works"]').text()).toBe('1 work');
     expect(rows[1]!.get('[data-test="works"]').text()).toBe('2 works');
     expect(rows[0]!.get('[data-test="series"]').text()).toBe('0 series');
-    expect(rows[0]!.get('[data-test="name"]').attributes('href')).toBe('/authors/1');
+    expect(rows[0]!.get('[data-test="name"]').attributes('href')).toBe('/app/authors/1');
     expect(rows.map((r) => r.find('[data-test="delete"]').exists())).toEqual([false, false, true]);
   });
 
