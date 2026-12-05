@@ -9,7 +9,14 @@ namespace BookTracker.Web.Api;
 // rate limit, which it could otherwise use up. A write must also carry
 // X-Requested-With, which another site cannot add without a CORS preflight
 // (Bookcase grants none). Bookshelf sends neither browser header and only
-// reads, so it passes.
+// reads, so it passes. A write carrying a token header is refused too: the
+// browser apps sign in with the Easy Auth session cookie and send neither an
+// Authorization header (Easy Auth passes it through unchanged) nor
+// X-ZUMO-AUTH, the header for the Easy Auth session token that a bearer token
+// can be exchanged for at /.auth/login/aad (the token store is on). Either one
+// on a write is Bookshelf's token, or something got from it, used for more
+// than Bookshelf does. If that exchange also sets the session cookie, a write
+// with the cookie still passes as a browser's would; this check cannot tell.
 public static class ApiGroup
 {
     public static RouteGroupBuilder CreateApiGroup(this IEndpointRouteBuilder app) =>
@@ -50,8 +57,16 @@ public static class ApiGroup
         if (!isSafeMethod && !request.Headers.ContainsKey("X-Requested-With"))
             return Refuse("The X-Requested-With header is required.");
 
+        if (!isSafeMethod && CarriesTokenHeader(request))
+            return Refuse("A bearer token may only read.");
+
         return next(context);
     }
+
+    private static bool CarriesTokenHeader(HttpRequest request) =>
+        request.Headers.ContainsKey("X-ZUMO-AUTH")
+        || request.Headers.Authorization.Any(value =>
+            value is not null && value.TrimStart().StartsWith("Bearer", StringComparison.OrdinalIgnoreCase));
 
     // The rate limiter's partition only runs on rate-limited routes, so there
     // a refused request is exactly a cross-site or same-site one.
