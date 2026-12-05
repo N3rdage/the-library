@@ -277,6 +277,8 @@ onMounted(async () => {
           :key="book.id"
           :title="book.title || '(untitled)'"
           :subtitle="authorLine(book)"
+          :to="{ name: 'book-detail', params: { id: String(book.id) } }"
+          data-test="book-hit"
         />
       </v-list>
     </v-card>
@@ -375,6 +377,16 @@ onMounted(async () => {
         </ul>
         <p>ISBN {{ answer.isbn }}</p>
       </v-card-text>
+      <v-card-actions>
+        <v-btn
+          color="primary"
+          variant="outlined"
+          :to="{ name: 'book-detail', params: { id: String(answer.match.book.id) } }"
+          data-test="found-view"
+        >
+          View book
+        </v-btn>
+      </v-card-actions>
     </v-card>
 
     <v-btn
