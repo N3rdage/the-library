@@ -9,6 +9,7 @@ const appPages = [
   { name: 'library', label: 'Library', description: 'Search, filter and group the books you own.' },
   { name: 'add', label: 'Add a book', description: 'Scan or type an ISBN, or photograph a cover, and save it to the library.' },
   { name: 'bookshop', label: 'Bookshop', description: 'Check what you own while you are in a shop.' },
+  { name: 'wishlist', label: 'Wishlist', description: 'Keep a list of books to buy, and fill the gaps in a series.' },
 ];
 </script>
 
