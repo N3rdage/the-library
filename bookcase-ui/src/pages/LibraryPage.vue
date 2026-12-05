@@ -67,9 +67,14 @@ function goToPage(page: number) {
   void router.replace({ query: queryFromState({ q: current.value.q, page }) });
 }
 
+// A page the server clamped to is already on screen by the time it reaches the URL.
+function alreadyShown(next: { q: string; page: number }, previous: { q: string }) {
+  return next.q === previous.q && state.value.status === 'ready' && state.value.page === next.page;
+}
+
 watch(current, (next, previous) => {
   if (next.q !== previous.q) draft.value = next.q;
-  if (next.q !== previous.q || next.page !== previous.page) void load();
+  if ((next.q !== previous.q || next.page !== previous.page) && !alreadyShown(next, previous)) void load();
 });
 
 onMounted(load);

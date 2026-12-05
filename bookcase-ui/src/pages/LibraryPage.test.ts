@@ -183,14 +183,12 @@ describe('LibraryPage', () => {
   });
 
   it('writes the page the server clamped to back into the URL', async () => {
-    const get = answering(
-      result([mort], { totalCount: 21, totalPages: 2, page: 2 }),
-      result([mort], { totalCount: 21, totalPages: 2, page: 2 }),
-    );
+    const get = answering(result([mort], { totalCount: 21, totalPages: 2, page: 2 }));
     const { router, replace } = await mountPage(get, '/library?page=9');
 
     expect(replace).toHaveBeenCalledWith({ query: { page: '2' } });
     expect(router.currentRoute.value.query).toEqual({ page: '2' });
+    expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('shows the empty state with a link to the Add page', async () => {
