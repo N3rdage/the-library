@@ -145,4 +145,118 @@ describe('LendDialog', () => {
 
     expect(page.get('[data-test="dialog-error"]').text()).toContain("borrower's name is required");
   });
+
+  describe('searching by title', () => {
+    const books = [
+      {
+        bookId: 1, title: 'Dune', author: 'Frank Herbert',
+        copies: [
+          { copyId: 4, editionLabel: '1st ed. paperback', condition: 'VeryGood', label: 'signed' },
+          { copyId: 8, editionLabel: '2nd ed. hardback', condition: 'Fine', label: null },
+        ],
+      },
+    ];
+
+    function openSearch(post = vi.fn().mockResolvedValue(answer(204, undefined))) {
+      const get = vi.fn((path: string) => Promise.resolve(path === '/api/loans/lendable' ? answer(200, books) : answer(200, [])));
+      const page = mount(LendDialog, {
+        props: { copies: [], initialCopyId: null, searchable: true, modelValue: true, client: { GET: get, POST: post } as never },
+        global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+      });
+      return { page, post, get };
+    }
+
+    const search = (page: ReturnType<typeof mount>) => page.getComponent('[data-test="lend-search"]') as VueWrapper;
+
+    async function find(page: ReturnType<typeof mount>, text: string) {
+      vi.useFakeTimers();
+      search(page).vm.$emit('update:search', text);
+      await vi.advanceTimersByTimeAsync(250);
+      vi.useRealTimers();
+      await flushPromises();
+    }
+
+    const items = (page: ReturnType<typeof mount>) => (search(page).props() as { items: unknown[] }).items;
+
+    const lendableCalls =(get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([path]) => path === '/api/loans/lendable');
+
+    it('is absent unless the dialog is searchable', () => {
+      const { page } = open();
+
+      expect(page.find('[data-test="lend-search"]').exists()).toBe(false);
+    });
+
+    it('starts empty and asks for a book', () => {
+      const { page } = openSearch();
+
+      expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(0);
+      expect(page.text()).toContain('Add at least one book to lend.');
+    });
+
+    it('asks nothing for fewer than two characters, then once for the text typed', async () => {
+      const { page, get } = openSearch();
+
+      await find(page, 'D');
+      expect(lendableCalls(get)).toHaveLength(0);
+
+      await find(page, ' Du ');
+      expect(lendableCalls(get)).toEqual([['/api/loans/lendable', { params: { query: { query: 'Du' } } }]]);
+      expect(items(page)).toEqual([
+        { copyId: 4, label: 'Dune — 1st ed. paperback (Very Good, signed)' },
+        { copyId: 8, label: 'Dune — 2nd ed. hardback (Fine)' },
+      ]);
+    });
+
+    it('drops an answer for text that has since changed', async () => {
+      const { page, get } = openSearch();
+      let release: (value: ReturnType<typeof answer>) => void = () => undefined;
+      get.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+      vi.useFakeTimers();
+      search(page).vm.$emit('update:search', 'Du');
+      await vi.advanceTimersByTimeAsync(250);
+      search(page).vm.$emit('update:search', 'Dun');
+      vi.useRealTimers();
+      release(answer(200, books));
+      await flushPromises();
+
+      expect(lendableCalls(get)).toHaveLength(1);
+      expect(items(page)).toEqual([]);
+    });
+
+    it('adds the chosen copy under its book title and lends it', async () => {
+      const { page, post } = openSearch();
+      await typeName(page, 'Ann');
+      await find(page, 'Dune');
+      search(page).vm.$emit('update:modelValue', 8);
+      await flushPromises();
+
+      expect(page.findAll('[data-test="lend-entry"]').map((c) => c.text())).toEqual([expect.stringContaining('Dune — 2nd ed. hardback (Fine)')]);
+      expect(items(page)).toEqual([]);
+
+      await confirm(page).trigger('click');
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/loans', expect.objectContaining({ body: expect.objectContaining({ copyIds: [8] }) }));
+      expect(page.emitted('lent')).toEqual([['Lent to Ann']]);
+    });
+
+    it('leaves out copies already listed and lends several', async () => {
+      const { page, post } = openSearch();
+      await typeName(page, 'Ann');
+      await find(page, 'Dune');
+      search(page).vm.$emit('update:modelValue', 4);
+      await flushPromises();
+      await find(page, 'Dune');
+
+      expect(items(page)).toEqual([{ copyId: 8, label: 'Dune — 2nd ed. hardback (Fine)' }]);
+      search(page).vm.$emit('update:modelValue', 8);
+      await flushPromises();
+      expect(confirm(page).text()).toBe('Lend 2 copies');
+
+      await confirm(page).trigger('click');
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/loans', expect.objectContaining({ body: expect.objectContaining({ copyIds: [4, 8] }) }));
+    });
+  });
 });

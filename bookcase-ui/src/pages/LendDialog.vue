@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import type { components } from '../api/schema';
+import { splitWords } from './bookDetailFormat';
 import { problemText } from './photoLookup';
 
 // One copy a book can lend: its id and the words that tell it apart.
@@ -13,11 +15,14 @@ export interface LendableCopy {
 // the copies of one book. The server is the authority on every rule (already
 // lent, removed, due before lent); the checks here only keep Lend from a sure
 // refusal.
-const props = defineProps<{ copies: LendableCopy[]; initialCopyId: number | null; client?: ApiClient }>();
+// With `searchable`, the dialog also finds books by title and adds their free
+// copies, as the Blazor dialog does from the Loans page.
+const props = defineProps<{ copies: LendableCopy[]; initialCopyId: number | null; searchable?: boolean; client?: ApiClient }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ lent: [message: string] }>();
 
 const suggestDelayMs = 250;
+const minSearchLength = 2;
 
 const borrower = ref('');
 const lentOn = ref('');
@@ -25,17 +30,24 @@ const dueOn = ref('');
 const chosenIds = ref<number[]>([]);
 const addId = ref<number | null>(null);
 const suggestions = ref<string[]>([]);
+// Copies found by the title search, kept so they stay named once chosen.
+const found = ref<LendableCopy[]>([]);
+const searchResults = ref<LendableCopy[]>([]);
+const searchText = ref('');
+const searchPick = ref<number | null>(null);
 const saving = ref(false);
 const error = ref('');
 
 let suggestTimer: ReturnType<typeof setTimeout> | undefined;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function api(): ApiClient {
   return props.client ?? getApiClient();
 }
 
+const known = computed(() => [...props.copies, ...found.value]);
 const chosen = computed(() => chosenIds.value
-  .map((id) => props.copies.find((c) => c.copyId === id))
+  .map((id) => known.value.find((c) => c.copyId === id))
   .filter((c): c is LendableCopy => c !== undefined));
 const addable = computed(() => props.copies.filter((c) => !chosenIds.value.includes(c.copyId)));
 const canLend = computed(() => chosen.value.length > 0 && lentOn.value !== '' && borrower.value.trim() !== '' && !saving.value);
@@ -55,6 +67,8 @@ watch(open, (isOpen) => {
   chosenIds.value = props.initialCopyId === null ? [] : [props.initialCopyId];
   addId.value = null;
   suggestions.value = [];
+  found.value = [];
+  clearSearch();
   error.value = '';
 }, { immediate: true });
 
@@ -72,6 +86,52 @@ function onBorrowerText(text: string | null) {
       suggestions.value = [];
     }
   }, suggestDelayMs);
+}
+
+function clearSearch() {
+  clearTimeout(searchTimer);
+  searchResults.value = [];
+  searchText.value = '';
+  searchPick.value = null;
+}
+
+// "Title — 1st ed. paperback (Very Good, signed)", as the Blazor search shows it.
+function copyLabel(book: components['schemas']['LendableBook'], copy: components['schemas']['LendableCopy']): string {
+  const detail = copy.label ? `${splitWords(copy.condition)}, ${copy.label}` : splitWords(copy.condition);
+  return `${book.title} — ${copy.editionLabel} (${detail})`;
+}
+
+// Searched 250 ms after the last keystroke once there are two characters; an
+// answer for text that has since changed is dropped, and copies already listed
+// are left out.
+function onSearchText(text: string | null) {
+  if (searchResults.value.some((r) => r.label === text)) return;
+  const query = (text ?? '').trim();
+  searchText.value = query;
+  clearTimeout(searchTimer);
+  if (query.length < minSearchLength) {
+    searchResults.value = [];
+    return;
+  }
+  searchTimer = setTimeout(async () => {
+    try {
+      const { data } = await api().GET('/api/loans/lendable', { params: { query: { query } } });
+      if (searchText.value !== query) return;
+      searchResults.value = (data ?? [])
+        .flatMap((book) => book.copies.map((c) => ({ copyId: Number(c.copyId), label: copyLabel(book, c) })))
+        .filter((c) => !chosenIds.value.includes(c.copyId));
+    } catch {
+      if (searchText.value === query) searchResults.value = [];
+    }
+  }, suggestDelayMs);
+}
+
+function pickFound(id: number | null) {
+  const copy = searchResults.value.find((c) => c.copyId === id);
+  if (!copy) return;
+  found.value = [...found.value.filter((c) => c.copyId !== id), copy];
+  addCopy(id);
+  clearSearch();
 }
 
 function addCopy(id: number | null) {
@@ -113,7 +173,10 @@ async function lend() {
   }
 }
 
-onBeforeUnmount(() => clearTimeout(suggestTimer));
+onBeforeUnmount(() => {
+  clearTimeout(suggestTimer);
+  clearTimeout(searchTimer);
+});
 </script>
 
 <template>
@@ -164,7 +227,7 @@ onBeforeUnmount(() => clearTimeout(suggestTimer));
           v-if="chosen.length === 0"
           class="text-body-2 mb-2"
         >
-          Add at least one copy to lend.
+          {{ searchable ? 'Add at least one book to lend.' : 'Add at least one copy to lend.' }}
         </div>
         <div
           v-for="copy in chosen"
@@ -184,6 +247,22 @@ onBeforeUnmount(() => clearTimeout(suggestTimer));
             Remove
           </v-btn>
         </div>
+        <v-autocomplete
+          v-if="searchable"
+          :model-value="searchPick"
+          :items="searchResults"
+          item-title="label"
+          item-value="copyId"
+          :label="chosen.length === 0 ? 'Find a book' : 'Add another book'"
+          placeholder="Type a title..."
+          no-filter
+          hide-no-data
+          :disabled="saving"
+          class="mt-2"
+          data-test="lend-search"
+          @update:model-value="pickFound"
+          @update:search="onSearchText"
+        />
         <v-select
           v-if="addable.length"
           :model-value="addId"

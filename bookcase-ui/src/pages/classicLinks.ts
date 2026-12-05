@@ -11,7 +11,6 @@ export const classicLinks: readonly ClassicLink[] = [
   { label: 'Authors', href: '/authors' },
   { label: 'Publishers', href: '/publishers' },
   { label: 'Genres', href: '/genres' },
-  { label: 'On loan', href: '/loans' },
   { label: 'AI Assistant', href: '/assistant' },
   { label: 'Tidy-up', href: '/tidy' },
   { label: 'Duplicates', href: '/duplicates' },

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
+import LendDialog from './LendDialog.vue';
 import LoansPage from './LoansPage.vue';
 import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
@@ -50,7 +51,11 @@ async function mountPage(client: ApiClient) {
     ],
   });
   await router.push('/loans');
-  const page = mount(LoansPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
+  const inlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
+  const page = mount(LoansPage, {
+    props: { client },
+    global: { plugins: [router, createBookcaseVuetify()], stubs: { VDialog: inlineDialog } },
+  });
   await flushPromises();
   return page;
 }
@@ -234,5 +239,43 @@ describe('LoansPage', () => {
     await openHistory(page);
 
     expect(page.get('[data-test="history-empty"]').text()).toBe('No returned loans yet.');
+  });
+
+  describe('lending a book', () => {
+    const dialog = (page: Page) => page.getComponent(LendDialog);
+
+    it('opens the search dialog from the Lend a book button', async () => {
+      const page = await mountPage(serve([annFirst]).client);
+      expect(dialog(page).props('modelValue')).toBe(false);
+
+      await page.get('[data-test="lend-book"]').trigger('click');
+
+      expect(page.get('[data-test="lend-book"]').text()).toBe('Lend a book');
+      expect(dialog(page).props()).toMatchObject({ modelValue: true, copies: [], initialCopyId: null, searchable: true });
+    });
+
+    it('shows the message and reloads the open loans after a lend', async () => {
+      const server = serve([annFirst]);
+      const page = await mountPage(server.client);
+      server.loans = [annFirst, bob];
+
+      dialog(page).vm.$emit('lent', 'Lent to Bob & Co');
+      await flushPromises();
+
+      expect(page.get('[data-test="notice"]').text()).toBe('Lent to Bob & Co');
+      expect(page.findAll('[data-test="borrower"]').map((b) => b.text())).toEqual(['Ann', 'Bob & Co']);
+      expect(historyCalls(server.get)).toBe(0);
+    });
+
+    it('reloads the history too once it has been loaded', async () => {
+      const server = serve([annFirst]);
+      const page = await mountPage(server.client);
+      await openHistory(page);
+
+      dialog(page).vm.$emit('lent', 'Lent to Bob & Co');
+      await flushPromises();
+
+      expect(historyCalls(server.get)).toBe(2);
+    });
   });
 });
