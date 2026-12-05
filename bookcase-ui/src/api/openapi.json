@@ -3986,6 +3986,84 @@
         }
       }
     },
+    "/api/duplicates": {
+      "get": {
+        "tags": [
+          "DuplicateEndpoints"
+        ],
+        "operationId": "GetDuplicateReport",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/dismissals": {
+      "post": {
+        "tags": [
+          "DuplicateEndpoints"
+        ],
+        "operationId": "DismissDuplicatePair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissDuplicateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/dismissals/{id}": {
+      "delete": {
+        "tags": [
+          "DuplicateEndpoints"
+        ],
+        "operationId": "RestoreDismissedDuplicate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/online/isbn/{isbn}": {
       "get": {
         "tags": [
@@ -4944,6 +5022,36 @@
           }
         }
       },
+      "AuthorDuplicatePair": {
+        "required": [
+          "lower",
+          "higher",
+          "dismissed",
+          "matchReason"
+        ],
+        "type": "object",
+        "properties": {
+          "lower": {
+            "$ref": "#/components/schemas/DuplicateAuthorView"
+          },
+          "higher": {
+            "$ref": "#/components/schemas/DuplicateAuthorView"
+          },
+          "dismissed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DismissalInfo"
+              }
+            ]
+          },
+          "matchReason": {
+            "type": "string"
+          }
+        }
+      },
       "AuthorHeader": {
         "required": [
           "id",
@@ -5345,6 +5453,36 @@
                 "$ref": "#/components/schemas/SynopsisDetail"
               }
             ]
+          }
+        }
+      },
+      "BookDuplicatePair": {
+        "required": [
+          "lower",
+          "higher",
+          "dismissed",
+          "matchReason"
+        ],
+        "type": "object",
+        "properties": {
+          "lower": {
+            "$ref": "#/components/schemas/DuplicateBookView"
+          },
+          "higher": {
+            "$ref": "#/components/schemas/DuplicateBookView"
+          },
+          "dismissed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DismissalInfo"
+              }
+            ]
+          },
+          "matchReason": {
+            "type": "string"
           }
         }
       },
@@ -6695,6 +6833,398 @@
           "Year"
         ]
       },
+      "DismissalInfo": {
+        "required": [
+          "ignoredDuplicateId",
+          "dismissedAt",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "ignoredDuplicateId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "dismissedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DismissDuplicateRequest": {
+        "required": [
+          "type",
+          "idA",
+          "idB",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "idA": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "idB": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DuplicateAuthorView": {
+        "required": [
+          "id",
+          "name",
+          "workCount",
+          "canonicalAuthorId",
+          "canonicalName"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "workCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "canonicalAuthorId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "canonicalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DuplicateBookEdition": {
+        "required": [
+          "id",
+          "isbn",
+          "format",
+          "publisherId",
+          "publisherName",
+          "datePrinted",
+          "datePrintedPrecision",
+          "editionNumber",
+          "copyLabels"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/BookFormat"
+          },
+          "publisherId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "publisherName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "datePrinted": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "datePrintedPrecision": {
+            "$ref": "#/components/schemas/DatePrecision"
+          },
+          "editionNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "copyLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DuplicateBookView": {
+        "required": [
+          "id",
+          "title",
+          "authorName",
+          "editionCount",
+          "copyCount",
+          "dateAdded",
+          "editions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "editionCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "copyCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "dateAdded": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateBookEdition"
+            }
+          }
+        }
+      },
+      "DuplicateEditionView": {
+        "required": [
+          "id",
+          "isbn",
+          "format",
+          "publisherName",
+          "datePrinted",
+          "copyCount",
+          "bookId",
+          "bookTitle"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/BookFormat"
+          },
+          "publisherName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "datePrinted": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "copyCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "DuplicateReport": {
+        "required": [
+          "authors",
+          "works",
+          "books",
+          "editions"
+        ],
+        "type": "object",
+        "properties": {
+          "authors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthorDuplicatePair"
+            }
+          },
+          "works": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkDuplicatePair"
+            }
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookDuplicatePair"
+            }
+          },
+          "editions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditionDuplicatePair"
+            }
+          }
+        }
+      },
+      "DuplicateWorkView": {
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "authorName",
+          "bookCount",
+          "firstPublishedYear"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authorName": {
+            "type": "string"
+          },
+          "bookCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "firstPublishedYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "EditionDetail": {
         "required": [
           "id",
@@ -6761,6 +7291,36 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "EditionDuplicatePair": {
+        "required": [
+          "lower",
+          "higher",
+          "dismissed",
+          "matchReason"
+        ],
+        "type": "object",
+        "properties": {
+          "lower": {
+            "$ref": "#/components/schemas/DuplicateEditionView"
+          },
+          "higher": {
+            "$ref": "#/components/schemas/DuplicateEditionView"
+          },
+          "dismissed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DismissalInfo"
+              }
+            ]
+          },
+          "matchReason": {
+            "type": "string"
           }
         }
       },
@@ -9325,6 +9885,36 @@
           }
         }
       },
+      "WorkDuplicatePair": {
+        "required": [
+          "lower",
+          "higher",
+          "dismissed",
+          "matchReason"
+        ],
+        "type": "object",
+        "properties": {
+          "lower": {
+            "$ref": "#/components/schemas/DuplicateWorkView"
+          },
+          "higher": {
+            "$ref": "#/components/schemas/DuplicateWorkView"
+          },
+          "dismissed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DismissalInfo"
+              }
+            ]
+          },
+          "matchReason": {
+            "type": "string"
+          }
+        }
+      },
       "WorkEditFormResponse": {
         "required": [
           "id",
@@ -9592,6 +10182,9 @@
     },
     {
       "name": "LibraryEndpoints"
+    },
+    {
+      "name": "DuplicateEndpoints"
     },
     {
       "name": "OnlineEndpoints"
