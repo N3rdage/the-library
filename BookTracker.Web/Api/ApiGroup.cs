@@ -22,6 +22,7 @@ public static class ApiGroup
         var api = app.CreateApiGroup();
         api.MapCatalogEndpoints();
         api.MapWishlistEndpoints();
+        api.MapSeriesEndpoints();
         api.MapOnlineEndpoints();
         api.MapLoanCalendarEndpoints();
         api.MapLoanEndpoints();

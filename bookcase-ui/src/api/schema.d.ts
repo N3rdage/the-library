@@ -170,6 +170,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSeriesList"];
+        put?: never;
+        post: operations["CreateSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/{seriesId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSeries"];
+        put: operations["UpdateSeries"];
+        post?: never;
+        delete: operations["DeleteSeries"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/loans/{loanId}/calendar.ics": {
         parameters: {
             query?: never;
@@ -1355,6 +1387,10 @@ export interface components {
             bookId: number | string;
             wishlistMessage: null | string;
         };
+        CreateSeriesResponse: {
+            /** Format: int32 */
+            id: number | string;
+        };
         CreateWorkRequest: {
             title: null | string;
             subtitle: null | string;
@@ -1585,6 +1621,34 @@ export interface components {
         ReorderWorksRequest: {
             workIds: null | (number | string)[];
         };
+        SaveSeriesRequest: {
+            name: null | string;
+            author: null | string;
+            type: components["schemas"]["SeriesType"];
+            /** Format: int32 */
+            expectedCount: null | number | string;
+            description: null | string;
+        };
+        SeriesBookRow: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            author: string;
+            /** Format: int32 */
+            seriesOrder: null | number | string;
+            seriesOrderDisplay: null | string;
+        };
+        SeriesDetail: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            author: null | string;
+            type: components["schemas"]["SeriesType"];
+            /** Format: int32 */
+            expectedCount: null | number | string;
+            description: null | string;
+            books: components["schemas"]["SeriesBookRow"][];
+        };
         SeriesGap: {
             /** Format: int32 */
             seriesId: number | string;
@@ -1607,6 +1671,17 @@ export interface components {
             name: string;
             type: components["schemas"]["SeriesType"];
             orderLabel: null | string;
+        };
+        SeriesListItem: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            author: null | string;
+            type: components["schemas"]["SeriesType"];
+            /** Format: int32 */
+            bookCount: number | string;
+            /** Format: int32 */
+            expectedCount: null | number | string;
         };
         SeriesMatch: {
             /** Format: int32 */
@@ -2011,6 +2086,182 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
+            };
+        };
+    };
+    GetSeriesList: {
+        parameters: {
+            query?: {
+                search?: string;
+                type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesListItem"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSeriesRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateSeriesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSeriesRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
