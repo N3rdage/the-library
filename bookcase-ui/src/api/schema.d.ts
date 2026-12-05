@@ -560,6 +560,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/genre-cleanup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListBooksNeedingGenres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/genre-cleanup/{bookId}/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SuggestGenresForBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/genre-cleanup/{bookId}/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddGenresToBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/collection-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SuggestCollections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/collection-suggestions/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateSeriesFromCollectionSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/{bookId}": {
         parameters: {
             query?: never;
@@ -1390,6 +1470,12 @@ export interface components {
             /** Format: int32 */
             editionId: number | string;
         };
+        AddGenresRequest: {
+            genres: null | string[];
+        };
+        AddGenresResponse: {
+            genres: string[];
+        };
         AddRecommendationRequest: {
             title: null | string;
             author: null | string;
@@ -1558,6 +1644,14 @@ export interface components {
         };
         /** @enum {unknown} */
         BookFormat: "Hardcover" | "TradePaperback" | "MassMarketPaperback" | "LargePrint";
+        BookGenreRow: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            author: string;
+            currentGenres: string[];
+        };
         BookListItem: {
             /** Format: int32 */
             id: number | string;
@@ -1681,6 +1775,12 @@ export interface components {
             latestUpdatedAt: string;
             deletedIds?: null | (number | string)[];
         };
+        CollectionGrouping: {
+            suggestedName: string;
+            type: string;
+            reasoning: string;
+            bookTitles: string[];
+        };
         CollectionRequest: {
             rows: null | components["schemas"]["CollectionRowRequest"][];
             singleAuthor: boolean;
@@ -1697,6 +1797,10 @@ export interface components {
             authors: null | string[];
             contributors: null | components["schemas"]["ContributorInput"][];
             genreIds: null | (number | string)[];
+        };
+        CollectionSuggestionResult: {
+            groupings: components["schemas"]["CollectionGrouping"][];
+            summary: string;
         };
         ContentsLineBody: {
             title: string;
@@ -1762,6 +1866,16 @@ export interface components {
             /** Format: int32 */
             bookId: number | string;
             wishlistMessage: null | string;
+        };
+        CreateSeriesFromSuggestionRequest: {
+            name: null | string;
+            type: null | string;
+            reasoning: null | string;
+            bookTitles: null | string[];
+        };
+        CreateSeriesFromSuggestionResponse: {
+            /** Format: int32 */
+            id: number | string;
         };
         CreateSeriesResponse: {
             /** Format: int32 */
@@ -1833,6 +1947,9 @@ export interface components {
             datePrintedPrecision: components["schemas"]["DatePrecision"];
             format: components["schemas"]["BookFormat"];
         };
+        GenreCleanupResponse: {
+            books: components["schemas"]["BookGenreRow"][];
+        };
         GenreOption: {
             /** Format: int32 */
             id: number | string;
@@ -1847,6 +1964,10 @@ export interface components {
             /** Format: int32 */
             parentGenreId: null | number | string;
             parentName: null | string;
+        };
+        GenreSuggestionResult: {
+            suggestedGenres: string[];
+            reasoning: string;
         };
         GroupRow: {
             key: string;
@@ -3445,6 +3566,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AddRecommendationResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    ListBooksNeedingGenres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreCleanupResponse"];
+                };
+            };
+        };
+    };
+    SuggestGenresForBook: {
+        parameters: {
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+            };
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreSuggestionResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AddGenresToBook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddGenresRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddGenresResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SuggestCollections: {
+        parameters: {
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionSuggestionResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateSeriesFromCollectionSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSeriesFromSuggestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateSeriesFromSuggestionResponse"];
                 };
             };
             /** @description Bad Request */
