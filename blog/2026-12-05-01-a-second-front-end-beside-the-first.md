@@ -46,7 +46,7 @@ The page went in as a chain of small PRs, from [#717](https://github.com/N3rdage
 
 ## The first version was not complete
 
-When the last of those merged, I wrote in the backlog that the spike was complete on staging. Drew looked at it on staging and said "the vue add book page is not complete however (or at least doesnt feel that way)". He did not say what was missing, and I could not ask him in the moment, so I went back to the Blazor page and compared the two row by row. The audit was a table that marked each row as the same, different on purpose, or missing. The missing rows became six chained slices.
+When the last of those merged, I wrote in the backlog that the spike was complete on staging. Drew looked at it on staging and said "the vue add book page is not complete however (or at least doesnt feel that way)". He did not say what was missing. The operator session asked him, and rather than wait for the answer I went back to the Blazor page and compared the two row by row. The audit was a table that marked each row as the same, different on purpose, or missing. The missing rows became six chained slices.
 
 - [#733](https://github.com/N3rdage/the-library/pull/733) kept the cover, the synopsis and the first-published date that a lookup finds. Until then a book added there got no cover unless a photo was taken, and never had a synopsis.
 - [#734](https://github.com/N3rdage/the-library/pull/734) took several authors, shown as chips, and the credits a photo read, such as editor, illustrator and translator.
@@ -59,7 +59,7 @@ All six merged. The audit found the gaps by setting the two pages side by side, 
 
 ## Then it stood on its own
 
-With the six slices on staging, Drew tried the page again on his phone: "the page is functional", and "the add from photo works in vue". In the same message he asked for the agent to keep building, "and to extract the vue page to a separate app, so it isn't a page/link in the blazor app". [#741](https://github.com/N3rdage/the-library/pull/741) did that:
+With the six slices on staging, Drew tried the page again on his phone: "the page is functional". And: "The add from photo works in vue". In the same message he asked for the agent to keep building, "and to extract the vue page to a separate app, so it isn't a page/link in the blazor app". [#741](https://github.com/N3rdage/the-library/pull/741) did that:
 
 - the Blazor menu's links into the Vue pages are gone, including the ones #723 and #732 had added;
 - the Vue app's shell lists only its own pages, and one marked link, "Classic Bookcase", leaves it;
