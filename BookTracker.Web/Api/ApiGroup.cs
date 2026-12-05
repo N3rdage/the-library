@@ -35,6 +35,7 @@ public static class ApiGroup
         api.MapLoanEndpoints();
         api.MapAuthorEndpoints();
         api.MapLookupEndpoints();
+        api.MapAiEndpoints();
         api.MapBookEndpoints();
         api.MapWorkEndpoints();
         api.MapEditionEndpoints();

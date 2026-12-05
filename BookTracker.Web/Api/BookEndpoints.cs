@@ -885,7 +885,7 @@ public sealed record AddCopyRequest([property: JsonRequired] BookCondition Condi
 
 public sealed record AddCopyResponse(int CopyId);
 
-public sealed record ScannedCopyRequest(string? Isbn, IReadOnlyList<string>? Tags);
+public sealed record ScannedCopyRequest(string? Isbn, IReadOnlyList<string>? Tags = null);
 
 public sealed record BookEditFormResponse(
     int Id,

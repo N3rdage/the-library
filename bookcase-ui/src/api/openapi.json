@@ -1314,6 +1314,26 @@
         }
       }
     },
+    "/api/ai/providers": {
+      "get": {
+        "tags": [
+          "AiEndpoints"
+        ],
+        "operationId": "ListAiProviders",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProvidersResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/{bookId}": {
       "get": {
         "tags": [
@@ -3596,6 +3616,21 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AIProvider"
+            }
+          },
+          {
+            "name": "askAiForGenres",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -3726,6 +3761,15 @@
           "LookupEndpoints"
         ],
         "operationId": "LookupPhoto",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AIProvider"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -3743,6 +3787,75 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PhotoLookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lookups/photo/isbn": {
+      "post": {
+        "tags": [
+          "LookupEndpoints"
+        ],
+        "operationId": "LookupPhotoIsbn",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AIProvider"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoIsbnForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoIsbnResponse"
                 }
               }
             }
@@ -4061,6 +4174,38 @@
               ],
               "format": "int32"
             }
+          }
+        }
+      },
+      "AIProvider": {
+        "enum": [
+          "Anthropic",
+          "MicrosoftFoundry",
+          "AzureOpenAI"
+        ]
+      },
+      "AiProvidersResponse": {
+        "required": [
+          "providers",
+          "defaultProvider"
+        ],
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AIProvider"
+            }
+          },
+          "defaultProvider": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AIProvider"
+              }
+            ]
           }
         }
       },
@@ -6157,7 +6302,8 @@
           "existing",
           "match",
           "seriesSuggestion",
-          "matchedGenreIds"
+          "matchedGenreIds",
+          "aiGenreIds"
         ],
         "type": "object",
         "properties": {
@@ -6192,6 +6338,17 @@
             ]
           },
           "matchedGenreIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "aiGenreIds": {
             "type": "array",
             "items": {
               "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -6734,6 +6891,28 @@
           }
         }
       },
+      "PhotoIsbnForm": {
+        "required": [
+          "photo"
+        ],
+        "type": "object",
+        "properties": {
+          "photo": {
+            "$ref": "#/components/schemas/IFormFile"
+          }
+        }
+      },
+      "PhotoIsbnResponse": {
+        "required": [
+          "isbn"
+        ],
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": "string"
+          }
+        }
+      },
       "PhotoLookupForm": {
         "required": [
           "photos"
@@ -7108,8 +7287,7 @@
       },
       "ScannedCopyRequest": {
         "required": [
-          "isbn",
-          "tags"
+          "isbn"
         ],
         "type": "object",
         "properties": {
@@ -8545,6 +8723,9 @@
     },
     {
       "name": "AuthorEndpoints"
+    },
+    {
+      "name": "AiEndpoints"
     },
     {
       "name": "BookEndpoints"

@@ -15,6 +15,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace BookTracker.Tests.Api;
@@ -56,6 +58,7 @@ public class LookupEndpointsTests
         builder.Services.AddSingleton(_dispatcher);
         builder.Services.AddSingleton(_lookup);
         builder.Services.AddSingleton(_seriesMatch);
+        builder.Services.AddSingleton(Substitute.For<AIProviderFactory>(_dispatcher, Options.Create(new AIOptions()), NullLoggerFactory.Instance));
         builder.Services.AddSingleton(TimeProvider.System);
 
         var app = builder.Build();

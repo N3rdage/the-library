@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace BookTracker.Tests.Api;
@@ -27,6 +29,7 @@ public class ApiCrossSiteFilterTests
         builder.Services.AddSingleton(Substitute.For<IBookLookupService>());
         builder.Services.AddSingleton(Substitute.For<IDispatcher>());
         builder.Services.AddTransient<SeriesMatchService>();
+        builder.Services.AddSingleton(Substitute.For<AIProviderFactory>(Substitute.For<IDispatcher>(), Options.Create(new AIOptions()), NullLoggerFactory.Instance));
         builder.Services.AddSingleton(TimeProvider.System);
 
         var app = builder.Build();
