@@ -135,6 +135,22 @@ describe('SeriesEditPage', () => {
     expect(put.mock.calls[0]?.[1].body).toMatchObject({ type: 'Collection', expectedCount: null });
   });
 
+  it('lets a series switched to a collection save despite a bad count left behind', async () => {
+    const put = vi.fn().mockResolvedValue(answer(204));
+    const { page } = await mountPage('5', { get: loadedGet(), put });
+
+    await page.get('[data-test="expected-count"] input').setValue('0');
+    expect(page.get('[data-test="save"]').attributes('disabled')).toBeDefined();
+    await page.findComponent({ name: 'VSelect' }).setValue('Collection');
+
+    expect(page.find('[data-test="expected-count"]').exists()).toBe(false);
+    expect(page.get('[data-test="save"]').attributes('disabled')).toBeUndefined();
+    await page.get('[data-test="form"]').trigger('submit');
+    await flushPromises();
+
+    expect(put.mock.calls[0]?.[1].body).toMatchObject({ type: 'Collection', expectedCount: null });
+  });
+
   it('asks before deleting and keeps the series on cancel', async () => {
     const del = vi.fn();
     const { page, push } = await mountPage('5', { get: loadedGet(), del });

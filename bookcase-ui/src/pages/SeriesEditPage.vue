@@ -34,7 +34,10 @@ const isNew = computed(() => seriesId.value === undefined);
 const heading = computed(() => (state.value.status === 'not-found' ? 'Series not found' : isNew.value ? 'New series' : 'Edit series'));
 const nameProblem = computed(() => nameError(form.value.name));
 const authorProblem = computed(() => authorError(form.value.author));
-const countProblem = computed(() => expectedCountError(form.value.expectedCount));
+// A collection has no expected size, so a count left in the hidden box must not block the save.
+const countProblem = computed(() =>
+  showsExpectedCount(form.value.type) ? expectedCountError(form.value.expectedCount) : undefined,
+);
 const canSave = computed(
   () => !saving.value && !deleting.value && !nameProblem.value && !authorProblem.value && !countProblem.value,
 );
