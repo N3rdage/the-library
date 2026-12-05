@@ -6,9 +6,11 @@ using BookTracker.Data.Models;
 
 namespace BookTracker.Web.Api;
 
-// Lending for the Vue front end: what LendDialogViewModel's ConfirmAsync and
-// SuggestBorrowersAsync and BookDetailViewModel's ReturnLoanAsync do. The
-// calendar download is LoanCalendarEndpoints.
+// Lending for the Vue front end: lend copies, return a loan and suggest
+// borrower names (what LendDialogViewModel's ConfirmAsync and
+// SuggestBorrowersAsync and BookDetailViewModel's ReturnLoanAsync do), and read
+// the open loans, the returned-loan history and the books that can be lent.
+// The calendar download is LoanCalendarEndpoints.
 public static class LoanEndpoints
 {
     public static IEndpointRouteBuilder MapLoanEndpoints(this IEndpointRouteBuilder app)
@@ -28,8 +30,37 @@ public static class LoanEndpoints
         app.MapGet("/loans/borrowers", GetBorrowersAsync)
             .WithName("GetBorrowerNames")
             .Produces<string[]>();
+        app.MapGet("/loans", GetOpenLoansAsync)
+            .WithName("GetOpenLoans")
+            .Produces<IReadOnlyList<OpenLoanResponse>>();
+        app.MapGet("/loans/history", GetHistoryAsync)
+            .WithName("GetLoanHistory")
+            .Produces<IReadOnlyList<LoanHistoryRow>>();
+        app.MapGet("/loans/lendable", SearchLendableAsync)
+            .WithName("SearchLendableBooks")
+            .Produces<IReadOnlyList<LendableBook>>();
         return app;
     }
+
+    // The open loans in the query's order, each flagged overdue against
+    // today's date in Melbourne.
+    internal static async Task<IResult> GetOpenLoansAsync(IDispatcher dispatcher, TimeProvider clock, CancellationToken ct)
+    {
+        var today = LoanDates.Today(clock);
+        var rows = await dispatcher.Query(new GetOpenLoans(), ct);
+        return Results.Ok(rows
+            .Select(r => new OpenLoanResponse(
+                r.LoanId, r.CopyId, r.BookId, r.Title, r.Author, r.CoverUrl, r.BorrowerName,
+                r.LentOn, r.DueOn, r.CopyLabel, LoanDates.IsOverdue(r.DueOn, today)))
+            .ToList());
+    }
+
+    internal static async Task<IResult> GetHistoryAsync(IDispatcher dispatcher, CancellationToken ct) =>
+        Results.Ok(await dispatcher.Query(new GetLoanHistory(), ct));
+
+    // A blank query yields an empty list.
+    internal static async Task<IResult> SearchLendableAsync(string? query, IDispatcher dispatcher, CancellationToken ct) =>
+        Results.Ok(await dispatcher.Query(new SearchLendableBooks(query ?? ""), ct));
 
     // An over-long name is a 400. A missing copy is the filter's 404; a copy
     // already lent or removed, or a due date before the lent-on date, is its 409.
@@ -63,5 +94,9 @@ public static class LoanEndpoints
     internal static async Task<IResult> GetBorrowersAsync(string? prefix, IDispatcher dispatcher, CancellationToken ct) =>
         Results.Ok(await dispatcher.Query(new GetBorrowerNames(prefix), ct));
 }
+
+public sealed record OpenLoanResponse(
+    int LoanId, int CopyId, int BookId, string Title, string? Author, string? CoverUrl,
+    string BorrowerName, DateOnly LentOn, DateOnly? DueOn, string? CopyLabel, bool IsOverdue);
 
 public sealed record LendRequest(int[]? CopyIds, string? BorrowerName, [property: JsonRequired] DateOnly LentOn, DateOnly? DueOn);

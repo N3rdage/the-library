@@ -848,6 +848,27 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "LoanEndpoints"
+        ],
+        "operationId": "GetOpenLoans",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenLoanResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/loans/{loanId}/return": {
@@ -919,6 +940,61 @@
                   "type": "array",
                   "items": {
                     "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loans/history": {
+      "get": {
+        "tags": [
+          "LoanEndpoints"
+        ],
+        "operationId": "GetLoanHistory",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LoanHistoryRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loans/lendable": {
+      "get": {
+        "tags": [
+          "LoanEndpoints"
+        ],
+        "operationId": "SearchLendableBooks",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LendableBook"
                   }
                 }
               }
@@ -5500,6 +5576,70 @@
           }
         }
       },
+      "LendableBook": {
+        "required": [
+          "bookId",
+          "title",
+          "author",
+          "copies"
+        ],
+        "type": "object",
+        "properties": {
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LendableCopy"
+            }
+          }
+        }
+      },
+      "LendableCopy": {
+        "required": [
+          "copyId",
+          "editionLabel",
+          "condition"
+        ],
+        "type": "object",
+        "properties": {
+          "copyId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "editionLabel": {
+            "type": "string"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/BookCondition"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "LendRequest": {
         "required": [
           "copyIds",
@@ -5618,6 +5758,49 @@
           }
         }
       },
+      "LoanHistoryRow": {
+        "required": [
+          "loanId",
+          "bookId",
+          "title",
+          "borrowerName",
+          "lentOn",
+          "returnedOn"
+        ],
+        "type": "object",
+        "properties": {
+          "loanId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "borrowerName": {
+            "type": "string"
+          },
+          "lentOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "returnedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "MarkReadRequest": {
         "required": [
           "rating",
@@ -5697,6 +5880,86 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "OpenLoanResponse": {
+        "required": [
+          "loanId",
+          "copyId",
+          "bookId",
+          "title",
+          "author",
+          "coverUrl",
+          "borrowerName",
+          "lentOn",
+          "dueOn",
+          "copyLabel",
+          "isOverdue"
+        ],
+        "type": "object",
+        "properties": {
+          "loanId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "copyId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "borrowerName": {
+            "type": "string"
+          },
+          "lentOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "copyLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isOverdue": {
+            "type": "boolean"
           }
         }
       },

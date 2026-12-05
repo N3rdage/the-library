@@ -16,7 +16,7 @@ using NSubstitute;
 
 namespace BookTracker.Tests.Api;
 
-// The lend, return and borrower-suggestion endpoints behind a TestServer, with
+// The lend, return, borrower-suggestion and loan-read endpoints behind a TestServer, with
 // the commands captured off a substituted dispatcher.
 [Trait("Category", TestCategories.Unit)]
 public class LoanEndpointsTests
@@ -233,6 +233,97 @@ public class LoanEndpointsTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["Ann", "Andy"], (await ReadAsync(response)).EnumerateArray().Select(e => e.GetString()!).ToArray());
+    }
+
+    private static OpenLoanRow Row(int id, DateOnly? dueOn) =>
+        new(id, id + 10, id + 20, $"Book {id}", "Author", null, "Ann", new DateOnly(2026, 3, 1), dueOn, id == 1 ? "signed" : null);
+
+    private static async Task<JsonElement[]> OpenLoansAsync(WebApplication app)
+    {
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/loans"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await ReadAsync(response)).EnumerateArray().ToArray();
+    }
+
+    [Fact]
+    public async Task OpenLoans_flagOverdueFromTheDayAfterDue_andKeepTheOrder()
+    {
+        // 2026-03-10 14:30 UTC is 2026-03-11 in Melbourne.
+        _dispatcher.Query(Arg.Any<GetOpenLoans>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<OpenLoanRow>)[
+                Row(3, new DateOnly(2026, 3, 11)),
+                Row(1, new DateOnly(2026, 3, 10)),
+                Row(2, null),
+                Row(4, new DateOnly(2026, 3, 12))]);
+        await using var app = await StartAsync();
+
+        var items = await OpenLoansAsync(app);
+
+        Assert.Equal([3, 1, 2, 4], items.Select(i => i.GetProperty("loanId").GetInt32()).ToArray());
+        Assert.Equal([false, true, false, false], items.Select(i => i.GetProperty("isOverdue").GetBoolean()).ToArray());
+        Assert.Equal("signed", items[1].GetProperty("copyLabel").GetString());
+        Assert.Equal("2026-03-10", items[1].GetProperty("dueOn").GetString());
+    }
+
+    [Fact]
+    public async Task OpenLoans_noneOpen_isAnEmptyList()
+    {
+        _dispatcher.Query(Arg.Any<GetOpenLoans>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<OpenLoanRow>)[]);
+        await using var app = await StartAsync();
+
+        Assert.Empty(await OpenLoansAsync(app));
+    }
+
+    [Fact]
+    public async Task History_returnsWhatTheQueryGives()
+    {
+        _dispatcher.Query(Arg.Any<GetLoanHistory>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<LoanHistoryRow>)[
+                new LoanHistoryRow(9, 2, "Dune", "Bea", new DateOnly(2026, 1, 2), new DateOnly(2026, 2, 3)),
+                new LoanHistoryRow(8, 3, "Emma", "Cy", new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 9))]);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/loans/history"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var items = (await ReadAsync(response)).EnumerateArray().ToArray();
+        Assert.Equal([9, 8], items.Select(i => i.GetProperty("loanId").GetInt32()).ToArray());
+        Assert.Equal("2026-02-03", items[0].GetProperty("returnedOn").GetString());
+        await _dispatcher.Received(1).Query(Arg.Is<GetLoanHistory>(q => q.BookId == null), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Lendable_passesTheQueryThroughAndReturnsTheBooks()
+    {
+        _dispatcher.Query(Arg.Is<SearchLendableBooks>(q => q.Query == "dun"), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<LendableBook>)[
+                new LendableBook(2, "Dune", "Frank Herbert",
+                    [new LendableCopy(5, "Paperback", BookCondition.Good, "signed")])]);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/loans/lendable?query=dun"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var book = (await ReadAsync(response)).EnumerateArray().Single();
+        Assert.Equal("Dune", book.GetProperty("title").GetString());
+        var copy = book.GetProperty("copies").EnumerateArray().Single();
+        Assert.Equal(5, copy.GetProperty("copyId").GetInt32());
+        Assert.Equal("Good", copy.GetProperty("condition").GetString());
+    }
+
+    [Fact]
+    public async Task Lendable_withoutAQuery_asksWithAnEmptyOne()
+    {
+        _dispatcher.Query(Arg.Any<SearchLendableBooks>(), Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<LendableBook>)[]);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/loans/lendable"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty((await ReadAsync(response)).EnumerateArray());
+        await _dispatcher.Received(1).Query(Arg.Is<SearchLendableBooks>(q => q.Query == ""), Arg.Any<CancellationToken>());
     }
 
     [Fact]
