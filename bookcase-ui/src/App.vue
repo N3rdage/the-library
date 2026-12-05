@@ -7,6 +7,7 @@ const links = [
   { label: 'Library', to: { name: 'library' } },
   { label: 'Add book', to: { name: 'add' } },
   { label: 'Bookshop', to: { name: 'bookshop' } },
+  { label: 'Wishlist', to: { name: 'wishlist' } },
 ];
 
 // The one way out: a full-page link to the classic (Blazor) app.

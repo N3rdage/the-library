@@ -21,9 +21,11 @@ describe('App', () => {
 
     const links = app.findAll('[data-test="nav-link"]');
 
-    expect(links.map((link) => link.text())).toEqual(['Home', 'Library', 'Add book', 'Bookshop']);
+    expect(links.map((link) => link.text())).toEqual(['Home', 'Library', 'Add book', 'Bookshop', 'Wishlist']);
     expect(router.resolve({ name: 'library' }).path).toBe('/library');
     expect(links[1]!.attributes('href')).toBe(router.resolve({ name: 'library' }).href);
+    expect(router.resolve({ name: 'wishlist' }).path).toBe('/wishlist');
+    expect(links[4]!.attributes('href')).toBe(router.resolve({ name: 'wishlist' }).href);
     app.unmount();
   });
 
@@ -46,7 +48,7 @@ describe('App', () => {
     await app.get('[data-test="menu"]').trigger('click');
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
-    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(4);
+    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(5);
     expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/');
     app.unmount();
   });
