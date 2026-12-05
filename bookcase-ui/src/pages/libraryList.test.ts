@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bookCountLabel,
   booksRequest,
+  drillQuery,
   genreItems,
+  groupsRequest,
+  isGrouped,
   optionItems,
   queryFromState,
   sameFilters,
+  sameState,
   showingLine,
   stateFromQuery,
   subtitleLine,
@@ -13,7 +18,7 @@ import {
 } from './libraryList';
 
 const bare: LibraryListState = {
-  q: '', page: 1, category: '', genre: 0, tag: 0, series: 0, status: '', author: '', removed: false,
+  q: '', group: 'Author', page: 1, category: '', genre: 0, tag: 0, series: 0, status: '', author: '', removed: false,
 };
 
 describe('stateFromQuery', () => {
@@ -104,6 +109,68 @@ describe('sameFilters', () => {
   it('ignores the page only', () => {
     expect(sameFilters({ ...bare, page: 2 }, bare)).toBe(true);
     expect(sameFilters({ ...bare, tag: 1 }, bare)).toBe(false);
+    expect(sameFilters({ ...bare, group: 'None' }, bare)).toBe(false);
+  });
+
+  it('sameState compares every field, the page included', () => {
+    expect(sameState({ ...bare }, bare)).toBe(true);
+    expect(sameState({ ...bare, page: 2 }, bare)).toBe(false);
+    expect(sameState({ ...bare, removed: true }, bare)).toBe(false);
+  });
+});
+
+describe('group', () => {
+  it.each([['Genre', 'Genre'], ['genre', 'Genre'], ['NONE', 'None'], ['author', 'Author'], ['Series', 'Author'], ['', 'Author']])(
+    'reads "%s" as %s',
+    (group, expected) => {
+      expect(stateFromQuery({ group }).group).toBe(expected);
+    },
+  );
+
+  it('leaves the default Author out of the URL and writes the others', () => {
+    expect(queryFromState(bare)).toEqual({});
+    expect(queryFromState({ ...bare, group: 'Genre' })).toEqual({ group: 'Genre' });
+    expect(queryFromState({ ...bare, group: 'None' })).toEqual({ group: 'None' });
+  });
+
+  it('is sent with the filters, and not the page, to the groups endpoint', () => {
+    expect(groupsRequest({ ...bare, q: 'x', group: 'Genre', page: 3 })).toEqual({ q: 'x', group: 'Genre' });
+  });
+
+  it('shows groups unless the grouping is None or a specific series is chosen', () => {
+    expect(isGrouped(bare)).toBe(true);
+    expect(isGrouped({ ...bare, group: 'Genre', series: -1 })).toBe(true);
+    expect(isGrouped({ ...bare, group: 'None' })).toBe(false);
+    expect(isGrouped({ ...bare, series: 7 })).toBe(false);
+  });
+
+  it('counts books as the Blazor group rows do', () => {
+    expect(bookCountLabel(1)).toBe('1 book');
+    expect(bookCountLabel(0)).toBe('0 books');
+    expect(bookCountLabel('12')).toBe('12 books');
+  });
+});
+
+describe('drillQuery', () => {
+  const filtered: LibraryListState = { ...bare, q: 'x', status: 'Read', tag: 4, page: 3 };
+
+  it('pins the author of an author row, and carries the filters and the flat list', () => {
+    expect(drillQuery(filtered, { key: 'Banks', label: 'Iain M. Banks' })).toEqual({
+      q: 'x', status: 'Read', tag: '4', group: 'None', author: 'Iain M. Banks',
+    });
+  });
+
+  it('pins the genre id of a genre row, and -1 for the no-genre row', () => {
+    const byGenre: LibraryListState = { ...filtered, group: 'Genre' };
+
+    expect(drillQuery(byGenre, { key: '5', label: 'Crime' })).toEqual({
+      q: 'x', status: 'Read', tag: '4', group: 'None', genre: '5',
+    });
+    expect(drillQuery(byGenre, { key: '_none', label: '(no genre)' })).toMatchObject({ genre: '-1' });
+  });
+
+  it('refuses a flat list, which has no rows', () => {
+    expect(() => drillQuery({ ...bare, group: 'None' }, { key: '1', label: 'x' })).toThrow();
   });
 });
 

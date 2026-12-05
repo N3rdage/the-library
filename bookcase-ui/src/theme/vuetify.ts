@@ -35,6 +35,7 @@ import {
   VSwitch,
   VTextarea,
   VTextField,
+  VVirtualScroll,
 } from 'vuetify/components';
 import { palette } from './tokens';
 
@@ -103,6 +104,7 @@ export function createBookcaseVuetify() {
       VSwitch,
       VTextarea,
       VTextField,
+      VVirtualScroll,
     },
     icons: { defaultSet: 'mdi', aliases, sets: { mdi } },
     defaults: {

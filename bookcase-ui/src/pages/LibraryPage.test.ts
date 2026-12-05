@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises as flushOnce, mount, type VueWrapper } from '@vue/test-utils';
 import type { ComponentPublicInstance } from 'vue';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { createMemoryHistory, createRouter, type Router } from 'vue-router';
 import LibraryPage from './LibraryPage.vue';
 import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
 import { VRating } from 'vuetify/components';
 
 enableAutoUnmount(afterEach);
+afterEach(() => vi.unstubAllGlobals());
 
 // The page's URL changes go through router.replace; mountPage records each one
 // here so a flush can wait for them to finish rather than for a set time.
@@ -65,8 +66,8 @@ const filterOptions = {
   authors: ['Terry Pratchett', 'A. Writer'],
 };
 
-// Answers each books request with the next result, and the filter options with `filterOptions`.
-function answering(...results: Result[]) {
+// Answers each books or groups request with the next result, and the filter options with `filterOptions`.
+function answering(...results: unknown[]) {
   const queue = [...results];
   return vi.fn((path: string) => {
     const data = path === '/api/library/filter-options' ? filterOptions : queue.shift();
@@ -88,7 +89,20 @@ function bookRequests(get: ReturnType<typeof vi.fn>) {
   return get.mock.calls.filter(([path]) => path === '/api/library/books');
 }
 
-async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library', width = 1200) {
+// Browser Back, finished once the router has settled on the earlier URL.
+async function goBack(router: Router) {
+  const arrived = new Promise<void>((resolve) => {
+    const stop = router.afterEach(() => {
+      stop();
+      resolve();
+    });
+  });
+  router.back();
+  await arrived;
+  await flushPromises();
+}
+
+async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library?group=None', width = 1200) {
   window.innerWidth = width;
   const router = createRouter({
     history: createMemoryHistory('/app/'),
@@ -106,7 +120,12 @@ async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library', width 
     navigations.push(navigation);
     return navigation;
   });
-  const push = vi.spyOn(router, 'push');
+  const follow = router.push.bind(router);
+  const push = vi.spyOn(router, 'push').mockImplementation((to) => {
+    const navigation = follow(to);
+    navigations.push(navigation);
+    return navigation;
+  });
   const client = { GET: get } as unknown as ApiClient;
   const page = mount(LibraryPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
   await flushPromises();
@@ -116,7 +135,7 @@ async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library', width 
 describe('LibraryPage', () => {
   it('asks for the page named in the URL and shows each row read-only', async () => {
     const get = answering(result([mort, omnibus], { totalCount: 2 }));
-    const { page } = await mountPage(get, '/library?q=mort&page=1');
+    const { page } = await mountPage(get, '/library?group=None&q=mort&page=1');
 
     expect(get).toHaveBeenCalledWith('/api/library/books', { params: { query: { q: 'mort', page: 1 } } });
     const rows = page.findAll('[data-test="row"]');
@@ -153,7 +172,7 @@ describe('LibraryPage', () => {
   });
 
   it('lays rows out as cards on a narrow screen', async () => {
-    const { page } = await mountPage(answering(result([mort])), '/library', 400);
+    const { page } = await mountPage(answering(result([mort])), '/library?group=None', 400);
 
     expect(page.find('[data-test="table"]').exists()).toBe(false);
     expect(page.get('[data-test="cards"]').findAll('[data-test="row"]')).toHaveLength(1);
@@ -162,7 +181,7 @@ describe('LibraryPage', () => {
 
   it('commits the search on Enter, not on each keystroke, and replaces the URL', async () => {
     const get = answering(result([mort]), result([omnibus]));
-    const { page, router, replace, push } = await mountPage(get, '/library?page=1');
+    const { page, router, replace, push } = await mountPage(get, '/library?group=None&page=1');
 
     const box = page.get('[data-test="search"] input');
     await box.setValue(' plays ');
@@ -172,22 +191,22 @@ describe('LibraryPage', () => {
     await box.trigger('keydown', { key: 'Enter' });
     await flushPromises();
 
-    expect(replace).toHaveBeenCalledWith({ query: { q: 'plays' } });
+    expect(replace).toHaveBeenCalledWith({ query: { group: 'None', q: 'plays' } });
     expect(push).not.toHaveBeenCalled();
-    expect(router.currentRoute.value.query).toEqual({ q: 'plays' });
+    expect(router.currentRoute.value.query).toEqual({ group: 'None', q: 'plays' });
     expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { q: 'plays', page: 1 } } });
     expect(page.get('[data-test="title"]').text()).toBe('Three Plays');
   });
 
   it('starts a new search on page 1 and drops the page from the URL', async () => {
     const get = answering(result([mort], { totalCount: 45, totalPages: 3, page: 2 }), result([omnibus]));
-    const { page, router } = await mountPage(get, '/library?page=2');
+    const { page, router } = await mountPage(get, '/library?group=None&page=2');
 
     await page.get('[data-test="search"] input').setValue('plays');
     await page.get('[data-test="search"] input').trigger('keydown', { key: 'Enter' });
     await flushPromises();
 
-    expect(router.currentRoute.value.query).toEqual({ q: 'plays' });
+    expect(router.currentRoute.value.query).toEqual({ group: 'None', q: 'plays' });
   });
 
   it('pages with Previous and Next, replacing the URL and leaving page 1 out of it', async () => {
@@ -203,14 +222,14 @@ describe('LibraryPage', () => {
 
     await page.get('[data-test="next"]').trigger('click');
     await flushPromises();
-    expect(replace).toHaveBeenLastCalledWith({ query: { page: '2' } });
-    expect(router.currentRoute.value.query).toEqual({ page: '2' });
+    expect(replace).toHaveBeenLastCalledWith({ query: { group: 'None', page: '2' } });
+    expect(router.currentRoute.value.query).toEqual({ group: 'None', page: '2' });
     expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { page: 2 } } });
     expect(page.get('[data-test="showing"]').text()).toBe('Showing 21–40 of 45 books');
 
     await page.get('[data-test="previous"]').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.query).toEqual({});
+    expect(router.currentRoute.value.query).toEqual({ group: 'None' });
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -219,20 +238,20 @@ describe('LibraryPage', () => {
       result([mort], { totalCount: 45, totalPages: 3 }),
       result([omnibus], { totalCount: 45, totalPages: 3, page: 2 }),
     );
-    const { page, router } = await mountPage(get, '/library?q=a');
+    const { page, router } = await mountPage(get, '/library?group=None&q=a');
 
     await page.get('[data-test="next"]').trigger('click');
     await flushPromises();
 
-    expect(router.currentRoute.value.query).toEqual({ q: 'a', page: '2' });
+    expect(router.currentRoute.value.query).toEqual({ group: 'None', q: 'a', page: '2' });
   });
 
   it('writes the page the server clamped to back into the URL', async () => {
     const get = answering(result([mort], { totalCount: 21, totalPages: 2, page: 2 }));
-    const { router, replace } = await mountPage(get, '/library?page=9');
+    const { router, replace } = await mountPage(get, '/library?group=None&page=9');
 
-    expect(replace).toHaveBeenCalledWith({ query: { page: '2' } });
-    expect(router.currentRoute.value.query).toEqual({ page: '2' });
+    expect(replace).toHaveBeenCalledWith({ query: { group: 'None', page: '2' } });
+    expect(router.currentRoute.value.query).toEqual({ group: 'None', page: '2' });
     expect(bookRequests(get)).toHaveLength(1);
   });
 
@@ -245,7 +264,7 @@ describe('LibraryPage', () => {
 
   it('reloads on Enter in an unchanged search', async () => {
     const get = answering(result([mort]), result([mort]));
-    const { page, replace } = await mountPage(get, '/library?q=mort');
+    const { page, replace } = await mountPage(get, '/library?group=None&q=mort');
 
     await page.get('[data-test="search"] input').trigger('keydown', { key: 'Enter' });
     await flushPromises();
@@ -256,7 +275,7 @@ describe('LibraryPage', () => {
 
   it('asks for the filters in the URL, and fills the dropdowns once', async () => {
     const get = answering(result([mort]));
-    const { page } = await mountPage(get, '/library?category=Fiction&genre=-1&tag=4&series=7&status=Read&author=A.%20Writer&removed=true');
+    const { page } = await mountPage(get, '/library?group=None&category=Fiction&genre=-1&tag=4&series=7&status=Read&author=A.%20Writer&removed=true');
 
     expect(get).toHaveBeenCalledWith('/api/library/books', {
       params: { query: { category: 'Fiction', genre: -1, tag: 4, series: 7, status: 'Read', author: 'A. Writer', removed: true, page: 1 } },
@@ -275,11 +294,11 @@ describe('LibraryPage', () => {
       result([mort]),
       result([mort]),
     );
-    const { page, router, replace, push } = await mountPage(get, '/library?q=a&page=2');
+    const { page, router, replace, push } = await mountPage(get, '/library?group=None&q=a&page=2');
 
     await choose(page, 'genre-filter', 5);
-    expect(replace).toHaveBeenLastCalledWith({ query: { q: 'a', genre: '5' } });
-    expect(router.currentRoute.value.query).toEqual({ q: 'a', genre: '5' });
+    expect(replace).toHaveBeenLastCalledWith({ query: { group: 'None', q: 'a', genre: '5' } });
+    expect(router.currentRoute.value.query).toEqual({ group: 'None', q: 'a', genre: '5' });
     expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { q: 'a', genre: 5, page: 1 } } });
 
     await choose(page, 'category', 'NonFiction');
@@ -287,7 +306,7 @@ describe('LibraryPage', () => {
     await choose(page, 'tag-filter', 4);
     await choose(page, 'removed-filter', true);
     expect(router.currentRoute.value.query).toEqual({
-      q: 'a', genre: '5', category: 'NonFiction', status: 'Unread', tag: '4', removed: 'true',
+      group: 'None', q: 'a', genre: '5', category: 'NonFiction', status: 'Unread', tag: '4', removed: 'true',
     });
     expect(push).not.toHaveBeenCalled();
   });
@@ -301,23 +320,134 @@ describe('LibraryPage', () => {
     expect(replace).not.toHaveBeenCalled();
 
     await choose(page, 'author-filter', 'Terry Pratchett');
-    expect(router.currentRoute.value.query).toEqual({ author: 'Terry Pratchett' });
+    expect(router.currentRoute.value.query).toEqual({ group: 'None', author: 'Terry Pratchett' });
     expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { author: 'Terry Pratchett', page: 1 } } });
 
     await choose(page, 'author-filter', null);
-    expect(router.currentRoute.value.query).toEqual({});
+    expect(router.currentRoute.value.query).toEqual({ group: 'None' });
   });
 
   it('clears the search and every filter', async () => {
-    const get = answering(result([mort], { totalCount: 45, totalPages: 3, page: 2 }), result([mort]));
-    const { page, router } = await mountPage(get, '/library?q=a&genre=5&removed=true&page=2');
+    const get = answering(result([mort], { totalCount: 45, totalPages: 3, page: 2 }), []);
+    const { page, router } = await mountPage(get, '/library?group=None&q=a&genre=5&removed=true&page=2');
 
     await page.get('[data-test="clear-filters"]').trigger('click');
     await flushPromises();
 
     expect(router.currentRoute.value.query).toEqual({});
-    expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { page: 1 } } });
+    expect(get).toHaveBeenLastCalledWith('/api/library/groups', { params: { query: { group: 'Author' } } });
     expect((page.get('[data-test="search"] input').element as HTMLInputElement).value).toBe('');
+  });
+
+  it('reverts author text that was typed but not picked when the field loses focus', async () => {
+    // Vuetify sizes and positions an open menu from these, which jsdom lacks.
+    vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); });
+    const { page } = await mountPage(answering(result([mort])));
+    const input = page.get('[data-test="author-filter"] input');
+    const text = () => (input.element as HTMLInputElement).value;
+
+    await input.trigger('focus');
+    await input.setValue('Terry');
+    expect(text()).toBe('Terry');
+
+    await input.trigger('blur');
+    await flushPromises();
+    expect(text()).toBe('');
+  });
+
+  describe('grouped by author or genre', () => {
+    const groups = [
+      { key: 'Terry Pratchett', label: 'Terry Pratchett', count: 3 },
+      { key: 'Iain M. Banks', label: 'Iain M. Banks', count: 1 },
+    ];
+
+    it('lists the groups with their book counts, and leaves Author out of the URL', async () => {
+      const get = answering(groups);
+      const { page, router } = await mountPage(get, '/library?q=a&status=Read');
+
+      expect(get).toHaveBeenCalledWith('/api/library/groups', { params: { query: { q: 'a', status: 'Read', group: 'Author' } } });
+      expect(bookRequests(get)).toHaveLength(0);
+      expect(page.findAll('[data-test="group-row"]').map((row) => row.text())).toEqual([
+        'Terry Pratchett3 books',
+        'Iain M. Banks1 book',
+      ]);
+      expect(page.find('[data-test="pager"]').exists()).toBe(false);
+      expect(router.currentRoute.value.query).toEqual({ q: 'a', status: 'Read' });
+    });
+
+    it('drills an author row into the flat list with a pushed URL, carrying the filters', async () => {
+      const get = answering(groups, result([mort]), groups);
+      const { page, router, replace, push } = await mountPage(get, '/library?q=a&status=Read&page=2');
+
+      await page.findAll('[data-test="group-row"]')[1]?.trigger('click');
+      await flushPromises();
+
+      expect(push).toHaveBeenCalledWith({ query: { q: 'a', status: 'Read', group: 'None', author: 'Iain M. Banks' } });
+      expect(replace).not.toHaveBeenCalled();
+      expect(router.currentRoute.value.query).toEqual({ q: 'a', status: 'Read', group: 'None', author: 'Iain M. Banks' });
+      expect(get).toHaveBeenLastCalledWith('/api/library/books', {
+        params: { query: { q: 'a', status: 'Read', author: 'Iain M. Banks', page: 1 } },
+      });
+      expect(page.findAll('[data-test="row"]')).toHaveLength(1);
+
+      await goBack(router);
+      await flushPromises();
+      expect(page.findAll('[data-test="group-row"]')).toHaveLength(2);
+    });
+
+    it('drills a genre row by its id, and the no-genre row as -1', async () => {
+      const genreGroups = [
+        { key: '5', label: 'Crime', count: 2 },
+        { key: '_none', label: '(no genre)', count: 1 },
+      ];
+      const get = answering(genreGroups, result([mort]), genreGroups, result([mort]));
+      const { page, router } = await mountPage(get, '/library?group=Genre');
+
+      await page.findAll('[data-test="group-row"]')[0]?.trigger('click');
+      await flushPromises();
+      expect(router.currentRoute.value.query).toEqual({ group: 'None', genre: '5' });
+
+      await goBack(router);
+      await flushPromises();
+      await page.findAll('[data-test="group-row"]')[1]?.trigger('click');
+      await flushPromises();
+      expect(router.currentRoute.value.query).toEqual({ group: 'None', genre: '-1' });
+    });
+
+    it('replaces the URL when the grouping changes, back at page 1', async () => {
+      const get = answering(result([mort], { totalCount: 45, totalPages: 3, page: 2 }), groups, result([mort]));
+      const { page, router, replace, push } = await mountPage(get, '/library?group=None&page=2');
+
+      await choose(page, 'group-by', 'Genre');
+      expect(replace).toHaveBeenLastCalledWith({ query: { group: 'Genre' } });
+      expect(get).toHaveBeenLastCalledWith('/api/library/groups', { params: { query: { group: 'Genre' } } });
+
+      await choose(page, 'group-by', 'None');
+      expect(router.currentRoute.value.query).toEqual({ group: 'None' });
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it('lists the books of a specific series in reading order whatever the grouping', async () => {
+      const get = answering(result([mort]));
+      const { page } = await mountPage(get, '/library?series=7');
+
+      expect(get).toHaveBeenCalledWith('/api/library/books', { params: { query: { series: 7, page: 1 } } });
+      expect(page.findAll('[data-test="row"]')).toHaveLength(1);
+    });
+
+    it('shows the empty state when no group matches', async () => {
+      const { page } = await mountPage(answering([]), '/library');
+
+      expect(page.get('[data-test="empty"]').text()).toContain('No books found.');
+    });
+
+    it('says so when the groups cannot be loaded', async () => {
+      const get = vi.fn().mockResolvedValue({ error: {}, response: new Response(null, { status: 500 }) });
+      const { page } = await mountPage(get, '/library');
+
+      expect(page.get('[data-test="failed"]').text()).toContain('500');
+    });
   });
 
   it('keeps listing when the filter options cannot be loaded', async () => {
@@ -332,7 +462,7 @@ describe('LibraryPage', () => {
   });
 
   it('folds the filters behind a Filters toggle on a narrow screen, keeping the search', async () => {
-    const { page } = await mountPage(answering(result([mort])), '/library', 400);
+    const { page } = await mountPage(answering(result([mort])), '/library?group=None', 400);
 
     expect(page.find('[data-test="search"]').exists()).toBe(true);
     expect(page.find('[data-test="genre-filter"]').exists()).toBe(false);
