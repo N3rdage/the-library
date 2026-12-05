@@ -31,6 +31,7 @@ public static class ApiGroup
         api.MapEditionEndpoints();
         api.MapCopyEndpoints();
         api.MapPickerEndpoints();
+        api.MapLibraryEndpoints();
         return api;
     }
 

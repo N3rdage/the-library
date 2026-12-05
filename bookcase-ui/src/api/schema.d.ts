@@ -704,6 +704,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLibraryBooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLibraryGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/filter-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLibraryFilterOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -1007,6 +1055,23 @@ export interface components {
         };
         /** @enum {unknown} */
         BookFormat: "Hardcover" | "TradePaperback" | "MassMarketPaperback" | "LargePrint";
+        BookListItem: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            author: string;
+            coverUrl: null | string;
+            status: components["schemas"]["BookStatus"];
+            /** Format: int32 */
+            rating: number | string;
+            /** Format: int32 */
+            workCount: number | string;
+            genres: string[];
+            tags: string[];
+            lentTo?: null | string;
+            removed?: null | string;
+        };
         BookLookupResult: {
             isbn: string;
             title: null | string;
@@ -1234,6 +1299,13 @@ export interface components {
             datePrintedPrecision: components["schemas"]["DatePrecision"];
             format: components["schemas"]["BookFormat"];
         };
+        GenreOption: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            /** Format: int32 */
+            parentGenreId: null | number | string;
+        };
         GenrePickerOption: {
             /** Format: int32 */
             id: number | string;
@@ -1241,6 +1313,12 @@ export interface components {
             /** Format: int32 */
             parentGenreId: null | number | string;
             parentName: null | string;
+        };
+        GroupRow: {
+            key: string;
+            label: string;
+            /** Format: int32 */
+            count: number | string;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -1269,6 +1347,21 @@ export interface components {
             lentOn: string;
             /** Format: date */
             dueOn: null | string;
+        };
+        LibraryBooksResult: {
+            books: components["schemas"]["BookListItem"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            totalPages: number | string;
+            /** Format: int32 */
+            page: number | string;
+        };
+        LibraryFilterOptions: {
+            genres: components["schemas"]["GenreOption"][];
+            tags: components["schemas"]["TagOption"][];
+            series: components["schemas"]["SeriesOption"][];
+            authors: string[];
         };
         /** @enum {unknown} */
         MatchReason: "AuthorMatch" | "TitleAndAuthorMatch" | "AuthorHasMultipleBooks" | "TitlePattern" | "ApiMatchExisting" | "ApiMatchNewSeries";
@@ -1366,6 +1459,11 @@ export interface components {
             suggestedOrder?: null | number | string;
             suggestedOrderDisplay?: null | string;
         };
+        SeriesOption: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+        };
         SeriesPickerOption: {
             /** Format: int32 */
             id: number | string;
@@ -1415,6 +1513,11 @@ export interface components {
         /** @enum {unknown} */
         SynopsisSource: "None" | "OpenLibrary" | "GoogleBooks" | "Trove" | "Ai" | "Manual";
         TagDetail: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+        };
+        TagOption: {
             /** Format: int32 */
             id: number | string;
             name: string;
@@ -3009,6 +3112,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublisherOption"][];
+                };
+            };
+        };
+    };
+    GetLibraryBooks: {
+        parameters: {
+            query?: {
+                q?: string;
+                category?: string;
+                genre?: number | string;
+                tag?: number | string;
+                series?: number | string;
+                status?: string;
+                author?: string;
+                removed?: boolean;
+                page?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryBooksResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetLibraryGroups: {
+        parameters: {
+            query?: {
+                q?: string;
+                category?: string;
+                genre?: number | string;
+                tag?: number | string;
+                series?: number | string;
+                status?: string;
+                author?: string;
+                removed?: boolean;
+                group?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupRow"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetLibraryFilterOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFilterOptions"];
                 };
             };
         };
