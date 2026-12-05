@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import BookshopPage from './BookshopPage.vue';
 import * as catalogStore from '../catalog/catalogStore';
@@ -37,7 +38,12 @@ function setOnline(online: boolean) {
 }
 
 async function mountPage() {
-  const page = mount(BookshopPage, { global: { plugins: [pinia, createBookcaseVuetify()] } });
+  // The built app's base is '/app/' (vite.config.ts); the links render under it.
+  const router = createRouter({
+    history: createMemoryHistory('/app/'),
+    routes: [{ path: '/books/:id', name: 'book-detail', component: { render: () => null } }],
+  });
+  const page = mount(BookshopPage, { global: { plugins: [pinia, router, createBookcaseVuetify()] } });
   await flushPromises();
   return page;
 }
@@ -144,6 +150,15 @@ describe('BookshopPage', () => {
       expect(page.get('[data-test="found-editions"]').text()).toBe('Paperback, edition 2');
     });
 
+    it('links an owned match to its book page', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(dune);
+      const page = await mountPage();
+
+      await lookUp(page, '9780441172719');
+
+      expect(page.get('[data-test="found-view"]').attributes('href')).toBe('/app/books/1');
+    });
+
     it('looks up on Enter', async () => {
       vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(dune);
       const page = await mountPage();
@@ -232,6 +247,7 @@ describe('BookshopPage', () => {
       expect(catalogStore.findBooksByAuthor).toHaveBeenCalledWith(1);
       expect(page.get('[data-test="picked-author"]').text()).toBe('Stephen King');
       expect(page.get('[data-test="book-hits"]').text()).toContain('Rage');
+      expect(page.get('[data-test="book-hit"]').attributes('href')).toBe('/app/books/3');
     });
 
     it('lists books matching a title', async () => {
@@ -243,6 +259,7 @@ describe('BookshopPage', () => {
       expect(catalogStore.searchBooksByTitle).toHaveBeenLastCalledWith('rag');
       expect(page.get('[data-test="book-hits"]').text()).toContain('Rage');
       expect(page.get('[data-test="book-hits"]').text()).toContain('Richard Bachman');
+      expect(page.get('[data-test="book-hit"]').attributes('href')).toBe('/app/books/3');
     });
 
     it('says when nothing matches', async () => {
