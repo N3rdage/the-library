@@ -42,6 +42,7 @@ public static class ApiGroup
         api.MapCopyEndpoints();
         api.MapPickerEndpoints();
         api.MapLibraryEndpoints();
+        api.MapDuplicateEndpoints();
         return api;
     }
 

@@ -1232,6 +1232,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetDuplicateReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/dismissals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DismissDuplicatePair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/dismissals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["RestoreDismissedDuplicate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -1549,6 +1597,12 @@ export interface components {
             detail: components["schemas"]["AuthorDetail"];
             canonicalCandidates: components["schemas"]["CanonicalCandidate"][];
         };
+        AuthorDuplicatePair: {
+            lower: components["schemas"]["DuplicateAuthorView"];
+            higher: components["schemas"]["DuplicateAuthorView"];
+            dismissed: null | components["schemas"]["DismissalInfo"];
+            matchReason: string;
+        };
         AuthorHeader: {
             /** Format: int32 */
             id: number | string;
@@ -1630,6 +1684,12 @@ export interface components {
             tags: components["schemas"]["TagDetail"][];
             series: null | components["schemas"]["SeriesInfo"];
             synopsis?: null | components["schemas"]["SynopsisDetail"];
+        };
+        BookDuplicatePair: {
+            lower: components["schemas"]["DuplicateBookView"];
+            higher: components["schemas"]["DuplicateBookView"];
+            dismissed: null | components["schemas"]["DismissalInfo"];
+            matchReason: string;
         };
         BookEditFormResponse: {
             /** Format: int32 */
@@ -1895,6 +1955,90 @@ export interface components {
         };
         /** @enum {unknown} */
         DatePrecision: "Day" | "Month" | "Year";
+        DismissalInfo: {
+            /** Format: int32 */
+            ignoredDuplicateId: number | string;
+            /** Format: date-time */
+            dismissedAt: string;
+            note: null | string;
+        };
+        DismissDuplicateRequest: {
+            type: null | string;
+            /** Format: int32 */
+            idA: number | string;
+            /** Format: int32 */
+            idB: number | string;
+            note: null | string;
+        };
+        DuplicateAuthorView: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            /** Format: int32 */
+            workCount: number | string;
+            /** Format: int32 */
+            canonicalAuthorId: null | number | string;
+            canonicalName: null | string;
+        };
+        DuplicateBookEdition: {
+            /** Format: int32 */
+            id: number | string;
+            isbn: null | string;
+            format: components["schemas"]["BookFormat"];
+            /** Format: int32 */
+            publisherId: null | number | string;
+            publisherName: null | string;
+            /** Format: date */
+            datePrinted: null | string;
+            datePrintedPrecision: components["schemas"]["DatePrecision"];
+            /** Format: int32 */
+            editionNumber: null | number | string;
+            copyLabels: string[];
+        };
+        DuplicateBookView: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            authorName: null | string;
+            /** Format: int32 */
+            editionCount: number | string;
+            /** Format: int32 */
+            copyCount: number | string;
+            /** Format: date-time */
+            dateAdded: string;
+            editions: components["schemas"]["DuplicateBookEdition"][];
+        };
+        DuplicateEditionView: {
+            /** Format: int32 */
+            id: number | string;
+            isbn: null | string;
+            format: components["schemas"]["BookFormat"];
+            publisherName: null | string;
+            /** Format: date */
+            datePrinted: null | string;
+            /** Format: int32 */
+            copyCount: number | string;
+            /** Format: int32 */
+            bookId: number | string;
+            bookTitle: string;
+        };
+        DuplicateReport: {
+            authors: components["schemas"]["AuthorDuplicatePair"][];
+            works: components["schemas"]["WorkDuplicatePair"][];
+            books: components["schemas"]["BookDuplicatePair"][];
+            editions: components["schemas"]["EditionDuplicatePair"][];
+        };
+        DuplicateWorkView: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            authorName: string;
+            /** Format: int32 */
+            bookCount: number | string;
+            /** Format: int32 */
+            firstPublishedYear: null | number | string;
+        };
         EditionDetail: {
             /** Format: int32 */
             id: number | string;
@@ -1908,6 +2052,12 @@ export interface components {
             copies: components["schemas"]["CopyDetail"][];
             /** Format: int32 */
             editionNumber?: null | number | string;
+        };
+        EditionDuplicatePair: {
+            lower: components["schemas"]["DuplicateEditionView"];
+            higher: components["schemas"]["DuplicateEditionView"];
+            dismissed: null | components["schemas"]["DismissalInfo"];
+            matchReason: string;
         };
         EditionEditFormResponse: {
             /** Format: int32 */
@@ -2431,6 +2581,12 @@ export interface components {
             firstPublishedDisplay: string;
             genres: string[];
             synopsis?: null | components["schemas"]["SynopsisDetail"];
+        };
+        WorkDuplicatePair: {
+            lower: components["schemas"]["DuplicateWorkView"];
+            higher: components["schemas"]["DuplicateWorkView"];
+            dismissed: null | components["schemas"]["DismissalInfo"];
+            matchReason: string;
         };
         WorkEditFormResponse: {
             /** Format: int32 */
@@ -5351,6 +5507,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LibraryFilterOptions"];
                 };
+            };
+        };
+    };
+    GetDuplicateReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateReport"];
+                };
+            };
+        };
+    };
+    DismissDuplicatePair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissDuplicateRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    RestoreDismissedDuplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
