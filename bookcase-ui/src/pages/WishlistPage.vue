@@ -3,17 +3,20 @@ import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
+import WishlistSearchCard from './WishlistSearchCard.vue';
 import { problemText } from './photoLookup';
 
 type WishlistRow = components['schemas']['WishlistRow'];
 type Priority = components['schemas']['WishlistPriority'];
+type Candidate = components['schemas']['WishlistCandidateResponse'];
+type AddedItem = components['schemas']['WishlistItemResult'];
 
 // `client` lets tests stand in for the server.
 const props = defineProps<{ client?: ApiClient }>();
 const router = useRouter();
 
 const priorities: Priority[] = ['High', 'Medium', 'Low'];
-const priorityColors: Record<Priority, string> = { High: 'error', Medium: 'warning', Low: 'info' };
+const priorityColors: Record<Priority, string> = { High: 'error', Medium: 'warning', Low: 'secondary' };
 
 type LoadState =
   | { status: 'loading' }
@@ -54,12 +57,17 @@ async function load() {
 }
 
 // Runs one action; a refusal or a network failure shows its message above the page.
-async function act<T>(what: string, run: (client: ApiClient) => Promise<{ data?: T; response: Response; error?: unknown }>) {
+async function act<T>(
+  what: string,
+  run: (client: ApiClient) => Promise<{ data?: T; response: Response; error?: unknown }>,
+  onGone?: () => void,
+) {
   error.value = '';
   notice.value = '';
   try {
     const result = await run(props.client ?? getApiClient());
     if (result.response.ok) return result;
+    if (result.response.status === 404) onGone?.();
     error.value = (result.response.status === 404 && 'That item is no longer on your wishlist.')
       || problemText(result.error)
       || `Could not ${what}. The server answered ${result.response.status}.`;
@@ -67,6 +75,30 @@ async function act<T>(what: string, run: (client: ApiClient) => Promise<{ data?:
     error.value = `Could not ${what}. Check your connection and try again.`;
   }
   return undefined;
+}
+
+function insert(added: AddedItem) {
+  rows.value = sortRows([
+    ...rows.value,
+    { ...added, isbn: added.primaryIsbn, seriesName: null, seriesOrder: null },
+  ]);
+}
+
+async function addCandidate(candidate: Candidate) {
+  const result = await act('add the book', (client) =>
+    client.POST('/api/wishlist', {
+      body: {
+        title: candidate.title ?? '',
+        author: candidate.author,
+        priority: 'Medium',
+        isbns: candidate.isbns,
+        coverUrl: candidate.coverUrl,
+      },
+    }));
+  const added = result?.data;
+  if (!added) return;
+  insert(added);
+  notice.value = `Added ${added.title} to your wishlist.`;
 }
 
 async function add() {
@@ -85,10 +117,7 @@ async function add() {
     }));
   const added = result?.data;
   if (!added) return;
-  rows.value = sortRows([
-    ...rows.value,
-    { ...added, isbn: added.primaryIsbn, seriesName: null, seriesOrder: null },
-  ]);
+  insert(added);
   title.value = '';
   author.value = '';
   isbn.value = '';
@@ -99,7 +128,8 @@ async function add() {
 
 async function bought(row: WishlistRow) {
   const result = await act('mark the book as bought', (client) =>
-    client.POST('/api/wishlist/{itemId}/bought', { params: { path: { itemId: Number(row.id) } } }));
+    client.POST('/api/wishlist/{itemId}/bought', { params: { path: { itemId: Number(row.id) } } }),
+    () => { rows.value = rows.value.filter((r) => r.id !== row.id); });
   if (!result?.data) return;
   rows.value = rows.value.filter((r) => r.id !== row.id);
   await router.push({ name: 'book-detail', params: { id: String(result.data.bookId) } });
@@ -159,6 +189,11 @@ onMounted(load);
     </v-alert>
 
     <template v-else>
+      <WishlistSearchCard
+        :client="props.client"
+        @add="addCandidate"
+      />
+
       <v-btn
         variant="outlined"
         class="mb-4"

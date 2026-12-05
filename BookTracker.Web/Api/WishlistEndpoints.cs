@@ -32,6 +32,11 @@ public static class WishlistEndpoints
         app.MapGet("/wishlist", GetAsync)
             .WithName("GetWishlist")
             .Produces<IReadOnlyList<WishlistRow>>();
+        app.MapGet("/wishlist/candidates", SearchCandidatesAsync)
+            .RequireRateLimiting(OnlineEndpoints.RateLimitPolicy)
+            .WithName("SearchWishlistCandidates")
+            .Produces<IReadOnlyList<WishlistCandidateResponse>>()
+            .ProducesValidationProblem();
         app.MapPost("/wishlist", AddAsync)
             .Accepts<AddWishlistItemRequest>("application/json")
             .WithName("AddWishlistItem")
@@ -50,6 +55,71 @@ public static class WishlistEndpoints
 
     internal static async Task<IResult> GetAsync(IDispatcher dispatcher, CancellationToken ct) =>
         Results.Ok(await dispatcher.Query(new GetWishlist(), ct));
+
+    // The wishlist page's "Find a book to add": `q` is the simple box (an
+    // ISBN-shaped query is a single lookup, anything else a title / author
+    // search), `title`, `author` and `isbn` the advanced fields (a filled ISBN
+    // wins). A lookup provider failure propagates, as in LookupEndpoints.SearchAsync.
+    internal static async Task<IResult> SearchCandidatesAsync(
+        string? q,
+        string? title,
+        string? author,
+        string? isbn,
+        IDispatcher dispatcher,
+        IBookLookupService lookup,
+        CancellationToken ct)
+    {
+        var simple = q?.Trim();
+        var t = title?.Trim();
+        var a = author?.Trim();
+        var rawIsbn = isbn?.Trim();
+        if (string.IsNullOrEmpty(simple) && string.IsNullOrEmpty(t) && string.IsNullOrEmpty(a) && string.IsNullOrEmpty(rawIsbn))
+            return ApiProblemDetails.Invalid("q", "Enter an ISBN, title or author to search.");
+
+        if (!string.IsNullOrEmpty(simple))
+        {
+            return WishlistSearch.TryCleanIsbn(simple, out var cleaned)
+                ? await LookupIsbnAsync(cleaned, dispatcher, lookup, ct)
+                : await SearchTitleAuthorAsync(simple, null, lookup, ct);
+        }
+
+        if (!string.IsNullOrEmpty(rawIsbn))
+        {
+            return WishlistSearch.TryCleanIsbn(rawIsbn, out var cleaned)
+                ? await LookupIsbnAsync(cleaned, dispatcher, lookup, ct)
+                : ApiProblemDetails.Invalid("isbn", WishlistSearch.InvalidIsbnMessage);
+        }
+
+        return await SearchTitleAuthorAsync(
+            string.IsNullOrEmpty(t) ? null : t, string.IsNullOrEmpty(a) ? null : a, lookup, ct);
+    }
+
+    private static async Task<IResult> LookupIsbnAsync(
+        string isbn, IDispatcher dispatcher, IBookLookupService lookup, CancellationToken ct)
+    {
+        var hit = await lookup.LookupByIsbnAsync(isbn, ct);
+        if (hit is null) return Results.Ok(Array.Empty<WishlistCandidateResponse>());
+
+        var duplicate = await dispatcher.Query(new GetWishlistDuplicate(isbn), ct);
+        return Results.Ok(new[]
+        {
+            new WishlistCandidateResponse(
+                hit.Title, hit.Author,
+                string.IsNullOrWhiteSpace(hit.Isbn) ? [] : [hit.Isbn],
+                hit.CoverUrl, hit.Source,
+                duplicate.OwnedBookId, duplicate.WishlistedItemId is not null),
+        });
+    }
+
+    // Title / author hits are work-level, so they carry no ISBN and no duplicate check.
+    private static async Task<IResult> SearchTitleAuthorAsync(
+        string? title, string? author, IBookLookupService lookup, CancellationToken ct)
+    {
+        var hits = await lookup.SearchByTitleAuthorAsync(title, author, ct);
+        return Results.Ok(hits
+            .Select(c => new WishlistCandidateResponse(c.Title, c.Author, [], c.CoverUrl, "Open Library", null, false))
+            .ToList());
+    }
 
     // A blank title, an unknown priority name or an over-long field is a 400.
     internal static async Task<IResult> AddAsync(HttpContext context, IDispatcher dispatcher, CancellationToken ct)
@@ -115,3 +185,12 @@ public sealed record AddWishlistItemRequest(
     string? Title, string? Author, string? Priority, IReadOnlyList<string>? Isbns, string? CoverUrl);
 
 public sealed record WishlistBoughtResponse(int BookId);
+
+public sealed record WishlistCandidateResponse(
+    string? Title,
+    string? Author,
+    IReadOnlyList<string> Isbns,
+    string? CoverUrl,
+    string Source,
+    int? OwnedBookId,
+    bool OnWishlist);
