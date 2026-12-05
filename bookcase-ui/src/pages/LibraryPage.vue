@@ -176,6 +176,7 @@ async function act(what: string, run: (client: ApiClient) => Promise<{ response:
 // Edited rows are patched in place rather than reloaded, so a book that no longer
 // matches the status filter stays on screen until the next load.
 async function setStatus(book: BookListItem, status: BookStatus) {
+  if (status === book.status) return;
   if (status === 'Read') {
     actionError.value = '';
     markReading.value = book;
@@ -198,7 +199,7 @@ async function markRead(rating: number, notes: string) {
   if (!book) return;
   markReading.value = null;
   const ok = await act('book', (client) =>
-    client.PUT('/api/books/{bookId}/mark-read', { params: { path: { bookId: Number(book.id) } }, body: { rating, notes } }));
+    client.PUT('/api/books/{bookId}/mark-read', { params: { path: { bookId: Number(book.id) } }, body: { rating, notes: notes.trim() ? notes : null } }));
   if (ok) {
     book.status = 'Read';
     book.rating = rating;
@@ -441,6 +442,7 @@ onMounted(() => {
       <mark-read-dialog
         :open="markReading !== null"
         :title="markReading?.title ?? ''"
+        :initial-rating="Number(markReading?.rating ?? 0)"
         @save="markRead"
         @cancel="markReading = null"
       />

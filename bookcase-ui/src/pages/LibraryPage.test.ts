@@ -548,7 +548,6 @@ describe('LibraryPage', () => {
       await pickStatus(page, 1, 'Read');
 
       expect(put).not.toHaveBeenCalled();
-      expect(overlay('mark-read-save')?.hasAttribute('disabled')).toBe(true);
       const stars = document.body.querySelectorAll<HTMLElement>('[data-test="mark-read-rating"] .v-rating__item button');
       stars[2]?.click();
       await flushPromises();
@@ -566,6 +565,29 @@ describe('LibraryPage', () => {
       const row = page.findAll('[data-test="row"]')[1];
       expect(row?.get('[data-test="status"]').text()).toBe('Read');
       expect(rowRatings(page)).toEqual([4, 3]);
+    });
+
+    it('starts the Mark as read dialog at the book\'s own rating, and saves without a change', async () => {
+      const put = saved();
+      const reading = { ...mort, status: 'Reading' };
+      const { page } = await mountPage(answering(result([reading])), '/library?group=None', 1200, put);
+
+      await pickStatus(page, 0, 'Read');
+      overlay('mark-read-save')?.click();
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/mark-read', { params: { path: { bookId: 9 } }, body: { rating: 4, notes: null } });
+      expect(page.get('[data-test="status"]').text()).toBe('Read');
+    });
+
+    it('does nothing when a row\'s own status is picked', async () => {
+      const put = saved();
+      const { page } = await mountPage(answering(result([mort])), '/library?group=None', 1200, put);
+
+      await pickStatus(page, 0, 'Read');
+
+      expect(put).not.toHaveBeenCalled();
+      expect(overlay('mark-read-save')).toBeNull();
     });
 
     it('changes nothing when the Mark as read dialog is cancelled', async () => {

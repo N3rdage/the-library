@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 
-// Marking a book read takes a rating (1 to 5) and, optionally, notes; the
-// dialog hands both to the page, which makes the one call.
-const props = defineProps<{ open: boolean; title: string }>();
+// Marking a book read can take a rating (starting from the book's own) and
+// notes, or neither; the dialog hands both to the page, which makes the one call.
+const props = defineProps<{ open: boolean; title: string; initialRating: number }>();
 const emit = defineEmits<{ save: [rating: number, notes: string]; cancel: [] }>();
 
 const rating = ref(0);
@@ -11,7 +11,7 @@ const notes = ref('');
 
 watch(() => props.open, (open) => {
   if (open) {
-    rating.value = 0;
+    rating.value = props.initialRating;
     notes.value = '';
   }
 });
@@ -28,6 +28,7 @@ watch(() => props.open, (open) => {
         <v-rating
           v-model="rating"
           color="secondary"
+          clearable
           data-test="mark-read-rating"
         />
         <v-textarea
@@ -48,7 +49,6 @@ watch(() => props.open, (open) => {
         </v-btn>
         <v-btn
           color="primary"
-          :disabled="rating < 1"
           data-test="mark-read-save"
           @click="emit('save', rating, notes)"
         >

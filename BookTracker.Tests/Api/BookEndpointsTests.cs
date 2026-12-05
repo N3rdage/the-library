@@ -745,7 +745,7 @@ public class BookEndpointsTests
     }
 
     [Theory]
-    [InlineData(0)]
+    [InlineData(-1)]
     [InlineData(6)]
     public async Task MarkRead_outOfRange_is400AndDispatchesNothing(int rating)
     {

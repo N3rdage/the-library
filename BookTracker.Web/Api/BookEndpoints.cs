@@ -259,8 +259,8 @@ public static class BookEndpoints
         return Results.NoContent();
     }
 
-    // The Blazor list's mark-as-read gesture: status Read plus a required
-    // rating (1 to 5) and optional notes, applied atomically.
+    // The Blazor list's mark-as-read gesture: status Read plus a rating (0 to 5,
+    // 0 leaving the book unrated) and optional notes, applied atomically.
     internal static async Task<IResult> MarkReadAsync(
         int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
     {
@@ -268,8 +268,8 @@ public static class BookEndpoints
         if (problem is not null) return problem;
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
-        if (request.Rating is < 1 or > 5)
-            return ApiProblemDetails.Invalid("rating", "Rating must be between 1 and 5.");
+        if (request.Rating is < 0 or > 5)
+            return ApiProblemDetails.Invalid("rating", "Rating must be between 0 and 5.");
 
         await dispatcher.Send(new MarkBookRead(bookId, request.Rating, request.Notes), ct);
         return Results.NoContent();
