@@ -53,10 +53,13 @@ const genres = computed(() => genreItems(options.value.genres));
 const tags = computed(() => optionItems(options.value.tags));
 const series = computed(() => optionItems(options.value.series, '(no series)'));
 
-// A two-line list item's height in Vuetify, and the group list's height (capped at
-// 70% of the screen); the virtual list needs both to lay rows out.
+// A two-line list item's height in Vuetify, and the most the group list grows to
+// (also capped at 70% of the screen); the virtual list needs both to lay rows out.
 const groupRowHeight = 56;
-const groupListHeight = 600;
+const groupListMaxHeight = 600;
+const groupListHeight = computed(() =>
+  state.value.status === 'grouped' ? Math.min(state.value.groups.length * groupRowHeight, groupListMaxHeight) : 0,
+);
 
 const statusColors: Record<BookStatus, string> = {
   Unread: 'default',
