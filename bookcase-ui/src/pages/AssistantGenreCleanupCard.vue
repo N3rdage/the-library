@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { failureText } from './assistantUsage';
+import { problemText } from './photoLookup';
 
 type BookRow = components['schemas']['BookGenreRow'];
 
@@ -15,12 +16,20 @@ const suggestingId = ref<number | string | null>(null);
 const suggestedId = ref<number | string | null>(null);
 const suggestion = ref<components['schemas']['GenreSuggestionResult'] | null>(null);
 const error = ref<string | null>(null);
+const loadError = ref<string | null>(null);
 
 async function load() {
-  const { data } = await props.client.GET('/api/ai/genre-cleanup');
-  if (data) {
-    books.value = data.books;
-    loaded.value = true;
+  loadError.value = null;
+  try {
+    const { data, error: problem, response } = await props.client.GET('/api/ai/genre-cleanup');
+    if (data) {
+      books.value = data.books;
+      loaded.value = true;
+    } else {
+      loadError.value = `Could not load the books: ${problemText(problem) || `the server answered ${response.status}`}`;
+    }
+  } catch (e) {
+    loadError.value = `Could not load the books: ${e instanceof Error ? e.message : 'could not reach the server'}`;
   }
 }
 
@@ -53,8 +62,7 @@ async function accept(book: BookRow, genres: string[]) {
       body: { genres },
     });
     if (!data) {
-      const detail = (problem as { detail?: string | null } | undefined)?.detail;
-      error.value = `Could not add the genres: ${detail || `the server answered ${response.status}`}`;
+      error.value = `Could not add the genres: ${problemText(problem) || `the server answered ${response.status}`}`;
       return;
     }
     books.value = books.value.map((b) => (b.id === book.id ? { ...b, currentGenres: data.genres } : b));
@@ -89,6 +97,15 @@ function dismiss() {
       </v-btn>
     </v-card-title>
     <v-card-text>
+      <v-alert
+        v-if="loadError"
+        type="warning"
+        density="compact"
+        class="mb-3"
+        data-test="load-error"
+      >
+        {{ loadError }}
+      </v-alert>
       <p
         v-if="!loaded"
         class="text-body-2 text-medium-emphasis"

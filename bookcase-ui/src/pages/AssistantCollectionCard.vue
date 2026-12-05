@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { failureText } from './assistantUsage';
+import { problemText } from './photoLookup';
 
 const props = defineProps<{ client: ApiClient; provider: components['schemas']['AIProvider'] | null }>();
 const emit = defineEmits<{ used: [] }>();
@@ -44,8 +45,7 @@ async function create(grouping: components['schemas']['CollectionGrouping']) {
       },
     });
     if (!data) {
-      const detail = (problem as { detail?: string | null } | undefined)?.detail;
-      createError.value = detail || `The server answered ${response.status}`;
+      createError.value = problemText(problem) || `The server answered ${response.status}`;
     }
   } catch (e) {
     createError.value = e instanceof Error ? e.message : 'Could not reach the server';

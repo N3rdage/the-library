@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { failureText } from './assistantUsage';
+import { problemText } from './photoLookup';
 
 const props = defineProps<{ client: ApiClient; provider: components['schemas']['AIProvider'] | null }>();
 const emit = defineEmits<{ used: [] }>();
@@ -42,7 +43,7 @@ async function addToList(rec: components['schemas']['BookRecommendation']) {
     const { error: problem, response } = await props.client.POST('/api/ai/shopping-suggestions/wishlist', {
       body: { title: rec.title, author: rec.author },
     });
-    if (problem) reason = (problem as { detail?: string | null }).detail || `the server answered ${response.status}`;
+    if (problem) reason = problemText(problem) || `the server answered ${response.status}`;
   } catch (e) {
     reason = e instanceof Error ? e.message : 'could not reach the server';
   }

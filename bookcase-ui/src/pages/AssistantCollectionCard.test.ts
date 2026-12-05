@@ -86,8 +86,9 @@ describe('AssistantCollectionCard', () => {
     expect(card.findAll('[data-test="grouping"]')).toHaveLength(2);
   });
 
-  it('shows the problem detail above the groupings when creating fails', async () => {
-    const card = await mountCard(serve((path) => (path.endsWith('/series') ? answer(400, { detail: 'A series named “Dune” already exists.' }) : answer(200, result))).client);
+  it('shows the validation message above the groupings when creating fails', async () => {
+    const refusal = { title: 'One or more validation errors occurred.', errors: { name: ['A series named “Dune” already exists.'] } };
+    const card = await mountCard(serve((path) => (path.endsWith('/series') ? answer(400, refusal) : answer(200, result))).client);
 
     await card.findAll('[data-test="create"]')[0]!.trigger('click');
     await flushPromises();

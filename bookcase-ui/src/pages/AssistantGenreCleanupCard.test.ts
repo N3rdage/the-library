@@ -135,6 +135,32 @@ describe('AssistantGenreCleanupCard', () => {
     expect(card.emitted('used')).toHaveLength(1);
   });
 
+  it('shows the validation message when the genres are refused', async () => {
+    const refusal = { title: 'One or more validation errors occurred.', errors: { genres: ['Name at least one genre.'] } };
+    const card = await mountCard(serve(rows, (path) => (path.endsWith('/genres') ? answer(400, refusal) : answer(200, suggested))).client);
+    await suggest(card);
+
+    await card.get('[data-test="accept-all"]').trigger('click');
+    await flushPromises();
+
+    expect(card.get('[data-test="genre-error"]').text()).toBe('Could not add the genres: Name at least one genre.');
+  });
+
+  it.each([
+    ['an error response', () => Promise.resolve(answer(500, { detail: 'Database down.' })), 'Database down.'],
+    ['a thrown request', () => Promise.reject(new Error('offline')), 'offline'],
+  ])('shows %s when loading the books fails', async (_name, fail, reason) => {
+    const GET = vi.fn(fail);
+    const client = { GET, POST: vi.fn() } as unknown as ApiClient;
+    const card = mount(AssistantGenreCleanupCard, { props: { client, provider: null }, global: { plugins: [createBookcaseVuetify()] } });
+
+    await card.get('[data-test="load-books"]').trigger('click');
+    await flushPromises();
+
+    expect(card.get('[data-test="load-error"]').text()).toBe(`Could not load the books: ${reason}`);
+    expect(card.find('[data-test="load-books"]').exists()).toBe(true);
+  });
+
   it('keeps the suggestion and shows the error when accepting fails', async () => {
     const card = await mountCard(serve(rows, (path) => (path.endsWith('/genres') ? answer(404, { detail: 'That book was not found.' }) : answer(200, suggested))).client);
     await suggest(card);

@@ -199,7 +199,7 @@ describe('AssistantPage', () => {
     });
 
     it.each([
-      ['a problem response', () => answer(400, { detail: 'Title is required.' }), 'Title is required.'],
+      ['a validation problem', () => answer(400, { title: 'One or more validation errors occurred.', errors: { title: ['A title is required.'] } }), 'A title is required.'],
       ['a thrown error', () => Promise.reject(new Error('offline')), 'offline'],
     ])('shows %s on that recommendation when adding to the wishlist fails', async (_name, fail, reason) => {
       const { client } = serve((path) => (path === '/api/ai/shopping-suggestions' ? answer(200, suggestions) : fail()));
