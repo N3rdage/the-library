@@ -3,6 +3,8 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from './photoLookup';
+import SeriesBooksCard from './SeriesBooksCard.vue';
+import { toSeriesBook, type SeriesBook } from './seriesBooks';
 import {
   authorError,
   authorMaxLength,
@@ -23,6 +25,7 @@ type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'not-fo
 
 const state = ref<LoadState>({ status: 'loading' });
 const form = ref<SeriesForm>({ name: '', author: '', type: 'Series', expectedCount: '', description: '' });
+const books = ref<SeriesBook[]>([]);
 const saving = ref(false);
 const deleting = ref(false);
 const confirmingDelete = ref(false);
@@ -67,6 +70,7 @@ async function load() {
         expectedCount: data.expectedCount === null ? '' : String(data.expectedCount),
         description: data.description ?? '',
       };
+      books.value = data.books.map(toSeriesBook);
       state.value = { status: 'ready' };
     } else if (response.status === 404) {
       state.value = { status: 'not-found' };
@@ -253,6 +257,14 @@ async function remove() {
           />
         </v-card-text>
       </v-card>
+
+      <series-books-card
+        v-if="!isNew && seriesId !== undefined"
+        :key="seriesId"
+        :client="api()"
+        :series-id="seriesId"
+        :initial-books="books"
+      />
 
       <v-alert
         v-if="error"
