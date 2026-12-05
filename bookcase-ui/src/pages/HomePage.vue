@@ -10,6 +10,7 @@ const appPages = [
   { name: 'add', label: 'Add a book', description: 'Scan or type an ISBN, or photograph a cover, and save it to the library.' },
   { name: 'bookshop', label: 'Bookshop', description: 'Check what you own while you are in a shop.' },
   { name: 'series', label: 'Series', description: 'Series and collections, with the books in each and their order.' },
+  { name: 'authors', label: 'Authors', description: 'Every author and pen name, with their works, books and series; delete unused ones.' },
   { name: 'loans', label: 'On loan', description: 'Who has borrowed which book, and lend a book to someone.' },
   { name: 'wishlist', label: 'Wishlist', description: 'Keep a list of books to buy, and fill the gaps in a series.' },
 ];

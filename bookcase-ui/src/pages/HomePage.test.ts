@@ -46,7 +46,7 @@ describe('HomePage', () => {
 
     const tos = page.findAllComponents(RouterLinkStub).map((link) => link.props('to'));
 
-    expect(tos).toEqual([{ name: 'library' }, { name: 'add' }, { name: 'bookshop' }, { name: 'series' }, { name: 'loans' }, { name: 'wishlist' }]);
+    expect(tos).toEqual([{ name: 'library' }, { name: 'add' }, { name: 'bookshop' }, { name: 'series' }, { name: 'authors' }, { name: 'loans' }, { name: 'wishlist' }]);
   });
 
   it('lists the pages still in the classic Bookcase with plain links', () => {
@@ -59,6 +59,7 @@ describe('HomePage', () => {
     expect(links.map((l) => l.attributes('href'))).not.toContain('/wishlist');
     expect(links.map((l) => l.attributes('href'))).not.toContain('/series');
     expect(links.map((l) => l.attributes('href'))).not.toContain('/loans');
+    expect(links.map((l) => l.attributes('href'))).not.toContain('/authors');
     expect(links[0]!.attributes('aria-label')).toBe('Bulk add (classic, leaves this app)');
     expect(links[0]!.find('.v-icon').exists()).toBe(true);
   });
