@@ -330,7 +330,7 @@ public class WishlistEndpointsTests
         var response = await app.GetTestClient().SendAsync(
             Send(HttpMethod.Get, $"/api/wishlist/candidates?isbn={isbn}"));
 
-        await AssertBadRequestProblemAsync(response);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var errors = (await ReadAsync(response)).GetProperty("errors");
         Assert.Equal(WishlistSearch.InvalidIsbnMessage, errors.GetProperty("isbn")[0].GetString());
     }
