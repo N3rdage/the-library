@@ -351,6 +351,43 @@ public class CatalogCacheTests
         Assert.Null(await cache.EnsureCoverCachedAsync(1, http));
     }
 
+    [Fact]
+    public async Task EnsureCoverCachedAsync_SkipsNonHttpsUrlWithoutRequest()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(
+            books: [new(1, "Foundation", "Isaac Asimov", ["Isaac Asimov"], "Read", 5,
+                ["9780553293357"], null, null, "http://covers.example/foundation.jpg")]));
+
+        var counter = new RequestCountingHandler(MakePngBytes(50, 50));
+        Assert.Null(await cache.EnsureCoverCachedAsync(1, new HttpClient(counter)));
+        Assert.Equal(0, counter.RequestCount);
+    }
+
+    [Fact]
+    public async Task EnsureCoverCachedAsync_SkipsImageDeclaringTooManyPixels()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(
+            books: [new(1, "Foundation", "Isaac Asimov", ["Isaac Asimov"], "Read", 5,
+                ["9780553293357"], null, null, "https://covers.example/foundation.jpg")]));
+
+        // A real 1x1 PNG whose IHDR is rewritten to declare 10000x10000
+        // (100M pixels, over the 40M cap). The codec reads the header only.
+        var huge = MakePngBytes(1, 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(huge.AsSpan(16), 10000);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(huge.AsSpan(20), 10000);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(huge.AsSpan(29), PngCrc32(huge.AsSpan(12, 17)));
+        using (var codec = SKCodec.Create(new MemoryStream(huge)))
+        {
+            Assert.NotNull(codec);
+            Assert.Equal(10000, codec!.Info.Width);
+            Assert.Equal(10000, codec.Info.Height);
+        }
+
+        Assert.Null(await cache.EnsureCoverCachedAsync(1, HttpClientReturning(huge)));
+    }
+
     // ---- delta sync (ApplyDeltaAsync + LatestUpdatedAt) ----
 
     [Fact]
@@ -1358,6 +1395,19 @@ public class CatalogCacheTests
     }
 
     // ---- helpers ----
+
+    /// <summary>CRC-32 as PNG chunks use it (over chunk type + data).</summary>
+    private static uint PngCrc32(ReadOnlySpan<byte> data)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            crc ^= b;
+            for (var i = 0; i < 8; i++)
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+        }
+        return ~crc;
+    }
 
     private static byte[] MakePngBytes(int width, int height)
     {
