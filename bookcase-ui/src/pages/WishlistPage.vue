@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
+import WishlistGapsCard from './WishlistGapsCard.vue';
 import WishlistSearchCard from './WishlistSearchCard.vue';
 import { problemText } from './photoLookup';
 
@@ -41,17 +42,19 @@ function sortRows(list: WishlistRow[]) {
   );
 }
 
-async function load() {
-  state.value = { status: 'loading' };
+async function load(quiet = false) {
+  if (!quiet) state.value = { status: 'loading' };
   try {
     const { data, response } = await (props.client ?? getApiClient()).GET('/api/wishlist');
     if (!data) {
+      if (quiet) return;
       state.value = { status: 'failed', message: `The server answered ${response.status}.` };
       return;
     }
     rows.value = data;
     state.value = { status: 'ready' };
   } catch {
+    if (quiet) return;
     state.value = { status: 'failed', message: 'Could not reach the server. Check your connection and try again.' };
   }
 }
@@ -141,7 +144,19 @@ async function remove(row: WishlistRow) {
   if (result) rows.value = rows.value.filter((r) => r.id !== row.id);
 }
 
-onMounted(load);
+// Gap stubs are on the server: show the notice and refresh the list without unmounting the cards.
+async function gapsAdded(message: string) {
+  error.value = '';
+  notice.value = message;
+  await load(true);
+}
+
+function gapsFailed(message: string) {
+  notice.value = '';
+  error.value = message;
+}
+
+onMounted(() => load());
 </script>
 
 <template>
@@ -192,6 +207,12 @@ onMounted(load);
       <WishlistSearchCard
         :client="props.client"
         @add="addCandidate"
+      />
+
+      <WishlistGapsCard
+        :client="props.client"
+        @added="gapsAdded"
+        @failed="gapsFailed"
       />
 
       <v-btn
