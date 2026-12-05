@@ -9,11 +9,13 @@ import { VRating } from 'vuetify/components';
 
 enableAutoUnmount(afterEach);
 
-// The router's navigation does not always finish within one flush once the
-// filter fields are on the page, so wait a beat as well.
+// The page's URL changes go through router.replace; mountPage records each one
+// here so a flush can wait for them to finish rather than for a set time.
+let navigations: Promise<unknown>[] = [];
+
 async function flushPromises() {
   await flushOnce();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  while (navigations.length) await Promise.all(navigations.splice(0));
   await flushOnce();
 }
 
@@ -97,7 +99,13 @@ async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library', width 
     ],
   });
   await router.push(url);
-  const replace = vi.spyOn(router, 'replace');
+  navigations = [];
+  const navigate = router.replace.bind(router);
+  const replace = vi.spyOn(router, 'replace').mockImplementation((to) => {
+    const navigation = navigate(to);
+    navigations.push(navigation);
+    return navigation;
+  });
   const push = vi.spyOn(router, 'push');
   const client = { GET: get } as unknown as ApiClient;
   const page = mount(LibraryPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
