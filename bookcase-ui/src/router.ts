@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router';
 import AddBookPage from './pages/AddBookPage.vue';
+import AssistantPage from './pages/AssistantPage.vue';
 import AuthorDetailPage from './pages/AuthorDetailPage.vue';
 import AuthorsListPage from './pages/AuthorsListPage.vue';
 import BookDetailPage from './pages/BookDetailPage.vue';
@@ -16,6 +17,7 @@ import WishlistPage from './pages/WishlistPage.vue';
 export const routes = [
   { path: '/', name: 'home', component: HomePage },
   { path: '/add', name: 'add', component: AddBookPage },
+  { path: '/assistant', name: 'assistant', component: AssistantPage },
   { path: '/authors', name: 'authors', component: AuthorsListPage },
   { path: '/authors/:id(\\d+)', name: 'author-detail', component: AuthorDetailPage, props: true },
   { path: '/books/bulk-add', name: 'bulk-add', component: BulkAddPage },

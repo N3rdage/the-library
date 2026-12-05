@@ -21,19 +21,21 @@ describe('App', () => {
 
     const links = app.findAll('[data-test="nav-link"]');
 
-    expect(links.map((link) => link.text())).toEqual(['Home', 'Library', 'Add book', 'Bulk add', 'Bookshop', 'Series', 'Authors', 'On loan', 'Wishlist']);
+    expect(links.map((link) => link.text())).toEqual(['Home', 'Library', 'Add book', 'Bulk add', 'AI assistant', 'Bookshop', 'Series', 'Authors', 'On loan', 'Wishlist']);
     expect(router.resolve({ name: 'library' }).path).toBe('/library');
     expect(links[1]!.attributes('href')).toBe(router.resolve({ name: 'library' }).href);
     expect(router.resolve({ name: 'bulk-add' }).path).toBe('/books/bulk-add');
     expect(links[3]!.attributes('href')).toBe(router.resolve({ name: 'bulk-add' }).href);
+    expect(router.resolve({ name: 'assistant' }).path).toBe('/assistant');
+    expect(links[4]!.attributes('href')).toBe(router.resolve({ name: 'assistant' }).href);
     expect(router.resolve({ name: 'series' }).path).toBe('/series');
-    expect(links[5]!.attributes('href')).toBe(router.resolve({ name: 'series' }).href);
+    expect(links[6]!.attributes('href')).toBe(router.resolve({ name: 'series' }).href);
     expect(router.resolve({ name: 'authors' }).path).toBe('/authors');
-    expect(links[6]!.attributes('href')).toBe(router.resolve({ name: 'authors' }).href);
+    expect(links[7]!.attributes('href')).toBe(router.resolve({ name: 'authors' }).href);
     expect(router.resolve({ name: 'loans' }).path).toBe('/loans');
-    expect(links[7]!.attributes('href')).toBe(router.resolve({ name: 'loans' }).href);
+    expect(links[8]!.attributes('href')).toBe(router.resolve({ name: 'loans' }).href);
     expect(router.resolve({ name: 'wishlist' }).path).toBe('/wishlist');
-    expect(links[8]!.attributes('href')).toBe(router.resolve({ name: 'wishlist' }).href);
+    expect(links[9]!.attributes('href')).toBe(router.resolve({ name: 'wishlist' }).href);
     app.unmount();
   });
 
@@ -56,7 +58,7 @@ describe('App', () => {
     await app.get('[data-test="menu"]').trigger('click');
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
-    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(9);
+    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(10);
     expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/');
     app.unmount();
   });
