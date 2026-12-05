@@ -63,11 +63,7 @@ public class WishlistViewModel(
             // ISBN-shaped input (10-13 digits, allowing trailing X for
             // the ISBN-10 check digit) → single-result lookup. Otherwise
             // treat the whole string as a title/author query.
-            var cleaned = new string(raw.Where(c => char.IsLetterOrDigit(c)).ToArray());
-            var isIsbn = cleaned.Length is >= 10 and <= 13
-                && cleaned.All(c => char.IsDigit(c) || c is 'X' or 'x');
-
-            if (isIsbn)
+            if (WishlistSearch.TryCleanIsbn(raw, out var cleaned))
             {
                 var hit = await lookup.LookupByIsbnAsync(cleaned, ct);
                 if (hit is not null)
@@ -144,12 +140,9 @@ public class WishlistViewModel(
         {
             if (!string.IsNullOrEmpty(rawIsbn))
             {
-                var cleaned = new string(rawIsbn.Where(c => char.IsLetterOrDigit(c)).ToArray());
-                var isIsbn = cleaned.Length is >= 10 and <= 13
-                    && cleaned.All(c => char.IsDigit(c) || c is 'X' or 'x');
-                if (!isIsbn)
+                if (!WishlistSearch.TryCleanIsbn(rawIsbn, out var cleaned))
                 {
-                    SearchError = "ISBN must be 10 or 13 digits (optional trailing X for ISBN-10).";
+                    SearchError = WishlistSearch.InvalidIsbnMessage;
                     return;
                 }
                 var hit = await lookup.LookupByIsbnAsync(cleaned, ct);

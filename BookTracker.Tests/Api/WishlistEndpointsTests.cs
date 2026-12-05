@@ -214,4 +214,148 @@ public class WishlistEndpointsTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
+
+    private static IBookLookupService LookupOf(WebApplication app) => app.Services.GetRequiredService<IBookLookupService>();
+
+    private static BookLookupResult Hit(string isbn) =>
+        new(isbn, "Dune", null, "Frank Herbert", null, [], null, "https://covers.example/dune.jpg", "Open Library");
+
+    [Fact]
+    public async Task Candidates_isbnQuery_looksUpOnceAndFlagsLibraryAndWishlistDuplicates()
+    {
+        await using var app = await StartAsync();
+        var lookup = LookupOf(app);
+        lookup.LookupByIsbnAsync("9780441172719", Arg.Any<CancellationToken>()).Returns(Hit("9780441172719"));
+        _dispatcher.Query(Arg.Any<GetWishlistDuplicate>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistDuplicate(12, 3));
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Get, "/api/wishlist/candidates?q=978-0-441-17271-9"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(1, json.GetArrayLength());
+        Assert.Equal("Dune", json[0].GetProperty("title").GetString());
+        Assert.Equal("9780441172719", json[0].GetProperty("isbns")[0].GetString());
+        Assert.Equal("Open Library", json[0].GetProperty("source").GetString());
+        Assert.Equal(12, json[0].GetProperty("ownedBookId").GetInt32());
+        Assert.True(json[0].GetProperty("onWishlist").GetBoolean());
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetWishlistDuplicate>(q => q.Isbn == "9780441172719"), Arg.Any<CancellationToken>());
+        await lookup.DidNotReceive().SearchByTitleAuthorAsync(
+            Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Candidates_isbnWithNoHit_isAnEmptyList()
+    {
+        await using var app = await StartAsync();
+        LookupOf(app).LookupByIsbnAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns((BookLookupResult?)null);
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Get, "/api/wishlist/candidates?q=9780441172719"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, (await ReadAsync(response)).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Candidates_titleQuery_searchesTitleAndAuthorWithoutDuplicateChecks()
+    {
+        await using var app = await StartAsync();
+        IReadOnlyList<BookSearchCandidate> hits =
+        [
+            new("OL1W", "Dune", "Frank Herbert", null, null, "https://covers.example/dune.jpg", null),
+            new("OL2W", null, null, null, null, null, null),
+        ];
+        LookupOf(app).SearchByTitleAuthorAsync("dune", null, Arg.Any<CancellationToken>()).Returns(hits);
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/wishlist/candidates?q=dune"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(2, json.GetArrayLength());
+        Assert.Equal("Frank Herbert", json[0].GetProperty("author").GetString());
+        Assert.Equal(0, json[0].GetProperty("isbns").GetArrayLength());
+        Assert.Equal("Open Library", json[0].GetProperty("source").GetString());
+        Assert.False(json[0].GetProperty("onWishlist").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, json[1].GetProperty("title").ValueKind);
+        await _dispatcher.DidNotReceive().Query(Arg.Any<GetWishlistDuplicate>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Candidates_advancedFields_searchTitleAndAuthorSeparately()
+    {
+        await using var app = await StartAsync();
+        var lookup = LookupOf(app);
+        lookup.SearchByTitleAuthorAsync(null, "Martin Grant", Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<BookSearchCandidate>());
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Get, "/api/wishlist/candidates?title=%20&author=Martin%20Grant"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await lookup.Received(1).SearchByTitleAuthorAsync(null, "Martin Grant", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Candidates_advancedIsbnWinsOverTitleAndAuthor()
+    {
+        await using var app = await StartAsync();
+        var lookup = LookupOf(app);
+        lookup.LookupByIsbnAsync("0441172717", Arg.Any<CancellationToken>()).Returns(Hit("0441172717"));
+        _dispatcher.Query(Arg.Any<GetWishlistDuplicate>(), Arg.Any<CancellationToken>())
+            .Returns(new WishlistDuplicate(null, null));
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get,
+            "/api/wishlist/candidates?title=Emma&author=Austen&isbn=0-441-17271-7"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal(1, json.GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, json[0].GetProperty("ownedBookId").ValueKind);
+        Assert.False(json[0].GetProperty("onWishlist").GetBoolean());
+        await lookup.DidNotReceive().SearchByTitleAuthorAsync(
+            Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("12345")]
+    [InlineData("97804411727AB")]
+    public async Task Candidates_malformedAdvancedIsbn_is400ProblemOnIsbn(string isbn)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Get, $"/api/wishlist/candidates?isbn={isbn}"));
+
+        await AssertBadRequestProblemAsync(response);
+        var errors = (await ReadAsync(response)).GetProperty("errors");
+        Assert.Equal(WishlistSearch.InvalidIsbnMessage, errors.GetProperty("isbn")[0].GetString());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?q=%20&title=&author=%20&isbn=")]
+    public async Task Candidates_allBlank_is400Problem(string query)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/wishlist/candidates" + query));
+
+        await AssertBadRequestProblemAsync(response);
+    }
+
+    [Theory]
+    [InlineData("9780441172719", true)]
+    [InlineData("978-0-441-17271-9", true)]
+    [InlineData("044117271x", true)]
+    [InlineData("12345", false)]
+    [InlineData("Dune Messiah", false)]
+    [InlineData("97804411727190", false)]
+    public void TryCleanIsbn_acceptsTenToThirteenDigitsWithOptionalX(string text, bool expected)
+    {
+        Assert.Equal(expected, WishlistSearch.TryCleanIsbn(text, out _));
+    }
 }
