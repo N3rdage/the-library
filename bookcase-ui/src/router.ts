@@ -4,6 +4,7 @@ import BookDetailPage from './pages/BookDetailPage.vue';
 import BookshopPage from './pages/BookshopPage.vue';
 import HomePage from './pages/HomePage.vue';
 import LibraryPage from './pages/LibraryPage.vue';
+import LoansPage from './pages/LoansPage.vue';
 import NotFoundPage from './pages/NotFoundPage.vue';
 import SeriesEditPage from './pages/SeriesEditPage.vue';
 import SeriesListPage from './pages/SeriesListPage.vue';
@@ -15,6 +16,7 @@ export const routes = [
   { path: '/books/:id(\\d+)', name: 'book-detail', component: BookDetailPage, props: true },
   { path: '/library', name: 'library', component: LibraryPage },
   { path: '/bookshop', name: 'bookshop', component: BookshopPage },
+  { path: '/loans', name: 'loans', component: LoansPage },
   { path: '/series', name: 'series', component: SeriesListPage },
   { path: '/series/new', name: 'series-new', component: SeriesEditPage },
   { path: '/series/:id(\\d+)', name: 'series-edit', component: SeriesEditPage, props: true },
