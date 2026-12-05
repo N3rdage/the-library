@@ -23,6 +23,9 @@ import {
   subtitleLine,
   type LibraryListState,
 } from './libraryList';
+import LibraryStatusMenu from './LibraryStatusMenu.vue';
+import MarkReadDialog from './MarkReadDialog.vue';
+import { problemText } from './photoLookup';
 
 type BookListItem = components['schemas']['BookListItem'];
 type GroupRow = components['schemas']['GroupRow'];
@@ -75,6 +78,7 @@ async function load() {
   const run = ++loads;
   const requested = current.value;
   const { page } = requested;
+  actionError.value = '';
   state.value = { status: 'loading' };
   try {
     const client = props.client ?? getApiClient();
@@ -148,6 +152,58 @@ watch(current, (next, previous) => {
   if (sameState(next, previous)) return;
   if (!(sameFilters(next, previous) && alreadyShown(next))) void load();
 });
+
+const actionError = ref('');
+// The book the Mark as read dialog is open for.
+const markReading = ref<BookListItem | null>(null);
+
+// Runs one inline action; a refusal or a network failure shows its message above
+// the rows and answers false. A success leaves the rows to the caller to patch.
+async function act(what: string, run: (client: ApiClient) => Promise<{ response: Response; error?: unknown }>) {
+  actionError.value = '';
+  try {
+    const { response, error } = await run(props.client ?? getApiClient());
+    if (response.ok) return true;
+    actionError.value = (response.status === 404 && 'That book no longer exists.')
+      || problemText(error)
+      || `Could not save the ${what}. The server answered ${response.status}.`;
+  } catch {
+    actionError.value = `Could not save the ${what}. Check your connection and try again.`;
+  }
+  return false;
+}
+
+// Edited rows are patched in place rather than reloaded, so a book that no longer
+// matches the status filter stays on screen until the next load.
+async function setStatus(book: BookListItem, status: BookStatus) {
+  if (status === 'Read') {
+    actionError.value = '';
+    markReading.value = book;
+    return;
+  }
+  const ok = await act('status', (client) =>
+    client.PUT('/api/books/{bookId}/status', { params: { path: { bookId: Number(book.id) } }, body: { status } }));
+  if (ok) book.status = status;
+}
+
+async function setRating(book: BookListItem, value: string | number) {
+  const rating = Number(value);
+  const ok = await act('rating', (client) =>
+    client.PUT('/api/books/{bookId}/rating', { params: { path: { bookId: Number(book.id) } }, body: { rating } }));
+  if (ok) book.rating = rating;
+}
+
+async function markRead(rating: number, notes: string) {
+  const book = markReading.value;
+  if (!book) return;
+  markReading.value = null;
+  const ok = await act('book', (client) =>
+    client.PUT('/api/books/{bookId}/mark-read', { params: { path: { bookId: Number(book.id) } }, body: { rating, notes } }));
+  if (ok) {
+    book.status = 'Read';
+    book.rating = rating;
+  }
+}
 
 async function loadOptions() {
   try {
@@ -374,6 +430,20 @@ onMounted(() => {
       </template>
     </v-virtual-scroll>
     <template v-else>
+      <v-alert
+        v-if="actionError"
+        type="error"
+        class="mb-4"
+        data-test="action-error"
+      >
+        {{ actionError }}
+      </v-alert>
+      <mark-read-dialog
+        :open="markReading !== null"
+        :title="markReading?.title ?? ''"
+        @save="markRead"
+        @cancel="markReading = null"
+      />
       <table
         v-if="mdAndUp"
         class="library__table"
@@ -459,13 +529,11 @@ onMounted(() => {
               </v-chip>
             </td>
             <td>
-              <v-chip
-                size="small"
+              <library-status-menu
+                :status="book.status"
                 :color="statusColors[book.status]"
-                data-test="status"
-              >
-                {{ book.status }}
-              </v-chip>
+                @pick="setStatus(book, $event)"
+              />
               <v-chip
                 v-if="book.lentTo"
                 size="small"
@@ -489,11 +557,12 @@ onMounted(() => {
             <td>
               <v-rating
                 :model-value="Number(book.rating)"
-                readonly
                 density="compact"
                 size="small"
                 color="secondary"
+                clearable
                 data-test="rating"
+                @update:model-value="setRating(book, $event)"
               />
             </td>
           </tr>
@@ -569,20 +638,19 @@ onMounted(() => {
               </v-chip>
             </div>
             <div class="library__chips">
-              <v-chip
-                size="small"
+              <library-status-menu
+                :status="book.status"
                 :color="statusColors[book.status]"
-                data-test="status"
-              >
-                {{ book.status }}
-              </v-chip>
+                @pick="setStatus(book, $event)"
+              />
               <v-rating
                 :model-value="Number(book.rating)"
-                readonly
                 density="compact"
                 size="small"
                 color="secondary"
+                clearable
                 data-test="rating"
+                @update:model-value="setRating(book, $event)"
               />
               <v-chip
                 v-if="book.lentTo"

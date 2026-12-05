@@ -256,6 +256,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{bookId}/mark-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["MarkBookRead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/{bookId}/notes": {
         parameters: {
             query?: never;
@@ -1363,6 +1379,11 @@ export interface components {
             series: components["schemas"]["SeriesOption"][];
             authors: string[];
         };
+        MarkReadRequest: {
+            /** Format: int32 */
+            rating: number | string;
+            notes: null | string;
+        };
         /** @enum {unknown} */
         MatchReason: "AuthorMatch" | "TitleAndAuthorMatch" | "AuthorHasMultipleBooks" | "TitlePattern" | "ApiMatchExisting" | "ApiMatchNewSeries";
         NewEditionRequest: {
@@ -1934,6 +1955,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    MarkBookRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkReadRequest"];
             };
         };
         responses: {

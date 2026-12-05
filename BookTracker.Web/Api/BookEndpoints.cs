@@ -49,6 +49,12 @@ public static class BookEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPut("/books/{bookId:int}/mark-read", MarkReadAsync)
+            .Accepts<MarkReadRequest>("application/json")
+            .WithName("MarkBookRead")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapPut("/books/{bookId:int}/notes", SetNotesAsync)
             .Accepts<SetNotesRequest>("application/json")
             .WithName("SetBookNotes")
@@ -250,6 +256,22 @@ public static class BookEndpoints
             return ApiProblemDetails.Invalid("status", "That is not a reading status.");
 
         await dispatcher.Send(new SetBookStatus(bookId, request.Status), ct);
+        return Results.NoContent();
+    }
+
+    // The Blazor list's mark-as-read gesture: status Read plus a required
+    // rating (1 to 5) and optional notes, applied atomically.
+    internal static async Task<IResult> MarkReadAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<MarkReadRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (request.Rating is < 1 or > 5)
+            return ApiProblemDetails.Invalid("rating", "Rating must be between 1 and 5.");
+
+        await dispatcher.Send(new MarkBookRead(bookId, request.Rating, request.Notes), ct);
         return Results.NoContent();
     }
 
@@ -832,6 +854,8 @@ public sealed record UpdateBookRequest(
 public sealed record SetRatingRequest([property: JsonRequired] int Rating);
 
 public sealed record SetStatusRequest([property: JsonRequired] BookStatus Status);
+
+public sealed record MarkReadRequest([property: JsonRequired] int Rating, string? Notes);
 
 public sealed record SetNotesRequest(string? Notes);
 

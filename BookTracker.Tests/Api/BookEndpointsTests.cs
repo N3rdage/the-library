@@ -733,6 +733,53 @@ public class BookEndpointsTests
     }
 
     [Fact]
+    public async Task MarkRead_dispatchesMarkBookRead()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/mark-read", new { rating = 4, notes = "Loved it" }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<MarkBookRead>(c => c.BookId == 9 && c.Rating == 4 && c.Notes == "Loved it"), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    public async Task MarkRead_outOfRange_is400AndDispatchesNothing(int rating)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/mark-read", new { rating }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<MarkBookRead>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MarkRead_withoutARating_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/mark-read", new { notes = "n" }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task MarkRead_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<MarkBookRead>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Book 9 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/books/9/mark-read", new { rating = 3 }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task SetNotes_dispatchesUpdateBookNotes()
     {
         await using var app = await StartAsync();
