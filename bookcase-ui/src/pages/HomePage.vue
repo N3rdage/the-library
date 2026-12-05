@@ -8,6 +8,7 @@ const session = useSessionStore();
 const appPages = [
   { name: 'library', label: 'Library', description: 'Search, filter and group the books you own.' },
   { name: 'add', label: 'Add a book', description: 'Scan or type an ISBN, or photograph a cover, and save it to the library.' },
+  { name: 'bulk-add', label: 'Bulk add', description: 'Scan or type a pile of ISBNs and save the found books in one go.' },
   { name: 'bookshop', label: 'Bookshop', description: 'Check what you own while you are in a shop.' },
   { name: 'series', label: 'Series', description: 'Series and collections, with the books in each and their order.' },
   { name: 'authors', label: 'Authors', description: 'Every author and pen name, with their works, books and series; delete unused ones.' },

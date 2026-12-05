@@ -4,6 +4,7 @@ import AuthorDetailPage from './pages/AuthorDetailPage.vue';
 import AuthorsListPage from './pages/AuthorsListPage.vue';
 import BookDetailPage from './pages/BookDetailPage.vue';
 import BookshopPage from './pages/BookshopPage.vue';
+import BulkAddPage from './pages/BulkAddPage.vue';
 import HomePage from './pages/HomePage.vue';
 import LibraryPage from './pages/LibraryPage.vue';
 import LoansPage from './pages/LoansPage.vue';
@@ -17,6 +18,7 @@ export const routes = [
   { path: '/add', name: 'add', component: AddBookPage },
   { path: '/authors', name: 'authors', component: AuthorsListPage },
   { path: '/authors/:id(\\d+)', name: 'author-detail', component: AuthorDetailPage, props: true },
+  { path: '/books/bulk-add', name: 'bulk-add', component: BulkAddPage },
   { path: '/books/:id(\\d+)', name: 'book-detail', component: BookDetailPage, props: true },
   { path: '/library', name: 'library', component: LibraryPage },
   { path: '/bookshop', name: 'bookshop', component: BookshopPage },

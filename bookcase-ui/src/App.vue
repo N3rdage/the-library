@@ -6,6 +6,7 @@ const links = [
   { label: 'Home', to: { name: 'home' } },
   { label: 'Library', to: { name: 'library' } },
   { label: 'Add book', to: { name: 'add' } },
+  { label: 'Bulk add', to: { name: 'bulk-add' } },
   { label: 'Bookshop', to: { name: 'bookshop' } },
   { label: 'Series', to: { name: 'series' } },
   { label: 'Authors', to: { name: 'authors' } },
