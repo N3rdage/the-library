@@ -124,6 +124,19 @@ describe('AuthorDetailPage', () => {
     expect(page.find('[data-test="rename-input"]').exists()).toBe(false);
   });
 
+  it('keeps the rename field open with the error when the server refuses the name', async () => {
+    const server = serve(kingDetail, answer(409, { detail: 'Another author is already called Richard Bachman.' }));
+    const page = await mountPage(server.client);
+
+    await page.get('[data-test="rename"]').trigger('click');
+    await page.get('[data-test="rename-input"] input').setValue('Richard Bachman');
+    await page.get('[data-test="rename-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="error"]').text()).toBe('Another author is already called Richard Bachman.');
+    expect((page.get('[data-test="rename-input"] input').element as HTMLInputElement).value).toBe('Richard Bachman');
+  });
+
   it('starts the rename with the current name and Cancel sends nothing', async () => {
     const server = serve(kingDetail);
     const page = await mountPage(server.client);

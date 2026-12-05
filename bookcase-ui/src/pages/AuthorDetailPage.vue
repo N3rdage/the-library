@@ -96,8 +96,8 @@ function startRename() {
 
 async function saveRename() {
   const id = Number(props.id);
-  await act(() => api().PUT('/api/authors/{id}/name', { params: { path: { id } }, body: { name: renameInput.value } }));
-  editing.value = false;
+  const saved = await act(() => api().PUT('/api/authors/{id}/name', { params: { path: { id } }, body: { name: renameInput.value } }));
+  if (saved) editing.value = false;
 }
 
 function promote() {
