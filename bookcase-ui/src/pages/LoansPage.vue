@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
+import LendDialog from './LendDialog.vue';
 import { mdiCalendar } from '../theme/icons';
 import { formatDay } from './bookDetailFormat';
 import {
@@ -36,6 +37,10 @@ const historyPanel = ref<number | undefined>(undefined);
 const history = ref<LoanHistoryRow[]>([]);
 const historyLoaded = ref(false);
 const historyFailed = ref('');
+
+const lendOpen = ref(false);
+// The success line after a lend, shown under the header.
+const notice = ref('');
 
 const loanGone = 'That loan no longer exists; the list has been reloaded.';
 
@@ -105,14 +110,42 @@ async function returnLoan(loanId: number) {
   }
 }
 
+async function onLent(message: string) {
+  notice.value = message;
+  await load();
+  if (historyLoaded.value) await loadHistory();
+}
+
 onMounted(load);
 </script>
 
 <template>
   <v-container max-width="960">
-    <h1 class="bc-page-title">
-      On loan
-    </h1>
+    <div class="d-flex align-center ga-2 flex-wrap">
+      <h1 class="bc-page-title">
+        On loan
+      </h1>
+      <v-spacer />
+      <v-btn
+        color="primary"
+        data-test="lend-book"
+        @click="lendOpen = true"
+      >
+        Lend a book
+      </v-btn>
+    </div>
+
+    <v-alert
+      v-if="notice"
+      type="success"
+      density="compact"
+      closable
+      class="mb-4"
+      data-test="notice"
+      @click:close="notice = ''"
+    >
+      {{ notice }}
+    </v-alert>
 
     <v-alert
       v-if="error"
@@ -350,5 +383,14 @@ onMounted(load);
         </v-expansion-panel-text>
       </v-expansion-panel>
     </v-expansion-panels>
+
+    <LendDialog
+      v-model="lendOpen"
+      :copies="[]"
+      :initial-copy-id="null"
+      searchable
+      :client="client"
+      @lent="onLent"
+    />
   </v-container>
 </template>
