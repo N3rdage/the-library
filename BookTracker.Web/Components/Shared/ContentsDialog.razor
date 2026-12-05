@@ -114,6 +114,11 @@
     private void ReadLines()
     {
         VM.Error = null;
+        if (ContentsParser.ExceedsMaxLines(pasted))
+        {
+            VM.Error = ContentsParser.TooManyLinesMessage;
+            return;
+        }
         rows = ContentsParser.Parse(pasted)
             .Select(l => new Row { Title = l.Title, Author = l.Author })
             .ToList();

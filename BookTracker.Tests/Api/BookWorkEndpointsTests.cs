@@ -518,6 +518,37 @@ public class BookWorkEndpointsTests
     }
 
     [Fact]
+    public async Task ParseContents_overTheLineLimit_is400OnText()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/contents/parse", new
+        {
+            text = string.Join('\n', Enumerable.Repeat("Mort", ContentsParser.MaxLines + 1)),
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty("text").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Contents_overTheLineLimit_is400OnLines()
+    {
+        BookExists();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/books/7/works/contents", new
+        {
+            defaultAuthor = "A",
+            lines = Enumerable.Range(0, ContentsParser.MaxLines + 1).Select(i => new { title = $"T{i}" }).ToArray(),
+        }));
+
+        var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(1, problem.GetProperty("errors").GetProperty("lines").GetArrayLength());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddContentsToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task ParseContents_withoutABody_is400Problem()
     {
         await using var app = await StartAsync();

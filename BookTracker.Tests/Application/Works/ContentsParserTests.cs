@@ -128,4 +128,37 @@ public class ContentsParserTests
     {
         Assert.Empty(ContentsParser.Parse(text));
     }
+
+    [Fact]
+    public void ALongRunOfSpacesBeforeANonDigit_parsesQuickly()
+    {
+        var text = "word" + new string(' ', 50_000) + "x";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var line = Assert.Single(ContentsParser.Parse(text));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), $"took {watch.Elapsed}");
+        Assert.Equal("word x", line.Title);
+    }
+
+    [Theory]
+    [InlineData("Mort  12", "Mort")]
+    [InlineData("Mort\t12", "Mort")]
+    [InlineData("Mort ..... 12", "Mort")]
+    [InlineData("Mort  ..  12  ", "Mort")]
+    [InlineData("Mort .. 12 13", "Mort .. 12 13")]
+    [InlineData("Mort . 12", "Mort . 12")]
+    [InlineData("Mort 12", "Mort 12")]
+    public void TrailingPageNumber_isDroppedOnlyAfterALeaderOrGap(string text, string title)
+    {
+        Assert.Equal([title], Titles(text));
+    }
+
+    [Fact]
+    public void LineLimit_countsTheLinesOfTheText()
+    {
+        Assert.False(ContentsParser.ExceedsMaxLines(string.Join('\n', Enumerable.Repeat("a", ContentsParser.MaxLines))));
+        Assert.True(ContentsParser.ExceedsMaxLines(string.Join('\n', Enumerable.Repeat("a", ContentsParser.MaxLines + 1))));
+        Assert.False(ContentsParser.ExceedsMaxLines(null));
+    }
 }

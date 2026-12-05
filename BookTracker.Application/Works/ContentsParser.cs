@@ -16,6 +16,17 @@ public sealed record ContentsLine(string Title, string? Author);
 /// case) keeps its first line.</summary>
 public static partial class ContentsParser
 {
+    /// <summary>The most lines one table of contents may have, blank lines
+    /// included. Every route and page that takes contents text or lines refuses
+    /// more than this.</summary>
+    public const int MaxLines = 500;
+
+    public static string TooManyLinesMessage => $"Use at most {MaxLines} lines.";
+
+    /// <summary>True when the text has more than <see cref="MaxLines"/> lines.</summary>
+    public static bool ExceedsMaxLines(string? text) =>
+        text is not null && text.AsSpan().Count('\n') >= MaxLines;
+
     public static IReadOnlyList<ContentsLine> Parse(string? text)
     {
         var lines = new List<ContentsLine>();
@@ -26,8 +37,8 @@ public static partial class ContentsParser
         {
             var line = ListMarker().Replace(raw.Trim(), "");
 
-            var page = PageNumber().Match(line);
-            if (page.Success && page.Index > 0) line = line[..page.Index];
+            var pageStart = PageNumberStart(line);
+            if (pageStart > 0) line = line[..pageStart];
 
             // A separator with nothing after it ("Title /") is an empty author.
             if (line.EndsWith(" /", StringComparison.Ordinal)) line = line[..^2];
@@ -54,8 +65,30 @@ public static partial class ContentsParser
     [GeneratedRegex(@"^(?:\d+[.)]|[-*•])\s+")]
     private static partial Regex ListMarker();
 
-    [GeneratedRegex(@"(?:\s*\.{2,}\s*|\s{2,}|\t)\d+\s*$")]
-    private static partial Regex PageNumber();
+    // Where a trailing page number (with its dot leader or gap) starts, or -1.
+    // Scanned from the end in one pass: a regex for this backtracks badly on a
+    // long run of spaces that is not followed by digits.
+    private static int PageNumberStart(string line)
+    {
+        var end = line.AsSpan().TrimEnd().Length;
+        var digits = end;
+        while (digits > 0 && char.IsDigit(line[digits - 1])) digits--;
+        if (digits == end) return -1;
+
+        var gap = digits;
+        while (gap > 0 && char.IsWhiteSpace(line[gap - 1])) gap--;
+
+        var dots = gap;
+        while (dots > 0 && line[dots - 1] == '.') dots--;
+        if (gap - dots >= 2)
+        {
+            while (dots > 0 && char.IsWhiteSpace(line[dots - 1])) dots--;
+            return dots;
+        }
+
+        var gapLength = digits - gap;
+        return gapLength >= 2 || (gapLength == 1 && line[gap] == '\t') ? gap : -1;
+    }
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Whitespace();

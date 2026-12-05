@@ -101,11 +101,13 @@ public static class BookEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapPost("/books/contents/parse", ParseContents)
             .Accepts<ParseContentsRequest>("application/json")
+            .WithMetadata(new RequestSizeLimitAttribute(MaxContentsRequestBytes))
             .WithName("ParseBookContents")
             .Produces<ParseContentsResponse>()
             .ProducesValidationProblem();
         app.MapPost("/books/{bookId:int}/works/contents", AddContentsAsync)
             .Accepts<AddContentsRequest>("application/json")
+            .WithMetadata(new RequestSizeLimitAttribute(MaxContentsRequestBytes))
             .WithName("AddContentsToBook")
             .Produces<AddContentsResponse>()
             .ProducesValidationProblem()
@@ -498,6 +500,8 @@ public static class BookEndpoints
         if (problem is not null) return problem;
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (ContentsParser.ExceedsMaxLines(request.Text))
+            return ApiProblemDetails.Invalid("text", ContentsParser.TooManyLinesMessage);
         return Results.Ok(new ParseContentsResponse(ContentsParser.Parse(request.Text)
             .Select(l => new ContentsLineBody(l.Title, l.Author)).ToList()));
     }
@@ -515,6 +519,8 @@ public static class BookEndpoints
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
 
+        if (request.Lines?.Count > ContentsParser.MaxLines)
+            return ApiProblemDetails.Invalid("lines", ContentsParser.TooManyLinesMessage);
         if (ApiProblemDetails.TooLong("defaultAuthor", request.DefaultAuthor, 200) is { } defaultTooLong)
             return defaultTooLong;
         var defaultAuthor = string.IsNullOrWhiteSpace(request.DefaultAuthor) ? null : request.DefaultAuthor.Trim();
@@ -662,6 +668,7 @@ public static class BookEndpoints
             bookId, await ResolveWishlistMessageAsync(dispatcher, loggerFactory, edition.Isbn, ct)));
     }
 
+    internal const long MaxContentsRequestBytes = 256 * 1024;
     internal const long MaxCoverRequestBytes = LookupEndpoints.MaxPhotoBytes + 1024 * 1024;
 
     // The book is already saved, so a failure here never undoes it. The photo
