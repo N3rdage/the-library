@@ -1522,6 +1522,266 @@
         }
       }
     },
+    "/api/ai/genre-cleanup": {
+      "get": {
+        "tags": [
+          "AiEndpoints"
+        ],
+        "operationId": "ListBooksNeedingGenres",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreCleanupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/genre-cleanup/{bookId}/suggestion": {
+      "post": {
+        "tags": [
+          "AiEndpoints"
+        ],
+        "operationId": "SuggestGenresForBook",
+        "parameters": [
+          {
+            "name": "bookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AIProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreSuggestionResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/genre-cleanup/{bookId}/genres": {
+      "post": {
+        "tags": [
+          "AiEndpoints"
+        ],
+        "operationId": "AddGenresToBook",
+        "parameters": [
+          {
+            "name": "bookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddGenresRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddGenresResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/collection-suggestions": {
+      "post": {
+        "tags": [
+          "AiEndpoints"
+        ],
+        "operationId": "SuggestCollections",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AIProvider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionSuggestionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/collection-suggestions/series": {
+      "post": {
+        "tags": [
+          "AiEndpoints"
+        ],
+        "operationId": "CreateSeriesFromCollectionSuggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSeriesFromSuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateSeriesFromSuggestionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/{bookId}": {
       "get": {
         "tags": [
@@ -4284,6 +4544,37 @@
           }
         }
       },
+      "AddGenresRequest": {
+        "required": [
+          "genres"
+        ],
+        "type": "object",
+        "properties": {
+          "genres": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AddGenresResponse": {
+        "required": [
+          "genres"
+        ],
+        "type": "object",
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "AddRecommendationRequest": {
         "required": [
           "title",
@@ -5120,6 +5411,44 @@
           "LargePrint"
         ]
       },
+      "BookGenreRow": {
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "author",
+          "currentGenres"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "author": {
+            "type": "string"
+          },
+          "currentGenres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "BookListItem": {
         "required": [
           "id",
@@ -5731,6 +6060,32 @@
           }
         }
       },
+      "CollectionGrouping": {
+        "required": [
+          "suggestedName",
+          "type",
+          "reasoning",
+          "bookTitles"
+        ],
+        "type": "object",
+        "properties": {
+          "suggestedName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "reasoning": {
+            "type": "string"
+          },
+          "bookTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "CollectionRequest": {
         "required": [
           "rows",
@@ -5851,6 +6206,24 @@
               ],
               "format": "int32"
             }
+          }
+        }
+      },
+      "CollectionSuggestionResult": {
+        "required": [
+          "groupings",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "groupings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionGrouping"
+            }
+          },
+          "summary": {
+            "type": "string"
           }
         }
       },
@@ -6163,6 +6536,60 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "CreateSeriesFromSuggestionRequest": {
+        "required": [
+          "name",
+          "type",
+          "reasoning",
+          "bookTitles"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reasoning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bookTitles": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CreateSeriesFromSuggestionResponse": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6520,6 +6947,20 @@
           }
         }
       },
+      "GenreCleanupResponse": {
+        "required": [
+          "books"
+        ],
+        "type": "object",
+        "properties": {
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookGenreRow"
+            }
+          }
+        }
+      },
       "GenreOption": {
         "required": [
           "id",
@@ -6584,6 +7025,24 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "GenreSuggestionResult": {
+        "required": [
+          "suggestedGenres",
+          "reasoning"
+        ],
+        "type": "object",
+        "properties": {
+          "suggestedGenres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasoning": {
+            "type": "string"
           }
         }
       },
