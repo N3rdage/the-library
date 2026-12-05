@@ -6,6 +6,7 @@ import { formatDate } from './lookupMapping';
 type Schemas = components['schemas'];
 type IsbnLookupResponse = Schemas['IsbnLookupResponse'];
 type Problem = Schemas['ProblemDetails'];
+type SeriesMatch = Schemas['SeriesMatch'];
 
 export const followUpTag = 'follow-up';
 export const noSignal = 'There is no signal, so nothing was saved.';
@@ -13,6 +14,13 @@ export const noSignal = 'There is no signal, so nothing was saved.';
 export type RowStatus = 'searching' | 'found' | 'notFound';
 // A skipped duplicate is done: it stays in the grid, marked, and is not saved.
 export type RowAction = 'pending' | 'skipped';
+
+// A suggestion accepted on a row; id is null for a series the save will create by name.
+export interface AcceptedSeries {
+  id: number | null;
+  name: string;
+  order: string | null;
+}
 
 export interface BulkRow {
   id: number;
@@ -28,6 +36,9 @@ export interface BulkRow {
   description: string | null;
   descriptionSource: Schemas['SynopsisSource'];
   genreIds: number[];
+  aiGenreIds: number[];
+  seriesSuggestion: SeriesMatch | null;
+  acceptedSeries: AcceptedSeries | null;
   status: RowStatus;
   action: RowAction;
   owned: boolean;
@@ -43,6 +54,7 @@ export function newRow(id: number, isbn: string): BulkRow {
   return {
     id, isbn, title: '', subtitle: null, author: '', coverUrl: null, source: null, publisher: null,
     datePrinted: null, format: null, description: null, descriptionSource: 'None', genreIds: [],
+    aiGenreIds: [], seriesSuggestion: null, acceptedSeries: null,
     status: 'searching', action: 'pending', owned: false, busy: false, error: null,
   };
 }
@@ -83,6 +95,8 @@ export function applyLookup(row: BulkRow, response: IsbnLookupResponse): void {
     row.description = match.description ?? null;
     row.descriptionSource = match.descriptionSource ?? 'None';
     row.genreIds = response.matchedGenreIds.map(Number);
+    row.aiGenreIds = response.aiGenreIds.map(Number);
+    row.seriesSuggestion = response.seriesSuggestion;
     row.status = 'found';
   } else applyMiss(row);
 }
@@ -128,7 +142,11 @@ export function createRequest(row: BulkRow, followUp: boolean): CreateBookReques
       coverUrl: null,
     },
     copyCondition: 'Good',
-    series: null,
+    series: row.acceptedSeries && {
+      seriesId: row.acceptedSeries.id,
+      name: row.acceptedSeries.id === null ? row.acceptedSeries.name : null,
+      orderLabel: row.acceptedSeries.order,
+    },
     tags: followUp ? [followUpTag] : [],
   };
 }
@@ -161,6 +179,73 @@ export async function saveRow(client: Pick<ApiClient, 'POST'>, row: BulkRow, fol
     return false;
   } finally {
     row.busy = false;
+  }
+}
+
+// As on the Blazor page, only a series the book lookup found (one already in
+// the library, or a new one) can be accepted; the local guesses are information.
+export function canAcceptSeries(suggestion: SeriesMatch): boolean {
+  return (suggestion.reason === 'ApiMatchExisting' || suggestion.reason === 'ApiMatchNewSeries') && !!suggestion.seriesName;
+}
+
+// Accept is the commit gesture, so a new series is created now and its id kept;
+// if that fails the id stays null and the save creates the series by name.
+export async function acceptSeries(client: Pick<ApiClient, 'POST'>, row: BulkRow): Promise<void> {
+  const suggestion = row.seriesSuggestion;
+  if (!suggestion || !canAcceptSeries(suggestion)) return;
+  const name = suggestion.seriesName!;
+  const display = suggestion.suggestedOrderDisplay?.trim();
+  const order = display ? display : suggestion.suggestedOrder;
+  const accepted: AcceptedSeries = {
+    id: suggestion.seriesId == null ? null : Number(suggestion.seriesId),
+    name,
+    order: order == null ? null : String(order),
+  };
+  row.acceptedSeries = accepted;
+  if (accepted.id !== null) return;
+  try {
+    const { data } = await client.POST('/api/series', {
+      body: { name, author: null, type: suggestion.seriesType ?? 'Series', expectedCount: null, description: null },
+    });
+    if (data) accepted.id = Number(data.id);
+  } catch {
+    accepted.id = null;
+  }
+}
+
+export function undoSeries(row: BulkRow): void {
+  row.acceptedSeries = null;
+}
+
+export type IsbnPhoto = { isbn: string } | { failure: string };
+
+// The server reads the ISBN off the photo; what comes back is checked here too,
+// as an ISBN is 10 or 13 letters and digits once the punctuation is gone.
+export async function readIsbnPhoto(
+  client: Pick<ApiClient, 'POST'>,
+  photo: Blob,
+  provider: Schemas['AIProvider'] | null,
+): Promise<IsbnPhoto> {
+  const form = new FormData();
+  form.append('photo', photo, 'photo.jpg');
+  try {
+    const { data, error, response } = await client.POST('/api/lookups/photo/isbn', {
+      params: { query: provider ? { provider } : {} },
+      body: { photo: photo as unknown as Schemas['IFormFile'] },
+      bodySerializer: () => form,
+    });
+    if (data) {
+      const isbn = data.isbn.replace(/[^0-9a-z]/gi, '');
+      return isbn.length === 10 || isbn.length === 13
+        ? { isbn }
+        : { failure: 'That did not look like an ISBN. Try again with clearer framing.' };
+    }
+    if (response.status === 422 || response.status === 503) {
+      return { failure: (error as Problem | undefined)?.detail ?? 'Could not find an ISBN in the photo. Try again with clearer framing.' };
+    }
+    return { failure: refusal(error, response.status) };
+  } catch {
+    return { failure: 'There is no signal, so the photo could not be read.' };
   }
 }
 

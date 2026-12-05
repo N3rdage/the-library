@@ -4,16 +4,22 @@ import { useDisplay } from 'vuetify';
 import { getApiClient, type ApiClient } from '../api/client';
 import { startScan, type StopScan } from '../scan/barcodeScanner';
 import { normaliseIsbn } from './addBookRules';
+import type { components } from '../api/schema';
 import BulkAddActions from './BulkAddActions.vue';
+import BulkAddPhotoCapture from './BulkAddPhotoCapture.vue';
+import BulkAddSeriesSuggestion from './BulkAddSeriesSuggestion.vue';
 import {
   acceptAll,
+  acceptSeries,
   applyLookup,
   applyMiss,
   canAcceptAll,
   hasIsbn,
   newRow,
+  readIsbnPhoto,
   saveRow,
   statusChip,
+  undoSeries,
   type BulkRow,
 } from './bulkAdd';
 
@@ -33,6 +39,12 @@ const scanning = ref(false);
 const scanError = ref<string | null>(null);
 const scanHost = ref<HTMLElement | null>(null);
 const accepting = ref(false);
+const providers = ref<components['schemas']['AIProvider'][]>([]);
+const provider = ref<components['schemas']['AIProvider'] | null>(null);
+const askAiForGenres = ref(false);
+const photoActive = ref(false);
+const photoReading = ref(false);
+const photoError = ref<string | null>(null);
 let nextId = 0;
 let stopScan: StopScan | null = null;
 
@@ -52,9 +64,23 @@ onMounted(async () => {
   }
 });
 
+// Without providers the picker and the AI switch are left out or disabled; lookups still work.
+onMounted(async () => {
+  try {
+    const { data } = await api().GET('/api/ai/providers');
+    if (data) {
+      providers.value = data.providers;
+      provider.value = data.defaultProvider ?? data.providers[0] ?? null;
+    }
+  } catch {
+    providers.value = [];
+  }
+});
+
 async function lookUp(row: BulkRow) {
   try {
-    const { data } = await api().GET('/api/lookups/isbn/{isbn}', { params: { path: { isbn: row.isbn } } });
+    const query = { ...(provider.value ? { provider: provider.value } : {}), ...(askAiForGenres.value ? { askAiForGenres: true } : {}) };
+    const { data } = await api().GET('/api/lookups/isbn/{isbn}', { params: { path: { isbn: row.isbn }, query } });
     if (data) applyLookup(row, data);
     else applyMiss(row);
   } catch {
@@ -92,6 +118,7 @@ async function toggleScanner() {
     return;
   }
   scanError.value = null;
+  photoActive.value = false;
   scanning.value = true;
   await nextTick();
   try {
@@ -105,6 +132,27 @@ async function toggleScanner() {
 }
 
 onBeforeUnmount(() => void stopScanner());
+
+// Scanner and photo capture share the camera, so opening one closes the other.
+async function togglePhoto() {
+  photoError.value = null;
+  if (!photoActive.value) await stopScanner();
+  photoActive.value = !photoActive.value;
+}
+
+// The camera stays live for the next book; Cancel photo closes it.
+async function photographed(photo: Blob) {
+  photoReading.value = true;
+  photoError.value = null;
+  const read = await readIsbnPhoto(api(), photo, provider.value);
+  photoReading.value = false;
+  if ('failure' in read) photoError.value = read.failure;
+  else scanned(read.isbn);
+}
+
+function accepted(row: BulkRow) {
+  void acceptSeries(api(), row);
+}
 
 function remove(row: BulkRow) {
   rows.value = rows.value.filter((other) => other.id !== row.id);
@@ -126,8 +174,11 @@ async function acceptEverything() {
   }
 }
 
-function genresOf(row: BulkRow): string[] {
-  return row.genreIds.flatMap((id) => genreNames.value.get(id) ?? []);
+function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
+  return row.genreIds.flatMap((id) => {
+    const name = genreNames.value.get(id);
+    return name === undefined ? [] : [{ name, ai: row.aiGenreIds.includes(id) }];
+  });
 }
 </script>
 
@@ -180,6 +231,44 @@ function genresOf(row: BulkRow): string[] {
       >
         {{ scanning ? 'Stop scanner' : 'Scan barcode' }}
       </v-btn>
+      <v-btn
+        :variant="photoActive ? 'flat' : 'outlined'"
+        :color="photoActive ? 'error' : 'primary'"
+        data-test="photo"
+        @click="togglePhoto"
+      >
+        {{ photoActive ? 'Cancel photo' : 'Photo ISBN' }}
+      </v-btn>
+      <v-select
+        v-if="providers.length > 0"
+        v-model="provider"
+        :items="providers"
+        label="AI provider"
+        density="compact"
+        hide-details
+        data-test="provider"
+      />
+      <v-switch
+        v-model="askAiForGenres"
+        label="Ask AI for genres"
+        :disabled="providers.length === 0"
+        hide-details
+        data-test="ask-ai"
+      />
+      <v-alert
+        v-if="photoError"
+        type="warning"
+        density="compact"
+        data-test="photo-error"
+      >
+        {{ photoError }}
+      </v-alert>
+      <bulk-add-photo-capture
+        v-if="photoActive"
+        :reading="photoReading"
+        @photo="photographed"
+        @failed="photoError = $event"
+      />
       <v-alert
         v-if="scanError"
         type="warning"
@@ -265,14 +354,24 @@ function genresOf(row: BulkRow): string[] {
               >{{ row.title }}</span>
               <div v-if="genresOf(row).length > 0">
                 <v-chip
-                  v-for="name in genresOf(row)"
-                  :key="name"
+                  v-for="genre in genresOf(row)"
+                  :key="genre.name"
                   size="x-small"
                   data-test="genre"
                 >
-                  {{ name }}
+                  {{ genre.name }}<sup
+                    v-if="genre.ai"
+                    class="text-info"
+                    title="Suggested by AI"
+                    data-test="ai-genre"
+                  >AI</sup>
                 </v-chip>
               </div>
+              <bulk-add-series-suggestion
+                :row="row"
+                @accept="accepted(row)"
+                @undo="undoSeries(row)"
+              />
             </td>
             <td>
               <v-text-field
@@ -357,14 +456,24 @@ function genresOf(row: BulkRow): string[] {
               <small>{{ row.isbn }}</small>
               <div v-if="genresOf(row).length > 0">
                 <v-chip
-                  v-for="name in genresOf(row)"
-                  :key="name"
+                  v-for="genre in genresOf(row)"
+                  :key="genre.name"
                   size="x-small"
                   data-test="genre"
                 >
-                  {{ name }}
+                  {{ genre.name }}<sup
+                    v-if="genre.ai"
+                    class="text-info"
+                    title="Suggested by AI"
+                    data-test="ai-genre"
+                  >AI</sup>
                 </v-chip>
               </div>
+              <bulk-add-series-suggestion
+                :row="row"
+                @accept="accepted(row)"
+                @undo="undoSeries(row)"
+              />
               <div>
                 <v-chip
                   size="small"
