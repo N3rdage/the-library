@@ -252,7 +252,9 @@ public class WishlistEndpointsTests
     {
         await using var app = await StartAsync();
 
-        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/wishlist/series/3/slots"));
+        var request = Send(HttpMethod.Post, "/api/wishlist/series/3/slots");
+        request.Content = new StringContent("null", System.Text.Encoding.UTF8, "application/json");
+        var response = await app.GetTestClient().SendAsync(request);
 
         await AssertBadRequestProblemAsync(response);
         await _dispatcher.DidNotReceive().Send(Arg.Any<AddWishlistSeriesSlots>(), Arg.Any<CancellationToken>());
