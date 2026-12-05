@@ -1,0 +1,319 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using BookTracker.Application;
+using BookTracker.Application.Series;
+using BookTracker.Data;
+using BookTracker.Data.Models;
+using BookTracker.Web;
+using BookTracker.Web.Api;
+using BookTracker.Web.Services;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
+
+namespace BookTracker.Tests.Api;
+
+// The series endpoints behind a TestServer, with the queries and commands
+// captured off a substituted dispatcher.
+[Trait("Category", TestCategories.Unit)]
+public class SeriesEndpointsTests
+{
+    private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
+
+    private async Task<WebApplication> StartAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.ConfigureHttpJsonOptions(ProgramSetup.ConfigureApiJson);
+        builder.Services.AddProblemDetails();
+        builder.Services.AddRateLimiter(ProgramSetup.ConfigureRateLimiter);
+        builder.Services.AddSingleton(_dispatcher);
+        builder.Services.AddSingleton(Substitute.For<IBookLookupService>());
+        builder.Services.AddTransient<SeriesMatchService>();
+        builder.Services.AddSingleton(TimeProvider.System);
+
+        var app = builder.Build();
+        app.UseRateLimiter();
+        app.MapApi();
+        await app.StartAsync();
+        return app;
+    }
+
+    private static HttpRequestMessage Send(HttpMethod method, string path, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        return request;
+    }
+
+    private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
+        await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    private static async Task AssertBadRequestProblemAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(400, (await ReadAsync(response)).GetProperty("status").GetInt32());
+    }
+
+    [Fact]
+    public async Task List_passesSearchAndTypeToTheQuery()
+    {
+        IReadOnlyList<SeriesListItem> rows = [new(1, "Discworld", "Terry Pratchett", SeriesType.Collection, 12, null)];
+        _dispatcher.Query(Arg.Any<GetSeriesList>(), Arg.Any<CancellationToken>()).Returns(rows);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Get, "/api/series?search=disc&type=collection"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal("Discworld", json[0].GetProperty("name").GetString());
+        Assert.Equal("Collection", json[0].GetProperty("type").GetString());
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetSeriesList>(q => q.Search == "disc" && q.Type == SeriesType.Collection),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task List_withoutFilters_asksForEverything()
+    {
+        _dispatcher.Query(Arg.Any<GetSeriesList>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<SeriesListItem>());
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetSeriesList>(q => q.Search == null && q.Type == null), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("Saga")]
+    [InlineData("1")]
+    [InlineData("7")]
+    public async Task List_withABadType_is400Problem(string type)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, $"/api/series?type={type}"));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Query(Arg.Any<GetSeriesList>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Detail_returnsTheSeriesWithItsBooks()
+    {
+        _dispatcher.Query(Arg.Any<GetSeriesDetail>(), Arg.Any<CancellationToken>()).Returns(new SeriesDetail(
+            4, "Foundation", "Isaac Asimov", SeriesType.Series, 7, "Psychohistory",
+            [new SeriesBookRow(9, "Foundation", "Isaac Asimov", 1, null)]));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series/4"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal("Foundation", json.GetProperty("name").GetString());
+        Assert.Equal(7, json.GetProperty("expectedCount").GetInt32());
+        Assert.Equal(9, json.GetProperty("books")[0].GetProperty("id").GetInt32());
+        await _dispatcher.Received(1).Query(Arg.Is<GetSeriesDetail>(q => q.SeriesId == 4), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Detail_ofAMissingSeries_is404Problem()
+    {
+        _dispatcher.Query(Arg.Any<GetSeriesDetail>(), Arg.Any<CancellationToken>()).Returns((SeriesDetail?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series/99"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("That series was not found.", (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Create_dispatchesCreateSeriesAndReturns201WithALocation()
+    {
+        _dispatcher.Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>()).Returns(12);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = "Foundation", author = "Isaac Asimov", type = "Series", expectedCount = 7, description = "SF" }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("/api/series/12", response.Headers.Location?.OriginalString);
+        Assert.Equal(12, (await ReadAsync(response)).GetProperty("id").GetInt32());
+        await _dispatcher.Received(1).Send(
+            Arg.Is<CreateSeries>(c => c.Name == "Foundation" && c.Author == "Isaac Asimov"
+                && c.Type == SeriesType.Series && c.ExpectedCount == 7 && c.Description == "SF"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Create_withABlankName_is400Problem(string name)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name, type = "Series" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withATooLongName_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = new string('n', 301), type = "Series" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withATooLongAuthor_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = "Foundation", author = new string('a', 201), type = "Series" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-3)]
+    public async Task Create_withAnExpectedCountBelowOne_is400Problem(int expectedCount)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = "Foundation", type = "Series", expectedCount }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("\"Saga\"")]
+    [InlineData("9")]
+    [InlineData("null")]
+    public async Task Create_withABadType_is400Problem(string typeJson)
+    {
+        await using var app = await StartAsync();
+        var request = Send(HttpMethod.Post, "/api/series");
+        request.Content = new StringContent(
+            $"{{\"name\":\"Foundation\",\"type\":{typeJson}}}", System.Text.Encoding.UTF8, "application/json");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withAMissingType_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = "Foundation" }));
+
+        await AssertBadRequestProblemAsync(response);
+    }
+
+    [Fact]
+    public async Task Create_withADuplicateName_is409WithTheMessage()
+    {
+        _dispatcher.Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new DomainRuleException("A series named 'Foundation' already exists."));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = "Foundation", type = "Series" }));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("A series named 'Foundation' already exists.",
+            (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Update_dispatchesUpdateSeriesAndReturns204()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4",
+            new { name = "Discworld", author = "Terry Pratchett", type = "Collection" }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UpdateSeries>(c => c.SeriesId == 4 && c.Name == "Discworld" && c.Author == "Terry Pratchett"
+                && c.Type == SeriesType.Collection && c.ExpectedCount == null && c.Description == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Update_withABlankName_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4",
+            new { name = " ", type = "Series" }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Update_ofAMissingSeries_is404Problem()
+    {
+        _dispatcher.Send(Arg.Any<UpdateSeries>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new NotFoundException("Series 99 not found."));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/99",
+            new { name = "Foundation", type = "Series" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_withADuplicateName_is409WithTheMessage()
+    {
+        _dispatcher.Send(Arg.Any<UpdateSeries>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new DomainRuleException("A series named 'Foundation' already exists."));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4",
+            new { name = "Foundation", type = "Series" }));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("A series named 'Foundation' already exists.",
+            (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Delete_dispatchesDeleteSeriesAndReturns204()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/series/4"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(Arg.Is<DeleteSeries>(c => c.SeriesId == 4), Arg.Any<CancellationToken>());
+    }
+}
