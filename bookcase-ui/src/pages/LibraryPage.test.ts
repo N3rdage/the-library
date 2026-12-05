@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises as flushOnce, mount, type VueWrapper } from '@vue/test-utils';
+import type { ComponentPublicInstance } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import LibraryPage from './LibraryPage.vue';
 import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
+import { VRating } from 'vuetify/components';
 
 enableAutoUnmount(afterEach);
+
+// The page's URL changes go through router.replace; mountPage records each one
+// here so a flush can wait for them to finish rather than for a set time.
+let navigations: Promise<unknown>[] = [];
+
+async function flushPromises() {
+  await flushOnce();
+  while (navigations.length) await Promise.all(navigations.splice(0));
+  await flushOnce();
+}
 
 const mort = {
   id: 9,
@@ -43,10 +55,37 @@ function result(books: unknown[], overrides: Partial<Result> = {}): Result {
   return { books, totalCount: books.length, totalPages: 1, page: 1, ...overrides };
 }
 
+const filterOptions = {
+  genres: [
+    { id: 1, name: 'Fiction', parentGenreId: null },
+    { id: 5, name: 'Crime', parentGenreId: 1 },
+  ],
+  tags: [{ id: 4, name: 'discworld' }],
+  series: [{ id: 7, name: 'Discworld' }],
+  authors: ['Terry Pratchett', 'A. Writer'],
+};
+
+// Answers each books request with the next result, and the filter options with `filterOptions`.
 function answering(...results: Result[]) {
-  const get = vi.fn();
-  for (const data of results) get.mockResolvedValueOnce({ data, response: new Response(null, { status: 200 }) });
-  return get;
+  const queue = [...results];
+  return vi.fn((path: string) => {
+    const data = path === '/api/library/filter-options' ? filterOptions : queue.shift();
+    return Promise.resolve({ data, response: new Response(null, { status: 200 }) });
+  });
+}
+
+function field(page: VueWrapper, test: string) {
+  return page.getComponent(`[data-test="${test}"]`) as VueWrapper<ComponentPublicInstance<{ items: unknown[]; modelValue: unknown }>>;
+}
+
+// What a pick, a clear or a toggle does: the field announces its new value.
+async function choose(page: VueWrapper, test: string, value: unknown) {
+  field(page, test).vm.$emit('update:modelValue', value);
+  await flushPromises();
+}
+
+function bookRequests(get: ReturnType<typeof vi.fn>) {
+  return get.mock.calls.filter(([path]) => path === '/api/library/books');
 }
 
 async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library', width = 1200) {
@@ -60,7 +99,13 @@ async function mountPage(get: ReturnType<typeof vi.fn>, url = '/library', width 
     ],
   });
   await router.push(url);
-  const replace = vi.spyOn(router, 'replace');
+  navigations = [];
+  const navigate = router.replace.bind(router);
+  const replace = vi.spyOn(router, 'replace').mockImplementation((to) => {
+    const navigation = navigate(to);
+    navigations.push(navigation);
+    return navigation;
+  });
   const push = vi.spyOn(router, 'push');
   const client = { GET: get } as unknown as ApiClient;
   const page = mount(LibraryPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
@@ -121,7 +166,7 @@ describe('LibraryPage', () => {
 
     const box = page.get('[data-test="search"] input');
     await box.setValue(' plays ');
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(bookRequests(get)).toHaveLength(1);
     expect(replace).not.toHaveBeenCalled();
 
     await box.trigger('keydown', { key: 'Enter' });
@@ -188,7 +233,112 @@ describe('LibraryPage', () => {
 
     expect(replace).toHaveBeenCalledWith({ query: { page: '2' } });
     expect(router.currentRoute.value.query).toEqual({ page: '2' });
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(bookRequests(get)).toHaveLength(1);
+  });
+
+  it('shows the rating of each row', async () => {
+    const { page } = await mountPage(answering(result([mort, omnibus])));
+
+    const ratings = page.findAllComponents(VRating).map((rating) => rating.props('modelValue'));
+    expect(ratings).toEqual([4, 0]);
+  });
+
+  it('reloads on Enter in an unchanged search', async () => {
+    const get = answering(result([mort]), result([mort]));
+    const { page, replace } = await mountPage(get, '/library?q=mort');
+
+    await page.get('[data-test="search"] input').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+
+    expect(replace).not.toHaveBeenCalled();
+    expect(bookRequests(get)).toHaveLength(2);
+  });
+
+  it('asks for the filters in the URL, and fills the dropdowns once', async () => {
+    const get = answering(result([mort]));
+    const { page } = await mountPage(get, '/library?category=Fiction&genre=-1&tag=4&series=7&status=Read&author=A.%20Writer&removed=true');
+
+    expect(get).toHaveBeenCalledWith('/api/library/books', {
+      params: { query: { category: 'Fiction', genre: -1, tag: 4, series: 7, status: 'Read', author: 'A. Writer', removed: true, page: 1 } },
+    });
+    expect(get.mock.calls.filter(([path]) => path === '/api/library/filter-options')).toHaveLength(1);
+    expect(field(page, 'genre-filter').props('items')).toHaveLength(4);
+    expect(field(page, 'series-filter').props('items')).toHaveLength(3);
+    expect(field(page, 'removed-filter').props('modelValue')).toBe(true);
+  });
+
+  it('replaces the URL on a filter change, back at page 1, and sends the filter', async () => {
+    const get = answering(
+      result([mort], { totalCount: 45, totalPages: 3, page: 2 }),
+      result([omnibus]),
+      result([mort]),
+      result([mort]),
+      result([mort]),
+    );
+    const { page, router, replace, push } = await mountPage(get, '/library?q=a&page=2');
+
+    await choose(page, 'genre-filter', 5);
+    expect(replace).toHaveBeenLastCalledWith({ query: { q: 'a', genre: '5' } });
+    expect(router.currentRoute.value.query).toEqual({ q: 'a', genre: '5' });
+    expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { q: 'a', genre: 5, page: 1 } } });
+
+    await choose(page, 'category', 'NonFiction');
+    await choose(page, 'status-filter', 'Unread');
+    await choose(page, 'tag-filter', 4);
+    await choose(page, 'removed-filter', true);
+    expect(router.currentRoute.value.query).toEqual({
+      q: 'a', genre: '5', category: 'NonFiction', status: 'Unread', tag: '4', removed: 'true',
+    });
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('commits the author on a picked suggestion or a clear, not on typed text', async () => {
+    const get = answering(result([mort]), result([omnibus]), result([mort]));
+    const { page, router, replace } = await mountPage(get);
+
+    await page.get('[data-test="author-filter"] input').setValue('Terry');
+    await flushPromises();
+    expect(replace).not.toHaveBeenCalled();
+
+    await choose(page, 'author-filter', 'Terry Pratchett');
+    expect(router.currentRoute.value.query).toEqual({ author: 'Terry Pratchett' });
+    expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { author: 'Terry Pratchett', page: 1 } } });
+
+    await choose(page, 'author-filter', null);
+    expect(router.currentRoute.value.query).toEqual({});
+  });
+
+  it('clears the search and every filter', async () => {
+    const get = answering(result([mort], { totalCount: 45, totalPages: 3, page: 2 }), result([mort]));
+    const { page, router } = await mountPage(get, '/library?q=a&genre=5&removed=true&page=2');
+
+    await page.get('[data-test="clear-filters"]').trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.query).toEqual({});
+    expect(get).toHaveBeenLastCalledWith('/api/library/books', { params: { query: { page: 1 } } });
+    expect((page.get('[data-test="search"] input').element as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps listing when the filter options cannot be loaded', async () => {
+    const get = vi.fn((path: string) =>
+      path === '/api/library/filter-options'
+        ? Promise.reject(new TypeError('offline'))
+        : Promise.resolve({ data: result([mort]), response: new Response(null, { status: 200 }) }));
+    const { page } = await mountPage(get);
+
+    expect(page.findAll('[data-test="row"]')).toHaveLength(1);
+    expect(field(page, 'genre-filter').props('items')).toHaveLength(2);
+  });
+
+  it('folds the filters behind a Filters toggle on a narrow screen, keeping the search', async () => {
+    const { page } = await mountPage(answering(result([mort])), '/library', 400);
+
+    expect(page.find('[data-test="search"]').exists()).toBe(true);
+    expect(page.find('[data-test="genre-filter"]').exists()).toBe(false);
+
+    await page.get('[data-test="toggle-filters"]').trigger('click');
+    expect(page.find('[data-test="genre-filter"]').exists()).toBe(true);
   });
 
   it('shows the empty state with a link to the Add page', async () => {
