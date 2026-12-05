@@ -45,6 +45,134 @@
         }
       }
     },
+    "/api/wishlist": {
+      "get": {
+        "tags": [
+          "WishlistEndpoints"
+        ],
+        "operationId": "GetWishlist",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WishlistRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "WishlistEndpoints"
+        ],
+        "operationId": "AddWishlistItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddWishlistItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistItemResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wishlist/{itemId}": {
+      "delete": {
+        "tags": [
+          "WishlistEndpoints"
+        ],
+        "operationId": "RemoveWishlistItem",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/wishlist/{itemId}/bought": {
+      "post": {
+        "tags": [
+          "WishlistEndpoints"
+        ],
+        "operationId": "MarkWishlistItemBought",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WishlistBoughtResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/loans/{loanId}/calendar.ics": {
       "get": {
         "tags": [
@@ -2846,6 +2974,51 @@
         "type": "object",
         "properties": {
           "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AddWishlistItemRequest": {
+        "required": [
+          "title",
+          "author",
+          "priority",
+          "isbns",
+          "coverUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "priority": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isbns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverUrl": {
             "type": [
               "null",
               "string"
@@ -5866,6 +6039,64 @@
           }
         }
       },
+      "WishlistBoughtResponse": {
+        "required": [
+          "bookId"
+        ],
+        "type": "object",
+        "properties": {
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "WishlistItemResult": {
+        "required": [
+          "id",
+          "title",
+          "author",
+          "priority",
+          "primaryIsbn",
+          "coverUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/WishlistPriority"
+          },
+          "primaryIsbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "WishlistOfferOutcome": {
         "enum": [
           "Added",
@@ -5881,6 +6112,72 @@
         "properties": {
           "outcome": {
             "$ref": "#/components/schemas/WishlistOfferOutcome"
+          }
+        }
+      },
+      "WishlistPriority": {
+        "enum": [
+          "Low",
+          "Medium",
+          "High"
+        ]
+      },
+      "WishlistRow": {
+        "required": [
+          "id",
+          "title",
+          "author",
+          "priority",
+          "isbn",
+          "coverUrl",
+          "seriesName",
+          "seriesOrder"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/WishlistPriority"
+          },
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesOrder": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6106,6 +6403,9 @@
   "tags": [
     {
       "name": "testhost"
+    },
+    {
+      "name": "WishlistEndpoints"
     },
     {
       "name": "LoanCalendarEndpoints"
