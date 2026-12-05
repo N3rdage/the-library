@@ -9,7 +9,6 @@ export const classicLinks: readonly ClassicLink[] = [
   { label: 'Shelf order', href: '/shelf-order' },
   { label: 'Publishers', href: '/publishers' },
   { label: 'Genres', href: '/genres' },
-  { label: 'AI Assistant', href: '/assistant' },
   { label: 'Tidy-up', href: '/tidy' },
   { label: 'Duplicates', href: '/duplicates' },
 ];
