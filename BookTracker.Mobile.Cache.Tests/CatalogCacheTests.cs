@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using BookTracker.Mobile.Cache;
 using BookTracker.Shared.Catalog;
+using BookTracker.Shared.Wishlist;
 using SkiaSharp;
 
 namespace BookTracker.Mobile.Cache.Tests;
@@ -1396,6 +1397,130 @@ public class CatalogCacheTests
                 Content = new ByteArrayContent(payload),
             });
         }
+    }
+
+    private static BookSnapshot Book(int id) =>
+        new(id, $"Book {id}", "Isaac Asimov", ["Isaac Asimov"], "Read", 5, [$"978000000{id:D4}"], null, null);
+
+    private static List<BookSnapshot> Books(int count) =>
+        Enumerable.Range(1, count).Select(Book).ToList();
+
+    private static WishlistSnapshot EmptyWishlist() =>
+        new("test-v1", new DateTime(2026, 5, 25, 12, 0, 0, DateTimeKind.Utc), []);
+
+    private static async Task AssertEveryReadIsEmptyAsync(CatalogCache cache)
+    {
+        Assert.Empty(await cache.SearchBooksByTitleAsync("book", 20));
+        Assert.Empty(await cache.SearchAuthorsAsync("asimov", 20));
+        Assert.Empty(await cache.GetSeriesGapsAsync());
+        Assert.Null(await cache.LookupByIsbnAsync("9780000000001"));
+        Assert.Empty(await cache.GetWishlistAsync());
+    }
+
+    [Fact]
+    public async Task PopulateAsync_ZeroBooksAuthorsAndSeries_StoresMetaAndEveryReadIsEmpty()
+    {
+        var cache = await NewCacheAsync();
+
+        await cache.PopulateAsync(SampleSnapshot());
+
+        var meta = await cache.GetMetaAsync();
+        Assert.NotNull(meta);
+        Assert.Equal(0, meta!.BookCount);
+        Assert.Equal(0, meta.AuthorCount);
+        await AssertEveryReadIsEmptyAsync(cache);
+    }
+
+    [Fact]
+    public async Task ApplyDeltaAsync_ZeroBooksAndNoDeletions_KeepsRowsAndUpdatesMeta()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(books: Books(3), version: "v1"));
+
+        await cache.ApplyDeltaAsync(SampleSnapshot(
+            latestUpdatedAt: new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), version: "v1"));
+
+        var meta = await cache.GetMetaAsync();
+        Assert.Equal(3, meta!.BookCount);
+        Assert.Equal(new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), meta.LatestUpdatedAt);
+        Assert.Equal(3, (await cache.SearchBooksByTitleAsync("book", 20)).Count);
+    }
+
+    [Fact]
+    public async Task ApplyDeltaAsync_OnlyDeletions_RemovesThoseBooks()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(books: Books(3)));
+
+        await cache.ApplyDeltaAsync(SampleSnapshot(deletedIds: [2]));
+
+        var titles = (await cache.SearchBooksByTitleAsync("book", 20)).Select(b => b.Title).ToList();
+        Assert.Equal(["Book 1", "Book 3"], titles);
+        Assert.Equal(2, (await cache.GetMetaAsync())!.BookCount);
+    }
+
+    [Fact]
+    public async Task ApplyDeltaAsync_ZeroBooksOverEmptyPopulatedCache_DoesNotThrow()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot());
+
+        await cache.ApplyDeltaAsync(SampleSnapshot());
+
+        Assert.Equal(0, (await cache.GetMetaAsync())!.BookCount);
+        await AssertEveryReadIsEmptyAsync(cache);
+    }
+
+    [Fact]
+    public async Task PopulateWishlistAsync_ZeroItems_GetWishlistIsEmpty()
+    {
+        var cache = await NewCacheAsync();
+
+        await cache.PopulateWishlistAsync(EmptyWishlist());
+
+        Assert.Empty(await cache.GetWishlistAsync());
+    }
+
+    [Fact]
+    public async Task Reads_WhilePopulateAndApplyDeltaRun_DoNotThrow()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(books: Books(50)));
+        var writing = true;
+
+        async Task ReadLoopAsync()
+        {
+            while (Volatile.Read(ref writing))
+            {
+                await cache.SearchBooksByTitleAsync("book", 20);
+                await cache.SearchAuthorsAsync("asimov", 20);
+                await cache.GetSeriesGapsAsync();
+                await cache.GetMetaAsync();
+                await cache.GetWishlistAsync();
+            }
+        }
+
+        async Task WriteAsync()
+        {
+            try
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    await cache.PopulateAsync(SampleSnapshot(
+                        books: Books(300),
+                        authors: [new(1, "Isaac Asimov", 1, 300)],
+                        series: [new(1, "Foundation", "Series", 3)]));
+                    await cache.ApplyDeltaAsync(SampleSnapshot(books: Books(300), deletedIds: [1, 2, 3]));
+                    await cache.PopulateWishlistAsync(EmptyWishlist());
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref writing, false);
+            }
+        }
+
+        await Task.WhenAll(WriteAsync(), ReadLoopAsync(), ReadLoopAsync(), ReadLoopAsync());
     }
 
     private sealed class ThrowingHandler : HttpMessageHandler
