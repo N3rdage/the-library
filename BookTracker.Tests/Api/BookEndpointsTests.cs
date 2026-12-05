@@ -86,7 +86,8 @@ public class BookEndpointsTests
         string? synopsis = null,
         string? synopsisSource = null,
         string? coverUrl = null,
-        string? datePrinted = "Oct 1987") => new
+        string? datePrinted = "Oct 1987",
+        string[]? tags = null) => new
         {
             title = bookTitle,
             category = "Fiction",
@@ -97,6 +98,7 @@ public class BookEndpointsTests
             edition = new { isbn = "9780552131063", format = "MassMarketPaperback", datePrinted, publisher = "Corgi", coverUrl },
             copyCondition = "Good",
             series,
+            tags,
         };
 
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
@@ -442,6 +444,93 @@ public class BookEndpointsTests
         await _dispatcher.Received().Send(
             Arg.Is<AddCopyToEdition>(c => c.EditionId == 5 && c.Condition == BookCondition.Fine && c.Label == "Signed"),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Save_withTags_passesThemTrimmedAndDistinctToCreateBook()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody(
+            tags: [" Signed ", "", "   ", "signed", "First edition"])));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(["Signed", "First edition"], Assert.IsType<CreateBook>(_created).TagNames);
+    }
+
+    [Fact]
+    public async Task Save_withoutTags_passesNone()
+    {
+        await using var app = await StartAsync();
+
+        await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody()));
+
+        Assert.Empty(Assert.IsType<CreateBook>(_created).TagNames);
+    }
+
+    [Fact]
+    public async Task Save_withATooLongTag_is400OnThatTag()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books", SingleWorkBody(
+            tags: ["ok", new string('x', Tag.NameMaxLength + 1)])));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.True((await ReadAsync(response)).GetProperty("errors").TryGetProperty("tags[1]", out _));
+        Assert.Null(_created);
+    }
+
+    [Fact]
+    public async Task AddScannedCopy_dispatchesTheTrimmedIsbnAndTags()
+    {
+        _dispatcher.Send(Arg.Any<AddScannedCopy>(), Arg.Any<CancellationToken>()).Returns((int?)11);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books/scanned-copies", new { isbn = " 9780552131063 ", tags = new[] { "Signed", "signed", " " } }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(11, (await ReadAsync(response)).GetProperty("copyId").GetInt32());
+        await _dispatcher.Received().Send(
+            Arg.Is<AddScannedCopy>(c => c.Isbn == "9780552131063" && c.TagNames.SequenceEqual(new[] { "Signed" })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddScannedCopy_forAnUnknownIsbn_is404()
+    {
+        _dispatcher.Send(Arg.Any<AddScannedCopy>(), Arg.Any<CancellationToken>()).Returns((int?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books/scanned-copies", new { isbn = "9780552131063" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AddScannedCopy_withABlankIsbn_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Post("/api/books/scanned-copies", new { isbn = "  " }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddScannedCopy>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddScannedCopy_withATooLongTag_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/books/scanned-copies",
+            new { isbn = "9780552131063", tags = new[] { new string('x', Tag.NameMaxLength + 1) } }));
+
+        await AssertBadRequestProblemAsync(response);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddScannedCopy>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

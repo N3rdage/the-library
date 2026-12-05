@@ -784,6 +784,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/scanned-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddScannedCopy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/works/{workId}/edit-form": {
         parameters: {
             query?: never;
@@ -1598,6 +1614,7 @@ export interface components {
             edition: null | components["schemas"]["NewEditionRequest"];
             copyCondition: components["schemas"]["BookCondition"];
             series: null | components["schemas"]["SeriesRequest"];
+            tags?: null | string[];
         };
         CreateBookResponse: {
             /** Format: int32 */
@@ -1896,6 +1913,10 @@ export interface components {
             /** Format: int32 */
             expectedCount: null | number | string;
             description: null | string;
+        };
+        ScannedCopyRequest: {
+            isbn: null | string;
+            tags: null | string[];
         };
         SeriesBookRow: {
             /** Format: int32 */
@@ -3955,6 +3976,48 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AddScannedCopy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScannedCopyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddCopyResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

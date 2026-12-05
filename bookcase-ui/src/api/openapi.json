@@ -2462,6 +2462,56 @@
         }
       }
     },
+    "/api/books/scanned-copies": {
+      "post": {
+        "tags": [
+          "BookEndpoints"
+        ],
+        "operationId": "AddScannedCopy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScannedCopyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddCopyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/works/{workId}/edit-form": {
       "get": {
         "tags": [
@@ -5565,6 +5615,15 @@
                 "$ref": "#/components/schemas/SeriesRequest"
               }
             ]
+          },
+          "tags": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -7044,6 +7103,30 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ScannedCopyRequest": {
+        "required": [
+          "isbn",
+          "tags"
+        ],
+        "type": "object",
+        "properties": {
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tags": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
