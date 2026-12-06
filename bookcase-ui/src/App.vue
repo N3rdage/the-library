@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import AppFooter from './AppFooter.vue';
 import { mdiOpenInNew } from './theme/icons';
 
 const links = [
@@ -113,6 +114,7 @@ function skipToMain() {
     >
       <router-view />
     </v-main>
+    <app-footer />
   </v-app>
 </template>
 

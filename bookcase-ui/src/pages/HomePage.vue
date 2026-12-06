@@ -1,7 +1,12 @@
 <script setup lang="ts">
+import type { ApiClient } from '../api/client';
 import { useSessionStore } from '../stores/session';
 import { mdiOpenInNew } from '../theme/icons';
 import { classicLinks } from './classicLinks';
+import HomeDashboard from './HomeDashboard.vue';
+
+// `client` lets tests stand in for the server.
+defineProps<{ client?: ApiClient }>();
 
 const session = useSessionStore();
 
@@ -58,6 +63,8 @@ const appPages = [
         </v-alert>
       </v-card-text>
     </v-card>
+
+    <home-dashboard :client="client" />
 
     <ul
       class="home__pages"

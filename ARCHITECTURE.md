@@ -265,6 +265,8 @@ Lightweight JSON surface consumed by Bookshelf (MAUI) and `/bookshop` (PWA). Eac
 | `GET /api/tidy/proposals?kind=&state=` | The review list (`GetTidyProposals`), as `TidyProposalRow[]`; an omitted or blank filter means all; `400` validation problem for a kind or state that is not a name. |
 | `POST /api/tidy/proposals/{id}/accept`, `POST /api/tidy/proposals/{id}/reject` | Decide one proposal (`AcceptTidyProposal`, `RejectTidyProposal`); `200` with the `TidyDecisionResult` (`id`, `succeeded`, `error`), also when the decision failed, since the page shows the error on the row; `404` for an unknown proposal. |
 | `POST /api/tidy/proposals/accept` | Accepts several (`AcceptTidyProposals`) from `{ ids }`; `200` with one `TidyDecisionResult` per id in order (an unknown id is a failure result); `400` validation problem when `ids` is missing, empty or holds a non-positive id. |
+| `GET /api/home/dashboard` | The Vue Home page's dashboard (`GetHomeDashboard` → `HomeDashboard`): books in the collection, canonical authors, and the top 10 authors (pen names rolled up) and genres. |
+| `GET /api/app-info` | The running build for the Vue footer: `{ shortSha, commitUrl }` from `BuildInfo`, both null on a build with no commit SHA. |
 | `GET /warmup` | Anonymous slot-swap warmup probe — wired via `WEBSITE_SWAP_WARMUP_PING_PATH` in Bicep. Does a trivial `Books.Take(1)` to warm the SQL connection pool + managed-identity AAD token before the slot promotes. One of the two paths excluded from Easy Auth (alongside PWA static assets). |
 
 `/api/lookups/isbn/{isbn}`, `/api/lookups/search` and `/api/lookups/photo` call the providers, so they share the `online-lookups` fixed-window limit with the `/api/online/*` routes (60 requests a minute, then `429`).

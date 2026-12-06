@@ -1504,6 +1504,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetHomeDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAppInfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -1792,6 +1824,10 @@ export interface components {
         AiUsageResponse: {
             lines: components["schemas"]["AiUsageLine"][];
         };
+        AppInfoResponse: {
+            shortSha: null | string;
+            commitUrl: null | string;
+        };
         AttachWorkRequest: {
             /** Format: int32 */
             workId: number | string;
@@ -1813,6 +1849,13 @@ export interface components {
         AuthorContribution: {
             name: string;
             role: string;
+        };
+        AuthorCount: {
+            /** Format: int32 */
+            canonicalAuthorId: number | string;
+            author: string;
+            /** Format: int32 */
+            count: number | string;
         };
         AuthorDetail: {
             works: components["schemas"]["WorkRow"][];
@@ -2405,6 +2448,11 @@ export interface components {
         GenreCleanupResponse: {
             books: components["schemas"]["BookGenreRow"][];
         };
+        GenreCount: {
+            genre: string;
+            /** Format: int32 */
+            count: number | string;
+        };
         GenreOption: {
             /** Format: int32 */
             id: number | string;
@@ -2429,6 +2477,14 @@ export interface components {
             label: string;
             /** Format: int32 */
             count: number | string;
+        };
+        HomeDashboard: {
+            /** Format: int32 */
+            totalBooks: number | string;
+            /** Format: int32 */
+            totalAuthors: number | string;
+            topAuthors: components["schemas"]["AuthorCount"][];
+            topGenres: components["schemas"]["GenreCount"][];
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -6545,6 +6601,46 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetHomeDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeDashboard"];
+                };
+            };
+        };
+    };
+    GetAppInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppInfoResponse"];
                 };
             };
         };
