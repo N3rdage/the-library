@@ -5,8 +5,9 @@ using Microsoft.Extensions.Configuration;
 namespace BookTracker.Tests;
 
 // AI:Prices binds from configuration into AIOptions.Prices: one positional
-// AiModelPrice record per model key, and the dictionary keeps its
-// case-insensitive key comparer through binding.
+// AiModelPrice record per model key, merged onto the default list prices (a
+// configured model replaces its default, the other defaults stay), and the
+// dictionary keeps its case-insensitive key comparer through binding.
 [Trait("Category", TestCategories.Unit)]
 public class AIOptionsPricesBindingTests
 {
@@ -21,17 +22,20 @@ public class AIOptionsPricesBindingTests
     }
 
     [Fact]
-    public void Prices_bindPerModel_asPositionalRecords()
+    public void Prices_bindPerModel_asPositionalRecords_overridingADefault_andAddingAModel()
     {
         var options = Bind(
-            ("AI:Prices:claude-sonnet-4-6:InputPerMillion", "3.00"),
-            ("AI:Prices:claude-sonnet-4-6:OutputPerMillion", "15.00"),
-            ("AI:Prices:gpt-4o:InputPerMillion", "2.50"),
-            ("AI:Prices:gpt-4o:OutputPerMillion", "10.00"));
+            ("AI:Prices:Claude-Sonnet-4-6:InputPerMillion", "4"),
+            ("AI:Prices:Claude-Sonnet-4-6:OutputPerMillion", "20"),
+            ("AI:Prices:books-gpt:InputPerMillion", "1"),
+            ("AI:Prices:books-gpt:OutputPerMillion", "2"));
 
-        Assert.Equal(2, options.Prices.Count);
-        Assert.Equal(new AiModelPrice(3.00m, 15.00m), options.Prices["claude-sonnet-4-6"]);
+        Assert.Equal(4, options.Prices.Count);
+        Assert.Equal(new AiModelPrice(4m, 20m), options.Prices["claude-sonnet-4-6"]);
+        Assert.Equal(new AiModelPrice(1m, 2m), options.Prices["books-gpt"]);
+        Assert.Equal(new AiModelPrice(5.00m, 25.00m), options.Prices["claude-opus-4-6"]);
         Assert.Equal(new AiModelPrice(2.50m, 10.00m), options.Prices["gpt-4o"]);
+        Assert.Same(StringComparer.OrdinalIgnoreCase, options.Prices.Comparer);
     }
 
     [Fact]
@@ -45,8 +49,13 @@ public class AIOptionsPricesBindingTests
     }
 
     [Fact]
-    public void NoPricesSection_leavesTheTableEmpty()
+    public void NoPricesSection_leavesTheDefaultListPrices()
     {
-        Assert.Empty(Bind(("AI:DefaultProvider", "Anthropic")).Prices);
+        var prices = Bind(("AI:DefaultProvider", "Anthropic")).Prices;
+
+        Assert.Equal(3, prices.Count);
+        Assert.Equal(new AiModelPrice(3.00m, 15.00m), prices["claude-sonnet-4-6"]);
+        Assert.Equal(new AiModelPrice(5.00m, 25.00m), prices["claude-opus-4-6"]);
+        Assert.Equal(new AiModelPrice(2.50m, 10.00m), prices["GPT-4o"]);
     }
 }
