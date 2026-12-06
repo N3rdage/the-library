@@ -45,6 +45,11 @@ function mountPage(works: object[], del = vi.fn().mockResolvedValue(answer(200, 
   return { page, get, del };
 }
 
+// A compendium's works start collapsed; open every row.
+async function expandAll(page: ReturnType<typeof mount>) {
+  for (const toggle of page.findAll('[data-test="work-toggle"]')) await toggle.trigger('click');
+}
+
 const bookLoads = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([path]) => path === '/api/books/{bookId}').length;
 
 describe('BookDetailPage works', () => {
@@ -60,6 +65,7 @@ describe('BookDetailPage works', () => {
     const { page } = mountPage(two);
     await flushPromises();
 
+    await expandAll(page);
     expect(page.findAll('[data-test="remove-work"]')).toHaveLength(2);
     expect(page.find('[data-test="reorder-works"]').exists()).toBe(true);
   });
@@ -68,6 +74,7 @@ describe('BookDetailPage works', () => {
     const { page, del } = mountPage(two);
     await flushPromises();
 
+    await expandAll(page);
     await page.findAll('[data-test="remove-work"]')[1]!.trigger('click');
     const dialog = page.get('[data-test="remove-work-dialog"]').text();
     expect(dialog).toContain('Remove this work?');
@@ -83,6 +90,7 @@ describe('BookDetailPage works', () => {
     await flushPromises();
     const before = bookLoads(get);
 
+    await expandAll(page);
     await page.findAll('[data-test="remove-work"]')[1]!.trigger('click');
     await page.get('[data-test="remove-work-confirm"]').trigger('click');
     await flushPromises();
@@ -98,6 +106,7 @@ describe('BookDetailPage works', () => {
     await flushPromises();
     const before = bookLoads(get);
 
+    await expandAll(page);
     await page.findAll('[data-test="remove-work"]')[0]!.trigger('click');
     await page.get('[data-test="remove-work-confirm"]').trigger('click');
     await flushPromises();
@@ -110,6 +119,7 @@ describe('BookDetailPage works', () => {
     const { page } = mountPage(two, vi.fn().mockResolvedValue(answer(409, { detail: 'A book must keep at least one work.' })));
     await flushPromises();
 
+    await expandAll(page);
     await page.findAll('[data-test="remove-work"]')[0]!.trigger('click');
     await page.get('[data-test="remove-work-confirm"]').trigger('click');
     await flushPromises();

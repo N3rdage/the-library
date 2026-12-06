@@ -11,8 +11,10 @@ import CopyEditDialog from './CopyEditDialog.vue';
 import DialogTitle from './DialogTitle.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
+import NoCoverTile from './NoCoverTile.vue';
 import LendDialog, { type LendableCopy } from './LendDialog.vue';
 import { problemText } from '../api/problemText';
+import { mdiChevronDown, mdiChevronUp } from '../theme/icons';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
 import ReorderWorksDialog from './ReorderWorksDialog.vue';
 import SuggestField from './SuggestField.vue';
@@ -48,6 +50,32 @@ function ownedNumber(copies: CopyDetail[], copy: CopyDetail): number {
 
 function singleSubtitle(book: BookDetail): string | null | undefined {
   return book.works.length === 1 ? book.works[0]?.subtitle : null;
+}
+
+// The first work's author, with a count of the others on a compendium.
+function authorLine(book: BookDetail): string {
+  const name = book.works[0]?.authorName;
+  if (!name) return '';
+  return book.works.length > 1 ? `${name} (+ ${book.works.length - 1} more)` : name;
+}
+
+// A compendium lists its works as collapsed rows, with a filter once the list is long.
+const FILTER_FROM = 11;
+const workFilter = ref<string | null>('');
+const expandedWorks = ref<Set<number>>(new Set());
+
+function toggleWork(id: number) {
+  const next = new Set(expandedWorks.value);
+  if (!next.delete(id)) next.add(id);
+  expandedWorks.value = next;
+}
+
+// The filter applies only while its box shows, so removing works below the threshold
+// cannot leave the list filtered by text the user can no longer see.
+function filteredWorks(works: WorkDetail[], filter: string | null): WorkDetail[] {
+  const needle = works.length >= FILTER_FROM ? (filter ?? '').trim().toLowerCase() : '';
+  if (!needle) return works;
+  return works.filter((w) => w.title.toLowerCase().includes(needle) || w.authorName.toLowerCase().includes(needle));
 }
 
 function seriesLabel(book: BookDetail): string {
@@ -542,7 +570,8 @@ onMounted(() => load());
             class="flex-grow-0"
             data-test="cover"
           />
-          <div class="flex-grow-1">
+          <no-cover-tile v-else />
+          <div class="flex-grow-1 header-text">
             <h1
               class="bc-page-title"
               data-test="title"
@@ -554,6 +583,13 @@ onMounted(() => load());
               class="text-subtitle-2"
             >
               {{ singleSubtitle(state.book) }}
+            </p>
+            <p
+              v-if="authorLine(state.book)"
+              class="text-subtitle-1"
+              data-test="author-line"
+            >
+              {{ authorLine(state.book) }}
             </p>
             <p
               v-if="state.book.series"
@@ -726,46 +762,71 @@ onMounted(() => load());
       </v-card>
 
       <v-card class="mb-4">
-        <v-card-title class="d-flex align-center">
-          {{ state.book.works.length === 1 ? 'Work' : 'Works in this book' }}
-          <v-spacer />
-          <v-btn
-            size="small"
-            variant="text"
-            data-test="add-work"
-            @click="addWorkOpen = true"
-          >
-            Add work
-          </v-btn>
-          <v-btn
-            size="small"
-            variant="text"
-            data-test="add-multiple-works"
-            @click="addMultipleOpen = true"
-          >
-            Add multiple works
-          </v-btn>
-          <v-btn
-            size="small"
-            variant="text"
-            data-test="contents-open"
-            @click="contentsOpen = true"
-          >
-            Contents
-          </v-btn>
-          <v-btn
+        <v-card-title class="d-flex flex-wrap align-center ga-1">
+          <span>{{ state.book.works.length === 1 ? 'Work' : 'Works in this book' }}</span>
+          <span
             v-if="state.book.works.length > 1"
-            size="small"
-            variant="text"
-            data-test="reorder-works"
-            @click="reorderOpen = true"
-          >
-            Reorder
-          </v-btn>
+            class="text-body-2 text-medium-emphasis"
+            data-test="work-count"
+          >{{ state.book.works.length }}</span>
+          <v-spacer />
+          <div class="d-flex flex-wrap ga-1">
+            <v-btn
+              size="small"
+              variant="text"
+              data-test="add-work"
+              @click="addWorkOpen = true"
+            >
+              Add work
+            </v-btn>
+            <v-btn
+              size="small"
+              variant="text"
+              data-test="add-multiple-works"
+              @click="addMultipleOpen = true"
+            >
+              Add multiple works
+            </v-btn>
+            <v-btn
+              size="small"
+              variant="text"
+              data-test="contents-open"
+              @click="contentsOpen = true"
+            >
+              Contents
+            </v-btn>
+            <v-btn
+              v-if="state.book.works.length > 1"
+              size="small"
+              variant="text"
+              data-test="reorder-works"
+              @click="reorderOpen = true"
+            >
+              Reorder
+            </v-btn>
+          </div>
         </v-card-title>
         <v-card-text>
+          <v-text-field
+            v-if="state.book.works.length >= FILTER_FROM"
+            v-model="workFilter"
+            placeholder="Filter by title or author..."
+            variant="outlined"
+            density="compact"
+            clearable
+            hide-details
+            class="mb-3"
+            data-test="work-filter"
+          />
+          <p
+            v-if="!filteredWorks(state.book.works, workFilter).length && state.book.works.length"
+            class="text-body-2"
+            data-test="no-works-match"
+          >
+            No works match "{{ workFilter }}".
+          </p>
           <div
-            v-for="(work, index) in state.book.works"
+            v-for="(work, index) in filteredWorks(state.book.works, workFilter)"
             :key="work.id"
             data-test="work"
           >
@@ -773,76 +834,95 @@ onMounted(() => load());
               v-if="index > 0"
               class="my-3"
             />
-            <div class="text-subtitle-1">
+            <button
+              v-if="state.book.works.length > 1"
+              type="button"
+              class="work-row d-flex align-center ga-2 w-100 text-left"
+              :aria-expanded="expandedWorks.has(Number(work.id))"
+              data-test="work-toggle"
+              @click="toggleWork(Number(work.id))"
+            >
+              <v-icon :icon="expandedWorks.has(Number(work.id)) ? mdiChevronUp : mdiChevronDown" />
+              <span class="work-row-text">
+                <span class="d-block text-subtitle-1">{{ work.title }}</span>
+                <span class="d-block text-caption text-medium-emphasis">{{ work.authorName }}</span>
+              </span>
+            </button>
+            <div
+              v-else
+              class="text-subtitle-1"
+            >
               {{ work.title }}
             </div>
-            <div
-              v-if="work.subtitle && state.book.works.length > 1"
-              class="text-body-2"
-            >
-              {{ work.subtitle }}
-            </div>
-            <div class="text-body-2">
-              <router-link
-                v-if="work.leadAuthorId"
-                :to="`/authors/${work.leadAuthorId}`"
-                data-test="author-link"
+            <div v-if="state.book.works.length === 1 || expandedWorks.has(Number(work.id))">
+              <div
+                v-if="work.subtitle && state.book.works.length > 1"
+                class="text-body-2"
               >
-                {{ work.authorName }}
-              </router-link>
-              <template v-else>
-                {{ work.authorName }}
-              </template>
-            </div>
-            <div
-              v-if="work.firstPublishedDisplay"
-              class="text-body-2"
-            >
-              First published: {{ work.firstPublishedDisplay }}
-            </div>
-            <div
-              v-if="work.genres.length"
-              class="d-flex flex-wrap ga-1 mt-1"
-            >
-              <v-chip
-                v-for="genre in work.genres"
-                :key="genre"
+                {{ work.subtitle }}
+              </div>
+              <div class="text-body-2">
+                <router-link
+                  v-if="work.leadAuthorId"
+                  :to="`/authors/${work.leadAuthorId}`"
+                  data-test="author-link"
+                >
+                  {{ work.authorName }}
+                </router-link>
+                <template v-else>
+                  {{ work.authorName }}
+                </template>
+              </div>
+              <div
+                v-if="work.firstPublishedDisplay"
+                class="text-body-2"
+              >
+                First published: {{ work.firstPublishedDisplay }}
+              </div>
+              <div
+                v-if="work.genres.length"
+                class="d-flex flex-wrap ga-1 mt-1"
+              >
+                <v-chip
+                  v-for="genre in work.genres"
+                  :key="genre"
+                  size="small"
+                  variant="outlined"
+                >
+                  {{ genre }}
+                </v-chip>
+              </div>
+              <v-btn
                 size="small"
-                variant="outlined"
+                variant="text"
+                class="mt-1"
+                data-test="edit-work"
+                @click="workEditId = Number(work.id); workEditOpen = true"
               >
-                {{ genre }}
-              </v-chip>
-            </div>
-            <v-btn
-              size="small"
-              variant="text"
-              class="mt-1"
-              data-test="edit-work"
-              @click="workEditId = Number(work.id); workEditOpen = true"
-            >
-              Edit work
-            </v-btn>
-            <v-btn
-              v-if="state.book.works.length > 1"
-              size="small"
-              variant="text"
-              color="error"
-              class="mt-1"
-              data-test="remove-work"
-              @click="removeWorkTarget = work"
-            >
-              Remove from book
-            </v-btn>
-            <div
-              v-if="work.synopsis"
-              class="mt-2"
-              data-test="work-synopsis"
-            >
-              <p class="text-pre-wrap">
-                {{ work.synopsis.text }}
-              </p>
-              <div class="text-caption">
-                {{ synopsisSource(work.synopsis) }}
+                Edit work
+              </v-btn>
+              <v-btn
+                v-if="state.book.works.length > 1"
+                size="small"
+                variant="text"
+                color="error"
+                class="mt-1"
+                data-test="remove-work"
+                @click="removeWorkTarget = work"
+              >
+                Remove from book
+              </v-btn>
+              <div
+                v-if="work.synopsis"
+                class="mt-2"
+                data-test="work-synopsis"
+              >
+                <p class="text-pre-wrap">
+                  {{ work.synopsis.text }}
+                </p>
+                <div class="text-caption">
+                  {{ synopsisSource(work.synopsis) }}
+                </div>
               </div>
             </div>
           </div>
@@ -1346,3 +1426,23 @@ onMounted(() => load());
     </template>
   </v-container>
 </template>
+
+<style scoped>
+.header-text {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.work-row {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+
+.work-row-text {
+  min-width: 0;
+  word-break: break-word;
+}
+</style>
