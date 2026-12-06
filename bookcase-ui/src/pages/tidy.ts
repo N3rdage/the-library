@@ -102,11 +102,12 @@ export function booksLabel(run: TidyRunRow): string {
   return `${run.booksExamined} of ${run.bookLimit} books`;
 }
 
-// "$0.0042 of $1.00": the spend to the hundredth of a cent, with a trailing zero past the cents dropped.
+// "$0.0042 of $1.00", or "$0.0042, no limit" for a run without a dollar limit: the spend to the hundredth of
+// a cent, with a trailing zero past the cents dropped.
 export function spendLabel(run: TidyRunRow): string {
   const fixed = Number(run.spentUsd).toFixed(4);
   const spent = fixed.endsWith('00') ? fixed.slice(0, -2) : fixed.endsWith('0') ? fixed.slice(0, -1) : fixed;
-  return `$${spent} of $${Number(run.dollarLimit).toFixed(2)}`;
+  return run.dollarLimit === null ? `$${spent}, no limit` : `$${spent} of $${Number(run.dollarLimit).toFixed(2)}`;
 }
 
 export function acceptedMessage(accepted: number, total: number): { text: string; color: 'success' | 'warning' } {

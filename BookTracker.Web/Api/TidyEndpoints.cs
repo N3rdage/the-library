@@ -2,6 +2,7 @@ using BookTracker.Application;
 using BookTracker.Application.Tidy;
 using BookTracker.Data.Models;
 using BookTracker.Web.Services.Tidy;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BookTracker.Web.Api;
 
@@ -53,7 +54,10 @@ public static class TidyEndpoints
     }
 
     internal static async Task<IResult> GetRunsAsync(
-        IDispatcher dispatcher, IEnumerable<TidyStrategyRegistration> strategies, TidyRunPricing pricing, CancellationToken ct)
+        IDispatcher dispatcher,
+        IEnumerable<TidyStrategyRegistration> strategies,
+        [FromServices] TidyRunPricing pricing,
+        CancellationToken ct)
     {
         var kinds = strategies.Select(s => s.Kind).Distinct().Order().ToList();
         var runs = await dispatcher.Query(new GetTidyRuns(pricing.Prices), ct);
@@ -69,7 +73,7 @@ public static class TidyEndpoints
         HttpContext context,
         IDispatcher dispatcher,
         IEnumerable<TidyStrategyRegistration> strategies,
-        TidyRunPricing pricing,
+        [FromServices] TidyRunPricing pricing,
         CancellationToken ct)
     {
         var (request, problem) = await ApiProblemDetails.ReadBodyAsync<StartTidyRunRequest>(context, ct);
@@ -165,7 +169,8 @@ public sealed record TidyRunsResponse(
     decimal MaxDollarLimit,
     IReadOnlyList<TidyRunRow> Runs);
 
-public sealed record StartTidyRunRequest(string? Kind, decimal? DollarLimit, int BookLimit);
+/// <summary>A run to start; an absent or null dollar limit is none.</summary>
+public sealed record StartTidyRunRequest(string? Kind, int BookLimit, decimal? DollarLimit = null);
 
 public sealed record StartTidyRunResponse(int Id);
 

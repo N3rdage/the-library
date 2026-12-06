@@ -335,7 +335,7 @@ One pass of the AI tidy-up over the library for one kind of proposal.
 | `Kind` | enum `TidyProposalKind` | The kind of proposal the run makes (see `TidyProposal`). |
 | `StartedAt` | DateTime (UTC, indexed) | |
 | `FinishedAt` | DateTime? (UTC) | Null while the run is going. |
-| `DollarLimit` | decimal (10,2) | The most the run may spend, US dollars. |
+| `DollarLimit` | decimal (10,2), nullable | The most the run may spend, US dollars; null when the run has no dollar limit and goes on to its book limit. |
 | `BookLimit` | int | The most books the run may examine. |
 | `BooksExamined` | int | |
 | `SpentUsd` | decimal (12,6) | US dollars spent; six places because one call costs fractions of a cent. |

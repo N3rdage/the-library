@@ -117,7 +117,7 @@ Three AI providers supported in code, selectable at runtime via toggle on the AI
 - **Microsoft Foundry** (Claude on Azure) — supported in code but **not currently provisioned**: the project's subscription type is one Microsoft excludes from Claude eligibility on Foundry. See `infra/README.md` and `TODO.md`.
 - **Azure OpenAI** — GPT-4o. Provisioned automatically in `eastus2` (with a Private Endpoint and KV-stored key) by `infra/modules/ai-services.bicep`.
 
-Config under `AI:` section in appsettings. Only providers with valid config are available; the picker auto-detects. In prod, secret values resolve via Key Vault references — see `infra/README.md` for the wiring. Every successful call records an `AiUsage` row (provider, model or deployment, operation, input and output tokens) through the `RecordAiUsage` command, and `/assistant` shows this month's calls, tokens and cost priced from `AI:Prices` (dollars per million tokens, keyed by model id or deployment name).
+Config under `AI:` section in appsettings. Only providers with valid config are available; the picker auto-detects. In prod, secret values resolve via Key Vault references — see `infra/README.md` for the wiring. Every successful call records an `AiUsage` row (provider, model or deployment, operation, input and output tokens) through the `RecordAiUsage` command, and `/assistant` shows this month's calls, tokens and cost priced from `AI:Prices` (dollars per million tokens, keyed by model id or deployment name; `AIOptions` carries list prices for `claude-sonnet-4-6`, `claude-opus-4-6` and `gpt-4o`, which configuration overrides per model or adds to).
 
 ## Cover storage
 

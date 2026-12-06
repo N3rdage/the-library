@@ -2850,10 +2850,10 @@ export interface components {
         };
         StartTidyRunRequest: {
             kind: null | string;
-            /** Format: double */
-            dollarLimit: number | string;
             /** Format: int32 */
             bookLimit: number | string;
+            /** Format: double */
+            dollarLimit?: null | number | string;
         };
         StartTidyRunResponse: {
             /** Format: int32 */
@@ -2913,7 +2913,7 @@ export interface components {
             /** Format: date-time */
             finishedAt: null | string;
             /** Format: double */
-            dollarLimit: number | string;
+            dollarLimit: null | number | string;
             /** Format: int32 */
             bookLimit: number | string;
             /** Format: int32 */
@@ -2922,6 +2922,11 @@ export interface components {
             spentUsd: number | string;
             state: components["schemas"]["TidyRunState"];
             stopReason: null | string;
+            /** Format: int64 */
+            inputTokens: number | string;
+            /** Format: int64 */
+            outputTokens: number | string;
+            unpricedModels: string[];
         };
         TidyRunsResponse: {
             availableKinds: components["schemas"]["TidyProposalKind"][];
