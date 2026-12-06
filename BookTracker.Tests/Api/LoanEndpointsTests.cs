@@ -299,7 +299,7 @@ public class LoanEndpointsTests
         _dispatcher.Query(Arg.Is<SearchLendableBooks>(q => q.Query == "dun"), Arg.Any<CancellationToken>())
             .Returns((IReadOnlyList<LendableBook>)[
                 new LendableBook(2, "Dune", "Frank Herbert",
-                    [new LendableCopy(5, "Paperback", BookCondition.Good, "signed")])]);
+                    [new LendableCopy(5, "Paperback", BookCondition.Good, 1, "signed")])]);
         await using var app = await StartAsync();
 
         var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/loans/lendable?query=dun"));

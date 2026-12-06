@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
-import { mdiOpenInNew } from '../theme/icons';
 import AddMultipleWorksDialog from './AddMultipleWorksDialog.vue';
 import AddWorkDialog from './AddWorkDialog.vue';
 import BookEditDialog from './BookEditDialog.vue';
@@ -818,15 +817,13 @@ onMounted(() => load());
               {{ work.subtitle }}
             </div>
             <div class="text-body-2">
-              <a
+              <router-link
                 v-if="work.leadAuthorId"
-                :href="`/authors/${work.leadAuthorId}`"
-                :aria-label="`${work.authorName} (classic, leaves this app)`"
+                :to="`/authors/${work.leadAuthorId}`"
                 data-test="author-link"
-              >{{ work.authorName }}<v-icon
-                :icon="mdiOpenInNew"
-                size="x-small"
-              /></a>
+              >
+                {{ work.authorName }}
+              </router-link>
               <template v-else>
                 {{ work.authorName }}
               </template>

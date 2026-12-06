@@ -7,10 +7,13 @@ namespace BookTracker.Application.Loans;
 
 // Books the lend dialog can add: non-deleted books whose title contains the
 // query (case-insensitive, trimmed; a blank query returns nothing), each with
-// its free copies (no open loan). Books with no free copy are left out. At most
-// MaxResults books, ordered by title. Author is the lead Work's first
-// Author-role contributor, as in GetOpenLoans. Copies follow GetBookDetail's
-// order: edition by print date then id, copy by acquired date then id.
+// its free copies: owned (not removed from the collection) and not on an open
+// loan. Books with no free copy are left out. At most MaxResults books, ordered
+// by title. Author is the lead Work's first Author-role contributor, as in
+// GetOpenLoans. Copies follow GetBookDetail's order: edition by print date then
+// id, copy by acquired date then id. Number is the copy's 1-based position among
+// its edition's owned copies, lent ones included, in that order: the "Copy N"
+// Book detail shows for the same copy.
 public sealed record SearchLendableBooks(string Query) : IQuery<IReadOnlyList<LendableBook>>
 {
     public const int MaxResults = 20;
@@ -18,7 +21,7 @@ public sealed record SearchLendableBooks(string Query) : IQuery<IReadOnlyList<Le
 
 public record LendableBook(int BookId, string Title, string? Author, IReadOnlyList<LendableCopy> Copies);
 
-public record LendableCopy(int CopyId, string EditionLabel, BookCondition Condition, string? Label = null);
+public record LendableCopy(int CopyId, string EditionLabel, BookCondition Condition, int Number, string? Label = null);
 
 public sealed class SearchLendableBooksHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<SearchLendableBooks, IReadOnlyList<LendableBook>>
@@ -33,7 +36,8 @@ public sealed class SearchLendableBooksHandler(IDbContextFactory<BookTrackerDbCo
         var books = await db.Books
             .AsNoTracking()
             .Where(b => b.Title.ToLower().Contains(lowered)
-                && b.Editions.Any(e => e.Copies.Any(c => !c.Loans.Any(l => l.ReturnedOn == null))))
+                && b.Editions.Any(e => e.Copies.Any(c => c.Disposition == CopyDisposition.Owned
+                    && !c.Loans.Any(l => l.ReturnedOn == null))))
             .OrderBy(b => b.Title)
             .ThenBy(b => b.Id)
             .Take(SearchLendableBooks.MaxResults)
@@ -57,8 +61,15 @@ public sealed class SearchLendableBooksHandler(IDbContextFactory<BookTrackerDbCo
                     e.Isbn,
                     e.DatePrinted,
                     Copies = e.Copies
-                        .Where(c => !c.Loans.Any(l => l.ReturnedOn == null))
-                        .Select(c => new { c.Id, c.Condition, c.DateAcquired, c.Label })
+                        .Where(c => c.Disposition == CopyDisposition.Owned)
+                        .Select(c => new
+                        {
+                            c.Id,
+                            c.Condition,
+                            c.DateAcquired,
+                            c.Label,
+                            OnLoan = c.Loans.Any(l => l.ReturnedOn == null),
+                        })
                         .ToList(),
                 }).ToList(),
             })
@@ -75,7 +86,10 @@ public sealed class SearchLendableBooksHandler(IDbContextFactory<BookTrackerDbCo
                     .SelectMany(e => e.Copies
                         .OrderBy(c => c.DateAcquired ?? DateTime.MaxValue)
                         .ThenBy(c => c.Id)
-                        .Select(c => new LendableCopy(c.Id, EditionLabels.For(e.Format, e.Isbn), c.Condition, c.Label)))
+                        .Select((c, i) => (Copy: c, Number: i + 1))
+                        .Where(x => !x.Copy.OnLoan)
+                        .Select(x => new LendableCopy(
+                            x.Copy.Id, EditionLabels.For(e.Format, e.Isbn), x.Copy.Condition, x.Number, x.Copy.Label)))
                     .ToList()))
             .ToList();
     }

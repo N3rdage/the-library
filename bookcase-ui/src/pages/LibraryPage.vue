@@ -56,14 +56,6 @@ const genres = computed(() => genreItems(options.value.genres));
 const tags = computed(() => optionItems(options.value.tags));
 const series = computed(() => optionItems(options.value.series, '(no series)'));
 
-// A two-line list item's height in Vuetify, and the most the group list grows to
-// (also capped at 70% of the screen); the virtual list needs both to lay rows out.
-const groupRowHeight = 56;
-const groupListMaxHeight = 600;
-const groupListHeight = computed(() =>
-  state.value.status === 'grouped' ? Math.min(state.value.groups.length * groupRowHeight, groupListMaxHeight) : 0,
-);
-
 const statusColors: Record<BookStatus, string> = {
   Unread: 'default',
   Reading: 'primary',
@@ -413,23 +405,19 @@ onMounted(() => {
       </v-btn>
     </div>
 
-    <v-virtual-scroll
+    <v-list
       v-else-if="state.status === 'grouped'"
-      :items="state.groups"
-      :item-height="groupRowHeight"
-      :height="groupListHeight"
-      max-height="70vh"
       data-test="groups"
     >
-      <template #default="{ item }">
-        <v-list-item
-          :title="item.label"
-          :subtitle="bookCountLabel(item.count)"
-          data-test="group-row"
-          @click="drill(item)"
-        />
-      </template>
-    </v-virtual-scroll>
+      <v-list-item
+        v-for="item in state.groups"
+        :key="item.key"
+        :title="item.label"
+        :subtitle="bookCountLabel(item.count)"
+        data-test="group-row"
+        @click="drill(item)"
+      />
+    </v-list>
     <template v-else>
       <v-alert
         v-if="actionError"

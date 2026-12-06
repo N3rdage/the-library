@@ -97,8 +97,13 @@ function clearSearch() {
 }
 
 // "Title — 1st ed. paperback (Very Good, signed)", as the Blazor search shows it.
+// An unlabelled copy is tagged "Copy N", N being the number Book detail shows
+// (its place among its edition's owned copies), when the book lists several
+// copies or the copy is not the first, so copies of one edition read differently.
 function copyLabel(book: components['schemas']['LendableBook'], copy: components['schemas']['LendableCopy']): string {
-  const detail = copy.label ? `${splitWords(copy.condition)}, ${copy.label}` : splitWords(copy.condition);
+  const number = Number(copy.number);
+  const tag = copy.label || (book.copies.length > 1 || number > 1 ? `Copy ${number}` : '');
+  const detail = tag ? `${splitWords(copy.condition)}, ${tag}` : splitWords(copy.condition);
   return `${book.title} — ${copy.editionLabel} (${detail})`;
 }
 

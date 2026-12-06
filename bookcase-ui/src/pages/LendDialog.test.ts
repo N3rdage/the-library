@@ -151,8 +151,8 @@ describe('LendDialog', () => {
       {
         bookId: 1, title: 'Dune', author: 'Frank Herbert',
         copies: [
-          { copyId: 4, editionLabel: '1st ed. paperback', condition: 'VeryGood', label: 'signed' },
-          { copyId: 8, editionLabel: '2nd ed. hardback', condition: 'Fine', label: null },
+          { copyId: 4, editionLabel: '1st ed. paperback', condition: 'VeryGood', number: 1, label: 'signed' },
+          { copyId: 8, editionLabel: '2nd ed. hardback', condition: 'Fine', number: 2, label: null },
         ],
       },
     ];
@@ -203,7 +203,37 @@ describe('LendDialog', () => {
       expect(lendableCalls(get)).toEqual([['/api/loans/lendable', { params: { query: { query: 'Du' } } }]]);
       expect(items(page)).toEqual([
         { copyId: 4, label: 'Dune — 1st ed. paperback (Very Good, signed)' },
-        { copyId: 8, label: 'Dune — 2nd ed. hardback (Fine)' },
+        { copyId: 8, label: 'Dune — 2nd ed. hardback (Fine, Copy 2)' },
+      ]);
+    });
+
+    it('tags unlabelled copies with the number the server gives them', async () => {
+      const { page, get } = openSearch();
+      get.mockImplementation((path: string) => Promise.resolve(path === '/api/loans/lendable'
+        ? answer(200, [{
+          bookId: 2, title: 'Mort', author: 'Terry Pratchett',
+          copies: [
+            { copyId: 12, editionLabel: 'paperback', condition: 'Fine', number: 2, label: null },
+            { copyId: 9, editionLabel: 'paperback', condition: 'Fine', number: 1, label: null },
+            { copyId: 15, editionLabel: 'paperback', condition: 'Fine', number: 3, label: 'signed' },
+          ],
+        }, {
+          bookId: 3, title: 'Eric', author: 'Terry Pratchett',
+          copies: [{ copyId: 20, editionLabel: 'hardback', condition: 'Fine', number: 1, label: null }],
+        }, {
+          bookId: 4, title: 'Sourcery', author: 'Terry Pratchett',
+          copies: [{ copyId: 30, editionLabel: 'hardback', condition: 'Fine', number: 2, label: null }],
+        }])
+        : answer(200, [])));
+
+      await find(page, 'Mo');
+
+      expect(items(page)).toEqual([
+        { copyId: 12, label: 'Mort — paperback (Fine, Copy 2)' },
+        { copyId: 9, label: 'Mort — paperback (Fine, Copy 1)' },
+        { copyId: 15, label: 'Mort — paperback (Fine, signed)' },
+        { copyId: 20, label: 'Eric — hardback (Fine)' },
+        { copyId: 30, label: 'Sourcery — hardback (Fine, Copy 2)' },
       ]);
     });
 
@@ -230,7 +260,7 @@ describe('LendDialog', () => {
       search(page).vm.$emit('update:modelValue', 8);
       await flushPromises();
 
-      expect(page.findAll('[data-test="lend-entry"]').map((c) => c.text())).toEqual([expect.stringContaining('Dune — 2nd ed. hardback (Fine)')]);
+      expect(page.findAll('[data-test="lend-entry"]').map((c) => c.text())).toEqual([expect.stringContaining('Dune — 2nd ed. hardback (Fine, Copy 2)')]);
       expect(items(page)).toEqual([]);
 
       await confirm(page).trigger('click');
@@ -248,7 +278,7 @@ describe('LendDialog', () => {
       await flushPromises();
       await find(page, 'Dune');
 
-      expect(items(page)).toEqual([{ copyId: 8, label: 'Dune — 2nd ed. hardback (Fine)' }]);
+      expect(items(page)).toEqual([{ copyId: 8, label: 'Dune — 2nd ed. hardback (Fine, Copy 2)' }]);
       search(page).vm.$emit('update:modelValue', 8);
       await flushPromises();
       expect(confirm(page).text()).toBe('Lend 2 copies');

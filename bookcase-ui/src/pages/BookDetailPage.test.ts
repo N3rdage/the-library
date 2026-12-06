@@ -108,11 +108,11 @@ describe('BookDetailPage', () => {
     expect(page.get('[data-test="book-synopsis"]').text()).toContain('Book-level words.');
     expect(page.get('[data-test="work"]').text()).toContain('First published: 1987');
     expect(page.get('[data-test="work-synopsis"]').text()).toContain('Source: Open Library');
-    expect(page.get('[data-test="author-link"]').attributes()).toMatchObject({
-      href: '/authors/5',
-      'aria-label': 'Terry Pratchett (classic, leaves this app)',
-    });
-    expect(page.find('[data-test="author-link"] .v-icon').exists()).toBe(true);
+    const authorLink = page.get('[data-test="author-link"]');
+    expect(authorLink.attributes('href')).toBe('/authors/5');
+    expect(authorLink.attributes('aria-label')).toBeUndefined();
+    expect(authorLink.text()).toBe('Terry Pratchett');
+    expect(authorLink.find('.v-icon').exists()).toBe(false);
     expectLibraryLink(page);
     expect(page.get('[data-test="edition"]').text()).toContain('2nd ed.');
     expect(page.get('[data-test="edition"]').text()).toContain('9780552131063');

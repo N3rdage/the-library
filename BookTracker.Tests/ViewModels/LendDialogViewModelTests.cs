@@ -108,10 +108,10 @@ public class LendDialogViewModelTests
     {
         GivenBooks(
             new LendableBook(1, "Dune", "Frank Herbert",
-                [new LendableCopy(11, "Hardcover · 9780441013593", BookCondition.Good),
-                 new LendableCopy(12, "Mass Market Paperback · no ISBN", BookCondition.Fair)]),
+                [new LendableCopy(11, "Hardcover · 9780441013593", BookCondition.Good, 1),
+                 new LendableCopy(12, "Mass Market Paperback · no ISBN", BookCondition.Fair, 1)]),
             new LendableBook(2, "Dune Messiah", "Frank Herbert",
-                [new LendableCopy(21, "Hardcover · no ISBN", BookCondition.Fine)]));
+                [new LendableCopy(21, "Hardcover · no ISBN", BookCondition.Fine, 1)]));
         var vm = InitializedVm();
 
         var options = (await vm.SearchCopiesAsync("dune", CancellationToken.None)).ToList();
@@ -126,7 +126,7 @@ public class LendDialogViewModelTests
     {
         GivenBooks(
             new LendableBook(1, "Dune", "Frank Herbert",
-                [new LendableCopy(13, "Hardcover · 9780441013593", BookCondition.Good, "signed")]));
+                [new LendableCopy(13, "Hardcover · 9780441013593", BookCondition.Good, 1, "signed")]));
         var vm = InitializedVm();
 
         var option = Assert.Single(await vm.SearchCopiesAsync("dune", CancellationToken.None));

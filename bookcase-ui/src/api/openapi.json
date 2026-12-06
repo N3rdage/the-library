@@ -8950,7 +8950,8 @@
         "required": [
           "copyId",
           "editionLabel",
-          "condition"
+          "condition",
+          "number"
         ],
         "type": "object",
         "properties": {
@@ -8967,6 +8968,14 @@
           },
           "condition": {
             "$ref": "#/components/schemas/BookCondition"
+          },
+          "number": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           },
           "label": {
             "type": [
