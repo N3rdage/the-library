@@ -111,6 +111,7 @@ public class DuplicateEndpointsTests
     [Theory]
     [InlineData("Series", 1, 2, "type")]
     [InlineData("2", 1, 2, "type")]
+    [InlineData("Author, Work", 1, 2, "type")]
     [InlineData("", 1, 2, "type")]
     [InlineData("Book", 4, 4, "idB")]
     [InlineData("Book", 0, 2, "idA")]

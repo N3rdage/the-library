@@ -1280,6 +1280,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/duplicates/authors/merge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAuthorMergePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/authors/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MergeDuplicateAuthors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/works/merge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorkMergePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/works/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MergeDuplicateWorks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/editions/merge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetEditionMergePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/editions/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MergeDuplicateEditions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -1610,6 +1706,36 @@ export interface components {
             /** Format: int32 */
             canonicalAuthorId: null | number | string;
             canonicalName: null | string;
+        };
+        AuthorMergeDetail: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            /** Format: int32 */
+            canonicalAuthorId: null | number | string;
+            canonicalName: null | string;
+            /** Format: int32 */
+            workCount: number | string;
+            /** Format: int32 */
+            aliasCount: number | string;
+            sampleWorkTitles: string[];
+            coverArtUrl: null | string;
+        };
+        AuthorMergeLoadResult: {
+            lower: null | components["schemas"]["AuthorMergeDetail"];
+            higher: null | components["schemas"]["AuthorMergeDetail"];
+            incompatibilityReason: null | string;
+        };
+        AuthorMergeResult: {
+            success: boolean;
+            errorMessage: null | string;
+            /** Format: int32 */
+            worksReassigned: number | string;
+            /** Format: int32 */
+            aliasesReassigned: number | string;
+            winnerPromotedToCanonical: boolean;
+            winnerName: null | string;
+            loserName: null | string;
         };
         AuthorMessageResponse: {
             message: string;
@@ -2070,6 +2196,37 @@ export interface components {
             datePrinted: string;
             coverUrl: null | string;
         };
+        EditionMergeDetail: {
+            /** Format: int32 */
+            id: number | string;
+            isbn: null | string;
+            format: components["schemas"]["BookFormat"];
+            publisherName: null | string;
+            /** Format: date */
+            datePrinted: null | string;
+            datePrintedPrecision: components["schemas"]["DatePrecision"];
+            /** Format: int32 */
+            copyCount: number | string;
+            /** Format: int32 */
+            bookId: number | string;
+            bookTitle: string;
+            coverArtUrl: null | string;
+        };
+        EditionMergeLoadResult: {
+            lower: null | components["schemas"]["EditionMergeDetail"];
+            higher: null | components["schemas"]["EditionMergeDetail"];
+            incompatibilityReason: null | string;
+        };
+        EditionMergeResult: {
+            success: boolean;
+            errorMessage: null | string;
+            /** Format: int32 */
+            copiesReassigned: number | string;
+            /** Format: int32 */
+            fieldsAutoFilled: number | string;
+            winnerLabel: null | string;
+            loserLabel: null | string;
+        };
         EditionSnapshot: {
             /** Format: int32 */
             id: number | string;
@@ -2206,6 +2363,12 @@ export interface components {
         };
         /** @enum {unknown} */
         MatchReason: "AuthorMatch" | "TitleAndAuthorMatch" | "AuthorHasMultipleBooks" | "TitlePattern" | "ApiMatchExisting" | "ApiMatchNewSeries";
+        MergeRequest: {
+            /** Format: int32 */
+            winnerId: number | string;
+            /** Format: int32 */
+            loserId: number | string;
+        };
         NewEditionRequest: {
             isbn: null | string;
             format: components["schemas"]["BookFormat"];
@@ -2598,6 +2761,40 @@ export interface components {
             firstPublished: string;
             genreIds: (number | string)[];
             synopsis: null | string;
+        };
+        WorkMergeDetail: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            authorName: string;
+            /** Format: int32 */
+            firstPublishedYear: null | number | string;
+            genreNames: string[];
+            /** Format: int32 */
+            bookCount: number | string;
+            sampleBookTitles: string[];
+            coverArtUrl: null | string;
+            hasSynopsis: boolean;
+        };
+        WorkMergeLoadResult: {
+            lower: null | components["schemas"]["WorkMergeDetail"];
+            higher: null | components["schemas"]["WorkMergeDetail"];
+            incompatibilityReason: null | string;
+            /** Format: int32 */
+            sharedBookCount: number | string;
+        };
+        WorkMergeResult: {
+            success: boolean;
+            errorMessage: null | string;
+            /** Format: int32 */
+            booksReassigned: number | string;
+            /** Format: int32 */
+            booksAlreadyShared: number | string;
+            /** Format: int32 */
+            fieldsAutoFilled: number | string;
+            winnerTitle: null | string;
+            loserTitle: null | string;
         };
         WorkRow: {
             /** Format: int32 */
@@ -5578,6 +5775,228 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetAuthorMergePreview: {
+        parameters: {
+            query: {
+                idA: number | string;
+                idB: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorMergeLoadResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    MergeDuplicateAuthors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorMergeResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetWorkMergePreview: {
+        parameters: {
+            query: {
+                idA: number | string;
+                idB: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkMergeLoadResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    MergeDuplicateWorks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkMergeResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetEditionMergePreview: {
+        parameters: {
+            query: {
+                idA: number | string;
+                idB: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionMergeLoadResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    MergeDuplicateEditions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionMergeResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
