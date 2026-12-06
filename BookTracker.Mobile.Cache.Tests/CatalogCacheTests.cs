@@ -532,6 +532,66 @@ public class CatalogCacheTests
     }
 
     [Fact]
+    public async Task EnsureCoverCachedAsync_KeepsSyncChangesAndLeavesCoverPathNullWhenCoverUrlChangedDuringDownload()
+    {
+        var cache = await NewCacheAsync();
+        var oldUrl = "https://covers.example/foundation-old.jpg";
+        var newUrl = "https://covers.example/foundation-new.jpg";
+        await cache.PopulateAsync(SampleSnapshot(
+            books: [new(1, "Foundation", "Isaac Asimov", ["Isaac Asimov"], "Read", 5,
+                ["9780553293357"], null, null, oldUrl)],
+            latestUpdatedAt: new DateTime(2026, 5, 14, 8, 0, 0, DateTimeKind.Utc)));
+
+        var gated = new GatedBytesHandler(MakePngBytes(100, 150));
+        var download = cache.EnsureCoverCachedAsync(1, new HttpClient(gated));
+        await gated.RequestArrived.Task;
+
+        await cache.ApplyDeltaAsync(SampleSnapshot(
+            books: [new(1, "Foundation (revised)", "Isaac Asimov", ["Isaac Asimov"], "Read", 5,
+                ["9780553293357"], null, null, newUrl)],
+            latestUpdatedAt: new DateTime(2026, 5, 14, 9, 0, 0, DateTimeKind.Utc)));
+        gated.Release.SetResult();
+        await download;
+
+        var book = await cache.LookupByIsbnAsync("9780553293357");
+        Assert.Equal("Foundation (revised)", book!.Title);
+
+        var counter = new RequestCountingHandler(MakePngBytes(50, 50));
+        Assert.NotNull(await cache.EnsureCoverCachedAsync(1, new HttpClient(counter)));
+        Assert.Equal(1, counter.RequestCount);
+    }
+
+    [Fact]
+    public async Task EnsureCoverCachedAsync_KeepsSyncChangesAndSavesCoverPathWhenCoverUrlUnchangedDuringDownload()
+    {
+        var cache = await NewCacheAsync();
+        var coverUrl = "https://covers.example/foundation.jpg";
+        await cache.PopulateAsync(SampleSnapshot(
+            books: [new(1, "Foundation", "Isaac Asimov", ["Isaac Asimov"], "Read", 5,
+                ["9780553293357"], null, null, coverUrl)],
+            latestUpdatedAt: new DateTime(2026, 5, 14, 8, 0, 0, DateTimeKind.Utc)));
+
+        var gated = new GatedBytesHandler(MakePngBytes(100, 150));
+        var download = cache.EnsureCoverCachedAsync(1, new HttpClient(gated));
+        await gated.RequestArrived.Task;
+
+        await cache.ApplyDeltaAsync(SampleSnapshot(
+            books: [new(1, "Foundation (revised)", "Isaac Asimov", ["Isaac Asimov"], "Read", 5,
+                ["9780553293357"], null, null, coverUrl)],
+            latestUpdatedAt: new DateTime(2026, 5, 14, 9, 0, 0, DateTimeKind.Utc)));
+        gated.Release.SetResult();
+        var coverPath = await download;
+
+        Assert.NotNull(coverPath);
+        var book = await cache.LookupByIsbnAsync("9780553293357");
+        Assert.Equal("Foundation (revised)", book!.Title);
+
+        var counter = new RequestCountingHandler(MakePngBytes(50, 50));
+        Assert.Equal(coverPath, await cache.EnsureCoverCachedAsync(1, new HttpClient(counter)));
+        Assert.Equal(0, counter.RequestCount);
+    }
+
+    [Fact]
     public async Task ApplyDeltaAsync_InsertsNewBookNotPreviouslyInCache()
     {
         // First sync had Foundation; delta brings in I, Robot for the
@@ -1433,6 +1493,22 @@ public class CatalogCacheTests
             {
                 Content = new ByteArrayContent(payload),
             });
+    }
+
+    private sealed class GatedBytesHandler(byte[] payload) : HttpMessageHandler
+    {
+        public TaskCompletionSource RequestArrived { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestArrived.SetResult();
+            await Release.Task;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(payload),
+            };
+        }
     }
 
     private sealed class RequestCountingHandler(byte[] payload) : HttpMessageHandler
