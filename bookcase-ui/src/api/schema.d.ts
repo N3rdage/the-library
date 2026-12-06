@@ -2267,7 +2267,7 @@ export interface components {
             datePrintedPrecision: components["schemas"]["DatePrecision"];
             /** Format: int32 */
             editionNumber: null | number | string;
-            copyLabels: string[];
+            copyLabels: (null | string)[];
         };
         DuplicateBookView: {
             /** Format: int32 */
