@@ -59,14 +59,15 @@ function fakeClient(post: ReturnType<typeof vi.fn>, get = vi.fn(), lists: Picker
   return { POST: post, GET } as never;
 }
 
-const emptyRouter = () => createRouter({ history: createMemoryHistory(), routes: [] });
+const bookDetail = { name: 'book-detail', path: '/books/:id', component: { template: '<div />' } };
+const emptyRouter = () => createRouter({ history: createMemoryHistory(), routes: [bookDetail] });
 
 function mountPage(client: never, router = emptyRouter()) {
   return mount(AddBookPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
 }
 
 async function mountAt(client: never, query: string) {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/add', component: AddBookPage }] });
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/add', component: AddBookPage }, bookDetail] });
   await router.push(`/add${query}`);
   return mountPage(client, router);
 }
@@ -1283,6 +1284,7 @@ describe('AddBookPage chrome', () => {
     const post = vi.fn().mockResolvedValue(answer(201, { bookId: 42, wishlistMessage: null }));
     const get = vi.fn().mockResolvedValue(answer(404, {}));
     const page = await mountWithDraft(fakeClient(post, get));
+    await page.get('[data-test="add-another"] input').setValue(true);
     await save(page, () => expect(page.find('[data-test="view-saved"]').exists()).toBe(true));
 
     expect(page.get('[data-test="view-saved"]').attributes('href')).toBe('/app/books/42');
@@ -1378,5 +1380,194 @@ describe('AddBookPage chrome', () => {
     await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
     expect(page.find('[data-test="view-series"]').exists()).toBe(false);
+  });
+
+  describe('fields beside the lookup', () => {
+    const postedBody = (post: ReturnType<typeof vi.fn>) => post.mock.calls[0]![1].body as CreateBookRequest;
+    const savedPost = () => vi.fn().mockResolvedValue(answer(201, { bookId: 42, wishlistMessage: null }));
+
+    it('hides the ISBN field under the no-ISBN switch, keeps the search, and sends a null ISBN', async () => {
+      const post = savedPost();
+      const page = await mountWithDraft(fakeClient(post));
+
+      await page.get('[data-test="no-isbn"] input').setValue(true);
+
+      expect(page.find('[data-test="isbn"]').exists()).toBe(false);
+      expect(page.find('[data-test="look-up"]').exists()).toBe(false);
+      expect(page.find('[data-test="search"]').exists()).toBe(true);
+
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      expect(postedBody(post).edition?.isbn).toBeNull();
+    });
+
+    const where = (page: ReturnType<typeof mountPage>) => page.vm.$route.fullPath;
+
+    it('opens the new book after a save with Add another unticked', async () => {
+      const page = await mountWithDraft(fakeClient(savedPost()));
+
+      await save(page, () => expect(where(page)).toBe('/books/42'));
+
+      await settle(draftGone(key));
+    });
+
+    it('stays on the page after a save with Add another ticked', async () => {
+      const page = await mountWithDraft(fakeClient(savedPost()));
+      await page.get('[data-test="add-another"] input').setValue(true);
+
+      await save(page, () => expect(page.find('[data-test="view-saved"]').exists()).toBe(true));
+
+      expect(where(page)).toBe('/');
+    });
+
+    it('stays and shows the wishlist message with Add another unticked', async () => {
+      const post = vi.fn().mockResolvedValue(answer(201, { bookId: 42, wishlistMessage: 'Removed from the wishlist.' }));
+      const page = await mountWithDraft(fakeClient(post));
+
+      await save(page, () => expect(noticeText(page)).toContain('Removed from the wishlist.'));
+
+      expect(where(page)).toBe('/');
+    });
+
+    it('stays and shows the warning when the cover photo did not upload', async () => {
+      await saveDraft(photosKey, { lookup: [], cover: await storedCover() });
+      const post = vi.fn().mockResolvedValueOnce(answer(201, { bookId: 42, wishlistMessage: null })).mockResolvedValueOnce(answer(500, {}));
+      const page = await mountWithDraft(fakeClient(post));
+
+      await save(page, () => expect(noticeText(page)).toContain('cover photo was not uploaded'));
+
+      expect(where(page)).toBe('/');
+    });
+
+    describe('adding a copy to the book already in the library', () => {
+      async function conflictedPage(copyDraft: Partial<AddBookForm> = {}) {
+        const post = vi
+          .fn()
+          .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: 'Taken.' }))
+          .mockResolvedValueOnce(answer(201, { copyId: 3 }));
+        const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null, subjectGenres: [] }));
+        const page = await mountWithDraft(fakeClient(post, get), copyDraft);
+        await save(page, () => expect(page.find('[data-test="existing"]').exists()).toBe(true));
+        return page;
+      }
+
+      it('opens the existing book when Add another is unticked', async () => {
+        const page = await conflictedPage();
+
+        await page.get('[data-test="add-copy"]').trigger('click');
+
+        await settle(() => expect(where(page)).toBe('/books/7'));
+      });
+
+      it('stays when Add another is ticked', async () => {
+        const page = await conflictedPage();
+        await page.get('[data-test="add-another"] input').setValue(true);
+
+        await page.get('[data-test="add-copy"]').trigger('click');
+        await settle(() => expect(noticeText(page)).toContain('Added another copy of Dune.'));
+
+        expect(where(page)).toBe('/');
+      });
+    });
+
+    it('ignores a malformed ISBN left in the form under the no-ISBN switch', async () => {
+      const post = savedPost();
+      const page = await mountWithDraft(fakeClient(post), { isbn: 'nope', noIsbn: true });
+
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      expect(postedBody(post).edition?.isbn).toBeNull();
+    });
+
+    it('clears the form and stays on the page after a save with Add another ticked', async () => {
+      const post = savedPost();
+      const page = await mountWithDraft(fakeClient(post));
+      await page.get('[data-test="add-another"] input').setValue(true);
+
+      await save(page, () => expect(noticeText(page)).toContain('Ready for the next book'));
+
+      expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('');
+      expect((page.get('[data-test="add-another"] input').element as HTMLInputElement).checked).toBe(true);
+      await settle(draftGone(key));
+    });
+
+    it('adds and removes other contributors and sends them in the work', async () => {
+      const post = savedPost();
+      const page = await mountWithDraft(fakeClient(post));
+
+      await page.get('[data-test="contributor-name"] input').setValue('Ann Editor');
+      await page.get('[data-test="add-contributor"]').trigger('click');
+      await page.get('[data-test="contributor-name"] input').setValue('Tom Drawer');
+      await page.get('[data-test="add-contributor"]').trigger('click');
+      expect(page.findAll('[data-test="contributor"]')).toHaveLength(2);
+      expect((page.get('[data-test="contributor-name"] input').element as HTMLInputElement).value).toBe('');
+
+      await page.findAll('[data-test="contributor"] .v-chip__close')[1]!.trigger('click');
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      expect(postedBody(post).work?.contributors).toEqual([{ name: 'Ann Editor', role: 'Editor' }]);
+    });
+
+    it('sends the work title and both cover URLs, blank as null', async () => {
+      const post = savedPost();
+      const page = await mountWithDraft(fakeClient(post), {
+        workTitle: 'Dune (work)',
+        coverUrl: 'https://c.test/default.jpg',
+        editionCoverUrl: 'https://c.test/edition.jpg',
+      });
+
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      expect(postedBody(post)).toMatchObject({
+        defaultCoverArtUrl: 'https://c.test/default.jpg',
+        work: { title: 'Dune (work)' },
+        edition: { coverUrl: 'https://c.test/edition.jpg' },
+      });
+    });
+
+    it('sends no work title and no cover URLs when they are blank', async () => {
+      const post = savedPost();
+      const page = await mountWithDraft(fakeClient(post));
+
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      expect(postedBody(post)).toMatchObject({ defaultCoverArtUrl: null, work: { title: null }, edition: { coverUrl: null } });
+    });
+
+    it('shows the server errors for the cover URLs and the work title on their own fields', async () => {
+      const errors = {
+        defaultCoverArtUrl: ['Default cover is not acceptable.'],
+        'edition.coverUrl': ['Edition cover is not acceptable.'],
+        'work.title': ['Work title is too long.'],
+      };
+      const post = vi.fn().mockResolvedValue(answer(400, { errors }));
+      const page = await mountWithDraft(fakeClient(post));
+
+      await save(page, () => expect(page.text()).toContain('Default cover is not acceptable.'));
+
+      expect(page.get('[data-test="default-cover-url"]').text()).toContain('Default cover is not acceptable.');
+      expect(page.get('[data-test="edition-cover-url"]').text()).toContain('Edition cover is not acceptable.');
+      expect(page.get('[data-test="workTitle"]').text()).toContain('Work title is too long.');
+    });
+
+    it('takes the pending-ISBN alert away when the draft banner is discarded', async () => {
+      await saveDraft(key, { ...emptyForm(), title: 'Emma', authors: ['Jane Austen'] });
+      const page = await mountAt(fakeClient(vi.fn(), vi.fn()), '?isbn=9780441172719');
+      await settle(() => expect(page.find('[data-test="pending-isbn"]').exists()).toBe(true));
+
+      await page.get('[data-test="discard-draft"]').trigger('click');
+
+      await settle(() => expect(page.find('[data-test="pending-isbn"]').exists()).toBe(false));
+    });
+
+    it('holds the address ISBN back while the draft holds only photos', async () => {
+      await saveDraft(photosKey, { lookup: [await storedCover()], cover: null });
+      const get = vi.fn();
+      const page = await mountAt(fakeClient(vi.fn(), get), '?isbn=9780441172719');
+
+      await settle(() => expect(page.find('[data-test="pending-isbn"]').exists()).toBe(true));
+
+      expect(get).not.toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', expect.anything());
+    });
   });
 });

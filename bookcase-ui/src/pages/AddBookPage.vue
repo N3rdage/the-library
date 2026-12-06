@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
@@ -8,6 +8,7 @@ import { clearDraft, loadDraft, saveDraft } from '../drafts/draftStore';
 import {
   categories,
   conditions,
+  contributorRoles,
   draftJson,
   emptyForm,
   formatItems,
@@ -20,6 +21,7 @@ import {
   validateForm,
   withRowIds,
   type AddBookForm,
+  type Contributor,
   type FieldErrors,
   type RowErrors,
   type WorkSearchResult,
@@ -50,10 +52,11 @@ import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type SeriesMatch = components['schemas']['SeriesMatch'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
-type TextField = 'title' | 'subtitle' | 'authors' | 'isbn' | 'publisher' | 'datePrinted' | 'firstPublished' | 'editionNumber';
+type TextField = 'title' | 'workTitle' | 'subtitle' | 'authors' | 'isbn' | 'publisher' | 'datePrinted' | 'firstPublished' | 'editionNumber';
 
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
 const route = useRoute();
+const router = useRouter();
 
 const draftKey = 'add-book';
 const photosKey = 'add-book-photos';
@@ -61,6 +64,7 @@ const noLookupSignal = 'There is no signal, so the lookup could not run. Your dr
 const noSignal = 'There is no signal, so nothing was saved. Your draft is kept; save again when you are back online.';
 const textFields: { key: TextField; label: string; hint?: string }[] = [
   { key: 'title', label: 'Title' },
+  { key: 'workTitle', label: 'Work title', hint: 'Leave it blank to use the book title' },
   { key: 'subtitle', label: 'Subtitle' },
   { key: 'authors', label: 'Authors', hint: 'Type a name and press Enter' },
   { key: 'isbn', label: 'ISBN', hint: '10 or 13 digits, or leave it blank' },
@@ -75,7 +79,7 @@ const helpParagraphs = [
   'For an old book with no ISBN, search by title and author, and press a candidate to fill the form. You still enter the format, print date and publisher yourself.',
   'For a compendium, turn on This is a collection (several works in one book). Each row is then one work, for example one story in an anthology.',
 ];
-const collectionFields: TextField[] = ['subtitle', 'authors', 'firstPublished'];
+const collectionFields: TextField[] = ['workTitle', 'subtitle', 'authors', 'firstPublished'];
 
 const form = reactive<AddBookForm>(emptyForm());
 // A collection's works carry the subtitle, the authors and the first-published date,
@@ -92,6 +96,10 @@ const notice = ref<{ kind: 'success' | 'info' | 'error'; text: string } | null>(
 // The book just saved, linked from the saved message until the next lookup or edit.
 const savedBookId = ref<number | null>(null);
 const helping = ref(false);
+// Kept out of the form so it survives the clear after a save and stays out of the draft.
+const addAnother = ref(false);
+const contributorName = ref('');
+const contributorRole = ref<Contributor['role']>('Editor');
 const confirmingCancel = ref(false);
 const restoredAt = ref<string | null>(null);
 const existing = ref<ExistingBookMatch | null>(null);
@@ -223,7 +231,7 @@ onMounted(async () => {
   await restoreDrafts();
   const isbn = route.query.isbn;
   if (typeof isbn !== 'string' || !looksLikeIsbn(isbn)) return;
-  if (draftJson(form) === blankDraft) await startWithIsbn(isbn);
+  if (!touched.value) await startWithIsbn(isbn);
   else pendingIsbn.value = isbn;
 });
 
@@ -247,6 +255,8 @@ async function discard() {
   photos.value = noPhotos;
   yearAnswer.value = '';
   formatAnswer.value = null;
+  pendingIsbn.value = null;
+  contributorName.value = '';
   Object.assign(form, emptyForm());
   subjectGenres.value = [];
   lastSeen = blankDraft;
@@ -263,6 +273,13 @@ async function finish(text: string, bookId: number | null = null) {
 const touched = computed(
   () => draftJson(form) !== blankDraft || photos.value.lookup.length > 0 || photos.value.cover !== null,
 );
+
+function addContributor() {
+  const name = contributorName.value.trim();
+  if (name === '') return;
+  form.contributors.push({ name, role: contributorRole.value });
+  contributorName.value = '';
+}
 
 async function cancel() {
   confirmingCancel.value = false;
@@ -549,9 +566,13 @@ async function save() {
     const cover = photos.value.cover;
     const { data, error, response } = await api().POST('/api/books', { body: request });
     if (data) {
-      await finish(data.wishlistMessage ? `Saved. ${data.wishlistMessage}` : 'Saved.', Number(data.bookId));
+      const saved = data.wishlistMessage ? `Saved. ${data.wishlistMessage}` : 'Saved.';
+      const another = addAnother.value;
+      await finish(another ? `${saved} Ready for the next book.` : saved, Number(data.bookId));
       const warning = await uploadCoverAfterSave(api(), Number(data.bookId), cover);
       if (warning) notice.value = { kind: 'error', text: warning };
+      // A wishlist message is news about another page, so stay and show it.
+      else if (!another && !data.wishlistMessage) await router.push({ name: 'book-detail', params: { id: Number(data.bookId) } });
     } else if (response.status === 400) {
       const placed = placeServerErrors((error as Problem).errors, form.rows);
       fieldErrors.value = placed.fields;
@@ -584,6 +605,7 @@ async function addCopy(match: ExistingBookMatch) {
       // chosen cover photo is not uploaded. Say so rather than drop it silently.
       const unused = photos.value.cover ? ' The cover photo was not used; add it from the book if you want it.' : '';
       await finish(`Added another copy of ${match.title}.${unused}`);
+      if (!addAnother.value && !unused) await router.push({ name: 'book-detail', params: { id: Number(match.bookId) } });
     } else {
       notice.value = {
         kind: 'error',
@@ -777,7 +799,13 @@ async function addCopy(match: ExistingBookMatch) {
           hint="Several works in one book"
           data-test="collection"
         />
+        <v-switch
+          v-model="form.noIsbn"
+          label="No ISBN (pre-1974 book)"
+          data-test="no-isbn"
+        />
         <v-text-field
+          v-if="!form.noIsbn"
           v-model="form.isbn"
           :label="isbnField.label"
           :hint="isbnField.hint"
@@ -939,7 +967,6 @@ async function addCopy(match: ExistingBookMatch) {
               data-test="authors"
             />
             <div
-              v-if="form.contributors.length > 0"
               class="add__photos"
               data-test="contributors"
             >
@@ -952,6 +979,29 @@ async function addCopy(match: ExistingBookMatch) {
               >
                 {{ contributor.name }} ({{ contributor.role }})
               </v-chip>
+              <v-text-field
+                v-model="contributorName"
+                label="Other contributor"
+                hint="Editor, translator, illustrator and so on"
+                density="compact"
+                data-test="contributor-name"
+                @keydown.enter.prevent="addContributor"
+              />
+              <v-select
+                v-model="contributorRole"
+                :items="contributorRoles"
+                label="Role"
+                density="compact"
+                data-test="contributor-role"
+              />
+              <v-btn
+                variant="outlined"
+                color="primary"
+                data-test="add-contributor"
+                @click="addContributor"
+              >
+                Add contributor
+              </v-btn>
             </div>
           </template>
           <v-combobox
@@ -1052,13 +1102,20 @@ async function addCopy(match: ExistingBookMatch) {
             Remove found cover
           </v-btn>
         </div>
-        <p
-          v-if="fieldErrors.coverUrl"
-          class="text-error"
-          data-test="cover-error"
-        >
-          {{ fieldErrors.coverUrl }}
-        </p>
+        <v-text-field
+          v-model="form.coverUrl"
+          label="Default cover URL"
+          hint="The book's cover on its own; an https image address"
+          :error-messages="fieldErrors.coverUrl"
+          data-test="default-cover-url"
+        />
+        <v-text-field
+          v-model="form.editionCoverUrl"
+          label="Edition cover URL"
+          hint="This edition's cover; leave it blank for none"
+          :error-messages="fieldErrors.editionCoverUrl"
+          data-test="edition-cover-url"
+        />
       </v-card>
       <collection-rows
         v-if="form.isCollection"
@@ -1158,6 +1215,13 @@ async function addCopy(match: ExistingBookMatch) {
       >
         Save
       </v-btn>
+      <v-checkbox
+        v-model="addAnother"
+        label="Add another?"
+        density="compact"
+        hide-details
+        data-test="add-another"
+      />
       <v-btn
         class="add__cancel"
         variant="text"

@@ -36,6 +36,8 @@ export interface AddBookForm {
   authors: string[];
   // The photo's editors, illustrators and other credits that are not authors.
   contributors: Contributor[];
+  // Pre-1974 books have none: the ISBN is neither asked for nor sent.
+  noIsbn: boolean;
   isbn: string;
   format: BookFormat;
   publisher: string;
@@ -43,6 +45,10 @@ export interface AddBookForm {
   editionNumber: string;
   // The cover a lookup found; sent as the book's default cover.
   coverUrl: string;
+  // The edition's own cover; blank leaves the edition without one.
+  editionCoverUrl: string;
+  // Blank takes the book's title.
+  workTitle: string;
   firstPublished: string;
   synopsis: string;
   // The synopsis a lookup found and where it came from, kept to tell it from an edit.
@@ -74,6 +80,15 @@ export const statuses: BookStatus[] = ['Unread', 'Reading', 'Read', 'Reference']
 export const categories: BookCategory[] = ['Fiction', 'NonFiction'];
 export const conditions: BookCondition[] = ['AsNew', 'Fine', 'VeryGood', 'Good', 'Fair', 'Poor'];
 export const ratings = [0, 1, 2, 3, 4, 5];
+export const contributorRoles: Contributor['role'][] = [
+  'Editor',
+  'Translator',
+  'Illustrator',
+  'Adaptor',
+  'Compiler',
+  'Foreword',
+  'Contributor',
+];
 
 let rowCount = 0;
 
@@ -96,12 +111,15 @@ export function emptyForm(): AddBookForm {
     subtitle: '',
     authors: [],
     contributors: [],
+    noIsbn: false,
     isbn: '',
     format: 'TradePaperback',
     publisher: '',
     datePrinted: '',
     editionNumber: '',
     coverUrl: '',
+    editionCoverUrl: '',
+    workTitle: '',
     firstPublished: '',
     synopsis: '',
     foundSynopsis: '',
@@ -188,8 +206,11 @@ export function validateForm(form: AddBookForm): FieldErrors {
     if (form.subtitle.length > titleMax) errors.subtitle = `The subtitle can be at most ${titleMax} characters.`;
     if (distinctNames(form.authors).length === 0) errors.authors = 'Enter an author.';
   }
-  if (form.isbn.trim() !== '' && !isbnShape.test(normaliseIsbn(form.isbn))) {
+  if (!form.noIsbn && form.isbn.trim() !== '' && !isbnShape.test(normaliseIsbn(form.isbn))) {
     errors.isbn = 'Enter a valid 10- or 13-digit ISBN.';
+  }
+  if (!form.isCollection && form.workTitle.length > titleMax) {
+    errors.workTitle = `The work title can be at most ${titleMax} characters.`;
   }
   if (form.publisher.length > publisherMax) errors.publisher = `The publisher can be at most ${publisherMax} characters.`;
   if (form.editionNumber.trim() !== '' && !editionNumberShape.test(form.editionNumber.trim())) {
@@ -261,7 +282,7 @@ function synopsisSource(form: AddBookForm): SynopsisSource {
 
 function workRequest(form: AddBookForm): CreateBookRequest['work'] {
   return {
-    title: null,
+    title: textOrNull(form.workTitle),
     subtitle: textOrNull(form.subtitle),
     firstPublished: textOrNull(form.firstPublished),
     authors: distinctNames(form.authors),
@@ -283,12 +304,12 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
     work: form.isCollection ? null : workRequest(form),
     collection: form.isCollection ? collectionRequest(form) : null,
     edition: {
-      isbn: textOrNull(normaliseIsbn(form.isbn)),
+      isbn: form.noIsbn ? null : textOrNull(normaliseIsbn(form.isbn)),
       format: form.format,
       editionNumber: form.editionNumber.trim() === '' ? null : Number(form.editionNumber),
       datePrinted: textOrNull(form.datePrinted),
       publisher: textOrNull(form.publisher),
-      coverUrl: null,
+      coverUrl: textOrNull(form.editionCoverUrl),
     },
     copyCondition: form.copyCondition,
     series: seriesRequest(form),
@@ -297,7 +318,7 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
 
 const serverFields: Record<string, FormField> = {
   title: 'title',
-  'work.title': 'title',
+  'work.title': 'workTitle',
   'work.subtitle': 'subtitle',
   'work.authors': 'authors',
   work: 'authors',
@@ -317,6 +338,7 @@ const serverFields: Record<string, FormField> = {
   'series.orderlabel': 'seriesOrder',
   'work.genreids': 'genreIds',
   defaultcoverarturl: 'coverUrl',
+  'edition.coverurl': 'editionCoverUrl',
   'work.synopsis': 'synopsis',
   'work.firstpublished': 'firstPublished',
 };
