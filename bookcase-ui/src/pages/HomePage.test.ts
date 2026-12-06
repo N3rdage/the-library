@@ -2,16 +2,21 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import HomePage from './HomePage.vue';
+import type { ApiClient } from '../api/client';
 import { classicLinks } from './classicLinks';
 import { useSessionStore, type SessionState } from '../stores/session';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 let pinia: Pinia;
 
+// The dashboard's request never answers: these tests are about the rest of the page.
+const quietClient = { GET: () => new Promise(() => {}) } as unknown as ApiClient;
+
 function mountWith(state: SessionState) {
   const session = useSessionStore();
   session.state = state;
   return mount(HomePage, {
+    props: { client: quietClient },
     global: { plugins: [pinia, createBookcaseVuetify()], stubs: { RouterLink: RouterLinkStub } },
   });
 }
