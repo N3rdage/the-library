@@ -29,10 +29,13 @@ function open(post = vi.fn().mockResolvedValue(answer(204, undefined)), get = vi
 
 // The combobox is driven through its component, as a menu cannot be opened inline.
 async function typeName(page: ReturnType<typeof mount>, name: string) {
-  (page.getComponent('[data-test="lend-borrower"]') as VueWrapper).vm.$emit('update:search', name);
-  (page.getComponent('[data-test="lend-borrower"]') as VueWrapper).vm.$emit('update:modelValue', name);
+  const box = borrowerBox(page);
+  box.vm.$emit('update:search', name);
+  box.vm.$emit('update:modelValue', name);
   await flushPromises();
 }
+
+const borrowerBox = (page: ReturnType<typeof mount>) => page.get('[data-test="lend-borrower"]').getComponent({ name: 'VCombobox' }) as VueWrapper;
 
 const confirm = (page: ReturnType<typeof mount>) => page.get('[data-test="lend-confirm"]');
 
@@ -118,7 +121,7 @@ describe('LendDialog', () => {
       await flushPromises();
 
       expect(get).toHaveBeenCalledWith('/api/loans/borrowers', { params: { query: { prefix: 'An' } } });
-      expect(((page.getComponent('[data-test="lend-borrower"]') as VueWrapper).vm.$props as { items: string[] }).items).toEqual(['Ann', 'Andy']);
+      expect((borrowerBox(page).vm.$props as { items: string[] }).items).toEqual(['Ann', 'Andy']);
     } finally {
       vi.useRealTimers();
     }

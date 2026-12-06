@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
+import SuggestField from './SuggestField.vue';
 import type { components } from '../api/schema';
 import { splitWords } from './bookDetailFormat';
 import { problemText } from '../api/problemText';
@@ -30,7 +31,6 @@ const lentOn = ref('');
 const dueOn = ref('');
 const chosenIds = ref<number[]>([]);
 const addId = ref<number | null>(null);
-const suggestions = ref<string[]>([]);
 // Copies found by the title search, kept so they stay named once chosen.
 const found = ref<LendableCopy[]>([]);
 const searchResults = ref<LendableCopy[]>([]);
@@ -39,7 +39,6 @@ const searchPick = ref<number | null>(null);
 const saving = ref(false);
 const error = ref('');
 
-let suggestTimer: ReturnType<typeof setTimeout> | undefined;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function api(): ApiClient {
@@ -67,26 +66,14 @@ watch(open, (isOpen) => {
   dueOn.value = '';
   chosenIds.value = props.initialCopyId === null ? [] : [props.initialCopyId];
   addId.value = null;
-  suggestions.value = [];
   found.value = [];
   clearSearch();
   error.value = '';
 }, { immediate: true });
 
-// Typed text is the name; suggestions for it are asked 250 ms after the last
-// keystroke, and an answer for text that has since changed is dropped.
-function onBorrowerText(text: string | null) {
-  borrower.value = text ?? '';
-  clearTimeout(suggestTimer);
-  const prefix = borrower.value.trim();
-  suggestTimer = setTimeout(async () => {
-    try {
-      const { data } = await api().GET('/api/loans/borrowers', { params: { query: { prefix } } });
-      if (borrower.value.trim() === prefix) suggestions.value = data ?? [];
-    } catch {
-      suggestions.value = [];
-    }
-  }, suggestDelayMs);
+async function suggestBorrowers(prefix: string): Promise<string[]> {
+  const { data } = await api().GET('/api/loans/borrowers', { params: { query: { prefix } } });
+  return data ?? [];
 }
 
 function clearSearch() {
@@ -180,7 +167,6 @@ async function lend() {
 }
 
 onBeforeUnmount(() => {
-  clearTimeout(suggestTimer);
   clearTimeout(searchTimer);
 });
 </script>
@@ -208,15 +194,12 @@ onBeforeUnmount(() => {
         >
           {{ error }}
         </v-alert>
-        <v-combobox
-          :model-value="borrower"
-          :items="suggestions"
+        <SuggestField
+          v-model="borrower"
+          :fetch-suggestions="suggestBorrowers"
           label="Lent to"
           placeholder="Borrower's name"
-          hide-no-data
           data-test="lend-borrower"
-          @update:model-value="onBorrowerText"
-          @update:search="onBorrowerText"
         />
         <v-text-field
           v-model="lentOn"

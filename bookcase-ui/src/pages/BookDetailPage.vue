@@ -15,6 +15,7 @@ import LendDialog, { type LendableCopy } from './LendDialog.vue';
 import { problemText } from '../api/problemText';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
 import ReorderWorksDialog from './ReorderWorksDialog.vue';
+import SuggestField from './SuggestField.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
 import { formatDay, isOverdue, ordinalEdition, removalLabel, splitWords } from './bookDetailFormat';
 
@@ -74,7 +75,6 @@ const savedNotes = ref('');
 const notesSaving = ref(false);
 const tags = ref<TagDetail[]>([]);
 const tagInput = ref('');
-const tagSuggestions = ref<string[]>([]);
 const editError = ref('');
 const notice = ref('');
 
@@ -190,7 +190,6 @@ const notesState = computed(() => (notesSaving.value ? 'saving…' : notesDirty.
 async function addTag(name: string | null | undefined) {
   const trimmed = (name ?? '').trim();
   tagInput.value = '';
-  tagSuggestions.value = [];
   if (!trimmed) return;
   // A casing variant of a chip already there is not added again.
   if (tags.value.some((t) => t.name.toLowerCase() === trimmed.toLowerCase())) return;
@@ -217,33 +216,16 @@ async function removeTag(tag: TagDetail) {
   if (ok) tags.value = tags.value.filter((t) => t.id !== tag.id);
 }
 
-// Suggestions for the tag box, asked 250 ms after the last keystroke; an answer
-// for text that has since changed is dropped.
-let suggestTimer: ReturnType<typeof setTimeout> | undefined;
-function onTagSearch(text: string | null) {
-  tagInput.value = text ?? '';
-  clearTimeout(suggestTimer);
-  const query = tagInput.value.trim();
-  if (!query) {
-    tagSuggestions.value = [];
-    return;
-  }
-  suggestTimer = setTimeout(async () => {
-    try {
-      const { data } = await api().GET('/api/tags/suggestions', { params: { query: { q: query } } });
-      if (tagInput.value.trim() !== query) return;
-      const have = new Set(tags.value.map((t) => t.name.toLowerCase()));
-      tagSuggestions.value = (data ?? []).filter((n) => !have.has(n.toLowerCase()));
-    } catch {
-      tagSuggestions.value = [];
-    }
-  }, 250);
+// Existing tags the book does not have yet.
+async function suggestTags(q: string): Promise<string[]> {
+  const { data } = await api().GET('/api/tags/suggestions', { params: { query: { q } } });
+  const have = new Set(tags.value.map((t) => t.name.toLowerCase()));
+  return (data ?? []).filter((n) => !have.has(n.toLowerCase()));
 }
 
 // Leaving through the router saves the notes first (above); this covers the
 // page being unmounted any other way.
 onBeforeUnmount(() => {
-  clearTimeout(suggestTimer);
   clearTimeout(notesTimer);
   if (!leaving && state.value.status === 'ready' && notesDirty.value) void saveNotes();
 });
@@ -719,15 +701,16 @@ onMounted(() => load());
               </v-chip>
             </div>
             <div class="d-flex align-center ga-2 mt-2">
-              <v-text-field
-                :model-value="tagInput"
+              <SuggestField
+                v-model="tagInput"
+                :fetch-suggestions="suggestTags"
                 label="Add a tag"
+                hint="Press Enter or pick a suggestion"
+                persistent-hint
                 density="compact"
                 variant="outlined"
-                hide-details
                 data-test="tag-input"
-                @update:model-value="onTagSearch"
-                @keydown.enter.prevent="addTag(tagInput)"
+                @commit="addTag"
               />
               <v-btn
                 size="small"
@@ -737,23 +720,6 @@ onMounted(() => load());
               >
                 Add
               </v-btn>
-            </div>
-            <div
-              v-if="tagSuggestions.length"
-              class="d-flex flex-wrap ga-1 mt-2"
-              data-test="tag-suggestions"
-            >
-              <v-chip
-                v-for="name in tagSuggestions"
-                :key="name"
-                size="small"
-                color="primary"
-                variant="tonal"
-                data-test="tag-suggestion"
-                @click="addTag(name)"
-              >
-                {{ name }}
-              </v-chip>
             </div>
           </div>
         </v-card-text>

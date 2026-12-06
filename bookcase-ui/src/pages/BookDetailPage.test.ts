@@ -4,7 +4,14 @@ import BookDetailPage from './BookDetailPage.vue';
 import type { VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
 import { createBookcaseRouter } from '../router';
+import SuggestField from './SuggestField.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
+
+// The combobox is driven through its component, as its input is not wired in jsdom.
+async function typeTag(page: VueWrapper, text: string) {
+  page.get('[data-test="tags"]').getComponent({ name: 'VCombobox' }).vm.$emit('update:modelValue', text);
+  await flushPromises();
+}
 
 type Found = { vm: { $emit: (event: string, ...args: unknown[]) => void }; props: (key: string) => unknown };
 
@@ -289,7 +296,7 @@ describe('BookDetailPage', () => {
       const post = vi.fn().mockResolvedValue(answer(200, { id: 2, name: 'adventure' }));
       const page = await loaded({ post });
 
-      await page.get('[data-test="tag-input"] input').setValue('Adventure');
+      await typeTag(page, 'Adventure');
       await page.get('[data-test="tag-add"]').trigger('click');
       await flushPromises();
 
@@ -297,11 +304,47 @@ describe('BookDetailPage', () => {
       expect(page.findAll('[data-test="tag"]').map((c) => c.text())).toEqual(['adventure', 'discworld']);
     });
 
+    it('adds a clicked suggestion once and leaves the box empty', async () => {
+      vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+      vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+      const get = vi.fn().mockImplementation((path: string) =>
+        Promise.resolve(path === '/api/tags/suggestions' ? answer(200, ['adventure']) : answer(200, book)));
+      const post = vi.fn().mockResolvedValue(answer(200, { id: 2, name: 'adventure' }));
+      const page = mountPage(get, { post });
+      await flushPromises();
+      const box = page.get('[data-test="tags"]').getComponent({ name: 'VCombobox' });
+
+      box.vm.$emit('update:search', 'adv');
+      await vi.waitFor(() => expect((box.vm.$props as { items: string[] }).items).toEqual(['adventure']));
+      await box.get('input').trigger('focus');
+      await box.get('input').trigger('mousedown');
+      const item = await vi.waitFor(() => {
+        const found = Array.from(document.body.querySelectorAll<HTMLElement>('.v-list-item')).find((e) => e.textContent?.includes('adventure'));
+        expect(found).toBeTruthy();
+        return found as HTMLElement;
+      });
+      get.mockClear();
+      item.click();
+      await flushPromises();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await flushPromises();
+
+      // Vuetify's own select must not echo the picked text back after the box is emptied.
+      const emitted = (page.getComponent(SuggestField).emitted('update:modelValue') ?? []).map((args) => args[0]);
+      expect(emitted.filter((value) => value === 'adventure')).toHaveLength(1);
+      expect(emitted.at(-1)).toBe('');
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledWith('/api/books/{bookId}/tags', { params: { path: { bookId: 9 } }, body: { name: 'adventure' } });
+      expect(box.get('input').element.value).toBe('');
+      expect(get).not.toHaveBeenCalledWith('/api/tags/suggestions', expect.anything());
+      page.unmount();
+    });
+
     it('does not add a tag the book already has, whatever its casing', async () => {
       const post = vi.fn();
       const page = await loaded({ post });
 
-      await page.get('[data-test="tag-input"] input').setValue('  DiscWorld ');
+      await typeTag(page, '  DiscWorld ');
       await page.get('[data-test="tag-add"]').trigger('click');
       await flushPromises();
 
@@ -309,29 +352,28 @@ describe('BookDetailPage', () => {
       expect(page.findAll('[data-test="tag"]')).toHaveLength(1);
     });
 
-    it('adds a suggested tag when its chip is pressed', async () => {
-      vi.useFakeTimers();
-      const get = vi.fn().mockImplementation((path: string) =>
-        Promise.resolve(path === '/api/tags/suggestions' ? answer(200, ['disco']) : answer(200, book)));
+    it('adds a suggested tag when it is picked', async () => {
       const post = vi.fn().mockResolvedValue(answer(200, { id: 5, name: 'disco' }));
-      const page = mountPage(get, { post });
+      const page = mountPage(vi.fn().mockResolvedValue(answer(200, book)), { post });
       await flushPromises();
 
-      await page.get('[data-test="tag-input"] input').setValue('dis');
-      await vi.advanceTimersByTimeAsync(300);
-      await flushPromises();
-      await page.get('[data-test="tag-suggestion"]').trigger('click');
+      page.getComponent(SuggestField).vm.$emit('commit', 'disco');
       await flushPromises();
 
       expect(post).toHaveBeenCalledWith('/api/books/{bookId}/tags', { params: { path: { bookId: 9 } }, body: { name: 'disco' } });
       expect(page.findAll('[data-test="tag"]').map((c) => c.text())).toEqual(['disco', 'discworld']);
-      expect(page.find('[data-test="tag-suggestion"]').exists()).toBe(false);
+    });
+
+    it('hints how to add a tag', async () => {
+      const page = await loaded();
+
+      expect(page.get('[data-test="tags"]').text()).toContain('Press Enter or pick a suggestion');
     });
 
     it('shows an error and no chip when adding a tag fails',async () => {
       const page = await loaded({ post: vi.fn().mockResolvedValue(answer(404, {})) });
 
-      await page.get('[data-test="tag-input"] input').setValue('new');
+      await typeTag(page, 'new');
       await page.get('[data-test="tag-add"]').trigger('click');
       await flushPromises();
 
@@ -405,7 +447,8 @@ describe('BookDetailPage', () => {
       const page = mountPage(get);
       await flushPromises();
 
-      await page.get('[data-test="tag-input"] input').setValue('dis');
+      const box = page.get('[data-test="tags"]').getComponent({ name: 'VCombobox' });
+      box.vm.$emit('update:search', 'dis');
       await vi.advanceTimersByTimeAsync(100);
       expect(get).not.toHaveBeenCalledWith('/api/tags/suggestions', expect.anything());
 
@@ -413,7 +456,7 @@ describe('BookDetailPage', () => {
       await flushPromises();
 
       expect(get).toHaveBeenCalledWith('/api/tags/suggestions', { params: { query: { q: 'dis' } } });
-      expect(page.findAll('[data-test="tag-suggestion"]').map((c) => c.text())).toEqual(['disco']);
+      expect((box.vm.$props as { items: string[] }).items).toEqual(['disco']);
     });
   });
 });
