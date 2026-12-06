@@ -1537,6 +1537,11 @@ public class CatalogCacheTests
         var cache = await NewCacheAsync();
         await cache.PopulateAsync(SampleSnapshot(books: Books(50)));
         var writing = true;
+        // (BookCount, AuthorCount) after each committed write: the first
+        // populate, every later populate, and every delta (300 books less
+        // the three tombstones, no authors). Anything else is a read of a
+        // write in progress.
+        (int, int)[] committedCounts = [(50, 0), (300, 1), (297, 0)];
 
         async Task ReadLoopAsync()
         {
@@ -1545,7 +1550,10 @@ public class CatalogCacheTests
                 await cache.SearchBooksByTitleAsync("book", 20);
                 await cache.SearchAuthorsAsync("asimov", 20);
                 await cache.GetSeriesGapsAsync();
-                await cache.GetMetaAsync();
+                var meta = await cache.GetMetaAsync();
+                Assert.NotNull(meta);
+                Assert.Equal("test-v1", meta.Version);
+                Assert.Contains((meta.BookCount, meta.AuthorCount), committedCounts);
                 await cache.GetWishlistAsync();
             }
         }

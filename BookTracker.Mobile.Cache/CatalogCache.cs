@@ -9,9 +9,26 @@ using SQLite;
 
 namespace BookTracker.Mobile.Cache;
 
+/// <summary>SQLite-backed <see cref="ICatalogCache"/> over one
+/// <see cref="SQLiteAsyncConnection"/>.
+///
+/// Concurrency: every public method runs its database work inside one
+/// exclusive async gate, so a read never overlaps a write. The connection
+/// opens with sqlite-net's default FullMutex flag, under which its own
+/// per-call lock is a no-op and a read on the shared connection would see
+/// a write transaction's uncommitted rows; with the gate, a read issued while
+/// <see cref="PopulateAsync"/>, <see cref="ApplyDeltaAsync"/>,
+/// <see cref="PopulateWishlistAsync"/> or <see cref="WipeAsync"/> runs sees
+/// the state from before that write or after it, never a mix. Each read
+/// method takes all its rows under one hold of the gate, so its result is
+/// consistent with itself. Private helpers such as
+/// <c>ToSnapshotAsync</c> run under their caller's hold and never take the
+/// gate. <see cref="EnsureCoverCachedAsync"/> releases the gate for the
+/// cover download.</summary>
 public class CatalogCache : ICatalogCache
 {
     private readonly ILogger<CatalogCache> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>Default constructor — kept for back-compat with tests
     /// that don't need structured logging. Uses a no-op logger.
@@ -57,8 +74,24 @@ public class CatalogCache : ICatalogCache
         => _db ?? throw new InvalidOperationException(
             "CatalogCache.InitAsync must be called before any other method.");
 
+    /// <summary>Waits for the exclusive gate and returns a lease that
+    /// releases it on dispose. Not re-entrant: call it once per public
+    /// method, never from a helper that a gated method calls.</summary>
+    private async Task<GateLease> EnterGateAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        return new GateLease(_gate);
+    }
+
+    private readonly struct GateLease(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
+
     public async Task InitAsync(string dbPath)
     {
+        using var gate = await EnterGateAsync();
+
         // Reuse the existing connection if InitAsync is called twice
         // with the same path (idempotent for the common case where
         // the caller doesn't know whether init has happened yet).
@@ -130,6 +163,7 @@ public class CatalogCache : ICatalogCache
     public async Task PopulateAsync(CatalogSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        using var gate = await EnterGateAsync();
 
         // Wipe + rewrite in one transaction so a partial populate
         // can't leave us with stale meta over fresh rows (or vice
@@ -263,6 +297,8 @@ public class CatalogCache : ICatalogCache
 
     public async Task WipeAsync()
     {
+        using var gate = await EnterGateAsync();
+
         // Every row of every table in one transaction (tables stay, so no
         // schema change): catalog, meta (watermark included) and the wishlist
         // tables, bought-local marks too. No watermark afterwards means the
@@ -303,6 +339,7 @@ public class CatalogCache : ICatalogCache
     public async Task ApplyDeltaAsync(CatalogSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        using var gate = await EnterGateAsync();
 
         // Delta path. Books upsert (preserving CoverPath when the URL
         // hasn't moved); Authors + Series wipe-and-rewrite (the server
@@ -473,6 +510,7 @@ public class CatalogCache : ICatalogCache
     public async Task<BookSnapshot?> LookupByIsbnAsync(string isbn)
     {
         if (string.IsNullOrWhiteSpace(isbn)) return null;
+        using var gate = await EnterGateAsync();
         var row = await Db.Table<CachedBookIsbn>()
             .Where(r => r.Isbn == isbn)
             .FirstOrDefaultAsync();
@@ -484,6 +522,8 @@ public class CatalogCache : ICatalogCache
 
     public async Task<IReadOnlyList<BookSnapshot>> LookupByAuthorAsync(int canonicalId)
     {
+        using var gate = await EnterGateAsync();
+
         // Name set: the canonical's own name + every alias's name.
         // Mirrors catalog-cache.js's lookupByAuthor: an author is
         // considered "by" the canonical if either the canonical row
@@ -519,6 +559,7 @@ public class CatalogCache : ICatalogCache
         var trimmed = (query ?? "").Trim();
         if (trimmed.Length == 0) return [];
         var lower = trimmed.ToLowerInvariant();
+        using var gate = await EnterGateAsync();
 
         // Use a LIKE substring on the indexed NameLower column. SQLite
         // can't use an index for a leading-wildcard LIKE, so this is
@@ -556,6 +597,7 @@ public class CatalogCache : ICatalogCache
         var trimmed = (query ?? "").Trim();
         if (trimmed.Length == 0) return [];
         var lower = trimmed.ToLowerInvariant();
+        using var gate = await EnterGateAsync();
 
         // Indexed substring scan on TitleLower. SQLite can't use the
         // index for a leading-wildcard LIKE, so this is a table scan
@@ -582,6 +624,8 @@ public class CatalogCache : ICatalogCache
 
     public async Task<IReadOnlyList<SeriesGap>> GetSeriesGapsAsync()
     {
+        using var gate = await EnterGateAsync();
+
         // Series gaps = for each Series with ExpectedCount set, the
         // 1..ExpectedCount slots the user doesn't own. Skip series with
         // no ExpectedCount (open-ended series — no "complete" target),
@@ -642,6 +686,8 @@ public class CatalogCache : ICatalogCache
 
     public async Task<BookEnrichedDetail?> GetBookEnrichedDetailAsync(int bookId)
     {
+        using var gate = await EnterGateAsync();
+
         // Confirm the Book exists in the cache before reporting on
         // its Editions/Works — otherwise an orphan Edition row (if
         // one ever crept in) would surface a nonsense detail page.
@@ -683,7 +729,11 @@ public class CatalogCache : ICatalogCache
 
     public async Task<CacheMeta?> GetMetaAsync()
     {
-        var rows = await Db.Table<CachedMeta>().ToListAsync();
+        List<CachedMeta> rows;
+        using (await EnterGateAsync())
+        {
+            rows = await Db.Table<CachedMeta>().ToListAsync();
+        }
         if (rows.Count == 0) return null;
         var lookup = rows.ToDictionary(r => r.Key, r => r.Value);
 
@@ -740,7 +790,13 @@ public class CatalogCache : ICatalogCache
     {
         ArgumentNullException.ThrowIfNull(http);
 
-        var book = await Db.FindAsync<CachedBook>(bookId);
+        // The gate covers the row read and the final path write, never the
+        // download, so a slow cover fetch does not hold up other reads or a sync.
+        CachedBook? book;
+        using (await EnterGateAsync(ct))
+        {
+            book = await Db.FindAsync<CachedBook>(bookId);
+        }
         if (book is null)
         {
             _logger.LogInformation("Cover cache miss: book {BookId} not in cache", bookId);
@@ -822,10 +878,17 @@ public class CatalogCache : ICatalogCache
             return null;
         }
 
-        // Persist the path so next session skips the download. UPDATE
-        // by primary key — single-row touch.
-        book.CoverPath = destPath;
-        await Db.UpdateAsync(book);
+        // Persist the path so next session skips the download. Only the
+        // CoverPath column is written, and only while the row still carries
+        // the URL that was downloaded: a sync that ran during the download
+        // keeps its columns, and a changed CoverUrl leaves CoverPath null so
+        // the new cover is fetched on next display.
+        using (await EnterGateAsync(ct))
+        {
+            await Db.ExecuteAsync(
+                "UPDATE books SET CoverPath = ? WHERE Id = ? AND CoverUrl = ?",
+                destPath, bookId, book.CoverUrl);
+        }
 
         _logger.LogInformation(
             "Cover cached for book {BookId} at {DestPath} ({JpegByteCount} bytes JPEG)",
@@ -900,6 +963,7 @@ public class CatalogCache : ICatalogCache
     public async Task PopulateWishlistAsync(WishlistSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        using var gate = await EnterGateAsync();
 
         // Wipe + rewrite atomically. Bought-local entries are NOT
         // touched — they survive catalog refresh and become orphan-
@@ -941,12 +1005,17 @@ public class CatalogCache : ICatalogCache
 
     public async Task<IReadOnlyList<WishlistItemSnapshot>> GetWishlistAsync()
     {
-        var bought = (await Db.Table<WishlistBoughtLocal>().ToListAsync())
-            .Select(b => b.WishlistItemId)
-            .ToHashSet();
-
-        var items = await Db.Table<CachedWishlistItem>().ToListAsync();
-        var allIsbns = await Db.Table<CachedWishlistItemIsbn>().ToListAsync();
+        HashSet<int> bought;
+        List<CachedWishlistItem> items;
+        List<CachedWishlistItemIsbn> allIsbns;
+        using (await EnterGateAsync())
+        {
+            bought = (await Db.Table<WishlistBoughtLocal>().ToListAsync())
+                .Select(b => b.WishlistItemId)
+                .ToHashSet();
+            items = await Db.Table<CachedWishlistItem>().ToListAsync();
+            allIsbns = await Db.Table<CachedWishlistItemIsbn>().ToListAsync();
+        }
         var isbnsByItem = allIsbns
             .GroupBy(i => i.WishlistItemId)
             .ToDictionary(g => g.Key, g => g.Select(i => i.Isbn).ToList());
@@ -971,6 +1040,8 @@ public class CatalogCache : ICatalogCache
 
     public async Task MarkBoughtLocallyAsync(int wishlistItemId)
     {
+        using var gate = await EnterGateAsync();
+
         // InsertOrReplace so re-marking is idempotent (updates the
         // MarkedAt timestamp). PrimaryKey on WishlistItemId means one
         // row per wishlist item.
@@ -983,12 +1054,14 @@ public class CatalogCache : ICatalogCache
 
     public async Task UnmarkBoughtLocallyAsync(int wishlistItemId)
     {
+        using var gate = await EnterGateAsync();
         await Db.DeleteAsync<WishlistBoughtLocal>(wishlistItemId);
     }
 
     public async Task<bool> IsWishlistedIsbnAsync(string isbn)
     {
         if (string.IsNullOrWhiteSpace(isbn)) return false;
+        using var gate = await EnterGateAsync();
 
         // Match the scanned ISBN against every cached wishlist ISBN row; the
         // ISBN is flagged when any item carrying it is not bought-local, so
