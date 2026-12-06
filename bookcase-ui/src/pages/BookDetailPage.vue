@@ -70,8 +70,10 @@ function toggleWork(id: number) {
   expandedWorks.value = next;
 }
 
+// The filter applies only while its box shows, so removing works below the threshold
+// cannot leave the list filtered by text the user can no longer see.
 function filteredWorks(works: WorkDetail[], filter: string | null): WorkDetail[] {
-  const needle = (filter ?? '').trim().toLowerCase();
+  const needle = works.length >= FILTER_FROM ? (filter ?? '').trim().toLowerCase() : '';
   if (!needle) return works;
   return works.filter((w) => w.title.toLowerCase().includes(needle) || w.authorName.toLowerCase().includes(needle));
 }
@@ -817,7 +819,7 @@ onMounted(() => load());
             data-test="work-filter"
           />
           <p
-            v-if="workFilter && !filteredWorks(state.book.works, workFilter).length"
+            v-if="!filteredWorks(state.book.works, workFilter).length && state.book.works.length"
             class="text-body-2"
             data-test="no-works-match"
           >

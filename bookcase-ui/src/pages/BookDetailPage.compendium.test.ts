@@ -133,6 +133,41 @@ describe('BookDetailPage compendium works', () => {
     expect(page.get('[data-test="no-works-match"]').text()).toBe('No works match "zzz".');
   });
 
+  it('drops a typed filter once removing a work hides the filter box', async () => {
+    let works = many(11);
+    const get = vi.fn<(path: string) => Promise<unknown>>((path) => Promise.resolve(
+      path === '/api/books/{bookId}' ? answer(200, bookWith(works)) : answer(200, [])));
+    const del = vi.fn(() => {
+      works = many(10);
+      return Promise.resolve(answer(200, { title: 'Story 11' }));
+    });
+    const stub = { template: '<div />' };
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/library', name: 'library', component: stub },
+        { path: '/authors/:id', component: stub },
+      ],
+    });
+    const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
+    const page = mount(BookDetailPage, {
+      props: { id: '9', client: { GET: get, PUT: vi.fn(), POST: vi.fn(), DELETE: del } as never },
+      global: { plugins: [createBookcaseVuetify(), router], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+
+    await page.get('[data-test="work-filter"] input').setValue('Story 11');
+    await page.get('[data-test="work-toggle"]').trigger('click');
+    await page.get('[data-test="remove-work"]').trigger('click');
+    await page.get('[data-test="remove-work-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(del).toHaveBeenCalledOnce();
+    expect(page.find('[data-test="work-filter"]').exists()).toBe(false);
+    expect(page.findAll('[data-test="work"]')).toHaveLength(10);
+    expect(page.find('[data-test="no-works-match"]').exists()).toBe(false);
+  });
+
   it('keeps the single-work layout flat, with no row toggle or count', async () => {
     const page = await mountPage([work(3, 'Mort')]);
 

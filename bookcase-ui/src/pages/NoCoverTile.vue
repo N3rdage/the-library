@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { mdiBookOpenVariant } from '../theme/icons';
+import { mdiBookOpenPageVariant } from '../theme/icons';
 </script>
 
 <template>
@@ -10,7 +10,7 @@ import { mdiBookOpenVariant } from '../theme/icons';
     data-test="no-cover"
   >
     <v-icon
-      :icon="mdiBookOpenVariant"
+      :icon="mdiBookOpenPageVariant"
       color="secondary"
       size="40"
     />
