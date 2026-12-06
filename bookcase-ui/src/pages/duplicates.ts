@@ -109,9 +109,9 @@ export function editionDetail(edition: DuplicateBookEdition): string {
   return parts.join(' · ');
 }
 
-// "2 owned copies: signed, loose".
-export function copyText(edition: DuplicateBookEdition): string {
+// "2 owned copies: signed, loose". The server sends one label per copy, null when unlabelled.
+export function copyText(edition: { copyLabels: readonly (string | null)[] }): string {
   const text = `${plural(edition.copyLabels.length, 'owned copy', 'owned copies')}`;
-  const labels = edition.copyLabels.filter((label) => label.trim());
+  const labels = edition.copyLabels.filter((label): label is string => !!label?.trim());
   return labels.length ? `${text}: ${labels.join(', ')}` : text;
 }
