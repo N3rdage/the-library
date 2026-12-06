@@ -2506,6 +2506,7 @@ export interface components {
             seriesSuggestion: null | components["schemas"]["SeriesMatch"];
             matchedGenreIds: (number | string)[];
             aiGenreIds: (number | string)[];
+            subjectGenres: components["schemas"]["SubjectGenres"][];
         };
         LendableBook: {
             /** Format: int32 */
@@ -2858,6 +2859,10 @@ export interface components {
         StartTidyRunResponse: {
             /** Format: int32 */
             id: number | string;
+        };
+        SubjectGenres: {
+            subject: string;
+            genreIds: (number | string)[];
         };
         SynopsisDetail: {
             text: string;

@@ -123,6 +123,23 @@ public class LookupEndpointsTests
     }
 
     [Fact]
+    public async Task UnownedIsbn_returnsEachSubjectWithItsGenres()
+    {
+        var withSubjects = Hit with { GenreCandidates = ["Fantasy fiction", "Cookery"] };
+        _lookup.LookupByIsbnAsync("9780552124751", Arg.Any<CancellationToken>()).Returns(withSubjects);
+        _dispatcher.Query(Arg.Is<MatchSubjectGenres>(q => q.Subjects.SequenceEqual(new[] { "Fantasy fiction", "Cookery" })), Arg.Any<CancellationToken>())
+            .Returns(new[] { new SubjectGenres("Fantasy fiction", [4, 1]), new SubjectGenres("Cookery", []) });
+        await using var app = await StartAsync();
+
+        var body = await ReadAsync(await app.GetTestClient().GetAsync("/api/lookups/isbn/9780552124751"));
+
+        var rows = body.GetProperty("subjectGenres").EnumerateArray().ToList();
+        Assert.Equal("Fantasy fiction", rows[0].GetProperty("subject").GetString());
+        Assert.Equal([4, 1], rows[0].GetProperty("genreIds").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.Equal(0, rows[1].GetProperty("genreIds").GetArrayLength());
+    }
+
+    [Fact]
     public async Task OwnedIsbn_hasNoMatchedGenres()
     {
         var owned = new ExistingBookMatch(1, 2, "The Colour of Magic", "Terry Pratchett", 1,

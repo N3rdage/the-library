@@ -9003,7 +9003,8 @@
           "match",
           "seriesSuggestion",
           "matchedGenreIds",
-          "aiGenreIds"
+          "aiGenreIds",
+          "subjectGenres"
         ],
         "type": "object",
         "properties": {
@@ -9057,6 +9058,12 @@
                 "string"
               ],
               "format": "int32"
+            }
+          },
+          "subjectGenres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubjectGenres"
             }
           }
         }
@@ -10762,6 +10769,29 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "SubjectGenres": {
+        "required": [
+          "subject",
+          "genreIds"
+        ],
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "genreIds": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         }
       },

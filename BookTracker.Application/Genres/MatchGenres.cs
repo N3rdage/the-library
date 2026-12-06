@@ -11,3 +11,19 @@ public sealed class MatchGenresHandler(IDispatcher dispatcher) : IQueryHandler<M
         return GenreMatcher.MatchIds(query.Candidates, await dispatcher.Query(new GetGenreOptions(), ct));
     }
 }
+
+/// <summary>One lookup subject and the genres it fits on its own, parents included; no ids when it fits none.</summary>
+public sealed record SubjectGenres(string Subject, IReadOnlyList<int> GenreIds);
+
+// Each subject matched on its own, in subject order, so a screen can show which subject maps to which genres.
+public sealed record MatchSubjectGenres(IReadOnlyList<string> Subjects) : IQuery<IReadOnlyList<SubjectGenres>>;
+
+public sealed class MatchSubjectGenresHandler(IDispatcher dispatcher) : IQueryHandler<MatchSubjectGenres, IReadOnlyList<SubjectGenres>>
+{
+    public async Task<IReadOnlyList<SubjectGenres>> HandleAsync(MatchSubjectGenres query, CancellationToken ct = default)
+    {
+        if (query.Subjects.Count == 0) return [];
+        var genres = await dispatcher.Query(new GetGenreOptions(), ct);
+        return [.. query.Subjects.Select(s => new SubjectGenres(s, GenreMatcher.MatchIds([s], genres)))];
+    }
+}

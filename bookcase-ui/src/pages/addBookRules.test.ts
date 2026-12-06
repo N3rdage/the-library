@@ -4,6 +4,7 @@ import {
   detachWork,
   emptyForm,
   emptyRow,
+  formatItems,
   normaliseIsbn,
   placeServerErrors,
   setSingleAuthor,
@@ -160,6 +161,13 @@ describe('toRequest', () => {
 
   it('sends no ISBN when the field is blank', () => {
     expect(toRequest(valid({ isbn: ' ' })).edition?.isbn).toBeNull();
+  });
+});
+
+describe('formatItems', () => {
+  it('spaces the format names out and keeps the enum value', () => {
+    expect(formatItems.map((f) => f.title)).toEqual(['Hardcover', 'Trade Paperback', 'Mass Market Paperback', 'Large Print']);
+    expect(formatItems[1]!.value).toBe('TradePaperback');
   });
 });
 

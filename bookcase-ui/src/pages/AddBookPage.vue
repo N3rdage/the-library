@@ -9,7 +9,7 @@ import {
   conditions,
   draftJson,
   emptyForm,
-  formats,
+  formatItems,
   looksLikeIsbn,
   normaliseIsbn,
   placeServerErrors,
@@ -106,6 +106,7 @@ const publisherOptions = ref<string[]>([]);
 const seriesUnavailable = ref(false);
 const genresUnavailable = ref(false);
 const photoFound = ref<PhotoLookup | null>(null);
+const subjectGenres = ref<components['schemas']['SubjectGenres'][]>([]);
 const yearAnswer = ref('');
 const formatAnswer = ref<AddBookForm['format'] | null>(null);
 const lookupInput = ref<HTMLInputElement | null>(null);
@@ -220,6 +221,7 @@ async function discard() {
   yearAnswer.value = '';
   formatAnswer.value = null;
   Object.assign(form, emptyForm());
+  subjectGenres.value = [];
   lastSeen = blankDraft;
   restoredAt.value = null;
   clearMessages();
@@ -270,12 +272,14 @@ async function lookUpIsbn() {
     return;
   }
   busy.value = true;
+  subjectGenres.value = [];
   try {
     const { data, error, response } = await api().GET('/api/lookups/isbn/{isbn}', {
       params: { path: { isbn: normaliseIsbn(form.isbn) } },
     });
     if (data) {
       existing.value = data.existing;
+      subjectGenres.value = data.subjectGenres;
       if (data.match) {
         fillBlanks(form, formFromLookup(data.match));
         addGenres(data.matchedGenreIds);
@@ -846,7 +850,7 @@ async function addCopy(match: ExistingBookMatch) {
           <v-select
             v-if="photoFound.asksFormat"
             v-model="formatAnswer"
-            :items="formats"
+            :items="formatItems"
             label="Format"
             clearable
             data-test="photo-format"
@@ -933,7 +937,7 @@ async function addCopy(match: ExistingBookMatch) {
         />
         <v-select
           v-model="form.format"
-          :items="formats"
+          :items="formatItems"
           label="Format"
           :error-messages="fieldErrors.format"
           data-test="format"
@@ -984,13 +988,13 @@ async function addCopy(match: ExistingBookMatch) {
           class="add__photos"
           data-test="found-cover"
         >
-          <v-img
-            :src="form.coverUrl"
-            alt="Cover found by the lookup"
-            height="72"
-            width="48"
-            class="add__found-cover"
-          />
+          <figure class="add__found-cover">
+            <img
+              :src="form.coverUrl"
+              alt="Cover found by the lookup"
+            >
+            <figcaption>Cover preview</figcaption>
+          </figure>
           <span>The lookup found this cover. A cover photo, if you add one, replaces it after saving.</span>
           <v-btn
             variant="text"
@@ -1030,6 +1034,25 @@ async function addCopy(match: ExistingBookMatch) {
           :unavailable="genresUnavailable"
           :error="fieldErrors.genreIds"
         />
+        <div
+          v-if="subjectGenres.length > 0"
+          data-test="lookup-subjects"
+        >
+          <p class="text-caption">
+            Lookup returned (fuzzy-matched against the preset list):
+          </p>
+          <v-chip
+            v-for="subject in subjectGenres"
+            :key="subject.subject"
+            size="small"
+            class="mr-1 mb-1"
+            :disabled="subject.genreIds.length === 0"
+            data-test="lookup-subject"
+            @click="addGenres(subject.genreIds)"
+          >
+            {{ subject.subject }}
+          </v-chip>
+        </div>
       </v-card>
       <v-card class="bc-section">
         <h2 class="bc-section-title">
@@ -1208,7 +1231,14 @@ async function addCopy(match: ExistingBookMatch) {
 }
 
 .add__found-cover {
-  flex: 0 0 48px;
+  margin: 0;
+  text-align: center;
+}
+
+.add__found-cover img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
 }
 
 .add__thumbnail {

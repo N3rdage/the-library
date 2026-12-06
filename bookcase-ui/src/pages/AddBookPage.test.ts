@@ -371,7 +371,7 @@ describe('AddBookPage', () => {
     const taken = '“Dune” with ISBN 9780441172719 is already in the library.';
 
     async function conflicted(post: ReturnType<typeof vi.fn>) {
-      const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
+      const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null, subjectGenres: [] }));
       const page = await mountWithDraft(fakeClient(post, get), { copyCondition: 'Fine' });
       await save(page, () => expect(page.find('[data-test="existing"]').exists()).toBe(true));
       return { page, get };
@@ -464,7 +464,7 @@ describe('AddBookPage lookups', () => {
   it('fills the blanks from the match and shows the series message', async () => {
     const get = vi
       .fn()
-      .mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: { message: 'Looks like part of Dune.' } }));
+      .mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: { message: 'Looks like part of Dune.' }, subjectGenres: [] }));
     const page = await lookUp(get, (p) => expect(p.find('[data-test="series-suggestion"]').exists()).toBe(true), { publisher: 'Mine' });
 
     expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } });
@@ -476,7 +476,7 @@ describe('AddBookPage lookups', () => {
   });
 
   it('adds the genres the match fits to the ones already picked, and keeps those', async () => {
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [2, 1, 7], match: found, seriesSuggestion: null }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [2, 1, 7], match: found, seriesSuggestion: null, subjectGenres: [] }));
     await lookUp(get, (p) => expect(noticeText(p)).toContain('Prefilled from'), { genreIds: [7, 5] });
 
     await settle(async () => expect((await loadDraft<AddBookForm>(key))?.value.genreIds).toEqual([7, 5, 2, 1]));
@@ -484,21 +484,48 @@ describe('AddBookPage lookups', () => {
 
   it('says where the form was prefilled from, shows the found cover and lets it be removed', async () => {
     const match = { ...found, source: 'Open Library', coverUrl: 'https://c/dune.jpg', description: 'A desert planet.', descriptionSource: 'OpenLibrary' };
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match, seriesSuggestion: null }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match, seriesSuggestion: null, subjectGenres: [] }));
     const page = await lookUp(get, (p) => expect(p.find('[data-test="found-cover"]').exists()).toBe(true));
 
     expect(noticeText(page)).toBe('Prefilled from Open Library. Edit anything before saving.');
-    expect(page.get('[data-test="found-cover"] [role="img"]').attributes('aria-label')).toBe('Cover found by the lookup');
+    const preview = page.get('[data-test="found-cover"] img');
+    expect(preview.attributes('src')).toBe('https://c/dune.jpg');
+    expect(preview.attributes('alt')).toBe('Cover found by the lookup');
+    expect(page.get('[data-test="found-cover"] figcaption').text()).toBe('Cover preview');
     expect((page.get('[data-test="synopsis"] textarea').element as HTMLTextAreaElement).value).toBe('A desert planet.');
 
     await page.get('[data-test="remove-found-cover"]').trigger('click');
     await settle(() => expect(page.find('[data-test="found-cover"]').exists()).toBe(false));
   });
 
+  it('shows the lookup subjects as chips, and a tap adds the genres a matched one fits', async () => {
+    const subjectGenres = [
+      { subject: 'Space opera fiction', genreIds: [2, 1] },
+      { subject: 'Cookery', genreIds: [] },
+    ];
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: null, subjectGenres }));
+    const page = await lookUp(get, (p) => expect(p.find('[data-test="lookup-subjects"]').exists()).toBe(true), { genreIds: [7] });
+
+    expect(page.get('[data-test="lookup-subjects"]').text()).toContain('Lookup returned (fuzzy-matched against the preset list):');
+    const chips = page.findAll('[data-test="lookup-subject"]');
+    expect(chips.map((c) => c.text())).toEqual(['Space opera fiction', 'Cookery']);
+
+    await chips[1]!.trigger('click');
+    await chips[0]!.trigger('click');
+    await settle(async () => expect((await loadDraft<AddBookForm>(key))?.value.genreIds).toEqual([7, 2, 1]));
+  });
+
+  it('shows no subjects when the lookup returned none', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: null, subjectGenres: [] }));
+    const page = await lookUp(get, (p) => expect(noticeText(p)).toContain('Prefilled from'));
+
+    expect(page.find('[data-test="lookup-subjects"]').exists()).toBe(false);
+  });
+
   it('offers to use the series a suggestion names and fills the series picker with it', async () => {
     const lists = { series: [{ id: 4, name: 'Dune Chronicles', type: 'Series' }], genres: [] };
     const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'ApiMatchExisting', message: 'Part of Dune Chronicles.', suggestedOrder: 2 };
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion, subjectGenres: [] }));
     const page = await lookUp(get, (p) => expect(p.find('[data-test="use-series"]').exists()).toBe(true), {}, lists);
 
     await page.get('[data-test="use-series"]').trigger('click');
@@ -513,7 +540,7 @@ describe('AddBookPage lookups', () => {
 
   it('offers to use a new series the lookup found, by name', async () => {
     const suggestion = { seriesId: null, seriesName: 'Dune Chronicles', reason: 'ApiMatchNewSeries', message: 'New series: Dune Chronicles.', suggestedOrder: 1 };
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion, subjectGenres: [] }));
     const page = await lookUp(get, (p) => expect(p.find('[data-test="use-series"]').exists()).toBe(true));
 
     await page.get('[data-test="use-series"]').trigger('click');
@@ -525,14 +552,14 @@ describe('AddBookPage lookups', () => {
 
   it('offers no "Use this" for a local guess, even one naming an existing series', async () => {
     const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'AuthorMatch', message: 'This author has one series.', suggestedOrder: null };
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion, subjectGenres: [] }));
     const page = await lookUp(get, (p) => expect(p.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
     expect(page.find('[data-test="use-series"]').exists()).toBe(false);
   });
 
   it('shows the existing book with its add another copy action', async () => {
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null, subjectGenres: [] }));
     const page = await lookUp(get, (p) => expect(p.find('[data-test="existing"]').exists()).toBe(true));
 
     expect(page.get('[data-test="existing"]').text()).toContain('Dune by Frank Herbert');
@@ -1195,7 +1222,7 @@ describe('AddBookPage chrome', () => {
   }
 
   it('links the existing book from the already-in-the-library warning', async () => {
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null, subjectGenres: [] }));
     const page = mountPage(fakeClient(vi.fn(), get));
     await page.get('[data-test="isbn"] input').setValue('9780441172719');
     await page.get('[data-test="look-up"]').trigger('click');
@@ -1264,7 +1291,7 @@ describe('AddBookPage chrome', () => {
   it('links to the series a suggestion names and hides the suggestion when dismissed', async () => {
     const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'AuthorMatch', message: 'This author has one series.', suggestedOrder: null };
     const found = { isbn: '9780441172719', title: 'Dune', author: 'Frank Herbert', publisher: 'Ace', datePrinted: '1973', datePrintedPrecision: 'Year' };
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion, subjectGenres: [] }));
     const page = mountPage(fakeClient(vi.fn(), get));
     await page.get('[data-test="isbn"] input').setValue('9780441172719');
     await page.get('[data-test="look-up"]').trigger('click');
@@ -1286,7 +1313,7 @@ describe('AddBookPage chrome', () => {
   it('offers no series link for a suggestion with no series id', async () => {
     const suggestion = { seriesId: null, seriesName: 'Dune Chronicles', reason: 'ApiMatchNewSeries', message: 'New series.', suggestedOrder: 1 };
     const found = { isbn: '9780441172719', title: 'Dune', author: 'Frank Herbert', publisher: 'Ace', datePrinted: '1973', datePrintedPrecision: 'Year' };
-    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion }));
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: suggestion, subjectGenres: [] }));
     const page = mountPage(fakeClient(vi.fn(), get));
     await page.get('[data-test="isbn"] input').setValue('9780441172719');
     await page.get('[data-test="look-up"]').trigger('click');

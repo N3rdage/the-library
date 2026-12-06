@@ -69,6 +69,7 @@ export type FormField = keyof AddBookForm;
 export type FieldErrors = Partial<Record<FormField, string>>;
 
 export const formats: BookFormat[] = ['Hardcover', 'TradePaperback', 'MassMarketPaperback', 'LargePrint'];
+export const formatItems = formats.map((value) => ({ value, title: value.replace(/([a-z])([A-Z])/g, '$1 $2') }));
 export const statuses: BookStatus[] = ['Unread', 'Reading', 'Read', 'Reference'];
 export const categories: BookCategory[] = ['Fiction', 'NonFiction'];
 export const conditions: BookCondition[] = ['AsNew', 'Fine', 'VeryGood', 'Good', 'Fair', 'Poor'];
