@@ -59,7 +59,7 @@
     private DuplicateBookView Other => _survivorId == Pair.Higher.Id ? Pair.Lower : Pair.Higher;
 
     private string Description(BookPairOutcome outcome) =>
-        DuplicatesViewModel.DescribeBookPairOutcome(outcome, Survivor, Other);
+        BookPairDescriptions.Describe(outcome, Survivor, Other);
 
     // A survivor or an open confirmation chosen for another pair never carries over.
     protected override void OnParametersSet()

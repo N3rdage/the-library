@@ -4388,6 +4388,134 @@
         }
       }
     },
+    "/api/duplicates/books/outcomes": {
+      "get": {
+        "tags": [
+          "DuplicateBookPairEndpoints"
+        ],
+        "operationId": "GetBookPairOutcomes",
+        "parameters": [
+          {
+            "name": "idA",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "idB",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookPairOutcomes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/books/resolve": {
+      "post": {
+        "tags": [
+          "DuplicateBookPairEndpoints"
+        ],
+        "operationId": "ResolveDuplicateBookPair",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveBookPairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookPairResolution"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/online/isbn/{isbn}": {
       "get": {
         "tags": [
@@ -6267,6 +6395,81 @@
           },
           "descriptionSource": {
             "$ref": "#/components/schemas/SynopsisSource"
+          }
+        }
+      },
+      "BookPairOutcome": {
+        "enum": [
+          "CapturedTwice",
+          "SameBookTwoCopies",
+          "DifferentEditions",
+          "NotSameBook"
+        ]
+      },
+      "BookPairOutcomeDescription": {
+        "required": [
+          "survivorId",
+          "outcome",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "survivorId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BookPairOutcome"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "BookPairOutcomes": {
+        "required": [
+          "descriptions"
+        ],
+        "type": "object",
+        "properties": {
+          "descriptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookPairOutcomeDescription"
+            }
+          }
+        }
+      },
+      "BookPairResolution": {
+        "required": [
+          "success",
+          "errorMessage",
+          "message",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "changed": {
+            "type": "boolean"
           }
         }
       },
@@ -9302,6 +9505,44 @@
           }
         }
       },
+      "ResolveBookPairRequest": {
+        "required": [
+          "idA",
+          "idB",
+          "outcome",
+          "survivorId"
+        ],
+        "type": "object",
+        "properties": {
+          "idA": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "idB": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/BookPairOutcome"
+          },
+          "survivorId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SaveSeriesRequest": {
         "required": [
           "name",
@@ -11036,6 +11277,9 @@
     },
     {
       "name": "DuplicateMergeEndpoints"
+    },
+    {
+      "name": "DuplicateBookPairEndpoints"
     },
     {
       "name": "OnlineEndpoints"

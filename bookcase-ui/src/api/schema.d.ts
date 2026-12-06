@@ -1376,6 +1376,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/duplicates/books/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetBookPairOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates/books/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResolveDuplicateBookPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -1875,6 +1907,23 @@ export interface components {
             workKey?: null | string;
             description?: null | string;
             descriptionSource?: components["schemas"]["SynopsisSource"];
+        };
+        /** @enum {unknown} */
+        BookPairOutcome: "CapturedTwice" | "SameBookTwoCopies" | "DifferentEditions" | "NotSameBook";
+        BookPairOutcomeDescription: {
+            /** Format: int32 */
+            survivorId: number | string;
+            outcome: components["schemas"]["BookPairOutcome"];
+            description: string;
+        };
+        BookPairOutcomes: {
+            descriptions: components["schemas"]["BookPairOutcomeDescription"][];
+        };
+        BookPairResolution: {
+            success: boolean;
+            errorMessage: null | string;
+            message: null | string;
+            changed: boolean;
         };
         BookRecommendation: {
             title: string;
@@ -2488,6 +2537,15 @@ export interface components {
         };
         ReorderWorksRequest: {
             workIds: null | (number | string)[];
+        };
+        ResolveBookPairRequest: {
+            /** Format: int32 */
+            idA: number | string;
+            /** Format: int32 */
+            idB: number | string;
+            outcome: components["schemas"]["BookPairOutcome"];
+            /** Format: int32 */
+            survivorId: number | string;
         };
         SaveSeriesRequest: {
             name: null | string;
@@ -5987,6 +6045,98 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetBookPairOutcomes: {
+        parameters: {
+            query: {
+                idA: number | string;
+                idB: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookPairOutcomes"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ResolveDuplicateBookPair: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveBookPairRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookPairResolution"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict */
