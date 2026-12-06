@@ -13,12 +13,13 @@ export interface LendableCopy {
   label: string;
 }
 
-// Lend copies of this book to one borrower, as the Blazor LendDialog does for
-// the copies of one book. The server is the authority on every rule (already
+// Lend copies to one borrower, as the Blazor LendDialog does. `copies` are the
+// free copies of one book, offered in the "Add another copy" select. The server is the authority on every rule (already
 // lent, removed, due before lent); the checks here only keep Lend from a sure
 // refusal.
-// With `searchable`, the dialog also finds books by title and adds their free
-// copies, as the Blazor dialog does from the Loans page.
+// With `searchable`, the dialog also finds any lendable book by title and adds
+// its free copies, so several books go out in one loan (Loans page and Book
+// detail).
 const props = defineProps<{ copies: LendableCopy[]; initialCopyId: number | null; searchable?: boolean; client?: ApiClient }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ lent: [message: string] }>();

@@ -76,6 +76,43 @@ describe('BookDetailPage lending', () => {
     expect(page.get('[data-test="notice"]').text()).toContain('Lent to Ann');
   });
 
+  it('lets Lend add a copy of another book, lent in one loan with this one', async () => {
+    const { page, get, post } = mountPage([copy(6)]);
+    get.mockImplementation((path: string) => Promise.resolve(
+      path === '/api/books/{bookId}' ? answer(200, bookWith([copy(6)]))
+        : path === '/api/loans/lendable'
+          ? answer(200, [{
+            bookId: 2, title: 'Eric', author: 'Terry Pratchett',
+            copies: [{ copyId: 20, editionLabel: 'hardback', condition: 'Fine', number: 1, label: null }],
+          }])
+          : answer(200, [])));
+    await flushPromises();
+
+    await page.get('[data-test="lend"]').trigger('click');
+    await flushPromises();
+    const search = page.getComponent('[data-test="lend-search"]') as VueWrapper;
+    expect(search.text()).toContain('Add another book');
+    expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(1);
+
+    await typeName(page, 'Ann');
+    vi.useFakeTimers();
+    search.vm.$emit('update:search', 'Eric');
+    await vi.advanceTimersByTimeAsync(250);
+    vi.useRealTimers();
+    await flushPromises();
+    search.vm.$emit('update:modelValue', 20);
+    await flushPromises();
+    expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(2);
+
+    await page.get('[data-test="lend-confirm"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('/api/loans', expect.objectContaining({
+      body: expect.objectContaining({ copyIds: [6, 20], borrowerName: 'Ann' }),
+    }));
+  });
+
   it('offers Lend on a free copy only, seeded with that copy', async () => {
     const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6), copy(7)]);
     await flushPromises();
