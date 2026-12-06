@@ -42,6 +42,19 @@ const choose = async (wrapper: ReturnType<typeof mountActions>, outcome: string)
 };
 
 describe('BookPairActions', () => {
+  it('says so when the outcome descriptions cannot be loaded, and asks again on the next choice', async () => {
+    const server = serve();
+    server.get.mockResolvedValueOnce(answer(500));
+    const wrapper = mountActions(server.client);
+
+    await choose(wrapper, 'CapturedTwice');
+    expect(wrapper.get('[data-test="description"]').text()).toBe('Could not load what this outcome will do.');
+
+    await choose(wrapper, 'NotSameBook');
+    expect(server.get).toHaveBeenCalledTimes(2);
+    expect(wrapper.get('[data-test="description"]').text()).toBe('Both stay');
+  });
+
   it('shows the four outcome buttons', () => {
     const wrapper = mountActions(serve().client);
 

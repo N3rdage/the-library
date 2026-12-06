@@ -29,8 +29,11 @@ const busy = ref(false);
 const lowerId = computed(() => Number(props.lower.id));
 const higherId = computed(() => Number(props.higher.id));
 const books = computed(() => [props.lower, props.higher]);
-const description = computed(() =>
-  outcome.value ? describeOutcome(descriptions.value, outcome.value, survivorId.value, lowerId.value) : '');
+const description = computed(() => {
+  if (!outcome.value) return '';
+  return describeOutcome(descriptions.value, outcome.value, survivorId.value, lowerId.value)
+    || 'Could not load what this outcome will do.';
+});
 
 function api(): ApiClient {
   return props.client ?? getApiClient();
