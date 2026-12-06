@@ -104,7 +104,8 @@ async function resolved(result: BookPairResult) {
 }
 
 // A pair that cannot be drawn shows an error for its tab; the other tabs keep rendering.
-onErrorCaptured(() => {
+onErrorCaptured((err) => {
+  console.error(err);
   error.value = `The ${spec.value.label} tab could not be shown.`;
   return false;
 });
