@@ -41,6 +41,9 @@ const run = (id: number, extra: Record<string, unknown> = {}) => ({
   spentUsd: 0.0042,
   state: 'Finished',
   stopReason: null,
+  inputTokens: 1234,
+  outputTokens: 567,
+  unpricedModels: [],
   ...extra,
 });
 
@@ -257,6 +260,40 @@ describe('TidyPage runs', () => {
     expect(post).toHaveBeenCalledWith('/api/tidy/runs', { body: { kind: 'BookGenres', dollarLimit: 0.5, bookLimit: 25 } });
     expect(runs).toHaveBeenCalledTimes(2);
     expect(page.find('[data-test="run-error"]').exists()).toBe(false);
+  });
+
+  it('says the dollar limit is optional, and sends no limit when it is blank', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { id: 5 }));
+    const page = await mountPage(withRuns([], undefined, post).client);
+    expect(page.get('[data-test="tidy-start"]').text()).toContain('Optional. Leave blank to run to the book limit.');
+
+    await page.get('[data-test="dollar-limit"] input').setValue('');
+    await page.get('[data-test="start-run"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/tidy/runs', { body: { kind: 'BookGenres', dollarLimit: null, bookLimit: 10 } });
+  });
+
+  it('offers no dollar limit after a run of the kind that had none', async () => {
+    const page = await mountPage(withRuns([run(1, { kind: 'BookGenres', dollarLimit: null })]).client);
+
+    expect((page.get('[data-test="dollar-limit"] input').element as HTMLInputElement).value).toBe('');
+  });
+
+  it('shows the refusal when a dollar limit has no price', async () => {
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { dollarLimit: ['No price for model-a.'] } }));
+    const page = await mountPage(withRuns([], undefined, post).client);
+
+    await page.get('[data-test="start-run"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="tidy-start"] [data-test="run-error"]').text()).toBe('No price for model-a.');
+  });
+
+  it('shows the tokens and cost on each run', async () => {
+    const page = await mountPage(withRuns([run(1, { spentUsd: 0.42 })]).client);
+
+    expect(page.get('[data-test="run-usage"]').text()).toBe('1,234 in / 567 out tokens, about $0.42');
   });
 
   it('shows a refused start in the panel', async () => {
