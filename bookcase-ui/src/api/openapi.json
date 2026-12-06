@@ -4805,6 +4805,46 @@
         }
       }
     },
+    "/api/home/dashboard": {
+      "get": {
+        "tags": [
+          "HomeEndpoints"
+        ],
+        "operationId": "GetHomeDashboard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeDashboard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/app-info": {
+      "get": {
+        "tags": [
+          "HomeEndpoints"
+        ],
+        "operationId": "GetAppInfo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/online/isbn/{isbn}": {
       "get": {
         "tags": [
@@ -5627,6 +5667,27 @@
           }
         }
       },
+      "AppInfoResponse": {
+        "required": [
+          "shortSha",
+          "commitUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "shortSha": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "commitUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "AttachWorkRequest": {
         "required": [
           "workId"
@@ -5732,6 +5793,35 @@
           },
           "role": {
             "type": "string"
+          }
+        }
+      },
+      "AuthorCount": {
+        "required": [
+          "canonicalAuthorId",
+          "author",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "canonicalAuthorId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "author": {
+            "type": "string"
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -8682,6 +8772,26 @@
           }
         }
       },
+      "GenreCount": {
+        "required": [
+          "genre",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "genre": {
+            "type": "string"
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "GenreOption": {
         "required": [
           "id",
@@ -8788,6 +8898,45 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "HomeDashboard": {
+        "required": [
+          "totalBooks",
+          "totalAuthors",
+          "topAuthors",
+          "topGenres"
+        ],
+        "type": "object",
+        "properties": {
+          "totalBooks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalAuthors": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "topAuthors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthorCount"
+            }
+          },
+          "topGenres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenreCount"
+            }
           }
         }
       },
@@ -11912,6 +12061,9 @@
     },
     {
       "name": "TidyEndpoints"
+    },
+    {
+      "name": "HomeEndpoints"
     },
     {
       "name": "OnlineEndpoints"
