@@ -112,6 +112,9 @@ jobs:
 
   deploy:
     needs: package
+    # Runs only from main, like swap and refresh: a dispatch on another branch would
+    # otherwise deploy and migrate with code built from that branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
