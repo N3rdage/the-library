@@ -12,6 +12,7 @@ import {
   dismissedToggleLabel,
   tabs,
   unignoredMessage,
+  type BookPairResult,
   type DuplicateReport,
   type DuplicateTab,
 } from './duplicates';
@@ -94,6 +95,12 @@ function unignore(id: number | string) {
     unignoredMessage,
     'Could not un-ignore the pair.',
   );
+}
+
+async function resolved(result: BookPairResult) {
+  notice.value = result.message;
+  error.value = result.error;
+  if (result.changed) await load();
 }
 
 onMounted(() => {
@@ -213,7 +220,9 @@ onMounted(() => {
         :spec="spec"
         :pair="pair"
         :busy="busy"
+        :client="client"
         @dismiss="dismiss(pair)"
+        @resolved="resolved"
       />
 
       <div class="mt-4 pt-3 bc-dismissed">

@@ -5,6 +5,36 @@ type Schemas = components['schemas'];
 export type DuplicateReport = Schemas['DuplicateReport'];
 export type DuplicateBookEdition = Schemas['DuplicateBookEdition'];
 
+export type DuplicateBookSide = Schemas['DuplicateBookView'];
+export type BookPairOutcome = Schemas['BookPairOutcome'];
+export type BookPairOutcomeDescription = Schemas['BookPairOutcomeDescription'];
+
+// What a resolved (or refused) book pair leaves for the page to show.
+export interface BookPairResult {
+  message: string;
+  error: string;
+  changed: boolean;
+}
+
+export const bookPairOutcomes: readonly { outcome: BookPairOutcome; label: string; color: string }[] = [
+  { outcome: 'CapturedTwice', label: 'Captured twice by mistake', color: 'error' },
+  { outcome: 'SameBookTwoCopies', label: 'Same book, two copies', color: 'primary' },
+  { outcome: 'DifferentEditions', label: 'Different editions', color: 'primary' },
+  { outcome: 'NotSameBook', label: 'Not the same book', color: 'secondary' },
+];
+
+// The API's line for an outcome and survivor; NotSameBook keeps both, so the lower book's line is used.
+export function describeOutcome(
+  descriptions: readonly BookPairOutcomeDescription[],
+  outcome: BookPairOutcome,
+  survivorId: number,
+  lowerId: number,
+): string {
+  const forOutcome = descriptions.filter((d) => d.outcome === outcome);
+  const wanted = outcome === 'NotSameBook' ? lowerId : survivorId;
+  return (forOutcome.find((d) => Number(d.survivorId) === wanted) ?? forOutcome[0])?.description ?? '';
+}
+
 export type DuplicateTab = 'authors' | 'works' | 'books' | 'editions';
 
 export interface TabSpec {

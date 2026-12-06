@@ -90,7 +90,8 @@ describe('DuplicatesPage', () => {
     await page.findAll('[data-test="tab"]')[2]!.trigger('click');
 
     expect(page.find('[data-test="dismiss"]').exists()).toBe(false);
-    expect(page.get('[data-test="classic"]').text()).toBe('Resolve on the classic page');
+    expect(page.find('[data-test="classic"]').exists()).toBe(false);
+    expect(page.findAll('[data-test^="outcome-"]')).toHaveLength(4);
     expect(page.get('[data-test="book-edition"]').text()).toContain('Hardcover · edition 2');
     expect(page.get('[data-test="book-edition"]').text()).toContain('unknown publisher · Mar 2020 · no ISBN');
     expect(page.get('[data-test="book-edition"]').text()).toContain('1 owned copy: signed');
