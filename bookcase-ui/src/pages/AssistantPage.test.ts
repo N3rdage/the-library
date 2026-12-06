@@ -56,10 +56,34 @@ describe('AssistantPage', () => {
     expect(page.find('[data-test="provider"]').exists()).toBe(true);
   });
 
-  it('leaves the picker out without providers', async () => {
+  it('says no provider is configured, with no picker or calls chip, without providers', async () => {
     const page = await mountPage(serve(undefined, []).client);
 
     expect(page.find('[data-test="provider"]').exists()).toBe(false);
+    expect(page.find('[data-test="calls"]').exists()).toBe(false);
+    expect(page.get('[data-test="no-provider"]').text()).toBe('No AI provider configured');
+  });
+
+  it('offers the providers under their classic labels', async () => {
+    const page = await mountPage(serve().client);
+
+    expect(page.findComponent({ name: 'VSelect' }).props('items')).toEqual([
+      { title: 'Anthropic (Claude)', value: 'Anthropic' },
+      { title: 'Azure OpenAI (GPT-4o)', value: 'AzureOpenAI' },
+    ]);
+    expect(page.find('[data-test="no-provider"]').exists()).toBe(false);
+  });
+
+  it('counts the AI calls made on the page and restarts the count when the provider changes', async () => {
+    const page = await mountPage(serve().client);
+    expect(page.get('[data-test="calls"]').text()).toBe('0 calls');
+
+    await advise(page);
+    await advise(page);
+    expect(page.get('[data-test="calls"]').text()).toBe('2 calls');
+
+    await page.getComponent('[data-test="provider"]').setValue('AzureOpenAI');
+    expect(page.get('[data-test="calls"]').text()).toBe('0 calls');
   });
 
   describe('book advisor', () => {

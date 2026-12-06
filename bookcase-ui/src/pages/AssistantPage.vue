@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import AssistantAdvisorCard from './AssistantAdvisorCard.vue';
 import AssistantCollectionCard from './AssistantCollectionCard.vue';
 import AssistantGenreCleanupCard from './AssistantGenreCleanupCard.vue';
 import AssistantShoppingCard from './AssistantShoppingCard.vue';
+import { providerItems } from './aiProviders';
 import { formatUsageLine } from './assistantUsage';
 
 // `client` lets tests stand in for the server.
@@ -14,6 +15,7 @@ const props = defineProps<{ client?: ApiClient }>();
 const providers = ref<components['schemas']['AIProvider'][]>([]);
 const provider = ref<components['schemas']['AIProvider'] | null>(null);
 const usageLine = ref<string | null>(null);
+const calls = ref(0);
 
 function api(): ApiClient {
   return props.client ?? getApiClient();
@@ -29,7 +31,17 @@ async function loadUsage() {
   }
 }
 
-// Without providers the picker is left out and the server picks its default.
+// Each card announces an AI call as it finishes; the count restarts with the provider.
+function used() {
+  calls.value++;
+  void loadUsage();
+}
+
+watch(provider, () => {
+  calls.value = 0;
+});
+
+// Without providers the picker gives way to a note.
 async function loadProviders() {
   try {
     const { data } = await api().GET('/api/ai/providers');
@@ -51,16 +63,34 @@ onMounted(() => Promise.all([loadProviders(), loadUsage()]));
       <h1 class="bc-page-title">
         AI Assistant
       </h1>
-      <v-select
+      <div
         v-if="providers.length > 0"
-        v-model="provider"
-        :items="providers"
-        label="AI provider"
-        density="compact"
-        hide-details
-        max-width="260"
-        data-test="provider"
-      />
+        class="d-flex align-center ga-2"
+      >
+        <v-select
+          v-model="provider"
+          :items="providerItems(providers)"
+          label="AI provider"
+          density="compact"
+          hide-details
+          min-width="240"
+          data-test="provider"
+        />
+        <v-chip
+          size="small"
+          variant="outlined"
+          data-test="calls"
+        >
+          {{ calls }} calls
+        </v-chip>
+      </div>
+      <span
+        v-else
+        class="text-body-2 text-medium-emphasis"
+        data-test="no-provider"
+      >
+        No AI provider configured
+      </span>
     </div>
 
     <p
@@ -74,22 +104,22 @@ onMounted(() => Promise.all([loadProviders(), loadUsage()]));
     <AssistantAdvisorCard
       :client="api()"
       :provider="provider"
-      @used="loadUsage"
+      @used="used"
     />
     <AssistantGenreCleanupCard
       :client="api()"
       :provider="provider"
-      @used="loadUsage"
+      @used="used"
     />
     <AssistantCollectionCard
       :client="api()"
       :provider="provider"
-      @used="loadUsage"
+      @used="used"
     />
     <AssistantShoppingCard
       :client="api()"
       :provider="provider"
-      @used="loadUsage"
+      @used="used"
     />
   </v-container>
 </template>

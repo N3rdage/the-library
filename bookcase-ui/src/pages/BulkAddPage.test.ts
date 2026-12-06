@@ -221,7 +221,11 @@ describe('BulkAddPage', () => {
 
     await add(page, '9780441172719');
 
-    expect(page.find('[data-test="provider"]').exists()).toBe(true);
+    expect(page.findComponent({ name: 'VSelect' }).props('items')).toEqual([
+      { title: 'Anthropic (Claude)', value: 'Anthropic' },
+      { title: 'Azure OpenAI (GPT-4o)', value: 'AzureOpenAI' },
+    ]);
+    expect(page.find('[data-test="no-provider"]').exists()).toBe(false);
     expect(lookupQuery(GET)).toEqual({ provider: 'Anthropic' });
   });
 
@@ -229,6 +233,7 @@ describe('BulkAddPage', () => {
     const page = await mountPage(serve({ '9780441172719': dune }).client);
 
     expect(page.find('[data-test="provider"]').exists()).toBe(false);
+    expect(page.get('[data-test="no-provider"]').text()).toBe('No AI provider configured');
     expect(page.get('[data-test="ask-ai"] input').attributes('disabled')).toBeDefined();
   });
 
