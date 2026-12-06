@@ -41,7 +41,11 @@ async function mountPage() {
   // The built app's base is '/app/' (vite.config.ts); the links render under it.
   const router = createRouter({
     history: createMemoryHistory('/app/'),
-    routes: [{ path: '/books/:id', name: 'book-detail', component: { render: () => null } }],
+    routes: [
+      { path: '/books/:id', name: 'book-detail', component: { render: () => null } },
+      { path: '/add', name: 'add', component: { render: () => null } },
+      { path: '/wishlist', name: 'wishlist', component: { render: () => null } },
+    ],
   });
   const page = mount(BookshopPage, { global: { plugins: [pinia, router, createBookcaseVuetify()] } });
   await flushPromises();
@@ -176,7 +180,49 @@ describe('BookshopPage', () => {
 
       await lookUp(page, '9780000000002');
 
-      expect(page.get('[data-test="not-found"]').text()).toBe("ISBN 9780000000002 isn't in your collection.");
+      expect(page.get('[data-test="not-found"]').text()).toContain('Not in your library');
+      expect(page.get('[data-test="not-found"]').text()).toContain('ISBN 9780000000002');
+    });
+
+    it('offers to add a missing ISBN to the library or the wishlist', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(undefined);
+      const page = await mountPage();
+
+      await lookUp(page, '9780000000002');
+
+      expect(page.get('[data-test="missing-add"]').attributes('href')).toBe('/app/add?isbn=9780000000002');
+      expect(page.get('[data-test="missing-wishlist"]').attributes('href')).toBe('/app/wishlist?isbn=9780000000002');
+      expect(page.find('[data-test="missing-offline"]').exists()).toBe(false);
+    });
+
+    it('disables both buttons and says adding needs a connection when offline', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(undefined);
+      setOnline(false);
+      const page = await mountPage();
+
+      await lookUp(page, '9780000000002');
+
+      expect(page.get('[data-test="missing-add"]').classes()).toContain('v-btn--disabled');
+      expect(page.get('[data-test="missing-wishlist"]').classes()).toContain('v-btn--disabled');
+      expect(page.get('[data-test="missing-offline"]').text()).toBe('Adding needs a connection.');
+    });
+
+    it('shows the read status of the found book', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue(dune);
+      const page = await mountPage();
+
+      await lookUp(page, '9780441172719');
+
+      expect(page.get('[data-test="found-status"]').text()).toBe('Read');
+    });
+
+    it('shows no status chip when the status is empty', async () => {
+      vi.mocked(catalogStore.findBookByIsbn).mockResolvedValue({ ...dune, book: { ...dune.book, status: '' } });
+      const page = await mountPage();
+
+      await lookUp(page, '9780441172719');
+
+      expect(page.find('[data-test="found-status"]').exists()).toBe(false);
     });
 
     it('asks for a 10- or 13-digit ISBN without looking', async () => {
@@ -248,6 +294,7 @@ describe('BookshopPage', () => {
       expect(page.get('[data-test="picked-author"]').text()).toBe('Stephen King');
       expect(page.get('[data-test="book-hits"]').text()).toContain('Rage');
       expect(page.get('[data-test="book-hit"]').attributes('href')).toBe('/app/books/3');
+      expect(page.get('[data-test="book-status"]').text()).toBe('Read');
     });
 
     it('lists books matching a title', async () => {
@@ -260,6 +307,7 @@ describe('BookshopPage', () => {
       expect(page.get('[data-test="book-hits"]').text()).toContain('Rage');
       expect(page.get('[data-test="book-hits"]').text()).toContain('Richard Bachman');
       expect(page.get('[data-test="book-hit"]').attributes('href')).toBe('/app/books/3');
+      expect(page.get('[data-test="book-status"]').text()).toBe('Read');
     });
 
     it('says when nothing matches', async () => {
