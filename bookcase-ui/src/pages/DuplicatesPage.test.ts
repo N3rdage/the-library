@@ -72,7 +72,8 @@ describe('DuplicatesPage', () => {
     expect(sides[0]!.text()).toContain('Doug Preston');
     expect(sides[1]!.text()).toContain('alias of D. Preston');
     expect(sides[1]!.text()).toContain('2 works · id 2');
-    expect(page.get('[data-test="classic"]').attributes('href')).toBe('/duplicates/merge/author/1/2');
+    expect(page.get('[data-test="merge-link"]').text()).toBe('Merge →');
+    expect(page.get('[data-test="merge-link"]').attributes('href')).toMatch(/\/duplicates\/merge\/author\/1\/2$/);
   });
 
   it('says so when a tab has no pairs', async () => {

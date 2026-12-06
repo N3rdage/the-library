@@ -13,11 +13,8 @@ const props = defineProps<{
 
 defineEmits<{ dismiss: []; unignore: [] }>();
 
-// The merge and the book-pair outcomes still live on the classic page.
-const classicHref = computed(() =>
-  props.tab === 'books'
-    ? '/duplicates'
-    : `/duplicates/merge/${props.spec.type.toLowerCase()}/${props.pair.lower.id}/${props.pair.higher.id}`);
+const mergeTo = computed(() =>
+  `/duplicates/merge/${props.spec.type.toLowerCase()}/${props.pair.lower.id}/${props.pair.higher.id}`);
 </script>
 
 <template>
@@ -68,13 +65,24 @@ const classicHref = computed(() =>
       </v-btn>
       <template v-else>
         <v-btn
-          :href="classicHref"
+          v-if="tab === 'books'"
+          href="/duplicates"
           variant="text"
           color="primary"
           size="small"
           data-test="classic"
         >
-          {{ tab === 'books' ? 'Resolve on the classic page' : 'Merge on the classic page' }}
+          Resolve on the classic page
+        </v-btn>
+        <v-btn
+          v-else
+          :to="mergeTo"
+          variant="text"
+          color="primary"
+          size="small"
+          data-test="merge-link"
+        >
+          Merge →
         </v-btn>
         <v-btn
           v-if="tab !== 'books'"
