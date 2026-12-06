@@ -4064,6 +4064,330 @@
         }
       }
     },
+    "/api/duplicates/authors/merge-preview": {
+      "get": {
+        "tags": [
+          "DuplicateMergeEndpoints"
+        ],
+        "operationId": "GetAuthorMergePreview",
+        "parameters": [
+          {
+            "name": "idA",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "idB",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorMergeLoadResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/authors/merge": {
+      "post": {
+        "tags": [
+          "DuplicateMergeEndpoints"
+        ],
+        "operationId": "MergeDuplicateAuthors",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorMergeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/works/merge-preview": {
+      "get": {
+        "tags": [
+          "DuplicateMergeEndpoints"
+        ],
+        "operationId": "GetWorkMergePreview",
+        "parameters": [
+          {
+            "name": "idA",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "idB",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkMergeLoadResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/works/merge": {
+      "post": {
+        "tags": [
+          "DuplicateMergeEndpoints"
+        ],
+        "operationId": "MergeDuplicateWorks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkMergeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/editions/merge-preview": {
+      "get": {
+        "tags": [
+          "DuplicateMergeEndpoints"
+        ],
+        "operationId": "GetEditionMergePreview",
+        "parameters": [
+          {
+            "name": "idA",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "idB",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionMergeLoadResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/duplicates/editions/merge": {
+      "post": {
+        "tags": [
+          "DuplicateMergeEndpoints"
+        ],
+        "operationId": "MergeDuplicateEditions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionMergeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/online/isbn/{isbn}": {
       "get": {
         "tags": [
@@ -5082,6 +5406,165 @@
             "format": "int32"
           },
           "canonicalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AuthorMergeDetail": {
+        "required": [
+          "id",
+          "name",
+          "canonicalAuthorId",
+          "canonicalName",
+          "workCount",
+          "aliasCount",
+          "sampleWorkTitles",
+          "coverArtUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "canonicalAuthorId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "canonicalName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "aliasCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "sampleWorkTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverArtUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AuthorMergeLoadResult": {
+        "required": [
+          "lower",
+          "higher",
+          "incompatibilityReason"
+        ],
+        "type": "object",
+        "properties": {
+          "lower": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuthorMergeDetail"
+              }
+            ]
+          },
+          "higher": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuthorMergeDetail"
+              }
+            ]
+          },
+          "incompatibilityReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AuthorMergeResult": {
+        "required": [
+          "success",
+          "errorMessage",
+          "worksReassigned",
+          "aliasesReassigned",
+          "winnerPromotedToCanonical",
+          "winnerName",
+          "loserName"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "worksReassigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "aliasesReassigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "winnerPromotedToCanonical": {
+            "type": "boolean"
+          },
+          "winnerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "loserName": {
             "type": [
               "null",
               "string"
@@ -7378,6 +7861,167 @@
           }
         }
       },
+      "EditionMergeDetail": {
+        "required": [
+          "id",
+          "isbn",
+          "format",
+          "publisherName",
+          "datePrinted",
+          "datePrintedPrecision",
+          "copyCount",
+          "bookId",
+          "bookTitle",
+          "coverArtUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "isbn": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/BookFormat"
+          },
+          "publisherName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "datePrinted": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "datePrintedPrecision": {
+            "$ref": "#/components/schemas/DatePrecision"
+          },
+          "copyCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "bookTitle": {
+            "type": "string"
+          },
+          "coverArtUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EditionMergeLoadResult": {
+        "required": [
+          "lower",
+          "higher",
+          "incompatibilityReason"
+        ],
+        "type": "object",
+        "properties": {
+          "lower": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EditionMergeDetail"
+              }
+            ]
+          },
+          "higher": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EditionMergeDetail"
+              }
+            ]
+          },
+          "incompatibilityReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EditionMergeResult": {
+        "required": [
+          "success",
+          "errorMessage",
+          "copiesReassigned",
+          "fieldsAutoFilled",
+          "winnerLabel",
+          "loserLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "copiesReassigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "fieldsAutoFilled": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "winnerLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "loserLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "EditionSnapshot": {
         "required": [
           "id",
@@ -8024,6 +8668,31 @@
           "ApiMatchExisting",
           "ApiMatchNewSeries"
         ]
+      },
+      "MergeRequest": {
+        "required": [
+          "winnerId",
+          "loserId"
+        ],
+        "type": "object",
+        "properties": {
+          "winnerId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "loserId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "NewEditionRequest": {
         "required": [
@@ -9979,6 +10648,185 @@
           }
         }
       },
+      "WorkMergeDetail": {
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "authorName",
+          "firstPublishedYear",
+          "genreNames",
+          "bookCount",
+          "sampleBookTitles",
+          "coverArtUrl",
+          "hasSynopsis"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authorName": {
+            "type": "string"
+          },
+          "firstPublishedYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "genreNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bookCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "sampleBookTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverArtUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasSynopsis": {
+            "type": "boolean"
+          }
+        }
+      },
+      "WorkMergeLoadResult": {
+        "required": [
+          "lower",
+          "higher",
+          "incompatibilityReason",
+          "sharedBookCount"
+        ],
+        "type": "object",
+        "properties": {
+          "lower": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkMergeDetail"
+              }
+            ]
+          },
+          "higher": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WorkMergeDetail"
+              }
+            ]
+          },
+          "incompatibilityReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sharedBookCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "WorkMergeResult": {
+        "required": [
+          "success",
+          "errorMessage",
+          "booksReassigned",
+          "booksAlreadyShared",
+          "fieldsAutoFilled",
+          "winnerTitle",
+          "loserTitle"
+        ],
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "errorMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "booksReassigned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "booksAlreadyShared": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "fieldsAutoFilled": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "winnerTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "loserTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "WorkRow": {
         "required": [
           "id",
@@ -10185,6 +11033,9 @@
     },
     {
       "name": "DuplicateEndpoints"
+    },
+    {
+      "name": "DuplicateMergeEndpoints"
     },
     {
       "name": "OnlineEndpoints"

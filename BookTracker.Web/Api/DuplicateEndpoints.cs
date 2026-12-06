@@ -38,7 +38,7 @@ public static class DuplicateEndpoints
     }
 
     // The type is its name (Author, Work, Book or Edition, any case); a number
-    // is not accepted. Equal or non-positive ids are a 400.
+    // or a comma list is not accepted. Equal or non-positive ids are a 400.
     internal static async Task<IResult> DismissAsync(HttpContext context, IDispatcher dispatcher, CancellationToken ct)
     {
         var (request, problem) = await ApiProblemDetails.ReadBodyAsync<DismissDuplicateRequest>(context, ct);
@@ -49,6 +49,7 @@ public static class DuplicateEndpoints
         var text = request.Type?.Trim();
         if (string.IsNullOrEmpty(text)
             || text.All(char.IsDigit)
+            || text.Contains(',')
             || !Enum.TryParse<DuplicateEntityType>(text, ignoreCase: true, out var type)
             || !Enum.IsDefined(type))
             return ApiProblemDetails.Invalid("type", "Use Author, Work, Book or Edition.");
