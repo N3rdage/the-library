@@ -53,4 +53,9 @@ describe('duplicates', () => {
     expect(copyText({ ...edition, copyLabels: ['x'] })).toBe('1 owned copy: x');
     expect(copyText({ ...edition, copyLabels: [] })).toBe('0 owned copies');
   });
+
+  it('treats a null copy label as unlabelled', () => {
+    expect(copyText({ copyLabels: [null, 'signed', null] })).toBe('3 owned copies: signed');
+    expect(copyText({ copyLabels: [null, null] })).toBe('2 owned copies');
+  });
 });

@@ -97,6 +97,45 @@ describe('DuplicatesPage', () => {
     expect(page.get('[data-test="book-edition"]').text()).toContain('1 owned copy: signed');
   });
 
+  it('shows a book pair whose optional fields are null', async () => {
+    const bare = (id: number) => ({
+      id, title: 'Dune', authorName: null, editionCount: 1, copyCount: 2, dateAdded: '2026-01-02T00:00:00Z',
+      editions: [{
+        id, isbn: null, format: 'Hardcover', publisherId: null, publisherName: null, datePrinted: null,
+        datePrintedPrecision: 'Day', editionNumber: null, copyLabels: [null, null],
+      }],
+    });
+    const get = vi.fn().mockResolvedValue(answer(200, {
+      ...report, books: [{ lower: bare(10), higher: bare(11), dismissed: null, matchReason: 'Same title' }],
+    }));
+    const page = await mountPage({ GET: get } as unknown as ApiClient);
+
+    await page.findAll('[data-test="tab"]')[2]!.trigger('click');
+
+    expect(page.findAll('[data-test="pair"]')).toHaveLength(1);
+    expect(page.findAll('[data-test="book-edition"]')[0]!.text()).toContain('2 owned copies');
+    expect(page.findAll('[data-test="book-edition"]')[0]!.text()).toContain('unknown publisher · no ISBN');
+    expect(page.findAll('[data-test^="outcome-"]')).toHaveLength(4);
+    expect(page.find('[data-test="error"]').exists()).toBe(false);
+  });
+
+  it('says which tab could not be drawn and still draws the others', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = { ...report.books[0]!.lower, editions: [{ ...report.books[0]!.lower.editions[0]!, copyLabels: undefined }] };
+    const get = vi.fn().mockResolvedValue(answer(200, { ...report, books: [{ ...report.books[0]!, lower: broken }] }));
+    const page = await mountPage({ GET: get } as unknown as ApiClient);
+
+    await page.findAll('[data-test="tab"]')[2]!.trigger('click');
+    await flushPromises();
+    expect(page.get('[data-test="error"]').text()).toContain('The Books tab could not be shown.');
+    expect(logged).toHaveBeenCalled();
+
+    await page.findAll('[data-test="tab"]')[0]!.trigger('click');
+    await flushPromises();
+    expect(page.findAll('[data-test="pair"]')).toHaveLength(1);
+    expect(page.get('[data-test="reason"]').text()).toBe('Same surname and initial');
+  });
+
   it('dismisses a pair, says so and reloads', async () => {
     const server = serve();
     const page = await mountPage(server.client);
