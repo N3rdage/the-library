@@ -1284,6 +1284,7 @@ describe('AddBookPage chrome', () => {
     const post = vi.fn().mockResolvedValue(answer(201, { bookId: 42, wishlistMessage: null }));
     const get = vi.fn().mockResolvedValue(answer(404, {}));
     const page = await mountWithDraft(fakeClient(post, get));
+    await page.get('[data-test="add-another"] input').setValue(true);
     await save(page, () => expect(page.find('[data-test="view-saved"]').exists()).toBe(true));
 
     expect(page.get('[data-test="view-saved"]').attributes('href')).toBe('/app/books/42');
