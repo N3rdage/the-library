@@ -17,6 +17,7 @@ const suggestDelayMs = 250;
 
 const items = ref<string[]>([]);
 const multiple = computed(() => names.value !== undefined);
+const menu = ref(false);
 let latest = '';
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -51,11 +52,27 @@ async function onEnter() {
   if (!multiple.value) emit('commit', text.value);
 }
 
+// Vuetify's own click on a suggestion would put the picked text back into the
+// combobox's search after `commit` has emptied the owner's box, so in single
+// mode the click is ours alone: set the text, close the menu, commit.
+function pick(title: string) {
+  if (!multiple.value) {
+    text.value = title;
+    menu.value = false;
+  }
+  emit('commit', title);
+}
+
+function ownClick(itemProps: Record<string, unknown>) {
+  return multiple.value ? itemProps : { ...itemProps, onClick: undefined };
+}
+
 onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
   <v-combobox
+    v-model:menu="menu"
     :model-value="multiple ? names : text"
     :items="items"
     :multiple="multiple"
@@ -68,8 +85,8 @@ onBeforeUnmount(() => clearTimeout(timer));
   >
     <template #item="{ props: itemProps }">
       <v-list-item
-        v-bind="itemProps"
-        @click="emit('commit', String(itemProps.title))"
+        v-bind="ownClick(itemProps)"
+        @click="pick(String(itemProps.title))"
       />
     </template>
   </v-combobox>

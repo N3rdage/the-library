@@ -5,6 +5,11 @@ import { createBookcaseVuetify } from '../theme/vuetify';
 
 enableAutoUnmount(afterEach);
 
+// jsdom has no visualViewport or ResizeObserver, which the menu overlay reads when it opens.
+// They stay stubbed for the file, as the overlay still positions itself on a later frame.
+vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+
 function mountField(fetchSuggestions = vi.fn().mockResolvedValue(['Ann', 'Andy']), model: { modelValue?: string; names?: string[] } = {}) {
   const page = mount(SuggestField, {
     props: { fetchSuggestions, ...model },
@@ -99,5 +104,28 @@ describe('SuggestField', () => {
     await flushPromises();
 
     expect(page.emitted('commit')).toEqual([['disco']]);
+  });
+
+  it('commits once with the text of a clicked suggestion', async () => {
+    const page = mount(SuggestField, {
+      attachTo: document.body,
+      props: { fetchSuggestions: vi.fn().mockResolvedValue(['Ann', 'Andy']) },
+      global: { plugins: [createBookcaseVuetify()] },
+    });
+    const box = page.getComponent({ name: 'VCombobox' });
+    box.vm.$emit('update:search', 'An');
+    await vi.waitFor(() => expect((box.vm.$props as { items: string[] }).items).toEqual(['Ann', 'Andy']));
+    await box.get('input').trigger('focus');
+    await box.get('input').trigger('mousedown');
+    const item = await vi.waitFor(() => {
+      const found = Array.from(document.body.querySelectorAll<HTMLElement>('.v-list-item')).find((e) => e.textContent?.includes('Andy'));
+      expect(found).toBeTruthy();
+      return found as HTMLElement;
+    });
+    item.click();
+    await flushPromises();
+
+    expect(page.emitted('commit')).toEqual([['Andy']]);
+    expect(page.emitted('update:modelValue')?.at(-1)).toEqual(['Andy']);
   });
 });

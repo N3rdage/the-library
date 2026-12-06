@@ -5,13 +5,13 @@ import type { VueWrapper } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
 import { createBookcaseRouter } from '../router';
 import SuggestField from './SuggestField.vue';
+import { createBookcaseVuetify } from '../theme/vuetify';
 
 // The combobox is driven through its component, as its input is not wired in jsdom.
 async function typeTag(page: VueWrapper, text: string) {
   page.get('[data-test="tags"]').getComponent({ name: 'VCombobox' }).vm.$emit('update:modelValue', text);
   await flushPromises();
 }
-import { createBookcaseVuetify } from '../theme/vuetify';
 
 type Found = { vm: { $emit: (event: string, ...args: unknown[]) => void }; props: (key: string) => unknown };
 
@@ -302,6 +302,42 @@ describe('BookDetailPage', () => {
 
       expect(post).toHaveBeenCalledWith('/api/books/{bookId}/tags', { params: { path: { bookId: 9 } }, body: { name: 'Adventure' } });
       expect(page.findAll('[data-test="tag"]').map((c) => c.text())).toEqual(['adventure', 'discworld']);
+    });
+
+    it('adds a clicked suggestion once and leaves the box empty', async () => {
+      vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+      vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+      const get = vi.fn().mockImplementation((path: string) =>
+        Promise.resolve(path === '/api/tags/suggestions' ? answer(200, ['adventure']) : answer(200, book)));
+      const post = vi.fn().mockResolvedValue(answer(200, { id: 2, name: 'adventure' }));
+      const page = mountPage(get, { post });
+      await flushPromises();
+      const box = page.get('[data-test="tags"]').getComponent({ name: 'VCombobox' });
+
+      box.vm.$emit('update:search', 'adv');
+      await vi.waitFor(() => expect((box.vm.$props as { items: string[] }).items).toEqual(['adventure']));
+      await box.get('input').trigger('focus');
+      await box.get('input').trigger('mousedown');
+      const item = await vi.waitFor(() => {
+        const found = Array.from(document.body.querySelectorAll<HTMLElement>('.v-list-item')).find((e) => e.textContent?.includes('adventure'));
+        expect(found).toBeTruthy();
+        return found as HTMLElement;
+      });
+      get.mockClear();
+      item.click();
+      await flushPromises();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await flushPromises();
+
+      // Vuetify's own select must not echo the picked text back after the box is emptied.
+      const emitted = (page.getComponent(SuggestField).emitted('update:modelValue') ?? []).map((args) => args[0]);
+      expect(emitted.filter((value) => value === 'adventure')).toHaveLength(1);
+      expect(emitted.at(-1)).toBe('');
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledWith('/api/books/{bookId}/tags', { params: { path: { bookId: 9 } }, body: { name: 'adventure' } });
+      expect(box.get('input').element.value).toBe('');
+      expect(get).not.toHaveBeenCalledWith('/api/tags/suggestions', expect.anything());
+      page.unmount();
     });
 
     it('does not add a tag the book already has, whatever its casing', async () => {
