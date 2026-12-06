@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 type ApiGap = components['schemas']['SeriesGap'];
 type ApiOpenSeries = components['schemas']['OpenSeries'];

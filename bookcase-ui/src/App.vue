@@ -13,6 +13,7 @@ const links = [
   { label: 'Authors', to: { name: 'authors' } },
   { label: 'On loan', to: { name: 'loans' } },
   { label: 'Wishlist', to: { name: 'wishlist' } },
+  { label: 'Duplicates', to: { name: 'duplicates' } },
 ];
 
 // The one way out: a full-page link to the classic (Blazor) app.

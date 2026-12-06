@@ -4,7 +4,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { mdiArrowLeft, mdiPencil } from '../theme/icons';
 import { plural } from './authorList';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 type Result = components['schemas']['AuthorDetailResult'];
 

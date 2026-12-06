@@ -12,7 +12,7 @@ import CopyEditDialog from './CopyEditDialog.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
 import LendDialog, { type LendableCopy } from './LendDialog.vue';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
 import ReorderWorksDialog from './ReorderWorksDialog.vue';
 import WorkEditDialog from './WorkEditDialog.vue';

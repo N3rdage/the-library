@@ -5,7 +5,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import WishlistGapsCard from './WishlistGapsCard.vue';
 import WishlistSearchCard from './WishlistSearchCard.vue';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 type WishlistRow = components['schemas']['WishlistRow'];
 type Priority = components['schemas']['WishlistPriority'];

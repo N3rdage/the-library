@@ -4,7 +4,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import CollectionRows from './CollectionRows.vue';
 import { collectionRequest, emptyForm, emptyRow, type WorkSearchResult } from './addBookRules';
 import type { GenrePickerOption } from './pickerItems';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 // Add multiple works: rows of new or existing works attached to this book in
 // one save. The server is the authority on every rule; the count only keeps

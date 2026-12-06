@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 import { orderLabel, seriesOrderHelp, sortBooks, toSeriesBook, type SeriesBook } from './seriesBooks';
 
 interface Candidate {

@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import DuplicateSide from './DuplicateSide.vue';
+import { formatDay } from './bookDetailFormat';
+import type { DuplicatePair, DuplicateTab, TabSpec } from './duplicates';
+
+const props = defineProps<{
+  tab: DuplicateTab;
+  spec: TabSpec;
+  pair: DuplicatePair;
+  busy: boolean;
+}>();
+
+defineEmits<{ dismiss: []; unignore: [] }>();
+
+// The merge and the book-pair outcomes still live on the classic page.
+const classicHref = computed(() =>
+  props.tab === 'books'
+    ? '/duplicates'
+    : `/duplicates/merge/${props.spec.type.toLowerCase()}/${props.pair.lower.id}/${props.pair.higher.id}`);
+</script>
+
+<template>
+  <v-card
+    variant="outlined"
+    class="mb-3"
+    data-test="pair"
+  >
+    <v-card-subtitle
+      class="pt-3"
+      data-test="reason"
+    >
+      {{ pair.matchReason }}{{ pair.dismissed ? ` — dismissed ${formatDay(pair.dismissed.dismissedAt)}` : '' }}
+    </v-card-subtitle>
+    <v-card-text>
+      <v-row>
+        <v-col
+          cols="12"
+          md="6"
+        >
+          <DuplicateSide
+            :tab="tab"
+            :view="pair.lower"
+          />
+        </v-col>
+        <v-col
+          cols="12"
+          md="6"
+        >
+          <DuplicateSide
+            :tab="tab"
+            :view="pair.higher"
+          />
+        </v-col>
+      </v-row>
+    </v-card-text>
+    <v-card-actions class="justify-end">
+      <v-btn
+        v-if="pair.dismissed"
+        variant="outlined"
+        color="primary"
+        size="small"
+        :disabled="busy"
+        data-test="unignore"
+        @click="$emit('unignore')"
+      >
+        Un-ignore
+      </v-btn>
+      <template v-else>
+        <v-btn
+          :href="classicHref"
+          variant="text"
+          color="primary"
+          size="small"
+          data-test="classic"
+        >
+          {{ tab === 'books' ? 'Resolve on the classic page' : 'Merge on the classic page' }}
+        </v-btn>
+        <v-btn
+          v-if="tab !== 'books'"
+          variant="outlined"
+          size="small"
+          :disabled="busy"
+          data-test="dismiss"
+          @click="$emit('dismiss')"
+        >
+          Dismiss
+        </v-btn>
+      </template>
+    </v-card-actions>
+  </v-card>
+</template>

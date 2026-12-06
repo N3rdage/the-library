@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { mdiClose } from '../theme/icons';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 // Contents: a hand-typed table of contents for a compendium. The server reads
 // the pasted text into lines (its parser owns the rules) and saves the rows as

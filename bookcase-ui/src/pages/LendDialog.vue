@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { splitWords } from './bookDetailFormat';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 // One copy a book can lend: its id and the words that tell it apart.
 export interface LendableCopy {
