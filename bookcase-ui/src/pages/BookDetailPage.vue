@@ -327,6 +327,8 @@ function ownedCopies(book: BookDetail): { edition: EditionDetail; copy: CopyDeta
   return book.editions.flatMap((edition) => edition.copies.filter(isOwned).map((copy) => ({ edition, copy })));
 }
 
+// This book's free owned copies: the Lend dialog's "Add another copy" choices
+// (its search adds copies of any other book).
 function lendableCopies(book: BookDetail): LendableCopy[] {
   return ownedCopies(book)
     .filter(({ copy }) => !copy.openLoan)
@@ -1329,6 +1331,7 @@ onMounted(() => load());
         v-model="lendOpen"
         :copies="lendableCopies(state.book)"
         :initial-copy-id="lendSeedId"
+        searchable
         :client="client"
         @lent="onLent"
       />
