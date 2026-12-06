@@ -14,6 +14,7 @@ import LoansPage from './pages/LoansPage.vue';
 import NotFoundPage from './pages/NotFoundPage.vue';
 import SeriesEditPage from './pages/SeriesEditPage.vue';
 import SeriesListPage from './pages/SeriesListPage.vue';
+import TidyPage from './pages/TidyPage.vue';
 import WishlistPage from './pages/WishlistPage.vue';
 
 export const routes = [
@@ -41,6 +42,7 @@ export const routes = [
   { path: '/series', name: 'series', component: SeriesListPage },
   { path: '/series/new', name: 'series-new', component: SeriesEditPage },
   { path: '/series/:id(\\d+)', name: 'series-edit', component: SeriesEditPage, props: true },
+  { path: '/tidy', name: 'tidy', component: TidyPage },
   { path: '/wishlist', name: 'wishlist', component: WishlistPage },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },
 ];
