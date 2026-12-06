@@ -123,14 +123,24 @@ describe('BookPairActions', () => {
     });
   });
 
-  it('reports a refusal as an error', async () => {
+  it('reports a refusal as an error that may have changed something', async () => {
     const wrapper = mountActions(serve(answer(409, { detail: 'A copy is lent out.' })).client);
     await choose(wrapper, 'CapturedTwice');
 
     await wrapper.get('[data-test="confirm-resolve"]').trigger('click');
     await flushPromises();
 
-    expect(wrapper.emitted('done')![0]).toEqual([{ message: '', error: 'A copy is lent out.', changed: false }]);
+    expect(wrapper.emitted('done')![0]).toEqual([{ message: '', error: 'A copy is lent out.', changed: true }]);
+  });
+
+  it('reports a bad request as an error that changed nothing', async () => {
+    const wrapper = mountActions(serve(answer(400, { title: 'Bad request' })).client);
+    await choose(wrapper, 'CapturedTwice');
+
+    await wrapper.get('[data-test="confirm-resolve"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.emitted('done')![0]![0]).toMatchObject({ message: '', changed: false });
   });
 
   it('closes on cancel without posting', async () => {
@@ -172,11 +182,12 @@ describe('BookPairActions', () => {
 });
 
 describe('DuplicatesPage book pair resolve', () => {
-  it('shows the message and reloads when something changed', async () => {
-    const report = { authors: [], works: [], editions: [], books: [{ lower, higher, dismissed: null, matchReason: 'Same title' }] };
+  const report = { authors: [], works: [], editions: [], books: [{ lower, higher, dismissed: null, matchReason: 'Same title' }] };
+
+  async function resolveOnPage(resolveAnswer: unknown) {
     const get = vi.fn().mockImplementation((path: string) =>
       Promise.resolve(path === '/api/duplicates' ? answer(200, report) : answer(200, outcomes)));
-    const post = vi.fn().mockResolvedValue(answer(200, { success: true, errorMessage: null, message: 'Deleted the duplicate.', changed: true }));
+    const post = vi.fn().mockResolvedValue(resolveAnswer);
     const router = createRouter({ history: createMemoryHistory('/app/'), routes: [
       { path: '/duplicates', component: DuplicatesPage },
       { path: '/books/:id(\\d+)', name: 'book-detail', component: { render: () => null } },
@@ -188,13 +199,25 @@ describe('DuplicatesPage book pair resolve', () => {
     });
     await flushPromises();
     await page.findAll('[data-test="tab"]')[2]!.trigger('click');
-    await page.get('[data-test="outcome-CapturedTwice"]').trigger('click');
+    await page.get('[data-test="outcome-SameBookTwoCopies"]').trigger('click');
     await flushPromises();
-
     await page.get('[data-test="confirm-resolve"]').trigger('click');
     await flushPromises();
+    return { page, listLoads: get.mock.calls.filter(([path]) => path === '/api/duplicates').length };
+  }
 
-    expect(page.get('[data-test="notice"]').text()).toBe('Deleted the duplicate.');
-    expect(get.mock.calls.filter(([path]) => path === '/api/duplicates')).toHaveLength(2);
+  it('reloads after a refusal and keeps the error on screen', async () => {
+    const { page, listLoads } = await resolveOnPage(answer(409, { detail: 'An edition step was refused.' }));
+
+    expect(page.get('[data-test="error"]').text()).toBe('An edition step was refused.');
+    expect(listLoads).toBe(2);
+  });
+
+  it('shows the message and reloads when something changed', async () => {
+    const { page, listLoads } = await resolveOnPage(
+      answer(200, { success: true, errorMessage: null, message: 'Merged the two books.', changed: true }));
+
+    expect(page.get('[data-test="notice"]').text()).toBe('Merged the two books.');
+    expect(listLoads).toBe(2);
   });
 });

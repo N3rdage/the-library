@@ -74,14 +74,14 @@ async function confirm() {
       },
     });
     if (data) {
-      result = data.success
-        ? { message: data.message ?? '', error: '', changed: data.changed }
-        : { message: '', error: data.errorMessage ?? 'Could not resolve the pair.', changed: data.changed };
+      result = { message: data.message ?? '', error: '', changed: data.changed };
     } else {
+      // A refused step (409) can come after earlier steps already ran (the books
+      // merged, then an edition step refused), so the page reloads, as Blazor does.
       result = {
         message: '',
         error: problemText(error) || `Could not resolve the pair. The server answered ${response.status}.`,
-        changed: false,
+        changed: response.status === 409,
       };
     }
   } catch {
