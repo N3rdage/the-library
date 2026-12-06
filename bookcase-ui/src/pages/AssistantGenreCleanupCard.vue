@@ -8,7 +8,8 @@ import { problemText } from '../api/problemText';
 type BookRow = components['schemas']['BookGenreRow'];
 
 const props = defineProps<{ client: ApiClient; provider: components['schemas']['AIProvider'] | null }>();
-const emit = defineEmits<{ used: [] }>();
+// `used` follows every attempt; `answered` says whether the AI gave an answer.
+const emit = defineEmits<{ used: [answered: boolean] }>();
 
 const books = ref<BookRow[]>([]);
 const loaded = ref(false);
@@ -49,7 +50,7 @@ async function suggest(book: BookRow) {
   } finally {
     suggestingId.value = null;
   }
-  emit('used');
+  emit('used', suggestion.value !== null);
 }
 
 const isNew = (book: BookRow, genre: string): boolean => !book.currentGenres.includes(genre);

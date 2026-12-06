@@ -56,7 +56,7 @@ describe('AssistantCollectionCard', () => {
     expect(groupings[0]!.get('[data-test="grouping-type"]').text()).toBe('Series');
     expect(groupings[0]!.text()).toContain('Same saga.');
     expect(groupings[0]!.findAll('[data-test="grouping-title"]').map((t) => t.text())).toEqual(['Dune', 'Dune Messiah']);
-    expect(card.emitted('used')).toHaveLength(1);
+    expect(card.emitted('used')).toEqual([[true]]);
   });
 
   it('says so when there are no groupings', async () => {
@@ -69,7 +69,7 @@ describe('AssistantCollectionCard', () => {
     const card = await mountCard(serve(() => answer(503, { detail: 'No AI provider is set up.' })).client);
 
     expect(card.get('[data-test="collection-error"]').text()).toBe('AI request failed: No AI provider is set up.');
-    expect(card.emitted('used')).toHaveLength(1);
+    expect(card.emitted('used')).toEqual([[false]]);
   });
 
   it('creates the series from a grouping and leaves the suggestions', async () => {
@@ -104,7 +104,7 @@ describe('AssistantCollectionCard', () => {
     await card.get('[data-test="refresh-collections"]').trigger('click');
     await flushPromises();
     expect(POST).toHaveBeenCalledTimes(2);
-    expect(card.emitted('used')).toHaveLength(2);
+    expect(card.emitted('used')).toEqual([[true], [true]]);
 
     await card.get('[data-test="dismiss-collections"]').trigger('click');
     expect(card.find('[data-test="grouping"]').exists()).toBe(false);

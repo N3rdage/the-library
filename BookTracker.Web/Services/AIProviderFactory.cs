@@ -19,9 +19,21 @@ public class AIProviderFactory(
     public AIProvider ActiveProvider => _activeProvider;
     public IReadOnlyList<AIProvider> AvailableProviders => GetAvailableProviders();
 
+    /// <summary>The configured default when it is available, else the first
+    /// available provider, else null when none is configured.</summary>
+    public AIProvider? DefaultProvider
+    {
+        get
+        {
+            var available = AvailableProviders;
+            if (available.Contains(_options.DefaultProvider)) return _options.DefaultProvider;
+            return available.Count > 0 ? available[0] : null;
+        }
+    }
+
     public void Initialize()
     {
-        _activeProvider = _options.DefaultProvider;
+        _activeProvider = DefaultProvider ?? _options.DefaultProvider;
     }
 
     /// <summary>The service for the active provider, created on first use and

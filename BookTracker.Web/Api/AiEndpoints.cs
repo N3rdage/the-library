@@ -82,11 +82,7 @@ public static class AiEndpoints
 
     internal static IResult ListProviders([FromServices] AIProviderFactory factory)
     {
-        var available = factory.AvailableProviders;
-        AIProvider? defaultProvider = available.Contains(factory.ActiveProvider)
-            ? factory.ActiveProvider
-            : available.Count > 0 ? available[0] : null;
-        return Results.Ok(new AiProvidersResponse(available, defaultProvider));
+        return Results.Ok(new AiProvidersResponse(factory.AvailableProviders, factory.DefaultProvider));
     }
 
     internal static async Task<IResult> GetUsageAsync(

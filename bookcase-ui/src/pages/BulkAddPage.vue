@@ -5,6 +5,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import { startScan, type StopScan } from '../scan/barcodeScanner';
 import { normaliseIsbn } from './addBookRules';
 import type { components } from '../api/schema';
+import { providerItems } from './aiProviders';
 import BulkAddActions from './BulkAddActions.vue';
 import BulkAddPhotoCapture from './BulkAddPhotoCapture.vue';
 import BulkAddSeriesSuggestion from './BulkAddSeriesSuggestion.vue';
@@ -243,12 +244,19 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
       <v-select
         v-if="providers.length > 0"
         v-model="provider"
-        :items="providers"
+        :items="providerItems(providers)"
         label="AI provider"
         density="compact"
         hide-details
         data-test="provider"
       />
+      <span
+        v-else
+        class="text-body-2 text-medium-emphasis"
+        data-test="no-provider"
+      >
+        No AI provider configured
+      </span>
       <v-switch
         v-model="askAiForGenres"
         label="Ask AI for genres"

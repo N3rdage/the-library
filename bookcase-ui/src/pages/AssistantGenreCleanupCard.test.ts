@@ -71,7 +71,7 @@ describe('AssistantGenreCleanupCard', () => {
     expect(card.get('[data-test="known-genre"]').text()).toBe('Fiction');
     expect(card.get('[data-test="genre-reasoning"]').text()).toBe('Desert epic.');
     expect(card.get('[data-test="accept-new"]').text()).toBe('Accept 1 new');
-    expect(card.emitted('used')).toHaveLength(1);
+    expect(card.emitted('used')).toEqual([[true]]);
   });
 
   it('allows one suggestion request at a time', async () => {
@@ -132,7 +132,7 @@ describe('AssistantGenreCleanupCard', () => {
     const books = card.findAll('[data-test="genre-book"]');
     expect(books[1]!.get('[data-test="genre-error"]').text()).toBe('AI request failed: Upstream down.');
     expect(books[0]!.find('[data-test="genre-error"]').exists()).toBe(false);
-    expect(card.emitted('used')).toHaveLength(1);
+    expect(card.emitted('used')).toEqual([[false]]);
   });
 
   it('shows the validation message when the genres are refused', async () => {
