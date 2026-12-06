@@ -111,6 +111,17 @@ public class AiLookupEndpointsTests
     }
 
     [Fact]
+    public async Task Providers_withOnlyAzureConfigured_andAnthropicDefault_defaultsToAzure()
+    {
+        await using var app = await StartAsync(AIProvider.Anthropic, anthropic: false);
+
+        var body = await ReadAsync(await app.GetTestClient().GetAsync("/api/ai/providers"));
+
+        Assert.Equal(["AzureOpenAI"], body.GetProperty("providers").EnumerateArray().Select(e => e.GetString()).ToList());
+        Assert.Equal("AzureOpenAI", body.GetProperty("defaultProvider").GetString());
+    }
+
+    [Fact]
     public async Task Providers_withNoneConfigured_isEmptyWithNullDefault()
     {
         await using var app = await StartAsync(anthropic: false, azure: false);
