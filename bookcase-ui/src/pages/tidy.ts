@@ -74,6 +74,41 @@ export function acceptAllBody(count: number): string {
   return `The ${count} waiting suggestion${plural(count)} shown will be applied to your library. Any that cannot be applied stay waiting and show why.`;
 }
 
+export type TidyRunRow = Schemas['TidyRunRow'];
+export type TidyRunsResponse = Schemas['TidyRunsResponse'];
+
+export const noKindsText = 'No tidy-up kinds are available yet.';
+export const limitCaption = 'The run stops at whichever limit comes first.';
+export const minDollarLimit = 0.01;
+
+export function runInProgress(runs: readonly TidyRunRow[]): boolean {
+  return runs.some((run) => run.state === 'Running');
+}
+
+// TidyViewModel.SetStartKind: the limits of the kind's last run (the list is newest first), else the pilot's.
+export function startLimits(
+  kind: TidyProposalKind,
+  info: Pick<TidyRunsResponse, 'runs' | 'pilotBookLimit' | 'firstDollarLimit'>,
+): { dollarLimit: number; bookLimit: number } {
+  const last = info.runs.find((run) => run.kind === kind);
+  return {
+    dollarLimit: Number(last?.dollarLimit ?? info.firstDollarLimit),
+    bookLimit: Number(last?.bookLimit ?? info.pilotBookLimit),
+  };
+}
+
+// "12 of 50 books".
+export function booksLabel(run: TidyRunRow): string {
+  return `${run.booksExamined} of ${run.bookLimit} books`;
+}
+
+// "$0.0042 of $1.00": the spend to the hundredth of a cent, with a trailing zero past the cents dropped.
+export function spendLabel(run: TidyRunRow): string {
+  const fixed = Number(run.spentUsd).toFixed(4);
+  const spent = fixed.endsWith('00') ? fixed.slice(0, -2) : fixed.endsWith('0') ? fixed.slice(0, -1) : fixed;
+  return `$${spent} of $${Number(run.dollarLimit).toFixed(2)}`;
+}
+
 export function acceptedMessage(accepted: number, total: number): { text: string; color: 'success' | 'warning' } {
   return { text: `${accepted} of ${total} accepted.`, color: accepted === total ? 'success' : 'warning' };
 }

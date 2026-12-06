@@ -30,10 +30,34 @@ const proposal = (id: number, extra: Record<string, unknown> = {}) => ({
 // A dialog and a snackbar draw in place, so the test can read them.
 const Inline = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
 
-function serve(rows: unknown[] = [proposal(1), proposal(2)], post = vi.fn()) {
+const run = (id: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  kind: 'Cover',
+  startedAt: '2026-03-01T00:00:00Z',
+  finishedAt: null,
+  dollarLimit: 2,
+  bookLimit: 40,
+  booksExamined: 12,
+  spentUsd: 0.0042,
+  state: 'Finished',
+  stopReason: null,
+  ...extra,
+});
+
+const runsResponse = (runs: unknown[] = [], availableKinds: string[] = ['BookGenres', 'Cover']) => ({
+  availableKinds,
+  pilotBookLimit: 10,
+  firstDollarLimit: 0.5,
+  maxDollarLimit: 10000,
+  runs,
+});
+
+// `get` sees the proposal loads only; the runs have their own mock.
+function serve(rows: unknown[] = [proposal(1), proposal(2)], post = vi.fn(), runs = vi.fn().mockResolvedValue(answer(200, runsResponse()))) {
   const get = vi.fn().mockResolvedValue(answer(200, rows));
-  const client = { GET: get, POST: post } as unknown as ApiClient;
-  return { get, post, client };
+  const GET = (path: string, options: unknown) => (path === '/api/tidy/runs' ? runs() : get(path, options));
+  const client = { GET, POST: post } as unknown as ApiClient;
+  return { get, post, runs, client };
 }
 
 async function mountPage(client: ApiClient) {
@@ -176,5 +200,132 @@ describe('TidyPage', () => {
     await page.get('[data-test="confirm-cancel"]').trigger('click');
 
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('TidyPage runs', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const withRuns = (runs: unknown[], kinds?: string[], post = vi.fn()) =>
+    serve([proposal(1)], post, vi.fn().mockResolvedValue(answer(200, runsResponse(runs, kinds))));
+
+  it('says so when no kind is available', async () => {
+    const page = await mountPage(withRuns([], []).client);
+
+    expect(page.get('[data-test="no-kinds"]').text()).toBe('No tidy-up kinds are available yet.');
+    expect(page.find('[data-test="start-run"]').exists()).toBe(false);
+  });
+
+  it('offers the pilot limits for a kind that never ran, and the last run limits otherwise', async () => {
+    const page = await mountPage(withRuns([run(1, { kind: 'Cover' })]).client);
+
+    expect(page.get('[data-test="start-kind"] .v-select__selection').text()).toBe('Book genres');
+    expect((page.get('[data-test="dollar-limit"] input').element as HTMLInputElement).value).toBe('0.5');
+    expect((page.get('[data-test="book-limit"] input').element as HTMLInputElement).value).toBe('10');
+
+    (page.getComponent('[data-test="start-kind"]') as VueWrapper).vm.$emit('update:modelValue', 'Cover');
+    await flushPromises();
+
+    expect((page.get('[data-test="dollar-limit"] input').element as HTMLInputElement).value).toBe('2');
+    expect((page.get('[data-test="book-limit"] input').element as HTMLInputElement).value).toBe('40');
+    expect(page.get('[data-test="tidy-start"]').text()).toContain('The run stops at whichever limit comes first.');
+  });
+
+  it('draws the history with progress, spend and the stop reason', async () => {
+    const page = await mountPage(withRuns([run(1, { stopReason: 'Dollar limit reached.' }), run(2, { spentUsd: 1.5, state: 'Stopped' })]).client);
+
+    const rows = page.findAll('[data-test="tidy-run"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.get('[data-test="run-state"]').text()).toBe('Finished');
+    expect(rows[0]!.get('[data-test="run-books"]').text()).toBe('12 of 40 books');
+    expect(rows[0]!.get('[data-test="run-spend"]').text()).toBe('$0.0042 of $2.00');
+    expect(rows[0]!.get('[data-test="run-reason"]').text()).toBe('Dollar limit reached.');
+    expect(rows[1]!.get('[data-test="run-spend"]').text()).toBe('$1.50 of $2.00');
+    expect(rows[1]!.find('[data-test="run-reason"]').exists()).toBe(false);
+    expect(page.find('[data-test="stop-run"]').exists()).toBe(false);
+  });
+
+  it('starts a run with the chosen limits and reloads the runs', async () => {
+    const post = vi.fn().mockResolvedValue(answer(201, { id: 5 }));
+    const { runs, client } = withRuns([], undefined, post);
+    const page = await mountPage(client);
+    await page.get('[data-test="book-limit"] input').setValue('25');
+
+    await page.get('[data-test="start-run"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/tidy/runs', { body: { kind: 'BookGenres', dollarLimit: 0.5, bookLimit: 25 } });
+    expect(runs).toHaveBeenCalledTimes(2);
+    expect(page.find('[data-test="run-error"]').exists()).toBe(false);
+  });
+
+  it('shows a refused start in the panel', async () => {
+    const post = vi.fn().mockResolvedValue(answer(409, { detail: 'A run is already going.' }));
+    const page = await mountPage(withRuns([], undefined, post).client);
+
+    await page.get('[data-test="start-run"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="tidy-start"] [data-test="run-error"]').text()).toBe('A run is already going.');
+  });
+
+  it('disables start while a run is running or a start is in flight', async () => {
+    const running = await mountPage(withRuns([run(1, { state: 'Running' })]).client);
+    expect(running.get('[data-test="start-run"]').attributes('disabled')).toBeDefined();
+
+    let finish: (value: unknown) => void = () => {};
+    const post = vi.fn().mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const idle = await mountPage(withRuns([], undefined, post).client);
+    expect(idle.get('[data-test="start-run"]').attributes('disabled')).toBeUndefined();
+    await idle.get('[data-test="start-run"]').trigger('click');
+    expect(idle.get('[data-test="start-run"]').attributes('disabled')).toBeDefined();
+    finish(answer(201, { id: 1 }));
+    await flushPromises();
+    expect(idle.get('[data-test="start-run"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('stops the running run and shows a refusal', async () => {
+    const post = vi.fn().mockResolvedValue(answer(409, { detail: 'It already finished.' }));
+    const page = await mountPage(withRuns([run(7, { state: 'Running' })], undefined, post).client);
+
+    await page.get('[data-test="stop-run"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/tidy/runs/{id}/stop', { params: { path: { id: 7 } } });
+    expect(page.get('[data-test="run-error"]').text()).toBe('It already finished.');
+  });
+
+  it('refreshes every three seconds while running, reloads the proposals when it ends, then stops polling', async () => {
+    vi.useFakeTimers();
+    const runs = vi.fn()
+      .mockResolvedValueOnce(answer(200, runsResponse([run(1, { state: 'Running' })])))
+      .mockResolvedValueOnce(answer(200, runsResponse([run(1, { state: 'Running' })])))
+      .mockResolvedValue(answer(200, runsResponse([run(1)])));
+    const { get, client } = serve([proposal(1)], vi.fn(), runs);
+    const page = await mountPage(client);
+    expect(runs).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(runs).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(runs).toHaveBeenCalledTimes(3);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(page.find('[data-test="stop-run"]').exists()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(runs).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops refreshing when the page unmounts', async () => {
+    vi.useFakeTimers();
+    const { runs, client } = withRuns([run(1, { state: 'Running' })]);
+    const page = await mountPage(client);
+
+    page.unmount();
+    await vi.advanceTimersByTimeAsync(9000);
+
+    expect(runs).toHaveBeenCalledTimes(1);
   });
 });

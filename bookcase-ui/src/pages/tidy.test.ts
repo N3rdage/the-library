@@ -3,14 +3,19 @@ import {
   acceptAllBody,
   acceptAllTitle,
   acceptedMessage,
+  booksLabel,
   canAcceptAll,
   confidenceLabel,
   defaultFilters,
   filterQuery,
   kindItems,
   kindLabels,
+  runInProgress,
+  spendLabel,
+  startLimits,
   stateItems,
   type TidyProposalRow,
+  type TidyRunRow,
 } from './tidy';
 
 const row = (id: number, state: TidyProposalRow['state']) => ({ id, state }) as TidyProposalRow;
@@ -57,5 +62,32 @@ describe('tidy', () => {
   it('chooses success only when all were accepted', () => {
     expect(acceptedMessage(3, 3)).toEqual({ text: '3 of 3 accepted.', color: 'success' });
     expect(acceptedMessage(2, 3)).toEqual({ text: '2 of 3 accepted.', color: 'warning' });
+  });
+
+  it('formats a run as Blazor does', () => {
+    const run = { booksExamined: 12, bookLimit: 50, dollarLimit: 1, spentUsd: 0.0042 } as TidyRunRow;
+    expect(booksLabel(run)).toBe('12 of 50 books');
+    expect(spendLabel(run)).toBe('$0.0042 of $1.00');
+    expect(spendLabel({ ...run, spentUsd: 0.5 })).toBe('$0.50 of $1.00');
+    expect(spendLabel({ ...run, spentUsd: 0.12 })).toBe('$0.12 of $1.00');
+    expect(spendLabel({ ...run, spentUsd: 0.125 })).toBe('$0.125 of $1.00');
+  });
+
+  it('starts from the last run of a kind, else the pilot defaults', () => {
+    const info = {
+      pilotBookLimit: 10,
+      firstDollarLimit: 0.5,
+      runs: [
+        { kind: 'Cover', dollarLimit: 2, bookLimit: 40 },
+        { kind: 'Cover', dollarLimit: 9, bookLimit: 90 },
+      ] as TidyRunRow[],
+    };
+    expect(startLimits('Cover', info)).toEqual({ dollarLimit: 2, bookLimit: 40 });
+    expect(startLimits('BookGenres', info)).toEqual({ dollarLimit: 0.5, bookLimit: 10 });
+  });
+
+  it('knows when a run is running', () => {
+    expect(runInProgress([{ state: 'Finished' }, { state: 'Running' }] as TidyRunRow[])).toBe(true);
+    expect(runInProgress([{ state: 'Failed' }] as TidyRunRow[])).toBe(false);
   });
 });

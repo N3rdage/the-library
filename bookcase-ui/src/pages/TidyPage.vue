@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import DialogTitle from './DialogTitle.vue';
@@ -14,11 +14,21 @@ import {
   defaultFilters,
   emptyText,
   filterQuery,
+  booksLabel,
   kindItems,
+  kindLabels,
+  limitCaption,
+  minDollarLimit,
+  noKindsText,
+  runInProgress,
+  spendLabel,
+  startLimits,
   stateItems,
   waitingShown,
   type TidyFilters,
+  type TidyProposalKind,
   type TidyProposalRow,
+  type TidyRunsResponse,
 } from './tidy';
 
 // `client` lets tests stand in for the server.
@@ -34,6 +44,19 @@ const acceptingAll = ref(false);
 const confirmOpen = ref(false);
 const snackbar = reactive({ open: false, text: '', color: 'success' });
 
+const refreshInterval = 3000;
+const runInfo = ref<TidyRunsResponse>();
+const startKind = ref<TidyProposalKind | null>(null);
+const dollarLimit = ref(0);
+const bookLimit = ref(0);
+const runError = ref('');
+const changingRun = ref(false);
+let timer: ReturnType<typeof setInterval> | undefined;
+
+const runs = computed(() => runInfo.value?.runs ?? []);
+const running = computed(() => runInProgress(runs.value));
+const startItems = computed(() => (runInfo.value?.availableKinds ?? []).map((kind) => ({ title: kindLabels[kind], value: kind })));
+const canStart = computed(() => startKind.value !== null && !running.value && !changingRun.value);
 const shown = computed(() => waitingShown(rows.value));
 const acceptAllEnabled = computed(() => canAcceptAll(rows.value, acceptingAll.value, deciding.size));
 
@@ -54,6 +77,69 @@ async function load() {
     error.value = 'Could not load the suggestions. Check your connection and try again.';
   }
   loaded.value = true;
+}
+
+function chooseKind(kind: TidyProposalKind) {
+  startKind.value = kind;
+  if (runInfo.value) {
+    const limits = startLimits(kind, runInfo.value);
+    dollarLimit.value = limits.dollarLimit;
+    bookLimit.value = limits.bookLimit;
+  }
+}
+
+// Loads the run history and, the first time, picks the first available kind with its limits.
+async function loadRuns() {
+  try {
+    const { data, response } = await api().GET('/api/tidy/runs');
+    if (!data) {
+      runError.value = `Could not load the runs. The server answered ${response.status}.`;
+      return;
+    }
+    runInfo.value = data;
+    if (startKind.value === null && data.availableKinds.length) chooseKind(data.availableKinds[0]!);
+  } catch {
+    runError.value = 'Could not load the runs. Check your connection and try again.';
+  }
+}
+
+// When the run that was running has ended, it may have added suggestions.
+async function refreshRuns() {
+  const wasRunning = running.value;
+  await loadRuns();
+  if (wasRunning && !running.value) await load();
+}
+
+async function changeRun(send: () => Promise<{ ok: boolean; text: string }>, failure: string) {
+  if (changingRun.value) return;
+  changingRun.value = true;
+  try {
+    const result = await send();
+    runError.value = result.ok ? '' : result.text || failure;
+    await loadRuns();
+  } catch {
+    runError.value = `${failure} Check your connection and try again.`;
+  } finally {
+    changingRun.value = false;
+  }
+}
+
+async function startRun() {
+  const kind = startKind.value;
+  if (!kind || !canStart.value) return;
+  await changeRun(async () => {
+    const { data, error: problem, response } = await api().POST('/api/tidy/runs', {
+      body: { kind, dollarLimit: dollarLimit.value, bookLimit: bookLimit.value },
+    });
+    return { ok: !!data, text: problemText(problem) || `The run could not be started. The server answered ${response.status}.` };
+  }, 'The run could not be started.');
+}
+
+async function stopRun(id: number) {
+  await changeRun(async () => {
+    const { error: problem, response } = await api().POST('/api/tidy/runs/{id}/stop', { params: { path: { id } } });
+    return { ok: response.ok, text: problemText(problem) || `The run could not be stopped. The server answered ${response.status}.` };
+  }, 'The run could not be stopped.');
 }
 
 function refilter() {
@@ -113,7 +199,15 @@ async function acceptAll() {
   }
 }
 
-onMounted(load);
+onMounted(async () => {
+  timer = setInterval(() => {
+    if (running.value) void refreshRuns();
+  }, refreshInterval);
+  await loadRuns();
+  await load();
+});
+
+onBeforeUnmount(() => clearInterval(timer));
 </script>
 
 <template>
@@ -131,6 +225,108 @@ onMounted(load);
         Accept all shown
       </v-btn>
     </div>
+
+    <v-card
+      variant="outlined"
+      class="pa-3 mb-3"
+      data-test="tidy-start"
+    >
+      <h2 class="text-h6 mb-2">
+        Start a run
+      </h2>
+      <p
+        v-if="!startItems.length"
+        class="text-medium-emphasis"
+        data-test="no-kinds"
+      >
+        {{ noKindsText }}
+      </p>
+      <template v-else>
+        <div class="d-flex flex-wrap ga-3 align-center">
+          <v-select
+            :model-value="startKind"
+            :items="startItems"
+            label="Kind"
+            density="compact"
+            hide-details
+            data-test="start-kind"
+            @update:model-value="chooseKind"
+          />
+          <v-text-field
+            v-model.number="dollarLimit"
+            type="number"
+            label="Dollar limit"
+            prefix="$"
+            :min="minDollarLimit"
+            :max="runInfo?.maxDollarLimit"
+            step="0.5"
+            density="compact"
+            hide-details
+            data-test="dollar-limit"
+          />
+          <v-text-field
+            v-model.number="bookLimit"
+            type="number"
+            label="Book limit"
+            min="1"
+            density="compact"
+            hide-details
+            data-test="book-limit"
+          />
+          <v-btn
+            color="primary"
+            :disabled="!canStart"
+            data-test="start-run"
+            @click="startRun"
+          >
+            Start
+          </v-btn>
+        </div>
+        <p class="text-caption text-medium-emphasis">
+          {{ limitCaption }}
+        </p>
+      </template>
+      <v-alert
+        v-if="runError"
+        type="error"
+        class="mt-2"
+        data-test="run-error"
+      >
+        {{ runError }}
+      </v-alert>
+      <div
+        v-for="run in runs"
+        :key="Number(run.id)"
+        class="d-flex flex-wrap ga-2 align-center mt-2"
+        data-test="tidy-run"
+      >
+        <span class="flex-grow-1">{{ kindLabels[run.kind] }}</span>
+        <v-chip
+          size="small"
+          variant="outlined"
+          data-test="run-state"
+        >
+          {{ run.state }}
+        </v-chip>
+        <span data-test="run-books">{{ booksLabel(run) }}</span>
+        <span data-test="run-spend">{{ spendLabel(run) }}</span>
+        <span
+          v-if="run.stopReason"
+          class="text-medium-emphasis"
+          data-test="run-reason"
+        >{{ run.stopReason }}</span>
+        <v-btn
+          v-if="run.state === 'Running'"
+          size="small"
+          variant="outlined"
+          :disabled="changingRun"
+          data-test="stop-run"
+          @click="stopRun(Number(run.id))"
+        >
+          Stop
+        </v-btn>
+      </div>
+    </v-card>
 
     <div class="d-flex flex-wrap ga-3 mb-3">
       <v-select
