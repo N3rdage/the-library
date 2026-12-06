@@ -86,7 +86,7 @@ public static class LookupEndpoints
 
         var existing = await dispatcher.Query(new FindEditionByIsbn(clean), ct);
         if (existing is not null)
-            return Results.Ok(new IsbnLookupResponse(existing, null, null, [], []));
+            return Results.Ok(new IsbnLookupResponse(existing, null, null, [], [], []));
 
         var result = await lookup.LookupByIsbnAsync(clean, ct);
         if (result is null)
@@ -96,6 +96,7 @@ public static class LookupEndpoints
                 detail: $"No match found for ISBN {isbn}.");
 
         var matched = await dispatcher.Query(new MatchGenres(result.GenreCandidates), ct);
+        var subjectGenres = await dispatcher.Query(new MatchSubjectGenres(result.GenreCandidates), ct);
         var aiIds = askAiForGenres && aiFactory.AvailableProviders.Count > 0 && !string.IsNullOrWhiteSpace(result.Title)
             ? await SuggestAiGenreIdsAsync(result, matched, dispatcher, aiFactory, logger, ct)
             : [];
@@ -105,7 +106,8 @@ public static class LookupEndpoints
             result,
             await seriesMatch.FindMatchAsync(result),
             [.. matched, .. aiIds],
-            aiIds));
+            aiIds,
+            subjectGenres));
     }
 
     // Validates an optional provider choice and makes it the request's active
@@ -302,13 +304,15 @@ public static class LookupEndpoints
 /// <summary><see cref="MatchedGenreIds"/> are the genres the match's subjects fit,
 /// parents included, rule-based first and then <see cref="AiGenreIds"/>; empty when the book is already
 /// owned or nothing fit. <see cref="AiGenreIds"/> are the ones only the AI suggested, asked for with
-/// <c>askAiForGenres</c>.</summary>
+/// <c>askAiForGenres</c>. <see cref="SubjectGenres"/> lists each of the match's subjects with the genres
+/// it fits on its own (none when it fits no preset genre); empty when the book is already owned.</summary>
 public sealed record IsbnLookupResponse(
     ExistingBookMatch? Existing,
     BookLookupResult? Match,
     SeriesMatch? SeriesSuggestion,
     IReadOnlyList<int> MatchedGenreIds,
-    IReadOnlyList<int> AiGenreIds);
+    IReadOnlyList<int> AiGenreIds,
+    IReadOnlyList<SubjectGenres> SubjectGenres);
 
 /// <summary>The multipart body of a photo lookup, for the API document only: the
 /// handler reads the form itself, after the cross-site filter.</summary>

@@ -62,6 +62,31 @@ public class GenreMatcherTests
     }
 
     [Fact]
+    public async Task SubjectHandler_matchesEachSubjectOnItsOwn()
+    {
+        var dispatcher = Substitute.For<IDispatcher>();
+        dispatcher.Query(Arg.Any<GetGenreOptions>(), Arg.Any<CancellationToken>()).Returns(Genres);
+
+        var matched = await new MatchSubjectGenresHandler(dispatcher)
+            .HandleAsync(new MatchSubjectGenres(["Romance novels", "Cookery"]));
+
+        Assert.Equal(["Romance novels", "Cookery"], matched.Select(m => m.Subject));
+        Assert.Equal([3, 1], matched[0].GenreIds);
+        Assert.Empty(matched[1].GenreIds);
+    }
+
+    [Fact]
+    public async Task SubjectHandler_withNoSubjects_skipsTheGenreQuery()
+    {
+        var dispatcher = Substitute.For<IDispatcher>();
+
+        var matched = await new MatchSubjectGenresHandler(dispatcher).HandleAsync(new MatchSubjectGenres([]));
+
+        Assert.Empty(matched);
+        await dispatcher.DidNotReceiveWithAnyArgs().Query<IReadOnlyList<GenrePickerOption>>(default!, default);
+    }
+
+    [Fact]
     public async Task Handler_withNoCandidates_skipsTheGenreQuery()
     {
         var dispatcher = Substitute.For<IDispatcher>();
