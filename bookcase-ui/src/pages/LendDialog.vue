@@ -14,9 +14,9 @@ export interface LendableCopy {
 }
 
 // Lend copies to one borrower, as the Blazor LendDialog does. `copies` are the
-// free copies of one book, offered in the "Add another copy" select. The server is the authority on every rule (already
-// lent, removed, due before lent); the checks here only keep Lend from a sure
-// refusal.
+// free copies of one book, offered in the "Add another copy" select. The
+// server is the authority on every rule (already lent, removed, due before
+// lent); the checks here only keep Lend from a sure refusal.
 // With `searchable`, the dialog also finds any lendable book by title and adds
 // its free copies, so several books go out in one loan (Loans page and Book
 // detail).
