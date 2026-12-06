@@ -67,6 +67,36 @@ describe('WorkEditDialog', () => {
     expect(page.emitted('update:modelValue')?.[0]).toEqual([false]);
   });
 
+  it('suggests up to ten existing authors for what is typed and still takes a new name', async () => {
+    vi.useFakeTimers();
+    try {
+      const names = Array.from({ length: 12 }, (_, i) => `Terry ${i}`);
+      const { page, put, get } = await open();
+      get.mockImplementation((path: string) => Promise.resolve(
+        path === '/api/authors' ? answer(200, [...names, 'Terry Pratchett', 'Iain Banks'].map((name) => ({ name }))) : answer(200, form)));
+      const box = page.get('[data-test="work-authors"]').getComponent({ name: 'VCombobox' });
+
+      box.vm.$emit('update:search', 'terry');
+      await vi.advanceTimersByTimeAsync(300);
+      await flushPromises();
+
+      expect((box.vm.$props as { items: string[] }).items).toEqual(names.slice(0, 10));
+      expect(get).toHaveBeenCalledWith('/api/authors');
+      expect(page.get('[data-test="work-authors"]').text()).toContain('Type to find existing or create new');
+
+      box.vm.$emit('update:modelValue', ['Terry Pratchett', 'Brand New']);
+      await flushPromises();
+      await page.get('[data-test="work-save"]').trigger('click');
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/works/{workId}', expect.objectContaining({
+        body: expect.objectContaining({ authors: ['Terry Pratchett', 'Brand New'] }),
+      }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('disables Save for a blank title', async () => {
     const { page } = await open();
     const save = () => page.get('[data-test="work-save"]').attributes('disabled');

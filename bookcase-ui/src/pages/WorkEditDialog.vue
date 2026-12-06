@@ -4,6 +4,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
 import type { components } from '../api/schema';
 import GenrePicker from './GenrePicker.vue';
+import SuggestField from './SuggestField.vue';
 import type { GenrePickerOption } from './pickerItems';
 
 type Role = components['schemas']['AuthorRole'];
@@ -18,6 +19,8 @@ const emit = defineEmits<{ saved: [] }>();
 
 // Every role but Author, which is what the authors chips are.
 const roles: Role[] = ['Editor', 'Translator', 'Illustrator', 'Adaptor', 'Compiler', 'Foreword', 'Contributor'];
+
+const maxSuggestions = 10;
 
 const loading = ref(false);
 const saving = ref(false);
@@ -44,6 +47,20 @@ function problemText(body: unknown, fallback: string): string {
   const problem = body as Problem | undefined;
   const first = problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined;
   return first ?? problem?.detail ?? fallback;
+}
+
+// The endpoint has no search, so the author names are fetched once per open
+// dialog and matched here: names containing the text, at most ten.
+let authorNames: Promise<string[]> | undefined;
+async function suggestAuthors(text: string): Promise<string[]> {
+  authorNames ??= api().GET('/api/authors').then(({ data }) => (data ?? []).map((a) => a.name));
+  const wanted = text.toLowerCase();
+  try {
+    return (await authorNames).filter((n) => n.toLowerCase().includes(wanted) && !authors.value.includes(n)).slice(0, maxSuggestions);
+  } catch {
+    authorNames = undefined;
+    return [];
+  }
 }
 
 function addContributor() {
@@ -82,7 +99,9 @@ async function load() {
 }
 
 watch(open, (isOpen) => {
-  if (isOpen) void load();
+  if (!isOpen) return;
+  authorNames = undefined;
+  void load();
 }, { immediate: true });
 
 async function save() {
@@ -147,13 +166,11 @@ async function save() {
           label="Subtitle"
           data-test="work-subtitle"
         />
-        <v-combobox
-          v-model="authors"
-          multiple
-          chips
-          closable-chips
+        <SuggestField
+          v-model:names="authors"
+          :fetch-suggestions="suggestAuthors"
           label="Authors"
-          hint="Type a name and press Enter. Leave blank for edited works (dictionaries, anthologies, etc.)"
+          hint="Type to find existing or create new. Leave blank for edited works (dictionaries, anthologies, etc.)"
           persistent-hint
           class="mb-4"
           data-test="work-authors"
