@@ -36,6 +36,15 @@ public class AiUsageCostTests
     }
 
     [Fact]
+    public void IsPriced_matchesAsComputeDoes()
+    {
+        var caseSensitiveTable = new Dictionary<string, AiModelPrice> { ["gpt-4o"] = new(2.50m, 10.00m) };
+
+        Assert.True(AiUsageCost.IsPriced(caseSensitiveTable, "GPT-4O"));
+        Assert.False(AiUsageCost.IsPriced(Prices, "claude-opus-4-6"));
+    }
+
+    [Fact]
     public void ZeroTokens_costZero_notNull()
     {
         Assert.Equal(0m, AiUsageCost.Compute(Prices, "gpt-4o", 0, 0));

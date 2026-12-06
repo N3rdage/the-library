@@ -10720,7 +10720,6 @@
       "StartTidyRunRequest": {
         "required": [
           "kind",
-          "dollarLimit",
           "bookLimit"
         ],
         "type": "object",
@@ -10731,14 +10730,6 @@
               "string"
             ]
           },
-          "dollarLimit": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
           "bookLimit": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -10746,6 +10737,15 @@
               "string"
             ],
             "format": "int32"
+          },
+          "dollarLimit": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -10963,7 +10963,10 @@
           "booksExamined",
           "spentUsd",
           "state",
-          "stopReason"
+          "stopReason",
+          "inputTokens",
+          "outputTokens",
+          "unpricedModels"
         ],
         "type": "object",
         "properties": {
@@ -10992,6 +10995,7 @@
           "dollarLimit": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
             "type": [
+              "null",
               "number",
               "string"
             ],
@@ -11029,6 +11033,28 @@
               "null",
               "string"
             ]
+          },
+          "inputTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "outputTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "unpricedModels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

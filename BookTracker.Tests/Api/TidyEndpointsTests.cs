@@ -7,11 +7,13 @@ using BookTracker.Data;
 using BookTracker.Data.Models;
 using BookTracker.Web;
 using BookTracker.Web.Api;
+using BookTracker.Web.Services;
 using BookTracker.Web.Services.Tidy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
@@ -22,6 +24,7 @@ namespace BookTracker.Tests.Api;
 public class TidyEndpointsTests
 {
     private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
+    private readonly AIOptions _ai = new();
 
     private async Task<WebApplication> StartAsync(params TidyProposalKind[] strategyKinds)
     {
@@ -30,6 +33,7 @@ public class TidyEndpointsTests
         builder.Services.ConfigureHttpJsonOptions(ProgramSetup.ConfigureApiJson);
         builder.Services.AddProblemDetails();
         builder.Services.AddSingleton(_dispatcher);
+        builder.Services.AddSingleton(new TidyRunPricing(Options.Create(_ai)));
         foreach (var kind in strategyKinds)
             builder.Services.AddSingleton(new TidyStrategyRegistration(kind));
 
@@ -56,7 +60,7 @@ public class TidyEndpointsTests
 
     private static TidyRunRow Run(int id) => new(
         id, TidyProposalKind.Cover, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), null,
-        1.00m, 50, 12, 0.0042m, TidyRunState.Running, null);
+        1.00m, 50, 12, 0.0042m, TidyRunState.Running, null, 1200, 300, ["gpt-4o-mini"]);
 
     private static TidyProposalRow Proposal(int id) => new(
         id, 3, TidyProposalKind.BookGenres, "book:1", "Dune", "SF", "Science fiction", "Broader", 80,
@@ -81,6 +85,79 @@ public class TidyEndpointsTests
         Assert.Equal(4, run.GetProperty("id").GetInt32());
         Assert.Equal("Running", run.GetProperty("state").GetString());
         Assert.Equal("Cover", run.GetProperty("kind").GetString());
+        Assert.Equal(1200, run.GetProperty("inputTokens").GetInt64());
+        Assert.Equal(300, run.GetProperty("outputTokens").GetInt64());
+        Assert.Equal(0.0042m, run.GetProperty("spentUsd").GetDecimal());
+        Assert.Equal(["gpt-4o-mini"], run.GetProperty("unpricedModels").EnumerateArray().Select(e => e.GetString()));
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetTidyRuns>(q => q.Prices.ContainsKey("gpt-4o")), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Get_runs_shows_a_run_without_a_dollar_limit_as_null()
+    {
+        _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>())
+            .Returns(new List<TidyRunRow> { Run(4) with { DollarLimit = null } });
+        await using var app = await StartAsync(TidyProposalKind.Cover);
+
+        var response = await app.GetTestClient().GetAsync("/api/tidy/runs");
+
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("runs")[0].GetProperty("dollarLimit").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("{\"kind\":\"Cover\",\"bookLimit\":50}")]
+    [InlineData("{\"kind\":\"Cover\",\"dollarLimit\":null,\"bookLimit\":50}")]
+    public async Task Post_runs_without_a_dollar_limit_starts_a_run_with_none_even_with_no_prices(string body)
+    {
+        _ai.Prices.Clear();
+        _dispatcher.Send(Arg.Any<StartTidyRun>(), Arg.Any<CancellationToken>()).Returns(3);
+        await using var app = await StartAsync(TidyProposalKind.Cover);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/tidy/runs")
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<StartTidyRun>(c => c.DollarLimit == null && c.BookLimit == 50), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Post_runs_with_a_dollar_limit_and_an_unpriced_model_is_a_400_naming_it()
+    {
+        _ai.DefaultProvider = AIProvider.AzureOpenAI;
+        _ai.AzureOpenAI.Deployment = "books-gpt";
+        await using var app = await StartAsync(TidyProposalKind.Cover);
+
+        var response = await SendAsync(app, HttpMethod.Post, "/api/tidy/runs",
+            new { kind = "Cover", dollarLimit = 1m, bookLimit = 5 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var message = json.GetProperty("errors").GetProperty("dollarLimit")[0].GetString();
+        Assert.Equal(
+            "No price in AI:Prices for books-gpt, so a dollar limit cannot be kept. Leave the dollar limit blank to run to the book limit.",
+            message);
+        await _dispatcher.DidNotReceiveWithAnyArgs().Send(default(StartTidyRun)!, default);
+    }
+
+    [Fact]
+    public async Task Post_runs_with_a_dollar_limit_and_priced_models_is_a_201()
+    {
+        _ai.DefaultProvider = AIProvider.AzureOpenAI;
+        _ai.AzureOpenAI.Deployment = "GPT-4o";
+        _dispatcher.Send(Arg.Any<StartTidyRun>(), Arg.Any<CancellationToken>()).Returns(2);
+        await using var app = await StartAsync(TidyProposalKind.Cover);
+
+        var response = await SendAsync(app, HttpMethod.Post, "/api/tidy/runs",
+            new { kind = "Cover", dollarLimit = 1m, bookLimit = 5 });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     [Theory]

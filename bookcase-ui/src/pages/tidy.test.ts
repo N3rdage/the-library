@@ -71,6 +71,7 @@ describe('tidy', () => {
     expect(spendLabel({ ...run, spentUsd: 0.5 })).toBe('$0.50 of $1.00');
     expect(spendLabel({ ...run, spentUsd: 0.12 })).toBe('$0.12 of $1.00');
     expect(spendLabel({ ...run, spentUsd: 0.125 })).toBe('$0.125 of $1.00');
+    expect(spendLabel({ ...run, dollarLimit: null })).toBe('$0.0042, no limit');
   });
 
   it('starts from the last run of a kind, else the pilot defaults', () => {

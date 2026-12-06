@@ -258,6 +258,7 @@ public static class ProgramSetup
         // kind, through AddTidyStrategy, which also records the kind for /tidy
         // to offer without building the strategy.
         builder.Services.AddHostedService<TidyRunner>();
+        builder.Services.AddSingleton<TidyRunPricing>();
         builder.Services.AddTidyStrategy<BookGenresTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.BookGenres);
         builder.Services.AddTidyStrategy<GenreMergeTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreMerge);
         builder.Services.AddTidyStrategy<GenreRenameTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreRename);

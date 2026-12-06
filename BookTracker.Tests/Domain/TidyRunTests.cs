@@ -29,6 +29,15 @@ public class TidyRunTests
     }
 
     [Fact]
+    public void Start_withNoDollarLimit_isARunningRunWithNone()
+    {
+        var run = TidyRun.Start(TidyProposalKind.Cover, null, 50, Started);
+
+        Assert.Null(run.DollarLimit);
+        Assert.Equal((TidyRunState.Running, 50), (run.State, run.BookLimit));
+    }
+
+    [Fact]
     public void Start_roundsTheDollarLimitToTheCent()
     {
         Assert.Equal(1.24m, TidyRun.Start(TidyProposalKind.Cover, 1.235m, 1, Started).DollarLimit);

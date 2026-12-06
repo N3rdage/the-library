@@ -2,8 +2,10 @@ using BookTracker.Application;
 using BookTracker.Application.Tidy;
 using BookTracker.Data;
 using BookTracker.Data.Models;
+using BookTracker.Web.Services;
 using BookTracker.Web.Services.Tidy;
 using BookTracker.Web.ViewModels;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 
@@ -16,6 +18,7 @@ namespace BookTracker.Tests.ViewModels;
 public class TidyViewModelTests
 {
     private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
+    private readonly AIOptions _ai = new();
 
     private static TidyProposalRow Row(
         int id,
@@ -30,7 +33,7 @@ public class TidyViewModelTests
     private async Task<TidyViewModel> LoadedVm(params TidyProposalRow[] rows)
     {
         StubRows(rows);
-        var vm = new TidyViewModel(_dispatcher, []);
+        var vm = new TidyViewModel(_dispatcher, [], new TidyRunPricing(Options.Create(_ai)));
         await vm.LoadAsync();
         return vm;
     }
@@ -229,10 +232,10 @@ public class TidyViewModelTests
         int id,
         TidyProposalKind kind = TidyProposalKind.BookGenres,
         TidyRunState state = TidyRunState.Finished,
-        decimal dollarLimit = 2.00m,
+        decimal? dollarLimit = 2.00m,
         int bookLimit = 200) =>
         new(id, kind, new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc), null, dollarLimit, bookLimit,
-            12, 0.004215m, state, state == TidyRunState.Stopped ? "Dollar limit reached" : null);
+            12, 0.004215m, state, state == TidyRunState.Stopped ? "Dollar limit reached" : null, 1200, 300, []);
 
     private void StubRuns(params TidyRunRow[] runs) =>
         _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>()).Returns(runs);
@@ -240,7 +243,8 @@ public class TidyViewModelTests
     private async Task<TidyViewModel> RunsVm(TidyProposalKind[] kinds, params TidyRunRow[] runs)
     {
         StubRuns(runs);
-        var vm = new TidyViewModel(_dispatcher, kinds.Select(k => new TidyStrategyRegistration(k)).ToList());
+        var vm = new TidyViewModel(
+            _dispatcher, kinds.Select(k => new TidyStrategyRegistration(k)).ToList(), new TidyRunPricing(Options.Create(_ai)));
         await vm.LoadRunsAsync();
         return vm;
     }
@@ -296,6 +300,57 @@ public class TidyViewModelTests
             Arg.Any<CancellationToken>());
         Assert.True(vm.RunInProgress);
         Assert.False(vm.CanStart);
+    }
+
+    [Fact]
+    public async Task SetStartKind_aKindWhoseLastRunHadNoDollarLimit_offersNone()
+    {
+        var vm = await RunsVm([TidyProposalKind.Cover], Run(3, TidyProposalKind.Cover, dollarLimit: null, bookLimit: 400));
+
+        vm.SetStartKind(TidyProposalKind.Cover);
+
+        Assert.Null(vm.StartDollarLimit);
+    }
+
+    [Fact]
+    public async Task StartRun_withNoDollarLimit_dispatchesANullLimit_evenWithNoPrices()
+    {
+        _ai.Prices.Clear();
+        var vm = await RunsVm([TidyProposalKind.BookGenres]);
+        vm.StartDollarLimit = null;
+
+        await vm.StartRunAsync();
+
+        await _dispatcher.Received(1).Send(
+            Arg.Is<StartTidyRun>(c => c.DollarLimit == null && c.BookLimit == 50), Arg.Any<CancellationToken>());
+        Assert.Null(vm.RunError);
+    }
+
+    [Fact]
+    public async Task StartRun_withADollarLimit_andAnUnpricedModel_isRefusedBeforeDispatch()
+    {
+        _ai.Prices.Clear();
+        _ai.Prices["claude-opus-4-6"] = new(5.00m, 25.00m);
+        var vm = await RunsVm([TidyProposalKind.BookGenres]);
+
+        await vm.StartRunAsync();
+
+        Assert.Equal(
+            "No price in AI:Prices for claude-sonnet-4-6, so a dollar limit cannot be kept. Leave the dollar limit blank to run to the book limit.",
+            vm.RunError);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<StartTidyRun>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task LoadRuns_carriesTheRunsTokensAndUnpricedModels_pricedWithTheConfiguredPrices()
+    {
+        var vm = await RunsVm([], Run(1) with { UnpricedModels = ["gpt-4o-mini"] });
+
+        var run = Assert.Single(vm.Runs);
+        Assert.Equal((1200L, 300L), (run.InputTokens, run.OutputTokens));
+        Assert.Equal(["gpt-4o-mini"], run.UnpricedModels);
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetTidyRuns>(q => q.Prices.ContainsKey("claude-sonnet-4-6")), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -358,6 +413,7 @@ public class TidyViewModelTests
         Assert.Equal("12 of 50 books", TidyViewModel.BooksLabel(run));
         Assert.Equal("$0.0042 of $2.00", TidyViewModel.SpendLabel(run));
         Assert.Equal("$1.20 of $2.00", TidyViewModel.SpendLabel(run with { SpentUsd = 1.2m }));
+        Assert.Equal("$0.0042, no limit", TidyViewModel.SpendLabel(run with { DollarLimit = null }));
         Assert.Equal("Stopped", TidyViewModel.RunStateLabel(TidyRunState.Stopped));
     }
 

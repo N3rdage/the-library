@@ -59,7 +59,7 @@ public class TidyRunnerTests
         }
     }
 
-    private Task<int> StartAsync(decimal dollarLimit = 10m, int bookLimit = 50) =>
+    private Task<int> StartAsync(decimal? dollarLimit = 10m, int bookLimit = 50) =>
         _dispatcher.Send(new StartTidyRun(TidyProposalKind.BookGenres, dollarLimit, bookLimit));
 
     private Task<bool> RunOnceAsync(params ITidyStrategy[] strategies) =>
@@ -185,8 +185,34 @@ public class TidyRunnerTests
 
         var run = await LoadAsync(id);
         Assert.Equal(TidyRunState.Failed, run.State);
-        Assert.Contains("mystery-model", run.StopReason);
+        Assert.Equal(
+            "No price in AI:Prices for mystery-model, so the run's spend cannot be counted.", run.StopReason);
         Assert.Equal([1], strategy.Examined);
+    }
+
+    [Fact]
+    public async Task UnpricedModel_withNoDollarLimit_carriesOnToTheBookLimit()
+    {
+        var id = await StartAsync(dollarLimit: null, bookLimit: 3);
+        var strategy = new FakeStrategy(_dispatcher, 5, model: "mystery-model");
+
+        await RunOnceAsync(strategy);
+
+        var run = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Stopped, TidyRunner.BookLimitReached), (run.State, run.StopReason));
+        Assert.Equal([1, 2, 3], strategy.Examined);
+        Assert.Equal((3, 0m), (run.BooksExamined, run.SpentUsd));
+    }
+
+    [Fact]
+    public async Task NoDollarLimit_recordsTheSpendOfPricedModels_andFinishes()
+    {
+        var id = await StartAsync(dollarLimit: null);
+
+        await RunOnceAsync(new FakeStrategy(_dispatcher, 4));
+
+        var run = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Finished, 4, 4 * CostPerCall), (run.State, run.BooksExamined, run.SpentUsd));
     }
 
     [Fact]

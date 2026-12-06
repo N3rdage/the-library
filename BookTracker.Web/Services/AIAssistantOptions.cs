@@ -23,8 +23,15 @@ public class AIOptions
     /// <summary>US-dollar prices per million tokens, keyed by the model string
     /// the usage rows carry: the model id for Anthropic, the deployment name
     /// for Azure OpenAI and Microsoft Foundry. A model with no entry shows its
-    /// tokens on /assistant without a cost.</summary>
-    public Dictionary<string, AiModelPrice> Prices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// tokens on /assistant without a cost. Starts with the list prices of the
+    /// default models (case-insensitive keys); AI:Prices in configuration binds
+    /// onto these, replacing a model's price or adding a model.</summary>
+    public Dictionary<string, AiModelPrice> Prices { get; set; } = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [AnthropicModels.Claude46Sonnet] = new(3.00m, 15.00m),
+        [AnthropicModels.Claude46Opus] = new(5.00m, 25.00m),
+        ["gpt-4o"] = new(2.50m, 10.00m),
+    };
 }
 
 public class AnthropicOptions

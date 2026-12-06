@@ -13,11 +13,14 @@ namespace BookTracker.Web.Services.Tidy;
 // with the ITidyStrategy for its kind. Everything goes through IDispatcher.
 //
 // Before each book the run is re-read, so a run stopped by hand makes no more
-// calls, and the book and dollar limits are checked. The dollar check uses the
-// spend counted from the run's own AiUsage rows (each examine runs inside
+// calls, and the book limit and any dollar limit are checked. The spend is
+// counted from the run's own AiUsage rows (each examine runs inside
 // AiUsageScope.BeginTidyRun) and priced from AI:Prices; with at most one call
-// per examine, a run overspends by at most one call. A model with no price
-// fails the run, since its spend can no longer be counted. A strategy that
+// per examine, a run overspends by at most one call. A run with a dollar limit
+// is refused at the start when a default model has no price (TidyRunPricing),
+// and a model with no price met during it still fails it, since its spend can
+// no longer be counted; a run without a dollar limit carries on to its book
+// limit, recording the spend of its priced models. A strategy that
 // throws fails the run with the exception's message; shutdown is not a
 // failure, and the run it interrupts is failed by the next start's sweep.
 public sealed class TidyRunner(
@@ -79,7 +82,7 @@ public sealed class TidyRunner(
         ILogger logger,
         CancellationToken ct)
     {
-        var run = await dispatcher.Query(new GetRunningTidyRun(), ct);
+        var run = await dispatcher.Query(new GetRunningTidyRun(prices), ct);
         if (run is null) return false;
 
         try
@@ -110,7 +113,7 @@ public sealed class TidyRunner(
         }
 
         var spend = await dispatcher.Query(new GetTidyRunSpend(run.Id, prices), ct);
-        if (await FailedUnpricedAsync(dispatcher, run.Id, spend, ct)) return;
+        if (await FailedUnpricedAsync(dispatcher, run, spend, ct)) return;
 
         // A run picked up again (a tick after an EndTidyRun that itself threw)
         // has a record of every book it examined, so it skips exactly those
@@ -124,7 +127,7 @@ public sealed class TidyRunner(
         {
             if (!done.Add(bookId)) continue;
 
-            var current = await dispatcher.Query(new GetRunningTidyRun(), ct);
+            var current = await dispatcher.Query(new GetRunningTidyRun(prices), ct);
             if (current?.Id != run.Id) return;
 
             if (examined >= run.BookLimit)
@@ -132,7 +135,7 @@ public sealed class TidyRunner(
                 await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Stopped, BookLimitReached), ct);
                 return;
             }
-            if (spend.SpentUsd >= run.DollarLimit)
+            if (run.DollarLimit is { } dollarLimit && spend.SpentUsd >= dollarLimit)
             {
                 await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Stopped, DollarLimitReached), ct);
                 return;
@@ -148,18 +151,20 @@ public sealed class TidyRunner(
             examined++;
             spend = await dispatcher.Query(new GetTidyRunSpend(run.Id, prices), ct);
             await dispatcher.Send(new RecordTidyRunProgress(run.Id, bookId, spend.SpentUsd), ct);
-            if (await FailedUnpricedAsync(dispatcher, run.Id, spend, ct)) return;
+            if (await FailedUnpricedAsync(dispatcher, run, spend, ct)) return;
         }
 
         await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Finished), ct);
     }
 
-    private static async Task<bool> FailedUnpricedAsync(IDispatcher dispatcher, int runId, TidyRunSpend spend, CancellationToken ct)
+    // Only a run with a dollar limit needs its spend counted; one without
+    // carries on to its book limit whatever its models cost.
+    private static async Task<bool> FailedUnpricedAsync(IDispatcher dispatcher, TidyRunRow run, TidyRunSpend spend, CancellationToken ct)
     {
-        if (spend.UnpricedModels.Count == 0) return false;
+        if (run.DollarLimit is null || spend.UnpricedModels.Count == 0) return false;
 
         var reason = $"No price in AI:Prices for {string.Join(", ", spend.UnpricedModels)}, so the run's spend cannot be counted.";
-        await dispatcher.Send(new EndTidyRun(runId, TidyRunState.Failed, reason), ct);
+        await dispatcher.Send(new EndTidyRun(run.Id, TidyRunState.Failed, reason), ct);
         return true;
     }
 }
