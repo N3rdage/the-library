@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { deleteDB } from 'idb';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import AddBookPage from './AddBookPage.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
@@ -58,8 +59,16 @@ function fakeClient(post: ReturnType<typeof vi.fn>, get = vi.fn(), lists: Picker
   return { POST: post, GET } as never;
 }
 
-function mountPage(client: never) {
-  return mount(AddBookPage, { props: { client }, global: { plugins: [createBookcaseVuetify()] } });
+const emptyRouter = () => createRouter({ history: createMemoryHistory(), routes: [] });
+
+function mountPage(client: never, router = emptyRouter()) {
+  return mount(AddBookPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
+}
+
+async function mountAt(client: never, query: string) {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/add', component: AddBookPage }] });
+  await router.push(`/add${query}`);
+  return mountPage(client, router);
 }
 
 async function mountWithDraft(client: never, changes: Partial<AddBookForm> = {}) {
@@ -473,6 +482,24 @@ describe('AddBookPage lookups', () => {
     expect((page.get('[data-test="datePrinted"] input').element as HTMLInputElement).value).toBe('1973');
     expect(page.get('[data-test="series-suggestion"]').text()).toContain('Looks like part of Dune.');
     expect(page.find('[data-test="use-series"]').exists()).toBe(false);
+  });
+
+  it('fills the ISBN from the address and looks it up on mount', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: null, subjectGenres: [] }));
+    const page = await mountAt(fakeClient(vi.fn(), get), '?isbn=9780441172719');
+    await settle(() => expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } }));
+    await settle(() => expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune'));
+
+    expect((page.get('[data-test="isbn"] input').element as HTMLInputElement).value).toBe('9780441172719');
+  });
+
+  it('leaves a query value that is not an ISBN alone', async () => {
+    const get = vi.fn();
+    const page = await mountAt(fakeClient(vi.fn(), get), '?isbn=nope');
+    await flushPromises();
+
+    expect(get).not.toHaveBeenCalled();
+    expect((page.get('[data-test="isbn"] input').element as HTMLInputElement).value).toBe('');
   });
 
   it('adds the genres the match fits to the ones already picked, and keeps those', async () => {
@@ -978,7 +1005,7 @@ describe('AddBookPage credits and authors', () => {
     const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7 }));
     const page = mount(AddBookPage, {
       props: { client: fakeClient(post) },
-      global: { plugins: [createBookcaseVuetify()] },
+      global: { plugins: [emptyRouter(), createBookcaseVuetify()] },
       attachTo: document.body,
     });
     await flushPromises();
@@ -1216,7 +1243,7 @@ describe('AddBookPage chrome', () => {
 
   async function pageWithDraft(client: never) {
     await saveDraft(key, { ...emptyForm(), title: 'Dune' });
-    const page = mount(AddBookPage, { props: { client }, attachTo: document.body, global: { plugins: [createBookcaseVuetify()] } });
+    const page = mount(AddBookPage, { props: { client }, attachTo: document.body, global: { plugins: [emptyRouter(), createBookcaseVuetify()] } });
     await settle(() => expect(page.find('[data-test="draft-restored"]').exists()).toBe(true));
     return page;
   }

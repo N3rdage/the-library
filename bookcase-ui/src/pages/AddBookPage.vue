@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
@@ -52,6 +53,7 @@ type Problem = components['schemas']['HttpValidationProblemDetails'];
 type TextField = 'title' | 'subtitle' | 'authors' | 'isbn' | 'publisher' | 'datePrinted' | 'firstPublished' | 'editionNumber';
 
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
+const route = useRoute();
 
 const draftKey = 'add-book';
 const photosKey = 'add-book-photos';
@@ -178,7 +180,7 @@ async function loadOptions() {
 
 onMounted(loadOptions);
 
-onMounted(async () => {
+async function restoreDrafts() {
   const storedPhotos = await loadDraft<StoredPhotos>(photosKey);
   if (storedPhotos) {
     const restored = restorePhotos(storedPhotos.value);
@@ -198,6 +200,16 @@ onMounted(async () => {
   form.rows = withRowIds(form.rows);
   lastSeen = draftJson(form);
   restoredAt.value = new Date(draft.savedAt).toLocaleString();
+}
+
+// An ISBN in the address (from the Bookshop page) is looked up once the draft is back.
+onMounted(async () => {
+  await restoreDrafts();
+  const isbn = route.query.isbn;
+  if (typeof isbn === 'string' && looksLikeIsbn(isbn)) {
+    form.isbn = isbn;
+    await lookUpIsbn();
+  }
 });
 
 function clearMessages() {
