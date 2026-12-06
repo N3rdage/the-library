@@ -213,6 +213,21 @@ describe('BookDetailPage', () => {
       expect(comp(page, '[data-test="status"]').props('modelValue')).toBe('Reading');
     });
 
+    it('shows the four statuses as chips, the current one selected, and a tap saves it', async () => {
+      const put = ok();
+      const page = await loaded({ put });
+
+      expect(page.findAll('[data-test="status"] .v-chip').map((chip) => chip.text())).toEqual(['Unread', 'Reading', 'Read', 'Reference']);
+      expect(page.get('[data-test="status-Read"]').attributes('aria-checked')).toBe('true');
+      expect(page.get('[data-test="status-Reading"]').attributes('aria-checked')).toBe('false');
+
+      await page.get('[data-test="status-Reading"]').trigger('click');
+      await flushPromises();
+
+      expect(put).toHaveBeenCalledWith('/api/books/{bookId}/status', { params: { path: { bookId: 9 } }, body: { status: 'Reading' } });
+      expect(page.get('[data-test="status-Reading"]').attributes('aria-checked')).toBe('true');
+    });
+
     it('reverts the status and shows an error when the server cannot be reached', async () => {
       const page = await loaded({ put: vi.fn().mockRejectedValue(new TypeError('offline')) });
 

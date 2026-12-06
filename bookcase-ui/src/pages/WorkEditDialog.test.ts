@@ -37,6 +37,15 @@ async function open(put = vi.fn().mockResolvedValue(answer(204, undefined))) {
 const input = (page: ReturnType<typeof mount>, key: string) => page.get(`[data-test="${key}"] input`);
 
 describe('WorkEditDialog', () => {
+  it('shows the synopsis hint and counter', async () => {
+    const { page } = await open();
+    const synopsis = page.get('[data-test="work-synopsis-input"]');
+
+    expect(synopsis.text()).toContain('What the work is about. Leave blank for none.');
+    expect(synopsis.text()).toContain('6 / 4000');
+    expect(synopsis.get('textarea').attributes('maxlength')).toBe('4000');
+  });
+
   it('loads the form and sends the edit as the server expects it', async () => {
     const { page, put, get } = await open();
 

@@ -601,17 +601,28 @@ onMounted(() => load());
               {{ seriesLabel(state.book) }}
             </p>
             <div class="d-flex flex-wrap align-center ga-2 mt-2">
-              <v-select
+              <v-chip-group
                 :model-value="status"
-                :items="statuses"
-                label="Status"
-                density="compact"
-                variant="outlined"
-                hide-details
-                style="max-width: 11rem"
+                mandatory
+                color="primary"
+                role="radiogroup"
+                aria-label="Status"
                 data-test="status"
                 @update:model-value="setStatus"
-              />
+              >
+                <v-chip
+                  v-for="item in statuses"
+                  :key="item"
+                  :value="item"
+                  role="radio"
+                  :aria-checked="item === status"
+                  filter
+                  variant="outlined"
+                  :data-test="`status-${item}`"
+                >
+                  {{ item }}
+                </v-chip>
+              </v-chip-group>
               <v-chip variant="outlined">
                 {{ state.book.category === 'Fiction' ? 'Fiction' : 'Non-Fiction' }}
               </v-chip>

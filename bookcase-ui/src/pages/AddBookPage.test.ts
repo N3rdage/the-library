@@ -1335,6 +1335,17 @@ describe('AddBookPage chrome', () => {
     page.unmount();
   });
 
+  it('shows the synopsis hint and counter, and the series hints', async () => {
+    const page = await mountWithDraft(fakeClient(vi.fn()), { seriesId: 4, seriesName: 'Dune' });
+
+    const synopsis = page.get('[data-test="synopsis"]');
+    expect(synopsis.text()).toContain('What the work is about. A lookup fills it in; edit it or leave it blank.');
+    expect(synopsis.text()).toContain('0 / 4000');
+    expect(synopsis.get('textarea').attributes('maxlength')).toBe('4000');
+    expect(page.get('[data-test="series"]').text()).toContain('Pick an existing series, or choose the');
+    expect(page.get('[data-test="series-order"]').text()).toContain("Whole number, or '4.5' for an interquel.");
+  });
+
   it('links to the series a suggestion names and hides the suggestion when dismissed', async () => {
     const suggestion = { seriesId: 4, seriesName: 'Dune Chronicles', reason: 'AuthorMatch', message: 'This author has one series.', suggestedOrder: null };
     const found = { isbn: '9780441172719', title: 'Dune', author: 'Frank Herbert', publisher: 'Ace', datePrinted: '1973', datePrintedPrecision: 'Year' };

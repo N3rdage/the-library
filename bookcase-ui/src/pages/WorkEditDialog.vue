@@ -235,7 +235,9 @@ async function save() {
           v-model="synopsis"
           label="Synopsis"
           hint="What the work is about. Leave blank for none."
+          persistent-hint
           counter="4000"
+          maxlength="4000"
           rows="4"
           data-test="work-synopsis-input"
         />

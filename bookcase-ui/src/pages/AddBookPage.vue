@@ -976,7 +976,9 @@ async function addCopy(match: ExistingBookMatch) {
           v-model="form.synopsis"
           label="Synopsis"
           hint="What the work is about. A lookup fills it in; edit it or leave it blank."
+          persistent-hint
           counter="4000"
+          maxlength="4000"
           :error-messages="fieldErrors.synopsis"
           data-test="synopsis"
         />
