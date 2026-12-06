@@ -47,6 +47,17 @@ describe('BookEditDialog', () => {
     expect(page.emitted('update:modelValue')?.[0]).toEqual([false]);
   });
 
+  it('shows the helper text and a synopsis counter', async () => {
+    const { page } = await open();
+    const text = (key: string) => page.get(`[data-test="${key}"]`).text();
+
+    expect(text('edit-cover')).toContain('Optional. Shown on the Library list and View page header.');
+    expect(text('edit-order')).toContain("Whole number, or '4.5' for an interquel.");
+    expect(text('edit-synopsis')).toContain("The book as a whole, such as a collection's blurb. Leave blank for none.");
+    expect(text('edit-synopsis')).toContain('6 / 4000');
+    expect(page.get('[data-test="edit-synopsis"] textarea').attributes('maxlength')).toBe('4000');
+  });
+
   it('disables Save for a blank title and for an edited cover URL that is not https', async () => {
     const { page } = await open();
     const save = () => page.get('[data-test="edit-save"]').attributes('disabled');

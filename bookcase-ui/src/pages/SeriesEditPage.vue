@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
+import DialogTitle from './DialogTitle.vue';
 import SeriesBooksCard from './SeriesBooksCard.vue';
 import { toSeriesBook, type SeriesBook } from './seriesBooks';
 import {
@@ -31,6 +32,11 @@ const deleting = ref(false);
 const confirmingDelete = ref(false);
 const error = ref('');
 const success = ref('');
+const helping = ref(false);
+const helpParagraphs = [
+  'The # box on each book is its position in the series. Type a whole number such as 4, or a label such as 4.5 for a novella that sits between books 4 and 5, or 1A.',
+  'Books sort by the leading whole number, and the label you typed is what you see. A book labelled 4.5 sorts with book 4. Numbers below 1 are ignored, and a label with no leading number, such as II, is kept but sorts after the numbered books.',
+];
 
 const seriesId = computed(() => (props.id === undefined ? undefined : Number(props.id)));
 const isNew = computed(() => seriesId.value === undefined);
@@ -139,9 +145,21 @@ async function remove() {
 
 <template>
   <v-container class="series-edit">
-    <h1 class="bc-page-title">
-      {{ heading }}
-    </h1>
+    <div class="series-edit__header">
+      <h1 class="bc-page-title">
+        {{ heading }}
+      </h1>
+      <v-btn
+        v-if="state.status === 'ready'"
+        variant="text"
+        aria-label="Help"
+        title="Help: series order"
+        data-test="help"
+        @click="helping = true"
+      >
+        ?
+      </v-btn>
+    </div>
 
     <div
       v-if="state.status === 'loading'"
@@ -331,6 +349,35 @@ async function remove() {
         </div>
       </div>
     </v-form>
+
+    <v-dialog
+      v-model="helping"
+      max-width="560"
+    >
+      <v-card data-test="help-dialog">
+        <DialogTitle @close="helping = false">
+          Series order
+        </DialogTitle>
+        <v-card-text>
+          <p
+            v-for="paragraph in helpParagraphs"
+            :key="paragraph"
+            class="series-edit__help-text"
+          >
+            {{ paragraph }}
+          </p>
+        </v-card-text>
+        <v-card-actions>
+          <v-btn
+            variant="text"
+            data-test="close-help"
+            @click="helping = false"
+          >
+            Close
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-container>
 </template>
 
@@ -338,6 +385,16 @@ async function remove() {
 .series-edit {
   max-width: var(--bc-page-width);
   padding: var(--bc-space-20);
+}
+
+.series-edit__header {
+  align-items: center;
+  display: flex;
+  gap: var(--bc-space-8);
+}
+
+.series-edit__help-text {
+  margin-bottom: var(--bc-space-8);
 }
 
 .series-edit__help {

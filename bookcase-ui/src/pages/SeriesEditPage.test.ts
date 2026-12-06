@@ -47,6 +47,22 @@ async function mountPage(id: string | undefined, calls: { get?: Mock; post?: Moc
 const loadedGet = () => vi.fn().mockResolvedValue(answer(200, foundation));
 
 describe('SeriesEditPage', () => {
+  it('opens the series order help from the button beside the title', async () => {
+    // Vuetify positions an open dialog from the visual viewport, which jsdom lacks.
+    vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    const { page } = await mountPage(undefined, {});
+
+    expect(document.body.querySelector('[data-test="help-dialog"]')).toBeNull();
+    await page.get('[aria-label="Help"]').trigger('click');
+    await flushPromises();
+
+    const dialog = document.body.querySelector('[data-test="help-dialog"]');
+    expect(dialog?.textContent).toContain('The # box on each book is its position in the series.');
+    expect(dialog?.textContent).toContain('sorts after the numbered books');
+    page.unmount();
+    vi.unstubAllGlobals();
+  });
+
   it('creates a series and goes to its page', async () => {
     const post = vi.fn().mockResolvedValue(answer(201, { id: 12 }));
     const { page, push } = await mountPage(undefined, { post });

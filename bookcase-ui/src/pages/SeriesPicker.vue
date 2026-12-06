@@ -33,8 +33,8 @@ function choose(item: SeriesItem | null) {
       label="Series"
       :disabled="unavailable"
       :error-messages="error"
-      :hint="unavailable ? 'The series list could not be loaded. You can save without a series.' : undefined"
-      :persistent-hint="unavailable"
+      :hint="unavailable ? 'The series list could not be loaded. You can save without a series.' : 'Pick an existing series, or choose the “Add …” row to create a new one.'"
+      persistent-hint
       data-test="series"
       @update:model-value="choose"
     />
@@ -42,7 +42,8 @@ function choose(item: SeriesItem | null) {
       v-if="chosen"
       v-model="seriesOrder"
       label="Order in series"
-      hint="For example 3 or 3.5"
+      hint="Whole number, or '4.5' for an interquel."
+      persistent-hint
       :error-messages="orderError"
       data-test="series-order"
     />

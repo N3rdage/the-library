@@ -162,6 +162,8 @@ async function save() {
         <v-text-field
           v-model="coverUrl"
           label="Cover image URL"
+          hint="Optional. Shown on the Library list and View page header."
+          persistent-hint
           :error-messages="coverError"
           data-test="edit-cover"
         />
@@ -176,13 +178,17 @@ async function save() {
           v-if="seriesId !== NONE"
           v-model="seriesOrder"
           label="Order / position"
-          hint="For example 3, 3.5 or 1A"
+          hint="Whole number, or '4.5' for an interquel."
+          persistent-hint
           data-test="edit-order"
         />
         <v-textarea
           v-model="synopsis"
           label="Synopsis"
+          hint="The book as a whole, such as a collection's blurb. Leave blank for none."
+          persistent-hint
           counter="4000"
+          maxlength="4000"
           rows="4"
           data-test="edit-synopsis"
         />
