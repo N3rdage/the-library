@@ -133,6 +133,29 @@ public class DuplicateBookPairEndpointsTests
     }
 
     [Theory]
+    [InlineData("outcome")]
+    [InlineData("survivorId")]
+    [InlineData("idA")]
+    [InlineData("idB")]
+    public async Task Resolve_refuses_a_body_missing_a_required_field_and_dispatches_nothing(string missing)
+    {
+        await using var app = await StartAsync();
+        var body = new Dictionary<string, object>
+        {
+            ["idA"] = 1,
+            ["idB"] = 2,
+            ["outcome"] = "CapturedTwice",
+            ["survivorId"] = 1,
+        };
+        body.Remove(missing);
+
+        var response = await PostAsync(app, body);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceiveWithAnyArgs().Send(default(ResolveBookPair)!, default);
+    }
+
+    [Theory]
     [InlineData(0, 2, "CapturedTwice", 2, "idA")]
     [InlineData(4, 4, "CapturedTwice", 4, "idB")]
     [InlineData(1, 2, "CapturedTwice", 3, "survivorId")]

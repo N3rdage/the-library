@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BookTracker.Application;
 using BookTracker.Application.Duplicates;
 
@@ -63,4 +64,8 @@ public static class DuplicateBookPairEndpoints
     }
 }
 
-public sealed record ResolveBookPairRequest(int IdA, int IdB, BookPairOutcome Outcome, int SurvivorId);
+public sealed record ResolveBookPairRequest(
+    [property: JsonRequired] int IdA,
+    [property: JsonRequired] int IdB,
+    [property: JsonRequired] BookPairOutcome Outcome,
+    [property: JsonRequired] int SurvivorId);
