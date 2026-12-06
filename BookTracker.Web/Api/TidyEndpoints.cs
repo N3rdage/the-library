@@ -72,8 +72,10 @@ public static class TidyEndpoints
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
 
-        if (!TryParseName<TidyProposalKind>(request.Kind, out var kind))
+        if (string.IsNullOrWhiteSpace(request.Kind))
             return ApiProblemDetails.Invalid("kind", "A kind is required.");
+        if (!TryParseName<TidyProposalKind>(request.Kind, out var kind))
+            return ApiProblemDetails.Invalid("kind", "Use the name of a tidy-up kind.");
         if (!strategies.Any(s => s.Kind == kind))
             return ApiProblemDetails.Invalid("kind", "No tidy-up is available for this kind.");
 
