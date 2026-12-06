@@ -279,7 +279,19 @@ onMounted(async () => {
           :subtitle="authorLine(book)"
           :to="{ name: 'book-detail', params: { id: String(book.id) } }"
           data-test="book-hit"
-        />
+        >
+          <template
+            v-if="book.status"
+            #append
+          >
+            <v-chip
+              size="small"
+              data-test="book-status"
+            >
+              {{ book.status }}
+            </v-chip>
+          </template>
+        </v-list-item>
       </v-list>
     </v-card>
 
@@ -342,8 +354,41 @@ onMounted(async () => {
       data-test="not-found"
     >
       <v-card-text>
-        ISBN {{ answer.isbn }} isn't in your collection.
+        <v-chip
+          size="small"
+          data-test="missing-label"
+        >
+          Not in your library
+        </v-chip>
+        <p class="bookshop__isbn">
+          ISBN {{ answer.isbn }}
+        </p>
+        <p
+          v-if="!catalog.online"
+          data-test="missing-offline"
+        >
+          Adding needs a connection.
+        </p>
       </v-card-text>
+      <v-card-actions>
+        <v-btn
+          color="primary"
+          :disabled="!catalog.online"
+          :to="{ name: 'add', query: { isbn: answer.isbn } }"
+          data-test="missing-add"
+        >
+          Add to library
+        </v-btn>
+        <v-btn
+          color="primary"
+          variant="outlined"
+          :disabled="!catalog.online"
+          :to="{ name: 'wishlist', query: { isbn: answer.isbn } }"
+          data-test="missing-wishlist"
+        >
+          Add to wishlist
+        </v-btn>
+      </v-card-actions>
     </v-card>
 
     <v-card
@@ -375,6 +420,13 @@ onMounted(async () => {
             {{ editionLine(edition) }}
           </li>
         </ul>
+        <v-chip
+          v-if="answer.match.book.status"
+          size="small"
+          data-test="found-status"
+        >
+          {{ answer.match.book.status }}
+        </v-chip>
         <p>ISBN {{ answer.isbn }}</p>
       </v-card-text>
       <v-card-actions>
@@ -424,6 +476,10 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--bc-space-8);
+  margin-top: var(--bc-space-8);
+}
+
+.bookshop__isbn {
   margin-top: var(--bc-space-8);
 }
 

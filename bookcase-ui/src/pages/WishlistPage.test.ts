@@ -36,7 +36,7 @@ function refused(status: number, error?: unknown) {
   return Promise.resolve({ data: undefined, error, response: new Response(null, { status }) });
 }
 
-async function mountPage(client: Partial<Record<'GET' | 'POST' | 'DELETE', ReturnType<typeof vi.fn>>>) {
+async function mountPage(client: Partial<Record<'GET' | 'POST' | 'DELETE', ReturnType<typeof vi.fn>>>, query = '') {
   const router = createRouter({
     history: createMemoryHistory('/app/'),
     routes: [
@@ -44,7 +44,7 @@ async function mountPage(client: Partial<Record<'GET' | 'POST' | 'DELETE', Retur
       { path: '/books/:id', name: 'book-detail', component: { render: () => null } },
     ],
   });
-  await router.push('/wishlist');
+  await router.push(`/wishlist${query}`);
   const page = mount(WishlistPage, {
     props: { client: client as unknown as ApiClient },
     global: { plugins: [router, createBookcaseVuetify()] },
@@ -89,6 +89,16 @@ describe('WishlistPage', () => {
   it('says so when the wishlist is empty', async () => {
     const { page } = await mountPage({ GET: vi.fn(() => ok([])) });
     expect(page.get('[data-test="empty"]').text()).toBe('Your wishlist is empty. Search for a book above to add one.');
+  });
+
+  it('opens quick add with the ISBN from the address', async () => {
+    const { page } = await mountPage({ GET: vi.fn(() => ok([])) }, '?isbn=9780441172719');
+    expect((page.get('[data-test="isbn-input"] input').element as HTMLInputElement).value).toBe('9780441172719');
+  });
+
+  it('keeps quick add closed without an ISBN in the address', async () => {
+    const { page } = await mountPage({ GET: vi.fn(() => ok([])) });
+    expect(page.find('[data-test="quick-add"]').exists()).toBe(false);
   });
 
   it('shows a failed load', async () => {

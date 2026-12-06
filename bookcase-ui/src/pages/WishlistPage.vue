@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import WishlistGapsCard from './WishlistGapsCard.vue';
@@ -15,6 +15,7 @@ type AddedItem = components['schemas']['WishlistItemResult'];
 // `client` lets tests stand in for the server.
 const props = defineProps<{ client?: ApiClient }>();
 const router = useRouter();
+const route = useRoute();
 
 const priorities: Priority[] = ['High', 'Medium', 'Low'];
 const priorityColors: Record<Priority, string> = { High: 'error', Medium: 'warning', Low: 'secondary' };
@@ -29,10 +30,12 @@ const rows = ref<WishlistRow[]>([]);
 const error = ref('');
 const notice = ref('');
 
-const showQuickAdd = ref(false);
+// An ISBN in the address (from the Bookshop page) opens the form with it filled in.
+const queryIsbn = typeof route.query.isbn === 'string' ? route.query.isbn : '';
+const showQuickAdd = ref(queryIsbn !== '');
 const title = ref('');
 const author = ref('');
-const isbn = ref('');
+const isbn = ref(queryIsbn);
 const priority = ref<Priority>('Medium');
 
 // The server's order: High first, then by title.
