@@ -201,6 +201,20 @@ public class GenreEndpointsTests
     }
 
     [Fact]
+    public async Task Merge_whenAGenreIsGone_is404Problem()
+    {
+        _dispatcher.Send(Arg.Any<MergeGenre>(), Arg.Any<CancellationToken>())
+            .Returns(GenreAdminResult.NotFound);
+
+        var response = await SendAsync(HttpMethod.Post, "/api/genres/4/merge", new { targetGenreId = 99 });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(
+            GenreAdminResult.NotFound.ErrorMessage,
+            (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task Merge_withoutATarget_is400Problem()
     {
         var response = await SendAsync(HttpMethod.Post, "/api/genres/4/merge", new { });

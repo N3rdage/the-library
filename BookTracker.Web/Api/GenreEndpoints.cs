@@ -9,7 +9,8 @@ namespace BookTracker.Web.Api;
 // GenreListViewModel. Each handler dispatches the existing Application query or
 // command, whose rules (blank or taken name, circular hierarchy, genre in use)
 // stay there. A success is a 200 with the command's message; a refusal is a 409
-// carrying its text, and a genre that no longer exists is a 404.
+// carrying its text, and a genre being renamed, merged or deleted that no longer
+// exists is a 404. An add under a parent that has gone is a refusal, a 409.
 public static class GenreEndpoints
 {
     public static IEndpointRouteBuilder MapGenreEndpoints(this IEndpointRouteBuilder app)
@@ -22,7 +23,6 @@ public static class GenreEndpoints
             .WithName("AddGenre")
             .Produces<GenreMessageResponse>()
             .ProducesValidationProblem()
-            .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
         app.MapPut("/genres/{id:int}/name", RenameAsync)
             .Accepts<RenameGenreRequest>("application/json")
