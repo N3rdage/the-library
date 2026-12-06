@@ -2,16 +2,19 @@
 import { computed } from 'vue';
 import DuplicateSide from './DuplicateSide.vue';
 import { formatDay } from './bookDetailFormat';
-import type { DuplicatePair, DuplicateTab, TabSpec } from './duplicates';
+import BookPairActions from './BookPairActions.vue';
+import type { ApiClient } from '../api/client';
+import type { BookPairResult, DuplicateBookSide, DuplicatePair, DuplicateTab, TabSpec } from './duplicates';
 
 const props = defineProps<{
   tab: DuplicateTab;
   spec: TabSpec;
   pair: DuplicatePair;
   busy: boolean;
+  client?: ApiClient;
 }>();
 
-defineEmits<{ dismiss: []; unignore: [] }>();
+defineEmits<{ dismiss: []; unignore: []; resolved: [result: BookPairResult] }>();
 
 const mergeTo = computed(() =>
   `/duplicates/merge/${props.spec.type.toLowerCase()}/${props.pair.lower.id}/${props.pair.higher.id}`);
@@ -64,16 +67,13 @@ const mergeTo = computed(() =>
         Un-ignore
       </v-btn>
       <template v-else>
-        <v-btn
+        <BookPairActions
           v-if="tab === 'books'"
-          href="/duplicates"
-          variant="text"
-          color="primary"
-          size="small"
-          data-test="classic"
-        >
-          Resolve on the classic page
-        </v-btn>
+          :lower="pair.lower as DuplicateBookSide"
+          :higher="pair.higher as DuplicateBookSide"
+          :client="client"
+          @done="$emit('resolved', $event)"
+        />
         <v-btn
           v-else
           :to="mergeTo"

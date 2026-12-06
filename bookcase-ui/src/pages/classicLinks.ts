@@ -10,5 +10,4 @@ export const classicLinks: readonly ClassicLink[] = [
   { label: 'Publishers', href: '/publishers' },
   { label: 'Genres', href: '/genres' },
   { label: 'Tidy-up', href: '/tidy' },
-  { label: 'Duplicates', href: '/duplicates' },
 ];
