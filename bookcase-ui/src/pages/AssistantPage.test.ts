@@ -86,6 +86,17 @@ describe('AssistantPage', () => {
     expect(page.get('[data-test="calls"]').text()).toBe('0 calls');
   });
 
+  it('leaves a failed request out of the calls count but still refreshes the usage line', async () => {
+    const { GET, client } = serve(() => answer(502, { title: 'The AI provider failed' }));
+    const page = await mountPage(client);
+    const before = usageCalls(GET);
+
+    await advise(page);
+
+    expect(page.get('[data-test="calls"]').text()).toBe('0 calls');
+    expect(usageCalls(GET)).toBe(before + 1);
+  });
+
   describe('book advisor', () => {
     it('keeps Advise disabled while the query is blank', async () => {
       const page = await mountPage(serve().client);

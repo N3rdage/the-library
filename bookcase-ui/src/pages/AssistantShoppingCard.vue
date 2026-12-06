@@ -6,7 +6,8 @@ import { failureText } from './assistantUsage';
 import { problemText } from '../api/problemText';
 
 const props = defineProps<{ client: ApiClient; provider: components['schemas']['AIProvider'] | null }>();
-const emit = defineEmits<{ used: [] }>();
+// `used` follows every attempt; `answered` says whether the AI gave an answer.
+const emit = defineEmits<{ used: [answered: boolean] }>();
 
 const suggesting = ref(false);
 const error = ref<string | null>(null);
@@ -31,7 +32,7 @@ async function suggest() {
   } finally {
     suggesting.value = false;
   }
-  emit('used');
+  emit('used', suggestion.value !== null);
 }
 
 // A book already on the wishlist is a quiet no-op on the server; a failure shows on that recommendation.

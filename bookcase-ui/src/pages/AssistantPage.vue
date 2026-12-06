@@ -31,9 +31,10 @@ async function loadUsage() {
   }
 }
 
-// Each card announces an AI call as it finishes; the count restarts with the provider.
-function used() {
-  calls.value++;
+// Each card announces every AI request as it finishes; only answered ones count,
+// and the count restarts with the provider.
+function used(answered: boolean) {
+  if (answered) calls.value++;
   void loadUsage();
 }
 

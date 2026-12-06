@@ -5,7 +5,8 @@ import type { components } from '../api/schema';
 import { failureText, scoreColor } from './assistantUsage';
 
 const props = defineProps<{ client: ApiClient; provider: components['schemas']['AIProvider'] | null }>();
-const emit = defineEmits<{ used: [] }>();
+// `used` follows every attempt; `answered` says whether the AI gave an answer.
+const emit = defineEmits<{ used: [answered: boolean] }>();
 
 const query = ref('');
 const advising = ref(false);
@@ -31,7 +32,7 @@ async function advise() {
   } finally {
     advising.value = false;
   }
-  emit('used');
+  emit('used', result.value !== null);
 }
 
 function clear() {
