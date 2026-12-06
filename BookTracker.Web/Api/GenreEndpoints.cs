@@ -56,7 +56,7 @@ public static class GenreEndpoints
         if (request is null)
             return ApiProblemDetails.Invalid("body", "A request body is required.");
 
-        return ToResult(await dispatcher.Send(new AddGenre(request.Name ?? "",request.ParentGenreId), ct));
+        return ToResult(await dispatcher.Send(new AddGenre(request.Name ?? "", request.ParentGenreId), ct));
     }
 
     internal static async Task<IResult> RenameAsync(int id, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
