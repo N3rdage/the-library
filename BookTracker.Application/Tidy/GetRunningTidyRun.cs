@@ -1,13 +1,15 @@
+using BookTracker.Application.Ai;
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace BookTracker.Application.Tidy;
 
-/// <summary>The run that is running, or null when none is. There is at most
-/// one (<see cref="StartTidyRun"/> refuses a second); should there be more, the
+/// <summary>The run that is running, or null when none is, as the run history
+/// shows it with the given prices. There is at most one
+/// (<see cref="StartTidyRun"/> refuses a second); should there be more, the
 /// earliest started is returned.</summary>
-public sealed record GetRunningTidyRun : IQuery<TidyRunRow?>;
+public sealed record GetRunningTidyRun(IReadOnlyDictionary<string, AiModelPrice> Prices) : IQuery<TidyRunRow?>;
 
 public sealed class GetRunningTidyRunHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<GetRunningTidyRun, TidyRunRow?>
@@ -16,11 +18,11 @@ public sealed class GetRunningTidyRunHandler(IDbContextFactory<BookTrackerDbCont
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
 
-        return await db.TidyRuns
-            .AsNoTracking()
+        var running = db.TidyRuns
             .Where(r => r.State == TidyRunState.Running)
             .OrderBy(r => r.StartedAt).ThenBy(r => r.Id)
-            .Select(GetTidyRunsHandler.ToRow)
-            .FirstOrDefaultAsync(ct);
+            .Take(1);
+        var rows = await GetTidyRunsHandler.ReadRowsAsync(db, running, query.Prices, ct);
+        return rows.FirstOrDefault();
     }
 }

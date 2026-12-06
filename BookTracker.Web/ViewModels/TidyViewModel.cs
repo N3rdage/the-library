@@ -13,10 +13,15 @@ namespace BookTracker.Web.ViewModels;
 // RowErrors and the row where it is; any other decision reloads the list.
 //
 // Above the proposals, the tidy-up runs: a run of a kind that has a strategy is
-// started under a dollar and a book limit, a running one can be stopped, and
-// the history shows each run's state, progress and spend. The page refreshes
-// the runs while one is running and reloads the proposals when it ends.
-public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegistration> strategies) : DispatchingViewModel
+// started under a book limit and an optional dollar limit, a running one can
+// be stopped, and the history shows each run's state, progress, spend and
+// tokens. A start with a dollar limit is refused when a default model has no
+// price (TidyRunPricing). The page refreshes the runs while one is running and
+// reloads the proposals when it ends.
+public class TidyViewModel(
+    IDispatcher dispatcher,
+    IEnumerable<TidyStrategyRegistration> strategies,
+    TidyRunPricing pricing) : DispatchingViewModel
 {
     /// <summary>The kinds a run can be started for: those with a
     /// strategy.</summary>
@@ -25,7 +30,8 @@ public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegis
 
     public List<TidyRunRow> Runs { get; private set; } = [];
     public TidyProposalKind? StartKind { get; private set; }
-    public decimal StartDollarLimit { get; set; } = TidyRunDefaults.FirstDollarLimit;
+    /// <summary>Null starts a run with no dollar limit.</summary>
+    public decimal? StartDollarLimit { get; set; } = TidyRunDefaults.FirstDollarLimit;
     public int StartBookLimit { get; set; } = TidyRunDefaults.PilotBookLimit;
 
     /// <summary>Why the last start or stop was refused.</summary>
@@ -69,7 +75,7 @@ public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegis
     /// available kind with its default limits.</summary>
     public async Task LoadRunsAsync()
     {
-        Runs = (await dispatcher.Query(new GetTidyRuns())).ToList();
+        Runs = (await dispatcher.Query(new GetTidyRuns(pricing.Prices))).ToList();
         if (StartKind is null && AvailableKinds.Count > 0) SetStartKind(AvailableKinds[0]);
     }
 
@@ -90,12 +96,17 @@ public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegis
         StartKind = kind;
         var last = Runs.FirstOrDefault(r => r.Kind == kind);
         StartBookLimit = last?.BookLimit ?? TidyRunDefaults.PilotBookLimit;
-        StartDollarLimit = last?.DollarLimit ?? TidyRunDefaults.FirstDollarLimit;
+        StartDollarLimit = last is null ? TidyRunDefaults.FirstDollarLimit : last.DollarLimit;
     }
 
     public async Task StartRunAsync()
     {
         if (!CanStart) return;
+        if (StartDollarLimit is not null && pricing.DollarLimitRefusal() is { } refusal)
+        {
+            RunError = refusal;
+            return;
+        }
         var kind = StartKind!.Value;
         await ChangeRunAsync(() => dispatcher.Send(new StartTidyRun(kind, StartDollarLimit, StartBookLimit)));
     }
@@ -215,10 +226,12 @@ public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegis
     public static string BooksLabel(TidyRunRow run) =>
         string.Create(CultureInfo.InvariantCulture, $"{run.BooksExamined} of {run.BookLimit} books");
 
-    /// <summary>"$0.0042 of $1.00": the spend to the hundredth of a cent, since
-    /// one call costs fractions of one.</summary>
-    public static string SpendLabel(TidyRunRow run) =>
-        string.Create(CultureInfo.InvariantCulture, $"${run.SpentUsd:0.00##} of ${run.DollarLimit:0.00}");
+    /// <summary>"$0.0042 of $1.00", or "$0.0042, no limit" for a run without a
+    /// dollar limit: the spend to the hundredth of a cent, since one call costs
+    /// fractions of one.</summary>
+    public static string SpendLabel(TidyRunRow run) => run.DollarLimit is { } limit
+        ? string.Create(CultureInfo.InvariantCulture, $"${run.SpentUsd:0.00##} of ${limit:0.00}")
+        : string.Create(CultureInfo.InvariantCulture, $"${run.SpentUsd:0.00##}, no limit");
 
     public static string ConfidenceLabel(int confidence) => $"{confidence}%";
 }

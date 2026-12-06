@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace BookTracker.Data.Models;
 
 // One pass of the AI tidy-up over the library for one kind of proposal: when
-// it started and ended, the dollar and book limits it ran under, how far it
+// it started and ended, the book limit and any dollar limit it ran under, how far it
 // got and what it spent, and how it ended. Its proposals point at it through
 // TidyProposal.RunId.
 //
@@ -31,7 +31,7 @@ public class TidyRun
     internal TidyRun(
         TidyProposalKind kind,
         DateTime startedAt,
-        decimal dollarLimit,
+        decimal? dollarLimit,
         int bookLimit,
         TidyRunState state = TidyRunState.Running,
         DateTime? finishedAt = null,
@@ -59,9 +59,10 @@ public class TidyRun
     /// <summary>Null while the run is going.</summary>
     public DateTime? FinishedAt { get; private set; }
 
-    /// <summary>The most the run may spend, in US dollars.</summary>
+    /// <summary>The most the run may spend, in US dollars; null when the run
+    /// has no dollar limit and goes on to its book limit.</summary>
     [Column(TypeName = "decimal(10,2)")]
-    public decimal DollarLimit { get; private set; }
+    public decimal? DollarLimit { get; private set; }
 
     /// <summary>The most books the run may examine.</summary>
     public int BookLimit { get; private set; }
@@ -81,15 +82,16 @@ public class TidyRun
     public string? StopReason { get; private set; }
 
     /// <summary>A running run of <paramref name="kind"/> started at
-    /// <paramref name="now"/>. The dollar limit is rounded to the cent, as its
-    /// column stores it. Throws when the kind is not a defined value, the
-    /// rounded dollar limit is not above zero or exceeds
-    /// <see cref="MaxDollarLimit"/>, or the book limit is below one.</summary>
-    public static TidyRun Start(TidyProposalKind kind, decimal dollarLimit, int bookLimit, DateTime now)
+    /// <paramref name="now"/>. A null dollar limit means none; a given one is
+    /// rounded to the cent, as its column stores it. Throws when the kind is
+    /// not a defined value, a given dollar limit rounds to zero or less or
+    /// exceeds <see cref="MaxDollarLimit"/>, or the book limit is below
+    /// one.</summary>
+    public static TidyRun Start(TidyProposalKind kind, decimal? dollarLimit, int bookLimit, DateTime now)
     {
         if (!Enum.IsDefined(kind))
             throw new DomainRuleException("Unknown tidy-up kind.");
-        var cents = decimal.Round(dollarLimit, 2, MidpointRounding.AwayFromZero);
+        decimal? cents = dollarLimit is { } limit ? decimal.Round(limit, 2, MidpointRounding.AwayFromZero) : null;
         if (cents <= 0m)
             throw new DomainRuleException("The dollar limit must be more than zero.");
         if (cents > MaxDollarLimit)

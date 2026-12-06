@@ -40,6 +40,11 @@ public static class AiUsageCost
              + outputTokens / TokensPerPrice * price.OutputPerMillion;
     }
 
+    /// <summary>Whether <see cref="Compute"/> finds a price for the model,
+    /// matched the same way.</summary>
+    public static bool IsPriced(IReadOnlyDictionary<string, AiModelPrice> prices, string model) =>
+        FindPrice(prices, model) is not null;
+
     private static AiModelPrice? FindPrice(IReadOnlyDictionary<string, AiModelPrice> prices, string model)
     {
         if (prices.TryGetValue(model, out var exact)) return exact;

@@ -657,7 +657,7 @@ namespace BookTracker.Data.Migrations
                     b.Property<int>("BooksExamined")
                         .HasColumnType("int");
 
-                    b.Property<decimal>("DollarLimit")
+                    b.Property<decimal?>("DollarLimit")
                         .HasColumnType("decimal(10,2)");
 
                     b.Property<DateTime?>("FinishedAt")

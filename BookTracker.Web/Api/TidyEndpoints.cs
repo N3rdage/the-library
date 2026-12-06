@@ -53,19 +53,24 @@ public static class TidyEndpoints
     }
 
     internal static async Task<IResult> GetRunsAsync(
-        IDispatcher dispatcher, IEnumerable<TidyStrategyRegistration> strategies, CancellationToken ct)
+        IDispatcher dispatcher, IEnumerable<TidyStrategyRegistration> strategies, TidyRunPricing pricing, CancellationToken ct)
     {
         var kinds = strategies.Select(s => s.Kind).Distinct().Order().ToList();
-        var runs = await dispatcher.Query(new GetTidyRuns(), ct);
+        var runs = await dispatcher.Query(new GetTidyRuns(pricing.Prices), ct);
         return Results.Ok(new TidyRunsResponse(
             kinds, TidyRunDefaults.PilotBookLimit, TidyRunDefaults.FirstDollarLimit, TidyRun.MaxDollarLimit, runs));
     }
 
-    // The limits are checked here as TidyRun.Start checks them (the dollar
+    // The limits are checked here as TidyRun.Start checks them (a given dollar
     // limit after rounding to the cent), so a bad limit is a 400 and only a run
-    // already running reaches the 409.
+    // already running reaches the 409. An absent or null dollar limit is none;
+    // a given one is also a 400 when a default model has no price.
     internal static async Task<IResult> StartRunAsync(
-        HttpContext context, IDispatcher dispatcher, IEnumerable<TidyStrategyRegistration> strategies, CancellationToken ct)
+        HttpContext context,
+        IDispatcher dispatcher,
+        IEnumerable<TidyStrategyRegistration> strategies,
+        TidyRunPricing pricing,
+        CancellationToken ct)
     {
         var (request, problem) = await ApiProblemDetails.ReadBodyAsync<StartTidyRunRequest>(context, ct);
         if (problem is not null) return problem;
@@ -79,9 +84,14 @@ public static class TidyEndpoints
         if (!strategies.Any(s => s.Kind == kind))
             return ApiProblemDetails.Invalid("kind", "No tidy-up is available for this kind.");
 
-        var cents = decimal.Round(request.DollarLimit, 2, MidpointRounding.AwayFromZero);
-        if (cents <= 0m || cents > TidyRun.MaxDollarLimit)
-            return ApiProblemDetails.Invalid("dollarLimit", $"Use more than zero and at most {TidyRun.MaxDollarLimit:0.00}.");
+        if (request.DollarLimit is { } dollarLimit)
+        {
+            var cents = decimal.Round(dollarLimit, 2, MidpointRounding.AwayFromZero);
+            if (cents <= 0m || cents > TidyRun.MaxDollarLimit)
+                return ApiProblemDetails.Invalid("dollarLimit", $"Use more than zero and at most {TidyRun.MaxDollarLimit:0.00}.");
+            if (pricing.DollarLimitRefusal() is { } refusal)
+                return ApiProblemDetails.Invalid("dollarLimit", refusal);
+        }
         if (request.BookLimit < 1)
             return ApiProblemDetails.Invalid("bookLimit", "Use at least one book.");
 
@@ -155,7 +165,7 @@ public sealed record TidyRunsResponse(
     decimal MaxDollarLimit,
     IReadOnlyList<TidyRunRow> Runs);
 
-public sealed record StartTidyRunRequest(string? Kind, decimal DollarLimit, int BookLimit);
+public sealed record StartTidyRunRequest(string? Kind, decimal? DollarLimit, int BookLimit);
 
 public sealed record StartTidyRunResponse(int Id);
 
