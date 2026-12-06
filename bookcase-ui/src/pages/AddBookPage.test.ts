@@ -493,6 +493,26 @@ describe('AddBookPage lookups', () => {
     expect((page.get('[data-test="isbn"] input').element as HTMLInputElement).value).toBe('9780441172719');
   });
 
+  it('keeps a saved draft untouched when the address carries an ISBN, and starts over only when asked', async () => {
+    await saveDraft(key, { ...emptyForm(), title: 'Emma', authors: ['Jane Austen'] });
+    const get = vi.fn().mockResolvedValue(answer(200, { existing: null, matchedGenreIds: [], match: found, seriesSuggestion: null, subjectGenres: [] }));
+    const page = await mountAt(fakeClient(vi.fn(), get), '?isbn=9780441172719');
+    await settle(() => expect(page.find('[data-test="pending-isbn"]').exists()).toBe(true));
+
+    expect(get).not.toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', expect.anything());
+    expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Emma');
+    expect((page.get('[data-test="isbn"] input').element as HTMLInputElement).value).toBe('');
+    expect(page.get('[data-test="pending-isbn"]').text()).toContain('9780441172719');
+
+    await page.get('[data-test="start-with-isbn"]').trigger('click');
+    await settle(() => expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune'));
+
+    expect(get).toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', { params: { path: { isbn: '9780441172719' } } });
+    expect((page.get('[data-test="isbn"] input').element as HTMLInputElement).value).toBe('9780441172719');
+    expect(page.find('[data-test="pending-isbn"]').exists()).toBe(false);
+    expect(page.find('[data-test="draft-restored"]').exists()).toBe(false);
+  });
+
   it('leaves a query value that is not an ISBN alone', async () => {
     const get = vi.fn();
     const page = await mountAt(fakeClient(vi.fn(), get), '?isbn=nope');

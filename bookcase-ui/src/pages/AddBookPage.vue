@@ -202,14 +202,29 @@ async function restoreDrafts() {
   restoredAt.value = new Date(draft.savedAt).toLocaleString();
 }
 
-// An ISBN in the address (from the Bookshop page) is looked up once the draft is back.
+// An ISBN in the address (from the Bookshop page) starts a new book. A draft in
+// progress is left alone, and the page offers to start the new book instead,
+// so one book's lookup is never mixed into another's draft.
+const pendingIsbn = ref<string | null>(null);
+
+async function startWithIsbn(isbn: string) {
+  pendingIsbn.value = null;
+  form.isbn = isbn;
+  await lookUpIsbn();
+}
+
+async function discardForIsbn() {
+  const isbn = pendingIsbn.value;
+  await discard();
+  if (isbn) await startWithIsbn(isbn);
+}
+
 onMounted(async () => {
   await restoreDrafts();
   const isbn = route.query.isbn;
-  if (typeof isbn === 'string' && looksLikeIsbn(isbn)) {
-    form.isbn = isbn;
-    await lookUpIsbn();
-  }
+  if (typeof isbn !== 'string' || !looksLikeIsbn(isbn)) return;
+  if (draftJson(form) === blankDraft) await startWithIsbn(isbn);
+  else pendingIsbn.value = isbn;
 });
 
 function clearMessages() {
@@ -613,6 +628,24 @@ async function addCopy(match: ExistingBookMatch) {
           @click="discard"
         >
           Discard
+        </v-btn>
+      </template>
+    </v-alert>
+
+    <v-alert
+      v-if="pendingIsbn"
+      type="warning"
+      class="add__alert"
+      data-test="pending-isbn"
+    >
+      ISBN {{ pendingIsbn }} was not added to this draft.
+      <template #append>
+        <v-btn
+          variant="text"
+          data-test="start-with-isbn"
+          @click="discardForIsbn"
+        >
+          Discard draft and start with it
         </v-btn>
       </template>
     </v-alert>
