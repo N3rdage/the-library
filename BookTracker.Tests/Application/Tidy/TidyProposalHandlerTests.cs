@@ -1,4 +1,5 @@
 using BookTracker.Application;
+using BookTracker.Application.Ai;
 using BookTracker.Application.Tidy;
 using BookTracker.Data;
 using BookTracker.Data.Models;
@@ -18,6 +19,8 @@ public class TidyProposalHandlerTests
     private readonly TestDbContextFactory _factory = new();
 
     private static readonly DateTime Started = new(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc);
+
+    private static readonly Dictionary<string, AiModelPrice> NoPrices = [];
 
     private sealed class FakeApplier(TidyProposalKind kind, Exception? failure = null) : ITidyProposalApplier
     {
@@ -45,10 +48,10 @@ public class TidyProposalHandlerTests
     }
 
     private async Task<int> SeedRunAsync(
-        TidyProposalKind kind = TidyProposalKind.BookGenres, DateTime? startedAt = null)
+        TidyProposalKind kind = TidyProposalKind.BookGenres, DateTime? startedAt = null, decimal? dollarLimit = 2.00m)
     {
         await using var db = _factory.CreateDbContext();
-        var run = new TidyRun(kind, startedAt ?? Started, dollarLimit: 2.00m, bookLimit: 50);
+        var run = new TidyRun(kind, startedAt ?? Started, dollarLimit, bookLimit: 50);
         db.TidyRuns.Add(run);
         await db.SaveChangesAsync();
         return run.Id;
@@ -474,12 +477,13 @@ public class TidyProposalHandlerTests
             finished = run.Id;
         }
 
-        var runs = await new GetTidyRunsHandler(_factory).HandleAsync(new GetTidyRuns());
+        var runs = await new GetTidyRunsHandler(_factory).HandleAsync(new GetTidyRuns(NoPrices));
 
         Assert.Equal([newest, finished, older], runs.Select(r => r.Id));
+        Assert.Empty(runs[1].UnpricedModels);
         Assert.Equal(
             new TidyRunRow(finished, TidyProposalKind.GenreMerge, Started, Started.AddMinutes(12), 5.00m, 200,
-                37, 0.004215m, TidyRunState.Stopped, "Dollar limit reached."),
+                37, 0.004215m, TidyRunState.Stopped, "Dollar limit reached.", 0, 0, runs[1].UnpricedModels),
             runs[1]);
         Assert.Equal(DateTimeKind.Utc, runs[1].StartedAt.Kind);
         Assert.Equal(DateTimeKind.Utc, runs[1].FinishedAt!.Value.Kind);
@@ -490,6 +494,39 @@ public class TidyProposalHandlerTests
     [Fact]
     public async Task GetRuns_withNoRuns_isEmpty()
     {
-        Assert.Empty(await new GetTidyRunsHandler(_factory).HandleAsync(new GetTidyRuns()));
+        Assert.Empty(await new GetTidyRunsHandler(_factory).HandleAsync(new GetTidyRuns(NoPrices)));
     }
+
+    [Fact]
+    public async Task GetRuns_sumEachRunsOwnTokens_andNameItsUnpricedModels()
+    {
+        var limited = await SeedRunAsync();
+        var unlimited = await SeedRunAsync(TidyProposalKind.Cover, Started.AddDays(1), dollarLimit: null);
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.AiUsages.AddRange(
+                Usage(limited, "claude-sonnet-4-6", 1000, 100),
+                Usage(limited, "claude-sonnet-4-6", 500, 50),
+                Usage(unlimited, "mystery-model", 300, 30),
+                Usage(unlimited, "claude-sonnet-4-6", 200, 20),
+                Usage(null, "mystery-model", 9999, 9999));
+            await db.SaveChangesAsync();
+        }
+        var prices = new Dictionary<string, AiModelPrice> { ["Claude-Sonnet-4-6"] = new(3.00m, 15.00m) };
+
+        var runs = await new GetTidyRunsHandler(_factory).HandleAsync(new GetTidyRuns(prices));
+
+        var byId = runs.ToDictionary(r => r.Id);
+        Assert.Equal((1500L, 150L), (byId[limited].InputTokens, byId[limited].OutputTokens));
+        Assert.Empty(byId[limited].UnpricedModels);
+        Assert.Equal((500L, 50L), (byId[unlimited].InputTokens, byId[unlimited].OutputTokens));
+        Assert.Equal(["mystery-model"], byId[unlimited].UnpricedModels);
+        Assert.Null(byId[unlimited].DollarLimit);
+    }
+
+    private static AiUsage Usage(int? runId, string model, int input, int output) => new()
+    {
+        OccurredAt = Started, Provider = "Anthropic", Model = model, Operation = "SuggestGenres",
+        InputTokens = input, OutputTokens = output, TidyRunId = runId,
+    };
 }

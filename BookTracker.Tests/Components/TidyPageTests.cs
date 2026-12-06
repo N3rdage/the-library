@@ -1,10 +1,12 @@
 using BookTracker.Application;
 using BookTracker.Application.Tidy;
 using BookTracker.Data.Models;
+using BookTracker.Web.Services;
 using BookTracker.Web.Services.Tidy;
 using BookTracker.Web.ViewModels;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using MudBlazor;
 using NSubstitute;
 using TidyIndex = BookTracker.Web.Components.Pages.Tidy.Index;
@@ -23,6 +25,7 @@ public class TidyPageTests : ComponentTestBase
     {
         Services.AddSingleton(_dispatcher);
         Services.AddTransient<TidyViewModel>();
+        Services.AddSingleton(new TidyRunPricing(Options.Create(new AIOptions())));
         _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyRunRow>());
     }
 
@@ -32,7 +35,7 @@ public class TidyPageTests : ComponentTestBase
 
     private static TidyRunRow Run(int id, TidyRunState state, string? stopReason = null) =>
         new(id, TidyProposalKind.BookGenres, new DateTime(2026, 11, 28, 9, 0, 0, DateTimeKind.Utc), null,
-            2.00m, 50, 12, 0.42m, state, stopReason);
+            2.00m, 50, 12, 0.42m, state, stopReason, 1200, 300, []);
 
     private static AngleSharp.Dom.IElement Button(IRenderedComponent<TidyIndex> cut, string text) =>
         cut.FindAll("button").Single(b => b.TextContent.Trim() == text);

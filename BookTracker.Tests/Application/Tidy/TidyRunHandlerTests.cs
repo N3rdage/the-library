@@ -74,6 +74,15 @@ public class TidyRunHandlerTests
     }
 
     [Fact]
+    public async Task Start_withNoDollarLimit_storesARunWithNone()
+    {
+        var id = await new StartTidyRunHandler(_factory).HandleAsync(new StartTidyRun(TidyProposalKind.Cover, null, 50));
+
+        var run = await LoadAsync(id);
+        Assert.Equal((TidyRunState.Running, (decimal?)null, 50), (run.State, run.DollarLimit, run.BookLimit));
+    }
+
+    [Fact]
     public async Task Start_whileARunIsRunning_isRefused()
     {
         await SeedRunAsync();
@@ -238,12 +247,26 @@ public class TidyRunHandlerTests
     {
         var handler = new GetRunningTidyRunHandler(_factory);
         await SeedRunAsync(TidyRunState.Finished);
-        Assert.Null(await handler.HandleAsync(new GetRunningTidyRun()));
+        Assert.Null(await handler.HandleAsync(new GetRunningTidyRun(Prices)));
 
         var id = await SeedRunAsync();
 
-        var running = await handler.HandleAsync(new GetRunningTidyRun());
+        var running = await handler.HandleAsync(new GetRunningTidyRun(Prices));
         Assert.Equal((id, TidyRunState.Running, 50), (running!.Id, running.State, running.BookLimit));
+    }
+
+    [Fact]
+    public async Task GetRunning_carriesTheRunsTokens_andUnpricedModels()
+    {
+        var id = await SeedRunAsync();
+        await SeedUsageAsync(id, "claude-sonnet-4-6", 1000, 100);
+        await SeedUsageAsync(id, "mystery-model", 500, 50);
+        await SeedUsageAsync(null, "other-model", 7, 7);
+
+        var running = await new GetRunningTidyRunHandler(_factory).HandleAsync(new GetRunningTidyRun(Prices));
+
+        Assert.Equal((1500L, 150L), (running!.InputTokens, running.OutputTokens));
+        Assert.Equal(["mystery-model"], running.UnpricedModels);
     }
 
     // ─── GetTidyRunSpend ──────────────────────────────────────────────
