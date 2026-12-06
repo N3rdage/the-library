@@ -2463,6 +2463,8 @@ export interface components {
             copyId: number | string;
             editionLabel: string;
             condition: components["schemas"]["BookCondition"];
+            /** Format: int32 */
+            number: number | string;
             label?: null | string;
         };
         LendRequest: {

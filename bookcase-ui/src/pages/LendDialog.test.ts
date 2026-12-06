@@ -151,8 +151,8 @@ describe('LendDialog', () => {
       {
         bookId: 1, title: 'Dune', author: 'Frank Herbert',
         copies: [
-          { copyId: 4, editionLabel: '1st ed. paperback', condition: 'VeryGood', label: 'signed' },
-          { copyId: 8, editionLabel: '2nd ed. hardback', condition: 'Fine', label: null },
+          { copyId: 4, editionLabel: '1st ed. paperback', condition: 'VeryGood', number: 1, label: 'signed' },
+          { copyId: 8, editionLabel: '2nd ed. hardback', condition: 'Fine', number: 2, label: null },
         ],
       },
     ];
@@ -207,19 +207,22 @@ describe('LendDialog', () => {
       ]);
     });
 
-    it('numbers unlabelled copies of a book by copy id so identical ones differ', async () => {
+    it('tags unlabelled copies with the number the server gives them', async () => {
       const { page, get } = openSearch();
       get.mockImplementation((path: string) => Promise.resolve(path === '/api/loans/lendable'
         ? answer(200, [{
           bookId: 2, title: 'Mort', author: 'Terry Pratchett',
           copies: [
-            { copyId: 12, editionLabel: 'paperback', condition: 'Fine', label: null },
-            { copyId: 9, editionLabel: 'paperback', condition: 'Fine', label: null },
-            { copyId: 15, editionLabel: 'paperback', condition: 'Fine', label: 'signed' },
+            { copyId: 12, editionLabel: 'paperback', condition: 'Fine', number: 2, label: null },
+            { copyId: 9, editionLabel: 'paperback', condition: 'Fine', number: 1, label: null },
+            { copyId: 15, editionLabel: 'paperback', condition: 'Fine', number: 3, label: 'signed' },
           ],
         }, {
           bookId: 3, title: 'Eric', author: 'Terry Pratchett',
-          copies: [{ copyId: 20, editionLabel: 'hardback', condition: 'Fine', label: null }],
+          copies: [{ copyId: 20, editionLabel: 'hardback', condition: 'Fine', number: 1, label: null }],
+        }, {
+          bookId: 4, title: 'Sourcery', author: 'Terry Pratchett',
+          copies: [{ copyId: 30, editionLabel: 'hardback', condition: 'Fine', number: 2, label: null }],
         }])
         : answer(200, [])));
 
@@ -230,6 +233,7 @@ describe('LendDialog', () => {
         { copyId: 9, label: 'Mort — paperback (Fine, Copy 1)' },
         { copyId: 15, label: 'Mort — paperback (Fine, signed)' },
         { copyId: 20, label: 'Eric — hardback (Fine)' },
+        { copyId: 30, label: 'Sourcery — hardback (Fine, Copy 2)' },
       ]);
     });
 

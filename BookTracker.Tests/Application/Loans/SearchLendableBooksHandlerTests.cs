@@ -54,6 +54,74 @@ public class SearchLendableBooksHandlerTests
     private Task<IReadOnlyList<LendableBook>> Search(string query) =>
         new SearchLendableBooksHandler(_factory).HandleAsync(new SearchLendableBooks(query));
 
+    private static Copy RemovedCopy()
+    {
+        var copy = TestEditions.Copy();
+        copy.RemoveFromCollection(CopyDisposition.Sold, Lent, null);
+        return copy;
+    }
+
+    [Fact]
+    public async Task ExcludesRemovedCopies()
+    {
+        var free = TestEditions.Copy();
+        var removed = RemovedCopy();
+        await SeedAsync("Dune", [TestEditions.Edition(copies: [removed, free])]);
+
+        var row = Assert.Single(await Search("dune"));
+
+        Assert.Equal(free.Id, Assert.Single(row.Copies).CopyId);
+    }
+
+    [Fact]
+    public async Task ExcludesBooksWhoseOnlyFreeCopyIsRemoved()
+    {
+        await SeedAsync("Dune", [TestEditions.Edition(copies: [RemovedCopy(), LentCopy()])]);
+
+        Assert.Empty(await Search("dune"));
+    }
+
+    [Fact]
+    public async Task NumbersCopiesAmongTheEditionsOwnedCopies_LentOnesIncluded()
+    {
+        var a = TestEditions.Copy();
+        var b = LentCopy();
+        var c = TestEditions.Copy();
+        await SeedAsync("Dune", [TestEditions.Edition(copies: [a, b, c])]);
+
+        var row = Assert.Single(await Search("dune"));
+
+        Assert.Equal(new[] { (a.Id, 1), (c.Id, 3) }, row.Copies.Select(x => (x.CopyId, x.Number)));
+    }
+
+    [Fact]
+    public async Task NumbersCopiesFromOnePerEdition()
+    {
+        var first = TestEditions.Copy();
+        var second = TestEditions.Copy();
+        await SeedAsync("Dune",
+        [
+            TestEditions.Edition(format: BookFormat.Hardcover, datePrinted: new DateOnly(1965, 8, 1), copies: [first]),
+            TestEditions.Edition(format: BookFormat.MassMarketPaperback, datePrinted: new DateOnly(1990, 1, 1), copies: [second]),
+        ]);
+
+        var row = Assert.Single(await Search("dune"));
+
+        Assert.Equal(new[] { 1, 1 }, row.Copies.Select(x => x.Number));
+    }
+
+    [Fact]
+    public async Task NumbersByAcquiredDateBeforeId()
+    {
+        var later = TestEditions.Copy(dateAcquired: new DateTime(2024, 5, 1, 0, 0, 0, DateTimeKind.Utc));
+        var earlier = TestEditions.Copy(dateAcquired: new DateTime(2020, 5, 1, 0, 0, 0, DateTimeKind.Utc));
+        await SeedAsync("Dune", [TestEditions.Edition(copies: [later, earlier])]);
+
+        var row = Assert.Single(await Search("dune"));
+
+        Assert.Equal(new[] { (earlier.Id, 1), (later.Id, 2) }, row.Copies.Select(x => (x.CopyId, x.Number)));
+    }
+
     [Fact]
     public async Task CarriesTheCopyLabel()
     {
