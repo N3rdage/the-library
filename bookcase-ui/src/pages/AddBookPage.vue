@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
@@ -56,6 +56,7 @@ type TextField = 'title' | 'workTitle' | 'subtitle' | 'authors' | 'isbn' | 'publ
 
 const props = defineProps<{ client?: Pick<ApiClient, 'GET' | 'POST'> }>();
 const route = useRoute();
+const router = useRouter();
 
 const draftKey = 'add-book';
 const photosKey = 'add-book-photos';
@@ -566,9 +567,12 @@ async function save() {
     const { data, error, response } = await api().POST('/api/books', { body: request });
     if (data) {
       const saved = data.wishlistMessage ? `Saved. ${data.wishlistMessage}` : 'Saved.';
-      await finish(addAnother.value ? `${saved} Ready for the next book.` : saved, Number(data.bookId));
+      const another = addAnother.value;
+      await finish(another ? `${saved} Ready for the next book.` : saved, Number(data.bookId));
       const warning = await uploadCoverAfterSave(api(), Number(data.bookId), cover);
       if (warning) notice.value = { kind: 'error', text: warning };
+      // A wishlist message is news about another page, so stay and show it.
+      else if (!another && !data.wishlistMessage) await router.push({ name: 'book-detail', params: { id: Number(data.bookId) } });
     } else if (response.status === 400) {
       const placed = placeServerErrors((error as Problem).errors, form.rows);
       fieldErrors.value = placed.fields;
@@ -601,6 +605,7 @@ async function addCopy(match: ExistingBookMatch) {
       // chosen cover photo is not uploaded. Say so rather than drop it silently.
       const unused = photos.value.cover ? ' The cover photo was not used; add it from the book if you want it.' : '';
       await finish(`Added another copy of ${match.title}.${unused}`);
+      if (!addAnother.value && !unused) await router.push({ name: 'book-detail', params: { id: Number(match.bookId) } });
     } else {
       notice.value = {
         kind: 'error',

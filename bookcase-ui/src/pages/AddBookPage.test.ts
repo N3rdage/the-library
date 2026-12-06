@@ -59,14 +59,15 @@ function fakeClient(post: ReturnType<typeof vi.fn>, get = vi.fn(), lists: Picker
   return { POST: post, GET } as never;
 }
 
-const emptyRouter = () => createRouter({ history: createMemoryHistory(), routes: [] });
+const bookDetail = { name: 'book-detail', path: '/books/:id', component: { template: '<div />' } };
+const emptyRouter = () => createRouter({ history: createMemoryHistory(), routes: [bookDetail] });
 
 function mountPage(client: never, router = emptyRouter()) {
   return mount(AddBookPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
 }
 
 async function mountAt(client: never, query: string) {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/add', component: AddBookPage }] });
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/add', component: AddBookPage }, bookDetail] });
   await router.push(`/add${query}`);
   return mountPage(client, router);
 }
@@ -1397,6 +1398,75 @@ describe('AddBookPage chrome', () => {
       await save(page, () => expect(post).toHaveBeenCalled());
 
       expect(postedBody(post).edition?.isbn).toBeNull();
+    });
+
+    const where = (page: ReturnType<typeof mountPage>) => page.vm.$route.fullPath;
+
+    it('opens the new book after a save with Add another unticked', async () => {
+      const page = await mountWithDraft(fakeClient(savedPost()));
+
+      await save(page, () => expect(where(page)).toBe('/books/42'));
+
+      await settle(draftGone(key));
+    });
+
+    it('stays on the page after a save with Add another ticked', async () => {
+      const page = await mountWithDraft(fakeClient(savedPost()));
+      await page.get('[data-test="add-another"] input').setValue(true);
+
+      await save(page, () => expect(page.find('[data-test="view-saved"]').exists()).toBe(true));
+
+      expect(where(page)).toBe('/');
+    });
+
+    it('stays and shows the wishlist message with Add another unticked', async () => {
+      const post = vi.fn().mockResolvedValue(answer(201, { bookId: 42, wishlistMessage: 'Removed from the wishlist.' }));
+      const page = await mountWithDraft(fakeClient(post));
+
+      await save(page, () => expect(noticeText(page)).toContain('Removed from the wishlist.'));
+
+      expect(where(page)).toBe('/');
+    });
+
+    it('stays and shows the warning when the cover photo did not upload', async () => {
+      await saveDraft(photosKey, { lookup: [], cover: await storedCover() });
+      const post = vi.fn().mockResolvedValueOnce(answer(201, { bookId: 42, wishlistMessage: null })).mockResolvedValueOnce(answer(500, {}));
+      const page = await mountWithDraft(fakeClient(post));
+
+      await save(page, () => expect(noticeText(page)).toContain('cover photo was not uploaded'));
+
+      expect(where(page)).toBe('/');
+    });
+
+    describe('adding a copy to the book already in the library', () => {
+      async function conflictedPage(copyDraft: Partial<AddBookForm> = {}) {
+        const post = vi
+          .fn()
+          .mockResolvedValueOnce(answer(409, { title: 'Conflict', status: 409, detail: 'Taken.' }))
+          .mockResolvedValueOnce(answer(201, { copyId: 3 }));
+        const get = vi.fn().mockResolvedValue(answer(200, { existing: existingMatch, match: null, seriesSuggestion: null, subjectGenres: [] }));
+        const page = await mountWithDraft(fakeClient(post, get), copyDraft);
+        await save(page, () => expect(page.find('[data-test="existing"]').exists()).toBe(true));
+        return page;
+      }
+
+      it('opens the existing book when Add another is unticked', async () => {
+        const page = await conflictedPage();
+
+        await page.get('[data-test="add-copy"]').trigger('click');
+
+        await settle(() => expect(where(page)).toBe('/books/7'));
+      });
+
+      it('stays when Add another is ticked', async () => {
+        const page = await conflictedPage();
+        await page.get('[data-test="add-another"] input').setValue(true);
+
+        await page.get('[data-test="add-copy"]').trigger('click');
+        await settle(() => expect(noticeText(page)).toContain('Added another copy of Dune.'));
+
+        expect(where(page)).toBe('/');
+      });
     });
 
     it('ignores a malformed ISBN left in the form under the no-ISBN switch', async () => {
