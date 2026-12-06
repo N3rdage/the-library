@@ -1,12 +1,12 @@
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
+import { problemText } from '../api/problemText';
 import type { AddBookForm } from './addBookRules';
 import type { BookSearchCandidate } from './lookupMapping';
 
 type Schemas = components['schemas'];
 type Client = Pick<ApiClient, 'GET' | 'POST'>;
 type Hints = Schemas['BookCandidateHints'];
-type Problem = Schemas['HttpValidationProblemDetails'];
 export type PhotoLookup = Schemas['PhotoLookupResponse'];
 export interface PhotoAnswers {
   year: number | null;
@@ -30,12 +30,6 @@ function multipart(field: string, blobs: Blob[]): FormData {
   const data = new FormData();
   blobs.forEach((blob, index) => data.append(field, blob, `${field}-${index + 1}.jpg`));
   return data;
-}
-
-export function problemText(error: unknown): string {
-  const problem = error as (Problem & { detail?: string | null }) | undefined;
-  const fields = Object.values(problem?.errors ?? {}).flat().join(' ');
-  return fields || problem?.detail || '';
 }
 
 // By tag rather than instanceof: a Blob read back from IndexedDB can come from

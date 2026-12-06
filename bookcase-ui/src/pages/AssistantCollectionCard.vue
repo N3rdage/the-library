@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { failureText } from './assistantUsage';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 const props = defineProps<{ client: ApiClient; provider: components['schemas']['AIProvider'] | null }>();
 const emit = defineEmits<{ used: [] }>();

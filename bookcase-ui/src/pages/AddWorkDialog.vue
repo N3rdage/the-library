@@ -4,7 +4,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import GenrePicker from './GenrePicker.vue';
 import type { GenrePickerOption } from './pickerItems';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 type Role = components['schemas']['AuthorRole'];
 type Contributor = components['schemas']['ContributorInput'];

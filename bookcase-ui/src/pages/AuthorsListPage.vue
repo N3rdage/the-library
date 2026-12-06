@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { mdiDelete, mdiDeleteSweep } from '../theme/icons';
 import { deletedMessage, filterAuthors, plural, type AuthorRow } from './authorList';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 // `client` lets tests stand in for the server.
 const props = defineProps<{ client?: ApiClient }>();

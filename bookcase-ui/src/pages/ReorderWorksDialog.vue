@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { mdiArrowDown, mdiArrowUp } from '../theme/icons';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 export type OrderedWork = { id: number; title: string };
 

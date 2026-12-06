@@ -25,7 +25,7 @@ import {
 } from './libraryList';
 import LibraryStatusMenu from './LibraryStatusMenu.vue';
 import MarkReadDialog from './MarkReadDialog.vue';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 type BookListItem = components['schemas']['BookListItem'];
 type GroupRow = components['schemas']['GroupRow'];

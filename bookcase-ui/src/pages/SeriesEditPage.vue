@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 import SeriesBooksCard from './SeriesBooksCard.vue';
 import { toSeriesBook, type SeriesBook } from './seriesBooks';
 import {

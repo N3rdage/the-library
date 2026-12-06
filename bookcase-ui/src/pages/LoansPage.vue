@@ -14,7 +14,7 @@ import {
   loanCalendarHref,
   type BorrowerLoans,
 } from './openLoans';
-import { problemText } from './photoLookup';
+import { problemText } from '../api/problemText';
 
 type LoanHistoryRow = components['schemas']['LoanHistoryRow'];
 
