@@ -44,6 +44,7 @@ public static class ApiGroup
         api.MapLibraryEndpoints();
         api.MapDuplicateEndpoints();
         api.MapDuplicateMergeEndpoints();
+        api.MapDuplicateBookPairEndpoints();
         return api;
     }
 

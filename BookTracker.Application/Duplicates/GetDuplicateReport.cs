@@ -196,50 +196,7 @@ public sealed class GetDuplicateReportHandler(IDbContextFactory<BookTrackerDbCon
         CancellationToken ct)
     {
         // Project once; re-use for both detection strategies.
-        //
-        // AsSplitQuery: the projection touches Editions, Editions.Copies,
-        // Works, and Works.WorkAuthors — four collection navigations. Without
-        // splitting, EF SingleQuery cartesian-joins them and the row count
-        // explodes (the warning logged in App Insights trace 3.a).
-        var books = await db.Books
-            .AsNoTracking()
-            .InCollection()
-            .AsSplitQuery()
-            .Select(b => new
-            {
-                b.Id,
-                b.Title,
-                b.DateAdded,
-                EditionCount = b.Editions.Count,
-                CopyCount = b.Editions.SelectMany(e => e.Copies).Count(),
-                WorkIds = b.Works.Select(w => w.Id).ToList(),
-                Editions = b.Editions
-                    .OrderBy(e => e.Id)
-                    .Select(e => new
-                    {
-                        e.Id,
-                        e.Isbn,
-                        e.Format,
-                        e.PublisherId,
-                        PublisherName = e.Publisher != null ? e.Publisher.Name : null,
-                        e.DatePrinted,
-                        e.DatePrintedPrecision,
-                        e.EditionNumber,
-                        CopyLabels = e.Copies
-                            .Where(c => c.Disposition == CopyDisposition.Owned)
-                            .OrderBy(c => c.Id)
-                            .Select(c => c.Label)
-                            .ToList()
-                    })
-                    .ToList(),
-                FirstAuthorId = b.Works
-                    .SelectMany(w => w.WorkAuthors.Where(wa => wa.Role == AuthorRole.Author).OrderBy(wa => wa.Order).Select(wa => (int?)wa.AuthorId))
-                    .FirstOrDefault(),
-                FirstAuthorName = b.Works
-                    .SelectMany(w => w.WorkAuthors.Where(wa => wa.Role == AuthorRole.Author).OrderBy(wa => wa.Order).Select(wa => wa.Author.Name))
-                    .FirstOrDefault()
-            })
-            .ToListAsync(ct);
+        var books = await DuplicateBookRows.ProjectAsync(db.Books.InCollection(), ct);
 
         // Dedupe key: each pair should appear only once across both strategies.
         var seen = new HashSet<(int, int)>();
@@ -251,16 +208,7 @@ public sealed class GetDuplicateReportHandler(IDbContextFactory<BookTrackerDbCon
             pairs.Add(new BookDuplicatePair(get(lowerId), get(higherId), LookupDismissal(ignored, lowerId, higherId), reason));
         }
 
-        DuplicateBookView Snapshot(int bookId)
-        {
-            var b = books.First(x => x.Id == bookId);
-            var editions = b.Editions
-                .Select(e => new DuplicateBookEdition(
-                    e.Id, e.Isbn, e.Format, e.PublisherId, e.PublisherName, e.DatePrinted,
-                    e.DatePrintedPrecision, e.EditionNumber, e.CopyLabels))
-                .ToList();
-            return new DuplicateBookView(b.Id, b.Title, b.FirstAuthorName, b.EditionCount, b.CopyCount, b.DateAdded, editions);
-        }
+        DuplicateBookView Snapshot(int bookId) => books.First(x => x.Id == bookId).ToView();
 
         // Strategy 1: same first-author + normalised title
         foreach (var group in books
