@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import { mdiArrowDown, mdiArrowUp } from '../theme/icons';
 import { problemText } from '../api/problemText';
 
@@ -63,7 +64,12 @@ async function save() {
     scrollable
   >
     <v-card data-test="reorder-dialog">
-      <v-card-title>Reorder works</v-card-title>
+      <DialogTitle
+        :disabled="saving"
+        @close="open = false"
+      >
+        Reorder works
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="error"

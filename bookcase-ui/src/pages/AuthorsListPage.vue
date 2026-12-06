@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { mdiDelete, mdiDeleteSweep } from '../theme/icons';
+import DialogTitle from './DialogTitle.vue';
 import { deletedMessage, filterAuthors, plural, type AuthorRow } from './authorList';
 import { problemText } from '../api/problemText';
 
@@ -270,12 +271,18 @@ onMounted(load);
       @update:model-value="confirmOpen = false"
     >
       <v-card data-test="confirm">
-        <v-card-title v-if="confirming?.kind === 'one'">
+        <DialogTitle
+          v-if="confirming?.kind === 'one'"
+          @close="confirmOpen = false"
+        >
           Delete this author?
-        </v-card-title>
-        <v-card-title v-else>
+        </DialogTitle>
+        <DialogTitle
+          v-else
+          @close="confirmOpen = false"
+        >
           Delete {{ plural(confirming?.kind === 'all' ? confirming.count : 0, 'unused author') }}?
-        </v-card-title>
+        </DialogTitle>
         <v-card-text v-if="confirming?.kind === 'one'">
           "{{ confirming.author.name }}" is not credited on any work and has no pen names. It will be deleted. This can't be undone.
         </v-card-text>

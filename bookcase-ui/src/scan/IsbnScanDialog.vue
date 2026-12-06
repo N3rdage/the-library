@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue';
+import DialogTitle from '../pages/DialogTitle.vue';
 import { startScan, type StopScan } from './barcodeScanner';
 
 const emit = defineEmits<{ isbn: [isbn: string]; close: [] }>();
@@ -43,7 +44,10 @@ onBeforeUnmount(() => {
     @after-enter="begin"
     @update:model-value="finish()"
   >
-    <v-card title="Scan the barcode">
+    <v-card>
+      <DialogTitle @close="finish()">
+        Scan the barcode
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="problem"

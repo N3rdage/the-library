@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import type { components } from '../api/schema';
 import { splitWords } from './bookDetailFormat';
 import { problemText } from '../api/problemText';
@@ -186,7 +187,12 @@ onBeforeUnmount(() => {
     scrollable
   >
     <v-card data-test="lend-dialog">
-      <v-card-title>Lend</v-card-title>
+      <DialogTitle
+        :disabled="saving"
+        @close="open = false"
+      >
+        Lend
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="error"

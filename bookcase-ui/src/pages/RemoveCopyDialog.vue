@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import type { components } from '../api/schema';
 
 type Problem = components['schemas']['HttpValidationProblemDetails'];
@@ -80,7 +81,9 @@ async function remove() {
     scrollable
   >
     <v-card data-test="remove-dialog">
-      <v-card-title>Remove {{ copyLabel }}</v-card-title>
+      <DialogTitle @close="open = false">
+        Remove {{ copyLabel }}
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="error"

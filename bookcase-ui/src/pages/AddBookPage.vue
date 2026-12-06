@@ -39,6 +39,7 @@ import {
 } from './photoLookup';
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import CollectionRows from './CollectionRows.vue';
+import DialogTitle from './DialogTitle.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
 import { appHref } from './appLinks';
@@ -1104,7 +1105,9 @@ async function addCopy(match: ExistingBookMatch) {
       max-width="420"
     >
       <v-card data-test="cancel-dialog">
-        <v-card-title>Discard this book?</v-card-title>
+        <DialogTitle @close="confirmingCancel = false">
+          Discard this book?
+        </DialogTitle>
         <v-card-text>The draft and any photos will be thrown away.</v-card-text>
         <v-card-actions>
           <v-btn
@@ -1131,7 +1134,9 @@ async function addCopy(match: ExistingBookMatch) {
       max-width="560"
     >
       <v-card data-test="help-dialog">
-        <v-card-title>Adding a book</v-card-title>
+        <DialogTitle @close="helping = false">
+          Adding a book
+        </DialogTitle>
         <v-card-text>
           <p
             v-for="paragraph in helpParagraphs"

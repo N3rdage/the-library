@@ -9,6 +9,7 @@ import AddWorkDialog from './AddWorkDialog.vue';
 import BookEditDialog from './BookEditDialog.vue';
 import ContentsDialog from './ContentsDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
+import DialogTitle from './DialogTitle.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
 import LendDialog, { type LendableCopy } from './LendDialog.vue';
@@ -1213,7 +1214,12 @@ onMounted(() => load());
         @update:model-value="removeWorkTarget = null"
       >
         <v-card data-test="remove-work-dialog">
-          <v-card-title>Remove this work?</v-card-title>
+          <DialogTitle
+            :disabled="removingWork"
+            @close="removeWorkTarget = null"
+          >
+            Remove this work?
+          </DialogTitle>
           <v-card-text>
             "{{ removeWorkTarget?.title }}" will be detached from this book. If it's not attached to any other book, it'll be deleted.
           </v-card-text>
@@ -1300,7 +1306,12 @@ onMounted(() => load());
         :persistent="wishlistAdding"
       >
         <v-card data-test="wishlist-dialog">
-          <v-card-title>Add to wishlist?</v-card-title>
+          <DialogTitle
+            :disabled="wishlistAdding"
+            @close="wishlistOpen = false"
+          >
+            Add to wishlist?
+          </DialogTitle>
           <v-card-text>
             "{{ state.book.title }}" is gone from your collection. Add it to your wishlist?
           </v-card-text>
@@ -1331,7 +1342,12 @@ onMounted(() => load());
         :persistent="deleting"
       >
         <v-card data-test="delete-dialog">
-          <v-card-title>Delete this book?</v-card-title>
+          <DialogTitle
+            :disabled="deleting"
+            @close="deleteOpen = false"
+          >
+            Delete this book?
+          </DialogTitle>
           <v-card-text>
             <v-alert
               v-if="deleteError"
