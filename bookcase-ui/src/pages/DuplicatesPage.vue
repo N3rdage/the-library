@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onErrorCaptured, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
@@ -102,6 +102,13 @@ async function resolved(result: BookPairResult) {
   error.value = result.error;
   if (result.changed) await load();
 }
+
+// A pair that cannot be drawn shows an error for its tab; the other tabs keep rendering.
+onErrorCaptured((err) => {
+  console.error(err);
+  error.value = `The ${spec.value.label} tab could not be shown.`;
+  return false;
+});
 
 onMounted(() => {
   const merged = mergeNotice(route.query);
