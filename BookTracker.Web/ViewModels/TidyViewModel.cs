@@ -18,12 +18,6 @@ namespace BookTracker.Web.ViewModels;
 // the runs while one is running and reloads the proposals when it ends.
 public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegistration> strategies) : DispatchingViewModel
 {
-    /// <summary>The book limit offered for a kind's first run: a pilot.</summary>
-    public const int PilotBookLimit = 50;
-
-    /// <summary>The dollar limit offered for a kind's first run.</summary>
-    public const decimal FirstDollarLimit = 1.00m;
-
     /// <summary>The kinds a run can be started for: those with a
     /// strategy.</summary>
     public IReadOnlyList<TidyProposalKind> AvailableKinds { get; } =
@@ -31,8 +25,8 @@ public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegis
 
     public List<TidyRunRow> Runs { get; private set; } = [];
     public TidyProposalKind? StartKind { get; private set; }
-    public decimal StartDollarLimit { get; set; } = FirstDollarLimit;
-    public int StartBookLimit { get; set; } = PilotBookLimit;
+    public decimal StartDollarLimit { get; set; } = TidyRunDefaults.FirstDollarLimit;
+    public int StartBookLimit { get; set; } = TidyRunDefaults.PilotBookLimit;
 
     /// <summary>Why the last start or stop was refused.</summary>
     public string? RunError { get; private set; }
@@ -89,14 +83,14 @@ public class TidyViewModel(IDispatcher dispatcher, IEnumerable<TidyStrategyRegis
     }
 
     /// <summary>Picks the kind to start and offers the limits of its last run,
-    /// or a pilot of <see cref="PilotBookLimit"/> books when it has never
-    /// run.</summary>
+    /// or a pilot of <see cref="TidyRunDefaults.PilotBookLimit"/> books when it
+    /// has never run.</summary>
     public void SetStartKind(TidyProposalKind kind)
     {
         StartKind = kind;
         var last = Runs.FirstOrDefault(r => r.Kind == kind);
-        StartBookLimit = last?.BookLimit ?? PilotBookLimit;
-        StartDollarLimit = last?.DollarLimit ?? FirstDollarLimit;
+        StartBookLimit = last?.BookLimit ?? TidyRunDefaults.PilotBookLimit;
+        StartDollarLimit = last?.DollarLimit ?? TidyRunDefaults.FirstDollarLimit;
     }
 
     public async Task StartRunAsync()

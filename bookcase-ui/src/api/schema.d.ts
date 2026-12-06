@@ -1408,6 +1408,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tidy/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTidyRuns"];
+        put?: never;
+        post: operations["StartTidyRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tidy/runs/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StopTidyRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tidy/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTidyProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tidy/proposals/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptTidyProposals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tidy/proposals/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AcceptTidyProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tidy/proposals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RejectTidyProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/online/isbn/{isbn}": {
         parameters: {
             query?: never;
@@ -1613,6 +1709,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AcceptTidyProposalsRequest: {
+            ids: null | (number | string)[];
+        };
         AddContentsRequest: {
             defaultAuthor: null | string;
             lines: null | components["schemas"]["ContentsLineBody"][];
@@ -2691,6 +2790,17 @@ export interface components {
             synopsis: null | string;
             synopsisSource: components["schemas"]["SynopsisSource"];
         };
+        StartTidyRunRequest: {
+            kind: null | string;
+            /** Format: double */
+            dollarLimit: number | string;
+            /** Format: int32 */
+            bookLimit: number | string;
+        };
+        StartTidyRunResponse: {
+            /** Format: int32 */
+            id: number | string;
+        };
         SynopsisDetail: {
             text: string;
             source: components["schemas"]["SynopsisSource"];
@@ -2707,6 +2817,66 @@ export interface components {
             id: number | string;
             name: string;
         };
+        TidyDecisionResult: {
+            /** Format: int32 */
+            id: number | string;
+            succeeded: boolean;
+            error: null | string;
+        };
+        /** @enum {unknown} */
+        TidyProposalKind: "BookGenres" | "GenreMerge" | "GenreRename" | "MissingWorks" | "Cover" | "WorkSynopsisLookup" | "WorkSynopsisTidy" | "WorkSynopsisSuggest" | "BookSynopsisSuggest";
+        TidyProposalRow: {
+            /** Format: int32 */
+            id: number | string;
+            /** Format: int32 */
+            runId: number | string;
+            kind: components["schemas"]["TidyProposalKind"];
+            subjectKey: string;
+            subjectLabel: string;
+            currentValue: string;
+            proposedValue: string;
+            reason: string;
+            /** Format: int32 */
+            confidence: number | string;
+            state: components["schemas"]["TidyProposalState"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt: null | string;
+        };
+        /** @enum {unknown} */
+        TidyProposalState: "Waiting" | "Accepted" | "Rejected";
+        TidyRunRow: {
+            /** Format: int32 */
+            id: number | string;
+            kind: components["schemas"]["TidyProposalKind"];
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: double */
+            dollarLimit: number | string;
+            /** Format: int32 */
+            bookLimit: number | string;
+            /** Format: int32 */
+            booksExamined: number | string;
+            /** Format: double */
+            spentUsd: number | string;
+            state: components["schemas"]["TidyRunState"];
+            stopReason: null | string;
+        };
+        TidyRunsResponse: {
+            availableKinds: components["schemas"]["TidyProposalKind"][];
+            /** Format: int32 */
+            pilotBookLimit: number | string;
+            /** Format: double */
+            firstDollarLimit: number | string;
+            /** Format: double */
+            maxDollarLimit: number | string;
+            runs: components["schemas"]["TidyRunRow"][];
+        };
+        /** @enum {unknown} */
+        TidyRunState: "Running" | "Finished" | "Stopped" | "Failed";
         UpdateBookRequest: {
             title: null | string;
             category: components["schemas"]["BookCategory"];
@@ -6141,6 +6311,233 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTidyRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TidyRunsResponse"];
+                };
+            };
+        };
+    };
+    StartTidyRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTidyRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartTidyRunResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    StopTidyRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTidyProposals: {
+        parameters: {
+            query?: {
+                kind?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TidyProposalRow"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    AcceptTidyProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptTidyProposalsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TidyDecisionResult"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    AcceptTidyProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TidyDecisionResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RejectTidyProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TidyDecisionResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
