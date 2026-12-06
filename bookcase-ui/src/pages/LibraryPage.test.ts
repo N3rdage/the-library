@@ -377,6 +377,15 @@ describe('LibraryPage', () => {
       expect(router.currentRoute.value.query).toEqual({ q: 'a', status: 'Read' });
     });
 
+    it('renders every group in the page flow, not in a box of its own', async () => {
+      const many = Array.from({ length: 100 }, (_, i) => ({ key: `a${i}`, label: `Author ${i}`, count: 1 }));
+      const { page } = await mountPage(answering(many), '/library');
+
+      expect(page.findAll('[data-test="group-row"]')).toHaveLength(100);
+      const style = page.get('[data-test="groups"]').attributes('style') ?? '';
+      expect(style).not.toContain('height');
+    });
+
     it('drills an author row into the flat list with a pushed URL, carrying the filters', async () => {
       const get = answering(groups, result([mort]), groups);
       const { page, router, replace, push } = await mountPage(get, '/library?q=a&status=Read&page=2');
