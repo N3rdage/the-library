@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import type { components } from '../api/schema';
 import { conditions, formats, normaliseIsbn } from './addBookRules';
 import { formFromLookup } from './lookupMapping';
@@ -207,7 +208,9 @@ async function save() {
     scrollable
   >
     <v-card data-test="edition-dialog">
-      <v-card-title>{{ isNew ? 'Add edition' : 'Edit edition' }}</v-card-title>
+      <DialogTitle @close="open = false">
+        {{ isNew ? 'Add edition' : 'Edit edition' }}
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="error"

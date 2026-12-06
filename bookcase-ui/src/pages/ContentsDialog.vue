@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import { mdiClose } from '../theme/icons';
 import { problemText } from '../api/problemText';
 
@@ -108,7 +109,12 @@ async function save() {
     scrollable
   >
     <v-card data-test="contents-dialog">
-      <v-card-title>Contents</v-card-title>
+      <DialogTitle
+        :disabled="saving"
+        @close="open = false"
+      >
+        Contents
+      </DialogTitle>
       <v-card-text>
         <p class="text-body-2 text-medium-emphasis mb-4">
           Paste or type the contents, one work per line. Add <b>/ Author</b>

@@ -8,6 +8,7 @@ import type { components } from '../api/schema';
 import BulkAddActions from './BulkAddActions.vue';
 import BulkAddPhotoCapture from './BulkAddPhotoCapture.vue';
 import BulkAddSeriesSuggestion from './BulkAddSeriesSuggestion.vue';
+import DialogTitle from './DialogTitle.vue';
 import {
   acceptAll,
   acceptSeries,
@@ -513,7 +514,9 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
       max-width="560"
     >
       <v-card data-test="help-dialog">
-        <v-card-title>Bulk add</v-card-title>
+        <DialogTitle @close="helping = false">
+          Bulk add
+        </DialogTitle>
         <v-card-text>
           <p
             v-for="paragraph in helpParagraphs"

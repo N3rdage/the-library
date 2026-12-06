@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import { uploadEditionCover } from './photoLookup';
 
@@ -71,7 +72,12 @@ async function upload() {
     :persistent="uploading"
   >
     <v-card data-test="edition-cover-dialog">
-      <v-card-title>Upload cover photo</v-card-title>
+      <DialogTitle
+        :disabled="uploading"
+        @close="open = false"
+      >
+        Upload cover photo
+      </DialogTitle>
       <v-card-text>
         <p class="text-body-2 mb-4">
           Take or choose a photo of this edition's cover. Phones open the rear camera by default.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import DialogTitle from './DialogTitle.vue';
 
 // Marking a book read can take a rating (starting from the book's own) and
 // notes, or neither; the dialog hands both to the page, which makes the one call.
@@ -23,7 +24,10 @@ watch(() => props.open, (open) => {
     max-width="28rem"
     @update:model-value="(open: boolean) => { if (!open) emit('cancel'); }"
   >
-    <v-card :title="`Mark as read: ${title}`">
+    <v-card>
+      <DialogTitle @close="emit('cancel')">
+        Mark as read: {{ title }}
+      </DialogTitle>
       <v-card-text>
         <v-rating
           v-model="rating"

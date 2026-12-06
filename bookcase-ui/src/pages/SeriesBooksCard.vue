@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
+import DialogTitle from './DialogTitle.vue';
 import { orderLabel, seriesOrderHelp, sortBooks, toSeriesBook, type SeriesBook } from './seriesBooks';
 
 interface Candidate {
@@ -282,7 +283,9 @@ function onOrderChange(book: SeriesBook, event: Event) {
       max-width="560"
     >
       <v-card data-test="help-dialog">
-        <v-card-title>Series order</v-card-title>
+        <DialogTitle @close="helping = false">
+          Series order
+        </DialogTitle>
         <v-card-text>
           <p
             v-for="paragraph in seriesOrderHelp"

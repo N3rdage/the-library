@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import type { components } from '../api/schema';
 import GenrePicker from './GenrePicker.vue';
 import type { GenrePickerOption } from './pickerItems';
@@ -122,7 +123,9 @@ async function save() {
     scrollable
   >
     <v-card data-test="work-dialog">
-      <v-card-title>Edit work</v-card-title>
+      <DialogTitle @close="open = false">
+        Edit work
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="error"

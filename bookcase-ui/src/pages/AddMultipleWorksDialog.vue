@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import CollectionRows from './CollectionRows.vue';
 import { collectionRequest, emptyForm, emptyRow, type WorkSearchResult } from './addBookRules';
 import type { GenrePickerOption } from './pickerItems';
@@ -98,7 +99,12 @@ async function save() {
     scrollable
   >
     <v-card data-test="add-multiple-works-dialog">
-      <v-card-title>Add multiple works</v-card-title>
+      <DialogTitle
+        :disabled="saving"
+        @close="open = false"
+      >
+        Add multiple works
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="error"

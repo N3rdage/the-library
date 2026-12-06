@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
+import DialogTitle from './DialogTitle.vue';
 import type { components } from '../api/schema';
 
 type SeriesOption = components['schemas']['SeriesPickerOption'];
@@ -133,7 +134,9 @@ async function save() {
     scrollable
   >
     <v-card data-test="edit-dialog">
-      <v-card-title>Edit book details</v-card-title>
+      <DialogTitle @close="open = false">
+        Edit book details
+      </DialogTitle>
       <v-card-text>
         <v-alert
           v-if="error"
