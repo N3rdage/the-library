@@ -137,8 +137,9 @@ export function createBookcaseVuetify() {
       VCombobox: field,
       VCard: { variant: 'outlined', elevation: 0 },
       // An outlined card has no background, so a dialog's card is a flat
-      // surface-coloured one and the page does not show through it.
-      VDialog: { VCard: { variant: 'flat', color: 'surface' } },
+      // surface-coloured one and the page does not show through it. Cards
+      // inside that card are outlined, as on a page.
+      VDialog: { VCard: { variant: 'flat', color: 'surface', VCard: { variant: 'outlined', color: undefined } } },
       VSwitch: { color: 'primary', inset: false },
       VAlert: { variant: 'tonal', density: 'compact' },
     },

@@ -18,6 +18,7 @@ const Host = defineComponent({
     <v-dialog v-model="open" :persistent="busy" attach="body">
       <v-card data-test="card">
         <DialogTitle :disabled="busy" @close="open = false">Title</DialogTitle>
+        <v-card data-test="inner-card"><v-card data-test="nested-card">Row</v-card></v-card>
       </v-card>
     </v-dialog>`,
 });
@@ -39,6 +40,18 @@ describe('dialog cards', () => {
     expect(card?.classList).toContain('bg-surface');
     expect(card?.classList).toContain('v-card--variant-flat');
     expect(card?.classList).not.toContain('v-card--variant-outlined');
+  });
+
+  // Add multiple works has a section card holding a card per row.
+  it('leave cards inside the dialog outlined, as on a page', async () => {
+    openDialog();
+    await nextTick();
+
+    for (const selector of ['[data-test="inner-card"]', '[data-test="nested-card"]']) {
+      const card = document.body.querySelector(selector);
+      expect(card?.classList).toContain('v-card--variant-outlined');
+      expect(card?.classList).not.toContain('bg-surface');
+    }
   });
 });
 
