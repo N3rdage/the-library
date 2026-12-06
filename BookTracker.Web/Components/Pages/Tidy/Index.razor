@@ -46,7 +46,7 @@
                         <MudSelectItem T="TidyProposalKind?" Value="@kind">@TidyViewModel.KindLabel(kind)</MudSelectItem>
                     }
                 </MudSelect>
-                <MudNumericField T="decimal?" @bind-Value="VM.StartDollarLimit" Label="Dollar limit"
+                <MudNumericField T="decimal?" @bind-Value="VM.StartDollarLimit" Label="Dollar limit" HelperText="Optional. Leave blank to run to the book limit."
                                  Min="0.01m" Max="TidyRun.MaxDollarLimit" Step="0.50m" Format="0.00" Adornment="Adornment.Start" AdornmentText="$"
                                  Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 10rem;" />
                 <MudNumericField T="int" @bind-Value="VM.StartBookLimit" Label="Book limit" Min="1"
@@ -70,6 +70,7 @@
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@TidyViewModel.RunStateLabel(run.State)</MudChip>
                 <MudText Typo="Typo.body2">@TidyViewModel.BooksLabel(run)</MudText>
                 <MudText Typo="Typo.body2">@TidyViewModel.SpendLabel(run)</MudText>
+                <MudText Typo="Typo.body2" data-testid="tidy-run-usage">@TidyViewModel.UsageLabel(run)</MudText>
                 @if (run.StopReason is { } reason)
                 {
                     <MudText Typo="Typo.body2" Class="mud-text-secondary">@reason</MudText>

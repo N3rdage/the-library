@@ -233,5 +233,17 @@ public class TidyViewModel(
         ? string.Create(CultureInfo.InvariantCulture, $"${run.SpentUsd:0.00##} of ${limit:0.00}")
         : string.Create(CultureInfo.InvariantCulture, $"${run.SpentUsd:0.00##}, no limit");
 
+    /// <summary>"1,234 in / 567 out tokens, about $0.42"; with models that have
+    /// no price, "..., about $0.42 (not priced: a, b)", or when nothing priced
+    /// was used, "... tokens, not priced: a".</summary>
+    public static string UsageLabel(TidyRunRow run)
+    {
+        var text = string.Format(CultureInfo.InvariantCulture, "{0:N0} in / {1:N0} out tokens", run.InputTokens, run.OutputTokens);
+        var unpriced = run.UnpricedModels.Count > 0 ? string.Join(", ", run.UnpricedModels) : null;
+        if (unpriced is not null && run.SpentUsd == 0) return $"{text}, not priced: {unpriced}";
+        text += string.Format(CultureInfo.InvariantCulture, ", about ${0:0.00}", run.SpentUsd);
+        return unpriced is null ? text : $"{text} (not priced: {unpriced})";
+    }
+
     public static string ConfidenceLabel(int confidence) => $"{confidence}%";
 }

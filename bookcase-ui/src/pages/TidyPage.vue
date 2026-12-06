@@ -10,6 +10,8 @@ import {
   acceptedMessage,
   acceptFailure,
   canAcceptAll,
+  dollarLimitHint,
+  dollarLimitValue,
   decideFailure,
   defaultFilters,
   emptyText,
@@ -22,6 +24,7 @@ import {
   noKindsText,
   runInProgress,
   spendLabel,
+  usageLabel,
   startLimits,
   stateItems,
   waitingShown,
@@ -47,7 +50,7 @@ const snackbar = reactive({ open: false, text: '', color: 'success' });
 const refreshInterval = 3000;
 const runInfo = ref<TidyRunsResponse>();
 const startKind = ref<TidyProposalKind | null>(null);
-const dollarLimit = ref(0);
+const dollarLimit = ref<number | string | null>(0);
 const bookLimit = ref(0);
 const runError = ref('');
 const changingRun = ref(false);
@@ -129,7 +132,7 @@ async function startRun() {
   if (!kind || !canStart.value) return;
   await changeRun(async () => {
     const { data, error: problem, response } = await api().POST('/api/tidy/runs', {
-      body: { kind, dollarLimit: dollarLimit.value, bookLimit: bookLimit.value },
+      body: { kind, dollarLimit: dollarLimitValue(dollarLimit.value), bookLimit: bookLimit.value },
     });
     return { ok: !!data, text: problemText(problem) || `The run could not be started. The server answered ${response.status}.` };
   }, 'The run could not be started.');
@@ -261,7 +264,8 @@ onBeforeUnmount(() => clearInterval(timer));
             :max="runInfo?.maxDollarLimit"
             step="0.5"
             density="compact"
-            hide-details
+            :hint="dollarLimitHint"
+            persistent-hint
             data-test="dollar-limit"
           />
           <v-text-field
@@ -310,6 +314,7 @@ onBeforeUnmount(() => clearInterval(timer));
         </v-chip>
         <span data-test="run-books">{{ booksLabel(run) }}</span>
         <span data-test="run-spend">{{ spendLabel(run) }}</span>
+        <span data-test="run-usage">{{ usageLabel(run) }}</span>
         <span
           v-if="run.stopReason"
           class="text-medium-emphasis"

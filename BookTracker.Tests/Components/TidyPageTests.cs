@@ -67,6 +67,54 @@ public class TidyPageTests : ComponentTestBase
     }
 
     [Fact]
+    public void StartPanel_saysTheDollarLimitIsOptional_andRunsShowTokensAndCost()
+    {
+        AddStrategy(TidyProposalKind.BookGenres);
+        _dispatcher.Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyProposalRow>());
+        _dispatcher.Query(Arg.Any<GetTidyRuns>(), Arg.Any<CancellationToken>())
+            .Returns(new[] { Run(1, TidyRunState.Finished) });
+        Render<MudPopoverProvider>();
+
+        var cut = Render<TidyIndex>();
+
+        Assert.Contains("Optional. Leave blank to run to the book limit.", cut.Find("[data-testid=tidy-start]").TextContent);
+        Assert.Equal("1,200 in / 300 out tokens, about $0.42", cut.Find("[data-testid=tidy-run-usage]").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task Start_withTheDollarLimitCleared_dispatchesNoLimit()
+    {
+        AddStrategy(TidyProposalKind.BookGenres);
+        _dispatcher.Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyProposalRow>());
+        Render<MudPopoverProvider>();
+        var cut = Render<TidyIndex>();
+
+        cut.FindAll("input").Single(i => i.GetAttribute("value") == "1.00").Change("");
+        await cut.InvokeAsync(() => Button(cut, "Start").Click());
+
+        await _dispatcher.Received(1).Send(
+            Arg.Is<StartTidyRun>(c => c.DollarLimit == null && c.BookLimit == 50), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Start_withADollarLimitAndNoPrice_showsTheRefusalOnTheForm()
+    {
+        var ai = new AIOptions();
+        ai.Prices.Clear();
+        Services.AddSingleton(new TidyRunPricing(Options.Create(ai)));
+        AddStrategy(TidyProposalKind.BookGenres);
+        _dispatcher.Query(Arg.Any<GetTidyProposals>(), Arg.Any<CancellationToken>()).Returns(Array.Empty<TidyProposalRow>());
+        Render<MudPopoverProvider>();
+        var cut = Render<TidyIndex>();
+
+        await cut.InvokeAsync(() => Button(cut, "Start").Click());
+
+        await _dispatcher.DidNotReceive().Send(Arg.Any<StartTidyRun>(), Arg.Any<CancellationToken>());
+        Assert.False(string.IsNullOrWhiteSpace(cut.Find("[data-testid=tidy-start]").TextContent));
+        Assert.Contains("price", cut.Find("[data-testid=tidy-start]").TextContent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task RunningRun_showsItsProgress_disablesStart_andStopDispatches()
     {
         AddStrategy(TidyProposalKind.BookGenres);

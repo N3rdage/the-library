@@ -12,6 +12,8 @@ import {
   kindLabels,
   runInProgress,
   spendLabel,
+  dollarLimitValue,
+  usageLabel,
   startLimits,
   stateItems,
   type TidyProposalRow,
@@ -85,6 +87,32 @@ describe('tidy', () => {
     };
     expect(startLimits('Cover', info)).toEqual({ dollarLimit: 2, bookLimit: 40 });
     expect(startLimits('BookGenres', info)).toEqual({ dollarLimit: 0.5, bookLimit: 10 });
+  });
+
+  it('carries a null dollar limit over from the last run of the kind', () => {
+    const info = {
+      pilotBookLimit: 10,
+      firstDollarLimit: 0.5,
+      runs: [{ kind: 'Cover', dollarLimit: null, bookLimit: 40 }] as TidyRunRow[],
+    };
+    expect(startLimits('Cover', info)).toEqual({ dollarLimit: null, bookLimit: 40 });
+  });
+
+  it('reads a blank dollar limit as none', () => {
+    expect(dollarLimitValue('')).toBeNull();
+    expect(dollarLimitValue(null)).toBeNull();
+    expect(dollarLimitValue(0.5)).toBe(0.5);
+    expect(dollarLimitValue('2')).toBe(2);
+    expect(dollarLimitValue('abc')).toBeNull();
+  });
+
+  it('words a run\'s tokens and cost', () => {
+    const run = { inputTokens: 1234, outputTokens: 567, spentUsd: 0.42, unpricedModels: [] as string[] } as TidyRunRow;
+    expect(usageLabel(run)).toBe('1,234 in / 567 out tokens, about $0.42');
+    expect(usageLabel({ ...run, unpricedModels: ['model-a', 'model-b'] })).toBe(
+      '1,234 in / 567 out tokens, about $0.42 (not priced: model-a, model-b)');
+    expect(usageLabel({ ...run, spentUsd: 0, unpricedModels: ['model-a'] })).toBe('1,234 in / 567 out tokens, not priced: model-a');
+    expect(usageLabel({ ...run, spentUsd: 0 })).toBe('1,234 in / 567 out tokens, about $0.00');
   });
 
   it('knows when a run is running', () => {

@@ -1,4 +1,5 @@
 import type { components } from '../api/schema';
+import { roundHalfAwayFromZero } from './assistantUsage';
 
 type Schemas = components['schemas'];
 export type TidyProposalRow = Schemas['TidyProposalRow'];
@@ -80,6 +81,14 @@ export type TidyRunsResponse = Schemas['TidyRunsResponse'];
 export const noKindsText = 'No tidy-up kinds are available yet.';
 export const limitCaption = 'The run stops at whichever limit comes first.';
 export const minDollarLimit = 0.01;
+export const dollarLimitHint = 'Optional. Leave blank to run to the book limit.';
+
+// A blank field (v-model.number gives '') or a non-number means no dollar limit.
+export function dollarLimitValue(value: unknown): number | null {
+  if (value === '' || value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
 
 export function runInProgress(runs: readonly TidyRunRow[]): boolean {
   return runs.some((run) => run.state === 'Running');
@@ -89,10 +98,10 @@ export function runInProgress(runs: readonly TidyRunRow[]): boolean {
 export function startLimits(
   kind: TidyProposalKind,
   info: Pick<TidyRunsResponse, 'runs' | 'pilotBookLimit' | 'firstDollarLimit'>,
-): { dollarLimit: number; bookLimit: number } {
+): { dollarLimit: number | null; bookLimit: number } {
   const last = info.runs.find((run) => run.kind === kind);
   return {
-    dollarLimit: Number(last?.dollarLimit ?? info.firstDollarLimit),
+    dollarLimit: last ? (last.dollarLimit === null ? null : Number(last.dollarLimit)) : Number(info.firstDollarLimit),
     bookLimit: Number(last?.bookLimit ?? info.pilotBookLimit),
   };
 }
@@ -108,6 +117,17 @@ export function spendLabel(run: TidyRunRow): string {
   const fixed = Number(run.spentUsd).toFixed(4);
   const spent = fixed.endsWith('00') ? fixed.slice(0, -2) : fixed.endsWith('0') ? fixed.slice(0, -1) : fixed;
   return run.dollarLimit === null ? `$${spent}, no limit` : `$${spent} of $${Number(run.dollarLimit).toFixed(2)}`;
+}
+
+// TidyViewModel.UsageLabel: "1,234 in / 567 out tokens, about $0.42", with " (not priced: a, b)" after the
+// cost when some models have no price, or ", not priced: a" instead of a cost when nothing priced was used.
+export function usageLabel(run: TidyRunRow): string {
+  const text = `${Number(run.inputTokens).toLocaleString('en-US')} in / ${Number(run.outputTokens).toLocaleString('en-US')} out tokens`;
+  const unpriced = run.unpricedModels.join(', ');
+  const spent = Number(run.spentUsd);
+  if (unpriced && spent === 0) return `${text}, not priced: ${unpriced}`;
+  const withCost = `${text}, about $${roundHalfAwayFromZero(spent).toFixed(2)}`;
+  return unpriced ? `${withCost} (not priced: ${unpriced})` : withCost;
 }
 
 export function acceptedMessage(accepted: number, total: number): { text: string; color: 'success' | 'warning' } {

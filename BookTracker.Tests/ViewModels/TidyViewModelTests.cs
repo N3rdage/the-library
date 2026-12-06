@@ -406,6 +406,31 @@ public class TidyViewModelTests
     }
 
     [Fact]
+    public void UsageLabel_wordsTokensAndCost_likeTheAssistantLine()
+    {
+        var run = Run(1) with { InputTokens = 1234, OutputTokens = 567, SpentUsd = 0.42m };
+
+        Assert.Equal("1,234 in / 567 out tokens, about $0.42", TidyViewModel.UsageLabel(run));
+        Assert.Equal("1,234 in / 567 out tokens, about $0.42 (not priced: model-a, model-b)",
+            TidyViewModel.UsageLabel(run with { UnpricedModels = ["model-a", "model-b"] }));
+        Assert.Equal("1,234 in / 567 out tokens, not priced: model-a",
+            TidyViewModel.UsageLabel(run with { SpentUsd = 0m, UnpricedModels = ["model-a"] }));
+    }
+
+    [Fact]
+    public async Task SetStartKind_carriesANullDollarLimitOver_andOffersTheFirstLimitToANewKind()
+    {
+        var vm = await RunsVm([TidyProposalKind.BookGenres, TidyProposalKind.Cover],
+            Run(1, TidyProposalKind.BookGenres, dollarLimit: null));
+
+        vm.SetStartKind(TidyProposalKind.BookGenres);
+        Assert.Null(vm.StartDollarLimit);
+
+        vm.SetStartKind(TidyProposalKind.Cover);
+        Assert.Equal(TidyRunDefaults.FirstDollarLimit, vm.StartDollarLimit);
+    }
+
+    [Fact]
     public void RunLabels_showProgressAndSpend()
     {
         var run = Run(1, dollarLimit: 2.00m, bookLimit: 50);
