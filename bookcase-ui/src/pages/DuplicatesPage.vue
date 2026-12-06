@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import DuplicatePairCard from './DuplicatePairCard.vue';
+import { mergeNotice } from './duplicateMerge';
 import {
   activePairs,
   dismissedMessage,
@@ -22,6 +24,7 @@ type LoadState =
   | { status: 'ready' }
   | { status: 'failed'; message: string };
 
+const route = useRoute();
 const state = ref<LoadState>({ status: 'loading' });
 const report = ref<DuplicateReport>({ authors: [], works: [], books: [], editions: [] });
 const activeTab = ref<DuplicateTab>('authors');
@@ -93,7 +96,14 @@ function unignore(id: number | string) {
   );
 }
 
-onMounted(load);
+onMounted(() => {
+  const merged = mergeNotice(route.query);
+  if (merged) {
+    activeTab.value = merged.tab;
+    notice.value = merged.message;
+  }
+  return load();
+});
 </script>
 
 <template>

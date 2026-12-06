@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, type RouterHistory } from 'vue-router';
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouterHistory } from 'vue-router';
 import AddBookPage from './pages/AddBookPage.vue';
 import AssistantPage from './pages/AssistantPage.vue';
 import AuthorDetailPage from './pages/AuthorDetailPage.vue';
@@ -6,6 +6,7 @@ import AuthorsListPage from './pages/AuthorsListPage.vue';
 import BookDetailPage from './pages/BookDetailPage.vue';
 import BookshopPage from './pages/BookshopPage.vue';
 import BulkAddPage from './pages/BulkAddPage.vue';
+import DuplicateMergePage from './pages/DuplicateMergePage.vue';
 import DuplicatesPage from './pages/DuplicatesPage.vue';
 import HomePage from './pages/HomePage.vue';
 import LibraryPage from './pages/LibraryPage.vue';
@@ -24,6 +25,16 @@ export const routes = [
   { path: '/books/bulk-add', name: 'bulk-add', component: BulkAddPage },
   { path: '/books/:id(\\d+)', name: 'book-detail', component: BookDetailPage, props: true },
   { path: '/duplicates', name: 'duplicates', component: DuplicatesPage },
+  {
+    path: '/duplicates/merge/:kind(author|work|edition)/:idA(\\d+)/:idB(\\d+)',
+    name: 'duplicate-merge',
+    component: DuplicateMergePage,
+    props: (route: RouteLocationNormalized) => ({
+      kind: route.params.kind,
+      idA: Number(route.params.idA),
+      idB: Number(route.params.idB),
+    }),
+  },
   { path: '/library', name: 'library', component: LibraryPage },
   { path: '/bookshop', name: 'bookshop', component: BookshopPage },
   { path: '/loans', name: 'loans', component: LoansPage },
