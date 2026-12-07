@@ -16,6 +16,8 @@ import LendDialog, { type LendableCopy } from './LendDialog.vue';
 import { problemText } from '../api/problemText';
 import { mdiChevronDown, mdiChevronUp } from '../theme/icons';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
+import StatusChip from './StatusChip.vue';
+import { bookStatusColors } from './bookStatusColors';
 import ReorderWorksDialog from './ReorderWorksDialog.vue';
 import SuggestField from './SuggestField.vue';
 import WorkEditDialog from './WorkEditDialog.vue';
@@ -599,24 +601,23 @@ onMounted(() => load());
               <v-chip-group
                 :model-value="status"
                 mandatory
-                color="primary"
-                role="radiogroup"
+                role="group"
                 aria-label="Status"
                 data-test="status"
                 @update:model-value="setStatus"
               >
-                <v-chip
+                <status-chip
                   v-for="item in statuses"
                   :key="item"
                   :value="item"
-                  role="radio"
-                  :aria-checked="item === status"
-                  filter
-                  variant="outlined"
+                  :aria-pressed="item === status"
+                  :outlined="item !== status"
+                  :color="bookStatusColors[item]"
+                  :class="{ 'font-weight-bold': item === status }"
                   :data-test="`status-${item}`"
                 >
                   {{ item }}
-                </v-chip>
+                </status-chip>
               </v-chip-group>
               <v-chip variant="outlined">
                 {{ state.book.category === 'Fiction' ? 'Fiction' : 'Non-Fiction' }}

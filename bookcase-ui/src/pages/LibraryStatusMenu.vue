@@ -1,26 +1,27 @@
 <script setup lang="ts">
 import type { components } from '../api/schema';
+import StatusChip from './StatusChip.vue';
+import { bookStatusColors } from './bookStatusColors';
 
 type BookStatus = components['schemas']['BookStatus'];
 
 const options: BookStatus[] = ['Unread', 'Reading', 'Read', 'Reference'];
 
 // The status chip of a Library row, which opens the menu to change it.
-defineProps<{ status: BookStatus; color: string }>();
+defineProps<{ status: BookStatus }>();
 const emit = defineEmits<{ pick: [status: BookStatus] }>();
 </script>
 
 <template>
   <v-menu>
     <template #activator="{ props: activator }">
-      <v-chip
+      <status-chip
         v-bind="activator"
-        size="small"
-        :color="color"
+        :color="bookStatusColors[status]"
         data-test="status"
       >
         {{ status }}
-      </v-chip>
+      </status-chip>
     </template>
     <v-list density="compact">
       <v-list-item

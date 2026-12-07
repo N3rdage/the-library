@@ -218,14 +218,26 @@ describe('BookDetailPage', () => {
       const page = await loaded({ put });
 
       expect(page.findAll('[data-test="status"] .v-chip').map((chip) => chip.text())).toEqual(['Unread', 'Reading', 'Read', 'Reference']);
-      expect(page.get('[data-test="status-Read"]').attributes('aria-checked')).toBe('true');
-      expect(page.get('[data-test="status-Reading"]').attributes('aria-checked')).toBe('false');
+      expect(page.get('[data-test="status-Read"]').attributes('aria-pressed')).toBe('true');
+      expect(page.get('[data-test="status-Reading"]').attributes('aria-pressed')).toBe('false');
 
       await page.get('[data-test="status-Reading"]').trigger('click');
       await flushPromises();
 
       expect(put).toHaveBeenCalledWith('/api/books/{bookId}/status', { params: { path: { bookId: 9 } }, body: { status: 'Reading' } });
-      expect(page.get('[data-test="status-Reading"]').attributes('aria-checked')).toBe('true');
+      expect(page.get('[data-test="status-Reading"]').attributes('aria-pressed')).toBe('true');
+    });
+
+    it('draws the current status solid in its colour and the others outlined, as toggle buttons rather than radios', async () => {
+      const page = await loaded();
+
+      const read = page.get('[data-test="status-Read"]');
+      expect(read.classes()).toContain('v-chip--variant-flat');
+      expect(read.classes()).toContain('bg-success');
+      expect(page.get('[data-test="status-Unread"]').classes()).toContain('v-chip--variant-outlined');
+      expect(page.find('[role="radiogroup"]').exists()).toBe(false);
+      expect(page.find('[role="radio"]').exists()).toBe(false);
+      expect(page.get('[data-test="status"]').attributes('role')).toBe('group');
     });
 
     it('reverts the status and shows an error when the server cannot be reached', async () => {

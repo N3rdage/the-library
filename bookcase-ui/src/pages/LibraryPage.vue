@@ -57,13 +57,6 @@ const genres = computed(() => genreItems(options.value.genres));
 const tags = computed(() => optionItems(options.value.tags));
 const series = computed(() => optionItems(options.value.series, '(no series)'));
 
-const statusColors: Record<BookStatus, string> = {
-  Unread: 'default',
-  Reading: 'primary',
-  Read: 'success',
-  Reference: 'tertiary',
-};
-
 // Counts loads, so a slow answer to an earlier URL cannot replace a later one.
 let loads = 0;
 
@@ -515,7 +508,6 @@ onMounted(() => {
             <td>
               <library-status-menu
                 :status="book.status"
-                :color="statusColors[book.status]"
                 @pick="setStatus(book, $event)"
               />
               <v-chip
@@ -617,7 +609,6 @@ onMounted(() => {
             <div class="library__chips">
               <library-status-menu
                 :status="book.status"
-                :color="statusColors[book.status]"
                 @pick="setStatus(book, $event)"
               />
               <v-rating
