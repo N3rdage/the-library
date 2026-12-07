@@ -122,11 +122,11 @@ Mobile uses explicit `FontSize` values on each Label / Button, in XAML and in th
 | 24 | Page title | `FindPage.xaml:37` (Find banner), `StatusSheetPage.xaml:17` |
 | 18 | Result-card title | `ResultPage.xaml:60` |
 | 16 | Standard button text | `PrimaryButton` style (`Styles.xaml:453`) |
-| 15 | Panel content text | `StatusSheetPage.xaml:39` (cache stats line), `ResultPage.xaml:31` (wishlist flag) |
+| 15 | Panel content text | `StatusSheetPage.xaml:37` (cache stats line), `ResultPage.xaml:31` (wishlist flag) |
 | 14 | Body labels, outlined buttons | `OutlinedButton` style, `ResultPage.xaml:62` (authors) |
-| 13 | Secondary and status text | `StatusSheetPage.xaml:53`, `ResultPage.xaml:64`, the scope segments in `Components/ScopeSegment.cs` |
-| 12 | Microcopy (timestamps, section labels, ISBN in Courier New) | `StatusSheetPage.xaml:35, 42`, `ResultPage.xaml:66`, the sync chip in `Components/SyncChip.cs` |
-| 11 | Footnotes | `StatusSheetPage.xaml:77-78` (build footer) |
+| 13 | Secondary and status text | `StatusSheetPage.xaml:51`, `ResultPage.xaml:64`, the scope segments in `Components/ScopeSegment.cs` |
+| 12 | Microcopy (timestamps, section labels, ISBN in Courier New) | `StatusSheetPage.xaml:33, 40`, `ResultPage.xaml:66`, the sync chip in `Components/SyncChip.cs` |
+| 11 | Footnotes | `StatusSheetPage.xaml:75-76` (build footer) |
 
 When adding a new size, snap to the nearest existing rung rather than introducing intermediate values.
 
@@ -145,7 +145,7 @@ Recurring values across both surfaces. Use these rungs unless there's a specific
 
 | Value | Use |
 |---|---|
-| 4 | Tight vertical spacing inside a label group (`StatusSheetPage.xaml:33`, timestamp under stats) |
+| 4 | Tight vertical spacing inside a label group (`StatusSheetPage.xaml:31`, timestamp under stats) |
 | 6 | Inner spacing inside result cards (`ResultPage.xaml:59`) |
 | 8 | CornerRadius on Borders / buttons; small element gaps (`FindPage.xaml:43`) |
 | 12 | Standard component padding (the `Card` style, `Styles.xaml:479`; `ResultPage.xaml:42`); standard element spacing in stacks (`ResultPage.xaml:14`) |
@@ -188,7 +188,7 @@ Reference: the Save button in `Components/Shared/BookEditDialog.razor` (and the 
 ```xml
 <Button Text="Refresh now" Style="{StaticResource PrimaryButton}" />
 ```
-References: `BookTracker.Mobile/Pages/StatusSheetPage.xaml:58–61` (Refresh now), `Pages/ResultPage.xaml:68–69` (Open in app).
+References: `BookTracker.Mobile/Pages/StatusSheetPage.xaml:56–59` (Refresh now), `Pages/ResultPage.xaml:68–69` (Open in app).
 
 ### Brass-accent CTA (in-bookshop killer action)
 
@@ -215,7 +215,7 @@ Surface for showing state to the user — cached counts, scan results, status in
     <!-- content -->
 </Border>
 ```
-References: `Pages/StatusSheetPage.xaml:32–45` (cached-catalog panel). The result cards in `Pages/ResultPage.xaml` keep the same shape with their own tokens: `FoundFrame` (lines 38–85, below) and `MissingFrame` (lines 88–103, the neutral `MissBg` / `MissBorder` variant).
+References: `Pages/StatusSheetPage.xaml:30–43` (cached-catalog panel). The result cards in `Pages/ResultPage.xaml` keep the same shape with their own tokens: `FoundFrame` (lines 38–85, below) and `MissingFrame` (lines 88–103, the neutral `MissBg` / `MissBorder` variant).
 
 ### Result card — found state
 
@@ -233,7 +233,7 @@ For actions that should be available but not invitational (Sign out, dismissive 
 ```xml
 <Button Style="{StaticResource OutlinedButton}" HorizontalOptions="Center" WidthRequest="160" />
 ```
-References: `Pages/StatusSheetPage.xaml:63–68` (Sign in / Sign out), `StatusSheetPage.xaml:21–25` (Close).
+References: `Pages/StatusSheetPage.xaml:61–66` (Sign in / Sign out), `StatusSheetPage.xaml:21–25` (Close).
 
 **Web**: `<MudButton Variant="Variant.Outlined">` (default colour, ink text); `Color="Color.Primary"` when the action is the page's main one. Brass (`Color.Secondary`) is never used on an outlined button, since its text would be brass.
 
