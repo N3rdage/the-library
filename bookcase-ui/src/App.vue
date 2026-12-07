@@ -12,6 +12,7 @@ const links = [
   { label: 'Bookshop', to: { name: 'bookshop' } },
   { label: 'Series', to: { name: 'series' } },
   { label: 'Authors', to: { name: 'authors' } },
+  { label: 'Publishers', to: { name: 'publishers' } },
   { label: 'Genres', to: { name: 'genres' } },
   { label: 'On loan', to: { name: 'loans' } },
   { label: 'Wishlist', to: { name: 'wishlist' } },
