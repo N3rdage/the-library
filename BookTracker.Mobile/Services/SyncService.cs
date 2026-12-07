@@ -19,6 +19,8 @@ public interface ISyncService
     CacheMeta? Meta { get; }
     bool IsSignedIn { get; }
     bool IsOnline { get; }
+    /// <summary>True while <see cref="SyncCatalogAsync"/> holds the sync gate.</summary>
+    bool IsSyncing { get; }
     /// <summary>Description of the last failed <see cref="SyncCatalogAsync"/>;
     /// null after a successful sync (or none yet).</summary>
     string? LastSyncError { get; }
@@ -60,6 +62,7 @@ public sealed class SyncService : ISyncService
     public CacheMeta? Meta { get; private set; }
     public bool IsSignedIn { get; private set; }
     public bool IsOnline { get; private set; }
+    public bool IsSyncing { get; private set; }
     public string? LastSyncError { get; private set; }
     public DateTime? LastSyncErrorAt { get; private set; }
     public event EventHandler? StateChanged;
@@ -135,6 +138,8 @@ public sealed class SyncService : ISyncService
         // caller backs off rather than interleaving PopulateAsync/ApplyDeltaAsync.
         if (!await _syncGate.WaitAsync(0))
             return "Sync already in progress…";
+        IsSyncing = true;
+        Raise();
         try
         {
             // Delta-sync decision tree (lifted verbatim from the old
@@ -189,7 +194,9 @@ public sealed class SyncService : ISyncService
         }
         finally
         {
+            IsSyncing = false;
             _syncGate.Release();
+            Raise();
         }
     }
 

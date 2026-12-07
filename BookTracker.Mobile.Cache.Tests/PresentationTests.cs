@@ -15,8 +15,9 @@ public class IsbnInputTests
     [InlineData("9780306406157", true)]   // ISBN-13
     [InlineData("080442957X", true)]      // ISBN-10 with check X
     [InlineData("080442957x", true)]      // lower-case x
-    [InlineData("12345678901", true)]     // 11 digits: accepted today (not a real ISBN length)
-    [InlineData("123456789012", true)]    // 12 digits: accepted today (not a real ISBN length)
+    [InlineData("12345678901", false)]    // 11 digits: not an ISBN length
+    [InlineData("123456789012", false)]   // 12 digits: not an ISBN length
+    [InlineData("123456789012X", false)]  // X only ends an ISBN-10
     [InlineData("123456789", false)]      // too short
     [InlineData("12345678901234", false)] // too long
     [InlineData("08044X2957", false)]     // X not in the last position
@@ -27,6 +28,46 @@ public class IsbnInputTests
     public void LooksLikeIsbn(string query, bool expected)
     {
         Assert.Equal(expected, IsbnInput.LooksLikeIsbn(query));
+    }
+
+    [Theory]
+    [InlineData("0306406152", true)]
+    [InlineData("0306406153", false)]     // wrong check digit
+    [InlineData("080442957X", true)]      // X check digit = 10
+    [InlineData("080442957x", true)]
+    [InlineData("0804429570", false)]
+    [InlineData("08044X9572", false)]     // X not last
+    [InlineData("030640615", false)]      // 9 chars
+    [InlineData("9780306406157", false)]  // 13 chars
+    public void IsValidIsbn10(string query, bool expected)
+    {
+        Assert.Equal(expected, IsbnInput.IsValidIsbn10(query));
+    }
+
+    [Theory]
+    [InlineData("9780306406157", true)]
+    [InlineData("9780306406158", false)]  // wrong check digit
+    [InlineData("978030640615X", false)]  // X is never valid in an ISBN-13
+    [InlineData("978030640615", false)]   // 12 chars
+    [InlineData("0306406152", false)]     // 10 chars
+    public void IsValidIsbn13(string query, bool expected)
+    {
+        Assert.Equal(expected, IsbnInput.IsValidIsbn13(query));
+    }
+
+    [Theory]
+    [InlineData("9780306406157", true)]   // valid ISBN-13
+    [InlineData("9780306406158", false)]  // bad ISBN-13 checksum
+    [InlineData("0306406152", true)]      // valid ISBN-10
+    [InlineData("0306406153", false)]     // bad ISBN-10 checksum
+    [InlineData("080442957X", true)]      // X check digit
+    [InlineData("9780306406", false)]     // first ten digits of an ISBN-13 being typed
+    [InlineData("9791234567", false)]     // 979 prefix, same reasoning
+    [InlineData("97803064", false)]       // too short
+    [InlineData("", false)]
+    public void ShouldAutoOpen(string query, bool expected)
+    {
+        Assert.Equal(expected, IsbnInput.ShouldAutoOpen(query));
     }
 
     [Theory]
