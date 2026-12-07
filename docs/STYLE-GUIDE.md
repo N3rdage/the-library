@@ -161,7 +161,8 @@ Recurring values across both surfaces. Use these rungs unless there's a specific
 
 | Size | Use |
 |---|---|
-| 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) — sits at Material's minimum |
+| 40 dp | Compact in-row and toolbar buttons: the Wishlist sort buttons (`WishlistPage.xaml:63–65`) and each row's Bought button; the brief's 40×40 `ti-barcode` scan button |
+| 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) |
 | 48 dp | The Find tab's Scan button (`FindPage.xaml:72`), sized to sit beside the search field |
 | 56 dp | Standard primary action buttons (`PrimaryButton` style) |
 
@@ -339,7 +340,7 @@ Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`,
 
 ### Touch targets
 
-- Mobile: 44 dp minimum per Material guidelines; 48 dp for the Find tab's Scan button (the brief specifies 40×40 for its `ti-barcode` replacement); 56 dp for standard primary actions.
+- Mobile: 40 dp for compact in-row and toolbar buttons (the Wishlist sort and Bought buttons, and the brief's scan button); 44 dp for outlined buttons; 48 dp for the Find tab's Scan button (the brief specifies 40×40 for its `ti-barcode` replacement); 56 dp for standard primary actions.
 - Web: MudBlazor's `Size="Size.Large"` ≈ 48 px height; matches the touch-target floor when the page is used on a phone.
 
 ### Contrast (light theme)
