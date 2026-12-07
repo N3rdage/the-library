@@ -74,14 +74,15 @@ html {
 
 /* Plain links in the palette, as MudBlazor's links: leather, underlined on
    hover. Vuetify components rendered as links (buttons, list items, tabs)
-   carry a v- class and keep their own colours; utility classes such as
-   text-decoration-none still win, being !important. */
-.v-application a:not([class*='v-']) {
+   carry a class starting v- and keep their own colours. Wrapped in :where()
+   so the rule has no specificity and any class rule, scoped or global,
+   overrides it. */
+:where(.v-application a:not([class^='v-'], [class*=' v-'])) {
   color: var(--bc-color-leather);
   text-decoration: none;
 }
 
-.v-application a:not([class*='v-']):hover {
+:where(.v-application a:not([class^='v-'], [class*=' v-']):hover) {
   text-decoration: underline;
 }
 
