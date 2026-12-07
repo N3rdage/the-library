@@ -180,10 +180,10 @@ public sealed class SyncService : ISyncService
             // listener sees fresh meta beside the old error.
             LastSyncError = null;
             LastSyncErrorAt = null;
+            // A wishlist failure leaves the catalog result standing.
+            var wishlistFailure = await WishlistRefresh.TryRefreshAsync(_api.GetWishlistSnapshotAsync, _cache);
             await RefreshMetaAsync();
-            return snapshot.Series is null
-                ? $"Synced ✓ ({statusSuffix}, server lacks /series field — redeploy Web)"
-                : $"Synced ✓ ({statusSuffix})";
+            return SyncStatusLine.Compose(statusSuffix, snapshot.Series is null, wishlistFailure);
         }
         catch (Exception ex)
         {

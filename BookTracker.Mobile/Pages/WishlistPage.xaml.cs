@@ -15,6 +15,7 @@ public partial class WishlistPage : ContentPage
     private readonly ISyncService _sync;
 
     private IReadOnlyList<WishlistItemSnapshot> _items = [];
+    private DateTime? _loadedSyncedAt;
     private enum Sort { Priority, Author, Series }
     private Sort _sort = Sort.Priority;
 
@@ -25,7 +26,7 @@ public partial class WishlistPage : ContentPage
         _api = api;
         _httpFactory = httpFactory;
         _sync = sync;
-        _sync.StateChanged += (_, _) => MainThread.BeginInvokeOnMainThread(RefreshSyncChip);
+        _sync.StateChanged += (_, _) => MainThread.BeginInvokeOnMainThread(OnSyncStateChanged);
         UpdateSortButtons();
         RefreshSyncChip();
     }
@@ -41,6 +42,15 @@ public partial class WishlistPage : ContentPage
     private void RefreshSyncChip() =>
         Chip.Update(_sync.IsOnline, _sync.IsSyncing, SyncService.FormatAge(_sync.Meta?.SyncedAt));
 
+    // A finished sync refreshes the cached wishlist; reload when one landed
+    // since the last load, not on every connectivity flip.
+    private async void OnSyncStateChanged()
+    {
+        RefreshSyncChip();
+        if (_sync.IsSyncing || _sync.Meta?.SyncedAt == _loadedSyncedAt) return;
+        await LoadFromCacheAsync();
+    }
+
     private async void OnSyncChipTapped(object? sender, EventArgs e) =>
         await StatusSheetPage.OpenAsync(Navigation);
 
@@ -48,6 +58,7 @@ public partial class WishlistPage : ContentPage
     {
         try
         {
+            _loadedSyncedAt = _sync.Meta?.SyncedAt;
             _items = await _cache.GetWishlistAsync();
             Render();
         }
@@ -205,8 +216,7 @@ public partial class WishlistPage : ContentPage
         StatusLabel.Text = "Refreshing wishlist…";
         try
         {
-            var snapshot = await _api.GetWishlistSnapshotAsync();
-            await _cache.PopulateWishlistAsync(snapshot);
+            await WishlistRefresh.RefreshAsync(_api.GetWishlistSnapshotAsync, _cache);
             await LoadFromCacheAsync();
         }
         catch (Exception ex)
