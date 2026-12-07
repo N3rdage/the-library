@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
@@ -17,12 +17,22 @@ const doc = ref<DocumentResponse | null>(null);
 const notFound = ref(false);
 const error = ref('');
 
+// /manual and /style share this component, so Vue Router reuses the instance
+// when going straight from one to the other. Each load bumps `latest`, and an
+// answer for an earlier document is dropped.
+let latest = 0;
+
 async function load() {
+  const request = ++latest;
+  doc.value = null;
+  notFound.value = false;
+  error.value = '';
   try {
     const client = props.client ?? getApiClient();
     const { data, error: problem, response } = await client.GET('/api/documents/{name}', {
       params: { path: { name: props.document } },
     });
+    if (request !== latest) return;
     if (data) {
       doc.value = data;
       // The router's scroll ran before the document arrived, so a link that
@@ -32,11 +42,12 @@ async function load() {
     } else if (response.status === 404) notFound.value = true;
     else error.value = problemText(problem) || `Could not load the document. The server answered ${response.status}.`;
   } catch {
-    error.value = 'Could not load the document. Check your connection and try again.';
+    if (request === latest) error.value = 'Could not load the document. Check your connection and try again.';
   }
 }
 
 onMounted(load);
+watch(() => props.document, load);
 </script>
 
 <template>
