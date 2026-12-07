@@ -78,7 +78,9 @@ export const formats: BookFormat[] = ['Hardcover', 'TradePaperback', 'MassMarket
 export const formatItems = formats.map((value) => ({ value, title: value.replace(/([a-z])([A-Z])/g, '$1 $2') }));
 export const statuses: BookStatus[] = ['Unread', 'Reading', 'Read', 'Reference'];
 export const categories: BookCategory[] = ['Fiction', 'NonFiction'];
+export const categoryItems = categories.map((value) => ({ value, title: value === 'NonFiction' ? 'Non-Fiction' : value }));
 export const conditions: BookCondition[] = ['AsNew', 'Fine', 'VeryGood', 'Good', 'Fair', 'Poor'];
+export const conditionItems = conditions.map((value) => ({ value, title: value.replace(/([a-z])([A-Z])/g, '$1 $2') }));
 export const ratings = [0, 1, 2, 3, 4, 5];
 export const contributorRoles: Contributor['role'][] = [
   'Editor',

@@ -6,8 +6,8 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { clearDraft, loadDraft, saveDraft } from '../drafts/draftStore';
 import {
-  categories,
-  conditions,
+  categoryItems,
+  conditionItems,
   contributorRoles,
   draftJson,
   emptyForm,
@@ -1043,7 +1043,7 @@ async function addCopy(match: ExistingBookMatch) {
           />
           <v-select
             v-model="form.category"
-            :items="categories"
+            :items="categoryItems"
             label="Category"
             :error-messages="fieldErrors.category"
             data-test="category"
@@ -1194,7 +1194,7 @@ async function addCopy(match: ExistingBookMatch) {
           />
           <v-select
             v-model="form.copyCondition"
-            :items="conditions"
+            :items="conditionItems"
             label="Copy condition"
             :error-messages="fieldErrors.copyCondition"
             data-test="copyCondition"

@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import { mdiBookOpenPageVariant, mdiChevronDown, mdiChevronUp } from '../theme/icons';
+import { splitWords } from './bookDetailFormat';
 
 // `client` lets tests stand in for the server.
 const props = defineProps<{ client?: ApiClient }>();
@@ -342,7 +343,7 @@ onMounted(load);
             <div style="min-width: 0">
               <div>{{ edition.bookTitle }}</div>
               <div class="text-caption text-medium-emphasis d-flex flex-wrap ga-3">
-                <span>{{ edition.format }}</span>
+                <span>{{ splitWords(edition.format) }}</span>
                 <span v-if="edition.datePrinted">{{ edition.datePrinted.slice(0, 4) }}</span>
                 <span v-if="edition.isbn">ISBN {{ edition.isbn }}</span>
                 <span>{{ copiesText(edition.copyCount) }}</span>
