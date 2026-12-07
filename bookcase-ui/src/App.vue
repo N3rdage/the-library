@@ -11,6 +11,7 @@ const links = [
   { label: 'AI assistant', to: { name: 'assistant' } },
   { label: 'Bookshop', to: { name: 'bookshop' } },
   { label: 'Series', to: { name: 'series' } },
+  { label: 'Shelf order', to: { name: 'shelf-order' } },
   { label: 'Authors', to: { name: 'authors' } },
   { label: 'Publishers', to: { name: 'publishers' } },
   { label: 'Genres', to: { name: 'genres' } },

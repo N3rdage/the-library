@@ -14,6 +14,7 @@ import LoansPage from './pages/LoansPage.vue';
 import GenresPage from './pages/GenresPage.vue';
 import NotFoundPage from './pages/NotFoundPage.vue';
 import PublishersPage from './pages/PublishersPage.vue';
+import ShelfOrderPage from './pages/ShelfOrderPage.vue';
 import SeriesEditPage from './pages/SeriesEditPage.vue';
 import SeriesListPage from './pages/SeriesListPage.vue';
 import TidyPage from './pages/TidyPage.vue';
@@ -43,6 +44,7 @@ export const routes = [
   { path: '/loans', name: 'loans', component: LoansPage },
   { path: '/genres', name: 'genres', component: GenresPage },
   { path: '/publishers', name: 'publishers', component: PublishersPage },
+  { path: '/shelf-order', name: 'shelf-order', component: ShelfOrderPage },
   { path: '/series', name: 'series', component: SeriesListPage },
   { path: '/series/new', name: 'series-new', component: SeriesEditPage },
   { path: '/series/:id(\\d+)', name: 'series-edit', component: SeriesEditPage, props: true },
