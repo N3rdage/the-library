@@ -187,9 +187,9 @@ public class BlobBookCoverStorage : IBookCoverStorage
         var processed = CoverImageProcessor.Process(bytes, contentType);
         if (processed is null)
         {
-            _logger.LogWarning("Cover upload refused for blobKey {BlobKey} — content type {ContentType} ({ByteCount} bytes) is not an allowed raster image type, could not be decoded, or its declared size is over the pixel cap.",
+            _logger.LogWarning("Cover upload refused for blobKey {BlobKey} — content type {ContentType} ({ByteCount} bytes) is not an allowed raster image type, could not be decoded, is under the minimum edge, or its declared size is over the pixel cap.",
                 blobKey, contentType, bytes.Length);
-            throw new CoverImageRefusedException("Cover is not an allowed image type, could not be decoded, or is over the pixel cap.");
+            throw new CoverImageRefusedException("Cover is not an allowed image type, could not be decoded, is under the minimum edge, or is over the pixel cap.");
         }
 
         return await StoreAsync(processed, blobKey, ct);
