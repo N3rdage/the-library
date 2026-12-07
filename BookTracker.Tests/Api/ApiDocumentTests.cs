@@ -30,7 +30,6 @@ public class ApiDocumentTests
         builder.Services.AddSingleton(Substitute.For<IBookLookupService>());
         builder.Services.AddTransient<SeriesMatchService>();
         builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton(Substitute.For<IMarkdownDocumentService>());
         builder.Services.AddApiDocument();
         var app = builder.Build();
         app.MapApi();

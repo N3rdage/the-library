@@ -16,9 +16,11 @@ public static class DocumentEndpoints
         return app;
     }
 
-    internal static IResult Get(string name, IMarkdownDocumentService documents)
+    internal static IResult Get(string name, HttpContext context)
     {
-        var document = documents.Get(name);
+        // Resolved here, not as a parameter, so a host that maps the api group without the
+        // markdown service (most endpoint tests) still starts.
+        var document = context.RequestServices.GetRequiredService<IMarkdownDocumentService>().Get(name);
         return document is null
             ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: "That document does not exist.")
             : Results.Ok(new DocumentResponse(
