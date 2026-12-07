@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import DialogTitle from './DialogTitle.vue';
+import HelpButton from './HelpButton.vue';
 import SeriesBooksCard from './SeriesBooksCard.vue';
 import { toSeriesBook, type SeriesBook } from './seriesBooks';
 import {
@@ -149,16 +150,11 @@ async function remove() {
       <h1 class="bc-page-title">
         {{ heading }}
       </h1>
-      <v-btn
+      <HelpButton
         v-if="state.status === 'ready'"
-        variant="text"
-        aria-label="Help"
         title="Help: series order"
-        data-test="help"
         @click="helping = true"
-      >
-        ?
-      </v-btn>
+      />
     </div>
 
     <div

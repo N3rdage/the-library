@@ -14,8 +14,23 @@ import EditionEditDialog from './EditionEditDialog.vue';
 import BookCover from './BookCover.vue';
 import LendDialog, { type LendableCopy } from './LendDialog.vue';
 import { problemText } from '../api/problemText';
-import { mdiChevronDown, mdiChevronUp } from '../theme/icons';
+import {
+  mdiArchive,
+  mdiCamera,
+  mdiChevronDown,
+  mdiChevronUp,
+  mdiDeleteOutline,
+  mdiFormatListNumbered,
+  mdiKeyboardReturn,
+  mdiLinkOff,
+  mdiPencil,
+  mdiPlus,
+  mdiRestore,
+  mdiSwapVertical,
+  mdiTrayArrowUp,
+} from '../theme/icons';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
+import RowAction from './RowAction.vue';
 import StatusChip from './StatusChip.vue';
 import { bookStatusColors } from './bookStatusColors';
 import ReorderWorksDialog from './ReorderWorksDialog.vue';
@@ -635,8 +650,10 @@ onMounted(() => load());
             <div class="d-flex flex-wrap align-center ga-2 mt-2">
               <v-btn
                 v-if="firstFreeCopyId(state.book) !== null"
+                :prepend-icon="mdiTrayArrowUp"
                 size="small"
                 variant="outlined"
+                color="primary"
                 data-test="lend"
                 @click="openLendDialog(firstFreeCopyId(state.book)!)"
               >
@@ -653,8 +670,10 @@ onMounted(() => load());
               </v-chip>
               <v-btn
                 v-if="openLoanIds(state.book).length"
+                :prepend-icon="mdiKeyboardReturn"
                 size="small"
                 variant="outlined"
+                color="primary"
                 :disabled="returning"
                 data-test="return-all"
                 @click="returnAllLoans(openLoanIds(state.book))"
@@ -758,6 +777,7 @@ onMounted(() => load());
                 @commit="addTag"
               />
               <v-btn
+                :prepend-icon="mdiPlus"
                 size="small"
                 :disabled="!tagInput.trim()"
                 data-test="tag-add"
@@ -780,39 +800,35 @@ onMounted(() => load());
           >{{ state.book.works.length }}</span>
           <v-spacer />
           <div class="d-flex flex-wrap ga-1">
-            <v-btn
-              size="small"
-              variant="text"
+            <row-action
+              :icon="mdiPlus"
               data-test="add-work"
               @click="addWorkOpen = true"
             >
               Add work
-            </v-btn>
-            <v-btn
-              size="small"
-              variant="text"
+            </row-action>
+            <row-action
+              :icon="mdiPlus"
               data-test="add-multiple-works"
               @click="addMultipleOpen = true"
             >
               Add multiple works
-            </v-btn>
-            <v-btn
-              size="small"
-              variant="text"
+            </row-action>
+            <row-action
+              :icon="mdiFormatListNumbered"
               data-test="contents-open"
               @click="contentsOpen = true"
             >
               Contents
-            </v-btn>
-            <v-btn
+            </row-action>
+            <row-action
               v-if="state.book.works.length > 1"
-              size="small"
-              variant="text"
+              :icon="mdiSwapVertical"
               data-test="reorder-works"
               @click="reorderOpen = true"
             >
               Reorder
-            </v-btn>
+            </row-action>
           </div>
         </v-card-title>
         <v-card-text>
@@ -901,26 +917,24 @@ onMounted(() => load());
                   {{ genre }}
                 </v-chip>
               </div>
-              <v-btn
-                size="small"
-                variant="text"
-                class="mt-1"
-                data-test="edit-work"
-                @click="workEditId = Number(work.id); workEditOpen = true"
-              >
-                Edit work
-              </v-btn>
-              <v-btn
-                v-if="state.book.works.length > 1"
-                size="small"
-                variant="text"
-                color="error"
-                class="mt-1"
-                data-test="remove-work"
-                @click="removeWorkTarget = work"
-              >
-                Remove from book
-              </v-btn>
+              <div class="d-flex flex-wrap ga-1 mt-1">
+                <row-action
+                  :icon="mdiPencil"
+                  data-test="edit-work"
+                  @click="workEditId = Number(work.id); workEditOpen = true"
+                >
+                  Edit work
+                </row-action>
+                <row-action
+                  v-if="state.book.works.length > 1"
+                  :icon="mdiLinkOff"
+                  color="error"
+                  data-test="remove-work"
+                  @click="removeWorkTarget = work"
+                >
+                  Remove from book
+                </row-action>
+              </div>
               <div
                 v-if="work.synopsis"
                 class="mt-2"
@@ -968,22 +982,20 @@ onMounted(() => load());
                 class="text-body-2"
               >{{ ordinalEdition(Number(edition.editionNumber)) }}</span>
               <span class="text-body-2">{{ edition.isbn ?? 'no ISBN' }}</span>
-              <v-btn
-                size="small"
-                variant="text"
+              <row-action
+                :icon="mdiPencil"
                 data-test="edit-edition"
                 @click="editionEditId = Number(edition.id); editionEditOpen = true"
               >
                 Edit
-              </v-btn>
-              <v-btn
-                size="small"
-                variant="text"
+              </row-action>
+              <row-action
+                :icon="mdiCamera"
                 data-test="edition-photo"
                 @click="coverEditionId = Number(edition.id); coverOpen = true"
               >
                 {{ edition.coverUrl ? 'Replace photo' : 'Upload photo' }}
-              </v-btn>
+              </row-action>
             </div>
             <div class="d-flex ga-3 mt-2">
               <book-cover
@@ -1038,33 +1050,33 @@ onMounted(() => load());
                   </div>
                   <div class="text-body-2">
                     {{ splitWords(copy.condition) }}
-                    <v-btn
-                      size="x-small"
-                      variant="text"
+                  </div>
+                  <div class="d-flex flex-wrap ga-1">
+                    <row-action
+                      :icon="mdiPencil"
                       data-test="edit-copy"
                       @click="openCopyDialog(Number(edition.id), Number(copy.id))"
                     >
                       Edit
-                    </v-btn>
-                    <v-btn
+                    </row-action>
+                    <row-action
                       v-if="!copy.openLoan"
-                      size="x-small"
-                      variant="text"
+                      :icon="mdiTrayArrowUp"
+                      color="primary"
                       data-test="lend-copy"
                       @click="openLendDialog(Number(copy.id))"
                     >
                       Lend
-                    </v-btn>
-                    <v-btn
-                      size="x-small"
-                      variant="text"
+                    </row-action>
+                    <row-action
+                      :icon="mdiArchive"
                       color="error"
                       :disabled="!!copy.openLoan"
                       data-test="remove-copy"
                       @click="openRemoveDialog(Number(copy.id), `Copy ${ownedNumber(edition.copies, copy)}`)"
                     >
                       Remove
-                    </v-btn>
+                    </row-action>
                   </div>
                   <div
                     v-if="copy.dateAcquired"
@@ -1097,15 +1109,15 @@ onMounted(() => load());
                     >
                       {{ copy.openLoan.dueOn ? `due ${formatDay(copy.openLoan.dueOn)}` : 'no return date' }}
                     </div>
-                    <v-btn
-                      size="x-small"
-                      variant="text"
+                    <row-action
+                      :icon="mdiKeyboardReturn"
+                      color="primary"
                       :disabled="returning"
                       data-test="return-loan"
                       @click="returnLoan(Number(copy.openLoan.loanId))"
                     >
                       Mark returned
-                    </v-btn>
+                    </row-action>
                   </div>
                 </div>
               </template>
@@ -1142,39 +1154,39 @@ onMounted(() => load());
                   >
                     {{ copy.removalNote }}
                   </div>
-                  <div>
-                    <v-btn
-                      size="x-small"
-                      variant="text"
+                  <div class="d-flex flex-wrap ga-1">
+                    <row-action
+                      :icon="mdiRestore"
+                      color="primary"
                       data-test="restore-copy"
                       @click="restoreCopy(Number(copy.id))"
                     >
                       Restore
-                    </v-btn>
-                    <v-btn
-                      size="x-small"
-                      variant="text"
+                    </row-action>
+                    <row-action
+                      :icon="mdiPencil"
                       data-test="edit-removed-copy"
                       @click="openCopyDialog(Number(edition.id), Number(copy.id))"
                     >
                       Edit
-                    </v-btn>
+                    </row-action>
                   </div>
                 </div>
               </template>
             </div>
-            <v-btn
-              size="small"
-              variant="text"
+            <row-action
+              :icon="mdiPlus"
               data-test="add-copy"
               @click="openCopyDialog(Number(edition.id))"
             >
               Add copy
-            </v-btn>
+            </row-action>
           </div>
           <v-btn
+            :prepend-icon="mdiPlus"
             size="small"
-            variant="text"
+            variant="outlined"
+            color="primary"
             class="mt-2"
             data-test="add-edition"
             @click="editionAddOpen = true"
@@ -1186,13 +1198,16 @@ onMounted(() => load());
 
       <div class="d-flex flex-wrap ga-2">
         <v-btn
+          :prepend-icon="mdiPencil"
           variant="outlined"
+          color="primary"
           data-test="edit-details"
           @click="editOpen = true"
         >
           Edit details
         </v-btn>
         <v-btn
+          :prepend-icon="mdiDeleteOutline"
           color="error"
           variant="outlined"
           data-test="delete-book"

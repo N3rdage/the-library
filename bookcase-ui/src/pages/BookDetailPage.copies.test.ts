@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
+import { mdiArchive, mdiKeyboardReturn, mdiPencil, mdiPlus, mdiRestore, mdiTrayArrowUp } from '../theme/icons';
 
 enableAutoUnmount(afterEach);
 
@@ -73,6 +74,26 @@ async function removeWith(page: ReturnType<typeof mountPage>['page'], reason: st
 const bookLoads = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([path]) => path === '/api/books/{bookId}').length;
 
 describe('BookDetailPage copies', () => {
+  it('draws each copy action as a tappable row action with the icon Blazor uses', async () => {
+    const { page } = mountPage([removedCopy, lentCopy]);
+    await flushPromises();
+
+    const icons: Record<string, string> = {
+      'edit-copy': mdiPencil,
+      'lend-copy': mdiTrayArrowUp,
+      'remove-copy': mdiArchive,
+      'return-loan': mdiKeyboardReturn,
+      'restore-copy': mdiRestore,
+      'add-copy': mdiPlus,
+    };
+    for (const [test, icon] of Object.entries(icons)) {
+      const button = page.get(`[data-test="${test}"]`);
+      expect(button.classes(), test).toContain('row-action');
+      expect(button.classes(), test).not.toContain('v-btn--size-x-small');
+      expect(button.find('.v-btn__prepend path').attributes('d'), test).toBe(icon);
+    }
+  });
+
   it('adds a copy to the edition and refreshes in place', async () => {
     const { page, get, post } = mountPage();
     await flushPromises();
