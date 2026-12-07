@@ -1,62 +1,63 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:components="clr-namespace:BookTracker.Mobile.Components"
              x:Class="BookTracker.Mobile.Pages.WishlistPage"
              Title="Wishlist"
+             Shell.NavBarIsVisible="False"
              Style="{StaticResource Page}">
 
-    <ContentPage.ToolbarItems>
-        <ToolbarItem Text="Sync" Clicked="OnSyncClicked" />
-    </ContentPage.ToolbarItems>
+    <!-- Wishlist: books Drew is looking for, read from the offline cache.
+         The refresh button pulls /api/wishlist-snapshot when the network is
+         available. "Bought" sets a local-only flag that hides the row; a
+         refresh keeps the flag of every item still on the server list and
+         deletes the flag of any item the server dropped. Root tab: espresso
+         header with the sync chip, Shell nav bar hidden. -->
 
-    <!-- Wishlist — books Drew is looking for. Backs the in-shop
-         "what am I trying to buy?" use case that the Web /wishlist
-         page captures. Read from the offline cache; refresh button
-         pulls /api/wishlist-snapshot when network is available.
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
 
-         "Bought" toggles a local-only flag that hides the row from
-         this view; the row survives in the cache until the next
-         catalog refresh, at which point either the server-side row
-         is gone (Drew captured it via Bookcase) and the bought flag
-         becomes a harmless orphan, or the row stays and the user
-         can manually un-mark it (not yet — Phase 2 polish).
-
-         Child page — system nav bar visible for back navigation. -->
-
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Padding="20,16,20,0">
+        <!-- Espresso banner + trailing tappable sync chip. -->
+        <Grid Grid.Row="0"
+              BackgroundColor="{AppThemeBinding Light={StaticResource HeaderL}, Dark={StaticResource HeaderD}}"
+              Padding="24,20,24,16"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="12">
+            <Label Text="Wishlist" FontSize="24" FontAttributes="Bold" VerticalOptions="Center"
+                   TextColor="{StaticResource OnLeather}" />
+            <components:SyncChip x:Name="Chip" Grid.Column="1" VerticalOptions="Center" Tapped="OnSyncChipTapped" />
+        </Grid>
 
         <Button x:Name="RefreshButton"
-                Grid.Row="0"
-                Text="↻  Refresh wishlist"
+                Grid.Row="1"
+                Style="{StaticResource PrimaryButton}"
+                Text="Refresh wishlist"
                 Clicked="OnRefreshClicked"
                 HeightRequest="44"
-                BackgroundColor="{AppThemeBinding Light={StaticResource LeatherL}, Dark={StaticResource LeatherD}}"
-                TextColor="{StaticResource OnLeather}"
                 FontSize="14"
-                CornerRadius="8"
+                Margin="20,16,20,0"
                 HorizontalOptions="Fill" />
 
         <ActivityIndicator x:Name="Busy"
-                           Grid.Row="1"
+                           Grid.Row="2"
                            IsRunning="False"
                            Color="{AppThemeBinding Light={StaticResource LeatherL}, Dark={StaticResource LeatherD}}"
                            HorizontalOptions="Center"
                            Margin="0,8,0,0" />
 
         <Label x:Name="StatusLabel"
-               Grid.Row="2"
+               Grid.Row="3"
                Text="Loading…"
                FontSize="13"
                TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}"
                HorizontalTextAlignment="Center"
                LineBreakMode="WordWrap"
-               Margin="0,8,0,0" />
+               Margin="20,8,20,0" />
 
         <!-- Sort segment (Priority / Author / Series) — shown only with items.
              Default Priority (with High/Medium/Low group headers). -->
         <Grid x:Name="SortSegment"
-              Grid.Row="3"
-              Padding="0,12,0,0"
+              Grid.Row="4"
+              Padding="20,12,20,0"
               ColumnDefinitions="*,*,*"
               ColumnSpacing="8"
               IsVisible="False">
@@ -65,10 +66,11 @@
             <Button x:Name="SortSeriesButton" Grid.Column="2" Text="Series" Clicked="OnSortSeries" HeightRequest="40" CornerRadius="8" FontSize="13" />
         </Grid>
 
-        <ScrollView Grid.Row="4" Margin="0,12,0,0">
-            <VerticalStackLayout x:Name="ItemsLayout"
-                                 Spacing="8"
-                                 Padding="0,0,0,20" />
+        <ScrollView Grid.Row="5" Margin="0,12,0,0">
+            <VerticalStackLayout Padding="20,0,20,20">
+                <VerticalStackLayout x:Name="ItemsLayout" Spacing="8" />
+                <components:EmptyState x:Name="Empty" IsVisible="False" />
+            </VerticalStackLayout>
         </ScrollView>
     </Grid>
 </ContentPage>

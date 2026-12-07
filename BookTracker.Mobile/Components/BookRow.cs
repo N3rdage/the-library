@@ -16,7 +16,7 @@ public sealed class BookRow : ContentView
 
     public event EventHandler? Tapped;
 
-    public BookRow(string title, string? meta = null, View? trailing = null)
+    public BookRow(string title, string? meta = null, View? trailing = null, View? badges = null)
     {
         _placeholder = new Label
         {
@@ -42,6 +42,8 @@ public sealed class BookRow : ContentView
             text.Children.Add(metaLabel);
         }
 
+        if (badges is not null) text.Children.Add(badges);
+
         var layout = new Grid
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
@@ -66,4 +68,9 @@ public sealed class BookRow : ContentView
     /// <summary>Fetches the book's cover into the slot; the glyph stays when there is none.</summary>
     public Task LoadCoverAsync(ICatalogCache cache, IHttpClientFactory httpFactory, int bookId) =>
         Covers.LoadIntoAsync(cache, httpFactory, bookId, _image, _placeholder);
+
+    /// <summary>Streams a cover from a URL into the slot (wishlist items have a
+    /// URL, not a book id); the glyph stays when there is none or the fetch fails.</summary>
+    public Task LoadCoverUrlAsync(IHttpClientFactory httpFactory, string? coverUrl) =>
+        Covers.LoadUrlIntoAsync(httpFactory, coverUrl, _image, _placeholder);
 }
