@@ -7,8 +7,12 @@ namespace BookTracker.Web.Services.Covers;
 // AllowedMediaTypes are accepted; anything else is refused outright. An
 // allowed type that SkiaSharp cannot decode is refused too, as is one whose
 // header declares more than MaxSourcePixels (refused before any pixel is
-// decoded), so every stored cover is a normalised JPEG. Callers log a refusal
-// and skip the upload.
+// decoded), so every stored cover is a normalised JPEG. An image with either
+// edge under MinEdgePixels is refused as well: providers answer a missing
+// cover with a tiny stand-in (Open Library's 1x1 GIF) rather than a 404, and
+// it is not a cover. Transparent pixels are flattened onto white before the
+// JPEG encode, since JPEG has no alpha and would otherwise store them as black.
+// Callers log a refusal and skip the upload.
 //
 // Uses SkiaSharp, the same imaging library as the Bookshelf cover cache
 // (BookTracker.Mobile.Cache). Decode/resize/encode mirrors
@@ -19,6 +23,12 @@ public static class CoverImageProcessor
     public const int MaxEdgePixels = 1200;
     /// <summary>Largest declared width x height (40 megapixels) accepted for decoding; larger images are refused.</summary>
     public const long MaxSourcePixels = 40_000_000;
+    /// <summary>
+    /// Smallest edge in pixels accepted as a cover; an image narrower or shorter
+    /// is refused. Matches the Vue <c>BookCover</c>, which shows its placeholder
+    /// for an image under 8 px on either edge.
+    /// </summary>
+    public const int MinEdgePixels = 8;
     public const int JpegQuality = 85;
     public const string NormalisedContentType = "image/jpeg";
     public const string NormalisedExtension = "jpg";
@@ -77,7 +87,8 @@ public static class CoverImageProcessor
     /// JPEG, and returns the normalised payload.
     /// Returns null when <paramref name="sourceContentType"/> is not an allowed
     /// raster type, when the header declares more than <see cref="MaxSourcePixels"/>
-    /// pixels (checked before decoding), or when the bytes cannot be decoded or
+    /// pixels or an edge under <see cref="MinEdgePixels"/> (both checked before
+    /// decoding), or when the bytes cannot be decoded or
     /// encoded (corrupt bytes etc.). The caller logs the null result and skips the upload.
     /// </summary>
     public static ProcessedImage? Process(byte[] inputBytes, string? sourceContentType)
@@ -87,7 +98,10 @@ public static class CoverImageProcessor
         try
         {
             var size = Measure(inputBytes);
-            if (size is null || (long)size.Value.Width * size.Value.Height > MaxSourcePixels) return null;
+            if (size is not { } measured
+                || measured.Width < MinEdgePixels
+                || measured.Height < MinEdgePixels
+                || (long)measured.Width * measured.Height > MaxSourcePixels) return null;
 
             var normalised = TryNormalise(inputBytes);
             return normalised is null
@@ -135,9 +149,20 @@ public static class CoverImageProcessor
         return EncodeJpeg(resized);
     }
 
+    // Draws the bitmap onto an opaque white canvas first, so transparent or
+    // translucent pixels come out white (or blended toward white) rather than
+    // black once JPEG drops the alpha channel.
     private static byte[]? EncodeJpeg(SKBitmap bitmap)
     {
-        using var image = SKImage.FromBitmap(bitmap);
+        using var flattened = new SKBitmap(new SKImageInfo(bitmap.Width, bitmap.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        using (var source = SKImage.FromBitmap(bitmap))
+        using (var canvas = new SKCanvas(flattened))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.DrawImage(source, 0, 0, new SKSamplingOptions(SKFilterMode.Nearest));
+        }
+
+        using var image = SKImage.FromBitmap(flattened);
         using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
         return encoded?.ToArray();
     }

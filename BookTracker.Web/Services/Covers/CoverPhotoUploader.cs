@@ -59,7 +59,7 @@ public class CoverPhotoUploader(IBookCoverStorage coverStorage, ILogger<CoverPho
         {
             // BlobBookCoverStorage has already logged the refusal.
             return CoverUploadResult.Refused(
-                $"That image couldn't be read, or is larger than {CoverImageProcessor.MaxSourcePixels / 1_000_000} megapixels.");
+                $"That image couldn't be read, is under {CoverImageProcessor.MinEdgePixels} pixels on a side, or is larger than {CoverImageProcessor.MaxSourcePixels / 1_000_000} megapixels.");
         }
         catch (Exception ex)
         {

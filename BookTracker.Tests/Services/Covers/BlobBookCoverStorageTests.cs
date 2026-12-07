@@ -66,6 +66,19 @@ public class BlobBookCoverStorageTests
     }
 
     [Fact]
+    public async Task Mirror_OneByOneNoCoverGif_IsPermanentRefusalWithNoUpload()
+    {
+        // Open Library answers a missing cover with this 1x1 GIF rather than a 404.
+        var gif = Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+
+        var result = await MirrorAsync(new ByteArrayContent(gif), "image/gif");
+
+        Assert.Equal(SourceUrl, result.Url);
+        Assert.Equal(CoverMirrorStatus.PermanentRefusal, result.Status);
+        AssertNothingUploaded();
+    }
+
+    [Fact]
     public async Task Mirror_AlreadyManagedUrl_MakesNoRequest()
     {
         const string managedUrl = PublicBase + "/editions/1.jpg?v=1";
