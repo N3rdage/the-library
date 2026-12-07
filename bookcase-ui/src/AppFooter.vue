@@ -28,14 +28,14 @@ onMounted(async () => {
     tag="footer"
   >
     <span class="footer__item">&copy; 2026 - Bookcase</span>
-    <span class="footer__item">- <a
-      href="/privacy"
+    <span class="footer__item">- <router-link
+      :to="{ name: 'privacy' }"
       data-test="footer-privacy"
-    >Privacy</a></span>
-    <span class="footer__item">- <a
-      href="/help"
+    >Privacy</router-link></span>
+    <span class="footer__item">- <router-link
+      :to="{ name: 'help' }"
       data-test="footer-help"
-    >Help</a></span>
+    >Help</router-link></span>
     <span
       v-if="info?.shortSha && info.commitUrl"
       class="footer__item"
