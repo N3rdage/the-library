@@ -1648,6 +1648,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shelf-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetShelfOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/dashboard": {
         parameters: {
             query?: never;
@@ -3038,6 +3054,28 @@ export interface components {
         };
         SetStatusRequest: {
             status: components["schemas"]["BookStatus"];
+        };
+        ShelfBook: {
+            /** Format: int32 */
+            bookId: number | string;
+            title: string;
+            shelvedAs: null | string;
+            seriesName: null | string;
+            seriesOrderLabel: null | string;
+            /** Format: int32 */
+            firstPublishedYear: null | number | string;
+            alsoIn: string[];
+        };
+        ShelfGenreGroup: {
+            genre: string;
+            books: components["schemas"]["ShelfBook"][];
+        };
+        ShelfOrderView: {
+            /** Format: int32 */
+            totalBooks: number | string;
+            /** Format: int32 */
+            booksWithSeveralGenres: number | string;
+            groups: components["schemas"]["ShelfGenreGroup"][];
         };
         ShoppingSuggestionResult: {
             recommendations: components["schemas"]["BookRecommendation"][];
@@ -7211,6 +7249,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetShelfOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfOrderView"];
                 };
             };
         };

@@ -5323,6 +5323,26 @@
         }
       }
     },
+    "/api/shelf-order": {
+      "get": {
+        "tags": [
+          "ShelfOrderEndpoints"
+        ],
+        "operationId": "GetShelfOrder",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfOrderView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/dashboard": {
       "get": {
         "tags": [
@@ -11411,6 +11431,114 @@
           }
         }
       },
+      "ShelfBook": {
+        "required": [
+          "bookId",
+          "title",
+          "shelvedAs",
+          "seriesName",
+          "seriesOrderLabel",
+          "firstPublishedYear",
+          "alsoIn"
+        ],
+        "type": "object",
+        "properties": {
+          "bookId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "shelvedAs": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesOrderLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "firstPublishedYear": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "alsoIn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ShelfGenreGroup": {
+        "required": [
+          "genre",
+          "books"
+        ],
+        "type": "object",
+        "properties": {
+          "genre": {
+            "type": "string"
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShelfBook"
+            }
+          }
+        }
+      },
+      "ShelfOrderView": {
+        "required": [
+          "totalBooks",
+          "booksWithSeveralGenres",
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "totalBooks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "booksWithSeveralGenres": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShelfGenreGroup"
+            }
+          }
+        }
+      },
       "ShoppingSuggestionResult": {
         "required": [
           "recommendations",
@@ -12902,6 +13030,9 @@
     },
     {
       "name": "PublisherEndpoints"
+    },
+    {
+      "name": "ShelfOrderEndpoints"
     },
     {
       "name": "HomeEndpoints"

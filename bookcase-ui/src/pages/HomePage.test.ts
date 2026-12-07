@@ -60,13 +60,13 @@ describe('HomePage', () => {
     expect(page.get('#classic-heading').text()).toBe('Still in the classic Bookcase');
     const links = page.findAll('[data-test="classic-link"]');
     expect(links.map((l) => l.attributes('href'))).toEqual(classicLinks.map((l) => l.href));
-    expect(links.map((l) => l.attributes('href'))).toContain('/shelf-order');
+    expect(links.map((l) => l.attributes('href'))).not.toContain('/shelf-order');
     expect(links.map((l) => l.attributes('href'))).not.toContain('/books/bulk-add');
     expect(links.map((l) => l.attributes('href'))).not.toContain('/wishlist');
     expect(links.map((l) => l.attributes('href'))).not.toContain('/series');
     expect(links.map((l) => l.attributes('href'))).not.toContain('/loans');
     expect(links.map((l) => l.attributes('href'))).not.toContain('/authors');
-    expect(links[0]!.attributes('aria-label')).toBe('Shelf order (classic, leaves this app)');
+    expect(links[0]!.attributes('aria-label')).toBe('Help (classic, leaves this app)');
     expect(links[0]!.find('.v-icon').exists()).toBe(true);
   });
 
