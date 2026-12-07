@@ -27,6 +27,7 @@ import LibraryStatusMenu from './LibraryStatusMenu.vue';
 import MarkReadDialog from './MarkReadDialog.vue';
 import BookCover from './BookCover.vue';
 import { problemText } from '../api/problemText';
+import { mdiChevronDown, mdiChevronRight, mdiChevronUp, mdiMagnify } from '../theme/icons';
 
 type BookListItem = components['schemas']['BookListItem'];
 type GroupRow = components['schemas']['GroupRow'];
@@ -213,156 +214,173 @@ onMounted(() => {
       Library
     </h1>
 
-    <v-row
-      density="compact"
+    <!-- The filters sit in a panel, as Blazor's MudPaper. On a phone, Filters and
+         Clear filters share the row under the search box. -->
+    <v-card
       class="library__filters"
+      data-test="filters-panel"
     >
-      <v-col
-        cols="12"
-        md="3"
-      >
-        <v-text-field
-          v-model="draft"
-          label="Search"
-          placeholder="Title or author..."
-          hide-details
-          data-test="search"
-          @keydown.enter="search"
-        />
-      </v-col>
-      <v-col
-        v-if="!mdAndUp"
-        cols="12"
-      >
-        <v-btn
-          variant="outlined"
-          data-test="toggle-filters"
-          @click="showFilters = !showFilters"
-        >
-          Filters
-        </v-btn>
-      </v-col>
-      <template v-if="mdAndUp || showFilters">
-        <v-col
-          cols="6"
-          md="2"
-        >
-          <v-select
-            :model-value="current.group"
-            :items="[...groupings]"
-            label="Group by"
-            hide-details
-            data-test="group-by"
-            @update:model-value="change({ group: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="6"
-          md="2"
-        >
-          <v-select
-            :model-value="current.category"
-            :items="[...categories]"
-            label="Category"
-            hide-details
-            data-test="category"
-            @update:model-value="change({ category: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="6"
-          md="2"
-        >
-          <v-select
-            :model-value="current.genre"
-            :items="genres"
-            label="Genre"
-            hide-details
-            data-test="genre-filter"
-            @update:model-value="change({ genre: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="6"
-          md="2"
-        >
-          <v-select
-            :model-value="current.tag"
-            :items="tags"
-            label="Tag"
-            hide-details
-            data-test="tag-filter"
-            @update:model-value="change({ tag: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="6"
-          md="2"
-        >
-          <v-select
-            :model-value="current.series"
-            :items="series"
-            label="Series"
-            hide-details
-            data-test="series-filter"
-            @update:model-value="change({ series: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="6"
-          md="2"
-        >
-          <v-select
-            :model-value="current.status"
-            :items="[...statuses]"
-            label="Status"
-            hide-details
-            data-test="status-filter"
-            @update:model-value="change({ status: $event })"
-          />
-        </v-col>
-        <v-col
-          cols="6"
-          md="2"
-        >
-          <v-switch
-            :model-value="current.removed"
-            label="Removed"
-            hide-details
-            data-test="removed-filter"
-            @update:model-value="change({ removed: $event === true })"
-          />
-        </v-col>
+      <v-row density="compact">
         <v-col
           cols="12"
           md="3"
         >
-          <!-- The filter matches an author name exactly, so it commits only on a
-               picked suggestion or a clear; typed text that is not picked reverts. -->
-          <v-autocomplete
-            :model-value="current.author || null"
-            :items="options.authors"
-            label="Author"
-            clearable
+          <v-text-field
+            v-model="draft"
+            label="Search"
+            placeholder="Title or author..."
+            persistent-placeholder
+            :prepend-inner-icon="mdiMagnify"
             hide-details
-            data-test="author-filter"
-            @update:model-value="change({ author: $event ?? '' })"
+            data-test="search"
+            @keydown.enter="search"
           />
         </v-col>
-      </template>
-      <v-col
-        cols="12"
-        md="auto"
-      >
-        <v-btn
-          variant="outlined"
-          data-test="clear-filters"
-          @click="clearFilters"
+        <template v-if="!mdAndUp">
+          <v-col cols="6">
+            <v-btn
+              variant="outlined"
+              block
+              :append-icon="showFilters ? mdiChevronUp : mdiChevronDown"
+              data-test="toggle-filters"
+              @click="showFilters = !showFilters"
+            >
+              Filters
+            </v-btn>
+          </v-col>
+          <v-col cols="6">
+            <v-btn
+              variant="outlined"
+              block
+              data-test="clear-filters"
+              @click="clearFilters"
+            >
+              Clear filters
+            </v-btn>
+          </v-col>
+        </template>
+        <template v-if="mdAndUp || showFilters">
+          <v-col
+            cols="6"
+            md="2"
+          >
+            <v-select
+              :model-value="current.group"
+              :items="[...groupings]"
+              label="Group by"
+              hide-details
+              data-test="group-by"
+              @update:model-value="change({ group: $event })"
+            />
+          </v-col>
+          <v-col
+            cols="6"
+            md="2"
+          >
+            <v-select
+              :model-value="current.category"
+              :items="[...categories]"
+              label="Category"
+              hide-details
+              data-test="category"
+              @update:model-value="change({ category: $event })"
+            />
+          </v-col>
+          <v-col
+            cols="6"
+            md="2"
+          >
+            <v-select
+              :model-value="current.genre"
+              :items="genres"
+              label="Genre"
+              hide-details
+              data-test="genre-filter"
+              @update:model-value="change({ genre: $event })"
+            />
+          </v-col>
+          <v-col
+            cols="6"
+            md="2"
+          >
+            <v-select
+              :model-value="current.tag"
+              :items="tags"
+              label="Tag"
+              hide-details
+              data-test="tag-filter"
+              @update:model-value="change({ tag: $event })"
+            />
+          </v-col>
+          <v-col
+            cols="6"
+            md="2"
+          >
+            <v-select
+              :model-value="current.series"
+              :items="series"
+              label="Series"
+              hide-details
+              data-test="series-filter"
+              @update:model-value="change({ series: $event })"
+            />
+          </v-col>
+          <v-col
+            cols="6"
+            md="2"
+          >
+            <v-select
+              :model-value="current.status"
+              :items="[...statuses]"
+              label="Status"
+              hide-details
+              data-test="status-filter"
+              @update:model-value="change({ status: $event })"
+            />
+          </v-col>
+          <v-col
+            cols="6"
+            md="2"
+          >
+            <v-switch
+              :model-value="current.removed"
+              label="Removed"
+              hide-details
+              data-test="removed-filter"
+              @update:model-value="change({ removed: $event === true })"
+            />
+          </v-col>
+          <v-col
+            cols="12"
+            md="3"
+          >
+            <!-- The filter matches an author name exactly, so it commits only on a
+               picked suggestion or a clear; typed text that is not picked reverts. -->
+            <v-autocomplete
+              :model-value="current.author || null"
+              :items="options.authors"
+              label="Author"
+              clearable
+              hide-details
+              data-test="author-filter"
+              @update:model-value="change({ author: $event ?? '' })"
+            />
+          </v-col>
+        </template>
+        <v-col
+          v-if="mdAndUp"
+          md="auto"
         >
-          Clear filters
-        </v-btn>
-      </v-col>
-    </v-row>
+          <v-btn
+            variant="outlined"
+            data-test="clear-filters"
+            @click="clearFilters"
+          >
+            Clear filters
+          </v-btn>
+        </v-col>
+      </v-row>
+    </v-card>
 
     <div
       v-if="state.status === 'loading'"
@@ -399,19 +417,40 @@ onMounted(() => {
       </v-btn>
     </div>
 
-    <v-list
+    <!-- Panel rows with dividers, a count pill and a chevron, as Blazor's group rows. -->
+    <v-card
       v-else-if="state.status === 'grouped'"
       data-test="groups"
     >
-      <v-list-item
-        v-for="item in state.groups"
-        :key="item.key"
-        :title="item.label"
-        :subtitle="bookCountLabel(item.count)"
-        data-test="group-row"
-        @click="drill(item)"
-      />
-    </v-list>
+      <v-list class="py-0">
+        <v-list-item
+          v-for="item in state.groups"
+          :key="item.key"
+          class="library__group"
+          data-test="group-row"
+          @click="drill(item)"
+        >
+          <v-list-item-title class="library__title">
+            {{ item.label }}
+          </v-list-item-title>
+          <template #append>
+            <v-chip
+              size="small"
+              variant="outlined"
+              class="mr-2"
+              data-test="group-count"
+            >
+              {{ bookCountLabel(item.count) }}
+            </v-chip>
+            <v-icon
+              :icon="mdiChevronRight"
+              size="small"
+              color="secondary"
+            />
+          </template>
+        </v-list-item>
+      </v-list>
+    </v-card>
     <template v-else>
       <v-alert
         v-if="actionError"
@@ -683,6 +722,11 @@ onMounted(() => {
 
 .library__filters {
   margin-bottom: var(--bc-space-16);
+  padding: var(--bc-space-12);
+}
+
+.library__group + .library__group {
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
 .library__empty {

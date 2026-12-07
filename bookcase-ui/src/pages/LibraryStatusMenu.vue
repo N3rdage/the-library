@@ -1,27 +1,38 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { components } from '../api/schema';
-import StatusChip from './StatusChip.vue';
 import { bookStatusColors } from './bookStatusColors';
+import { mdiMenuDown } from '../theme/icons';
 
 type BookStatus = components['schemas']['BookStatus'];
 
 const options: BookStatus[] = ['Unread', 'Reading', 'Read', 'Reference'];
 
-// The status chip of a Library row, which opens the menu to change it.
-defineProps<{ status: BookStatus }>();
+// The status of a Library row: a solid pill button in the status's colour with a
+// ▾, as Blazor's MudMenu "READ ▾", which opens the menu to change it.
+const props = defineProps<{ status: BookStatus }>();
 const emit = defineEmits<{ pick: [status: BookStatus] }>();
+
+// Unread is the neutral grey, as StatusChip draws it.
+const color = computed(() => bookStatusColors[props.status]);
+const neutral = computed(() => color.value === 'default');
 </script>
 
 <template>
   <v-menu>
     <template #activator="{ props: activator }">
-      <status-chip
+      <v-btn
         v-bind="activator"
-        :color="bookStatusColors[status]"
+        variant="flat"
+        size="small"
+        rounded="pill"
+        :color="neutral ? undefined : color"
+        :append-icon="mdiMenuDown"
+        :class="['library-status', { 'library-status--neutral': neutral }]"
         data-test="status"
       >
         {{ status }}
-      </status-chip>
+      </v-btn>
     </template>
     <v-list density="compact">
       <v-list-item
@@ -34,3 +45,14 @@ const emit = defineEmits<{ pick: [status: BookStatus] }>();
     </v-list>
   </v-menu>
 </template>
+
+<style scoped>
+.library-status {
+  text-transform: none;
+}
+
+.library-status--neutral {
+  background-color: rgba(var(--v-theme-on-surface), 0.12);
+  color: rgb(var(--v-theme-on-surface));
+}
+</style>
