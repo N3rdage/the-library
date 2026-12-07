@@ -47,6 +47,7 @@ import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
 import { appHref } from './appLinks';
 import { mdiOpenInNew } from '../theme/icons';
+import { formPageDefaults } from '../theme/vuetify';
 import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
@@ -621,683 +622,685 @@ async function addCopy(match: ExistingBookMatch) {
 </script>
 
 <template>
-  <v-container class="add">
-    <div class="add__header">
-      <h1 class="bc-page-title">
-        Add a book
-      </h1>
-      <v-btn
-        variant="text"
-        aria-label="Help"
-        data-test="help"
-        @click="helping = true"
+  <v-defaults-provider :defaults="formPageDefaults">
+    <v-container class="add">
+      <div class="add__header">
+        <h1 class="bc-page-title">
+          Add a book
+        </h1>
+        <v-btn
+          variant="text"
+          aria-label="Help"
+          data-test="help"
+          @click="helping = true"
+        >
+          ?
+        </v-btn>
+      </div>
+
+      <v-alert
+        v-if="restoredAt"
+        type="info"
+        class="add__alert"
+        data-test="draft-restored"
       >
-        ?
-      </v-btn>
-    </div>
-
-    <v-alert
-      v-if="restoredAt"
-      type="info"
-      class="add__alert"
-      data-test="draft-restored"
-    >
-      Draft from {{ restoredAt }} restored
-      <template #append>
-        <v-btn
-          variant="text"
-          data-test="discard-draft"
-          @click="discard"
-        >
-          Discard
-        </v-btn>
-      </template>
-    </v-alert>
-
-    <v-alert
-      v-if="pendingIsbn"
-      type="warning"
-      class="add__alert"
-      data-test="pending-isbn"
-    >
-      ISBN {{ pendingIsbn }} was not added to this draft.
-      <template #append>
-        <v-btn
-          variant="text"
-          data-test="start-with-isbn"
-          @click="discardForIsbn"
-        >
-          Discard draft and start with it
-        </v-btn>
-      </template>
-    </v-alert>
-
-    <v-alert
-      v-if="notice"
-      :type="notice.kind"
-      class="add__alert"
-      data-test="notice"
-    >
-      {{ notice.text }}
-      <a
-        v-if="savedBookId !== null"
-        :href="appHref(`books/${savedBookId}`)"
-        data-test="view-saved"
-      >View it</a>
-    </v-alert>
-
-    <v-alert
-      v-if="existing"
-      type="warning"
-      class="add__alert"
-      data-test="existing"
-    >
-      Already in the library: {{ existing.title }} by {{ existing.authors }}
-      ({{ existing.copyCount }} {{ Number(existing.copyCount) === 1 ? 'copy' : 'copies' }}).
-      <template #append>
-        <v-btn
-          variant="text"
-          :href="appHref(`books/${existing.bookId}`)"
-          data-test="view-existing"
-        >
-          View existing book
-        </v-btn>
-        <v-btn
-          variant="text"
-          :disabled="busy"
-          data-test="add-copy"
-          @click="addCopy(existing)"
-        >
-          Add another copy
-        </v-btn>
-      </template>
-    </v-alert>
-
-    <v-alert
-      v-if="seriesSuggestion"
-      type="info"
-      class="add__alert"
-      data-test="series-suggestion"
-    >
-      {{ seriesSuggestion.message }}
-      <template #append>
-        <v-btn
-          v-if="seriesSuggestion.seriesId != null"
-          variant="text"
-          :href="`/series/${seriesSuggestion.seriesId}`"
-          target="_blank"
-          :append-icon="mdiOpenInNew"
-          aria-label="View series (classic, leaves this app)"
-          data-test="view-series"
-        >
-          View series
-        </v-btn>
-        <v-btn
-          v-if="canUseSeries(seriesSuggestion)"
-          variant="text"
-          data-test="use-series"
-          @click="useSeries(seriesSuggestion)"
-        >
-          Use this
-        </v-btn>
-        <v-btn
-          variant="text"
-          data-test="dismiss-series"
-          @click="dismissSeries"
-        >
-          Dismiss
-        </v-btn>
-      </template>
-    </v-alert>
-
-    <v-alert
-      v-for="message in generalErrors"
-      :key="message"
-      type="error"
-      class="add__alert"
-      data-test="general-error"
-    >
-      {{ message }}
-    </v-alert>
-
-    <v-list
-      v-if="candidates.length > 0"
-      class="add__alert"
-      data-test="candidates"
-    >
-      <v-list-item
-        v-for="candidate in candidates"
-        :key="candidate.editionKey ?? candidate.workKey"
-        :title="candidate.title ?? 'Untitled'"
-        :subtitle="[candidate.author, candidate.firstPublishYear].filter(Boolean).join(', ')"
-        data-test="candidate"
-        @click="pick(candidate)"
-      >
-        <template
-          v-if="candidate.coverUrl"
-          #prepend
-        >
-          <v-avatar
-            rounded="0"
-            :image="candidate.coverUrl"
-          />
-        </template>
-      </v-list-item>
-    </v-list>
-
-    <form
-      novalidate
-      @submit.prevent="save"
-    >
-      <v-card class="bc-section">
-        <h2 class="bc-section-title">
-          Find the book
-        </h2>
-        <v-switch
-          v-model="form.isCollection"
-          label="This is a collection"
-          hint="Several works in one book"
-          data-test="collection"
-        />
-        <v-switch
-          v-model="form.noIsbn"
-          label="No ISBN (pre-1974 book)"
-          data-test="no-isbn"
-        />
-        <v-text-field
-          v-if="!form.noIsbn"
-          v-model="form.isbn"
-          :label="isbnField.label"
-          :hint="isbnField.hint"
-          :error-messages="fieldErrors.isbn"
-          data-test="isbn"
-        >
-          <template #append-inner>
-            <v-btn
-              variant="text"
-              color="primary"
-              :disabled="busy"
-              data-test="scan"
-              @click="scanning = true"
-            >
-              Scan
-            </v-btn>
-            <v-btn
-              variant="text"
-              color="primary"
-              :disabled="busy"
-              data-test="look-up"
-              @click="lookUpIsbn"
-            >
-              Look up
-            </v-btn>
-          </template>
-        </v-text-field>
-        <v-btn
-          variant="outlined"
-          color="primary"
-          :disabled="busy"
-          data-test="search"
-          @click="searchByTitle"
-        >
-          Search by title and author
-        </v-btn>
-        <div
-          v-if="!form.isCollection"
-          class="add__photos"
-          data-test="photo-lookup"
-        >
-          <input
-            ref="lookupInput"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            multiple
-            hidden
-            data-test="lookup-photos"
-            @change="choseLookupPhotos"
+        Draft from {{ restoredAt }} restored
+        <template #append>
+          <v-btn
+            variant="text"
+            data-test="discard-draft"
+            @click="discard"
           >
+            Discard
+          </v-btn>
+        </template>
+      </v-alert>
+
+      <v-alert
+        v-if="pendingIsbn"
+        type="warning"
+        class="add__alert"
+        data-test="pending-isbn"
+      >
+        ISBN {{ pendingIsbn }} was not added to this draft.
+        <template #append>
+          <v-btn
+            variant="text"
+            data-test="start-with-isbn"
+            @click="discardForIsbn"
+          >
+            Discard draft and start with it
+          </v-btn>
+        </template>
+      </v-alert>
+
+      <v-alert
+        v-if="notice"
+        :type="notice.kind"
+        class="add__alert"
+        data-test="notice"
+      >
+        {{ notice.text }}
+        <a
+          v-if="savedBookId !== null"
+          :href="appHref(`books/${savedBookId}`)"
+          data-test="view-saved"
+        >View it</a>
+      </v-alert>
+
+      <v-alert
+        v-if="existing"
+        type="warning"
+        class="add__alert"
+        data-test="existing"
+      >
+        Already in the library: {{ existing.title }} by {{ existing.authors }}
+        ({{ existing.copyCount }} {{ Number(existing.copyCount) === 1 ? 'copy' : 'copies' }}).
+        <template #append>
+          <v-btn
+            variant="text"
+            :href="appHref(`books/${existing.bookId}`)"
+            data-test="view-existing"
+          >
+            View existing book
+          </v-btn>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="add-copy"
+            @click="addCopy(existing)"
+          >
+            Add another copy
+          </v-btn>
+        </template>
+      </v-alert>
+
+      <v-alert
+        v-if="seriesSuggestion"
+        type="info"
+        class="add__alert"
+        data-test="series-suggestion"
+      >
+        {{ seriesSuggestion.message }}
+        <template #append>
+          <v-btn
+            v-if="seriesSuggestion.seriesId != null"
+            variant="text"
+            :href="`/series/${seriesSuggestion.seriesId}`"
+            target="_blank"
+            :append-icon="mdiOpenInNew"
+            aria-label="View series (classic, leaves this app)"
+            data-test="view-series"
+          >
+            View series
+          </v-btn>
+          <v-btn
+            v-if="canUseSeries(seriesSuggestion)"
+            variant="text"
+            data-test="use-series"
+            @click="useSeries(seriesSuggestion)"
+          >
+            Use this
+          </v-btn>
+          <v-btn
+            variant="text"
+            data-test="dismiss-series"
+            @click="dismissSeries"
+          >
+            Dismiss
+          </v-btn>
+        </template>
+      </v-alert>
+
+      <v-alert
+        v-for="message in generalErrors"
+        :key="message"
+        type="error"
+        class="add__alert"
+        data-test="general-error"
+      >
+        {{ message }}
+      </v-alert>
+
+      <v-list
+        v-if="candidates.length > 0"
+        class="add__alert"
+        data-test="candidates"
+      >
+        <v-list-item
+          v-for="candidate in candidates"
+          :key="candidate.editionKey ?? candidate.workKey"
+          :title="candidate.title ?? 'Untitled'"
+          :subtitle="[candidate.author, candidate.firstPublishYear].filter(Boolean).join(', ')"
+          data-test="candidate"
+          @click="pick(candidate)"
+        >
+          <template
+            v-if="candidate.coverUrl"
+            #prepend
+          >
+            <v-avatar
+              rounded="0"
+              :image="candidate.coverUrl"
+            />
+          </template>
+        </v-list-item>
+      </v-list>
+
+      <form
+        novalidate
+        @submit.prevent="save"
+      >
+        <v-card class="bc-section">
+          <h2 class="bc-section-title">
+            Find the book
+          </h2>
+          <v-switch
+            v-model="form.isCollection"
+            label="This is a collection"
+            hint="Several works in one book"
+            data-test="collection"
+          />
+          <v-switch
+            v-model="form.noIsbn"
+            label="No ISBN (pre-1974 book)"
+            data-test="no-isbn"
+          />
+          <v-text-field
+            v-if="!form.noIsbn"
+            v-model="form.isbn"
+            :label="isbnField.label"
+            :hint="isbnField.hint"
+            :error-messages="fieldErrors.isbn"
+            data-test="isbn"
+          >
+            <template #append-inner>
+              <v-btn
+                variant="text"
+                color="primary"
+                :disabled="busy"
+                data-test="scan"
+                @click="scanning = true"
+              >
+                Scan
+              </v-btn>
+              <v-btn
+                variant="text"
+                color="primary"
+                :disabled="busy"
+                data-test="look-up"
+                @click="lookUpIsbn"
+              >
+                Look up
+              </v-btn>
+            </template>
+          </v-text-field>
           <v-btn
             variant="outlined"
             color="primary"
-            :disabled="busy || photos.lookup.length >= maxPhotos"
-            data-test="add-photo"
-            @click="lookupInput?.click()"
+            :disabled="busy"
+            data-test="search"
+            @click="searchByTitle"
           >
-            Take a photo of the book
+            Search by title and author
           </v-btn>
-          <template v-if="photos.lookup.length > 0">
-            <span data-test="photo-count">{{ photos.lookup.length }} of {{ maxPhotos }} photos</span>
-            <div
-              v-for="(thumbnail, index) in thumbnails"
-              :key="thumbnail.url"
-              class="add__thumbnail"
-              data-test="photo-thumbnail"
+          <div
+            v-if="!form.isCollection"
+            class="add__photos"
+            data-test="photo-lookup"
+          >
+            <input
+              ref="lookupInput"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              multiple
+              hidden
+              data-test="lookup-photos"
+              @change="choseLookupPhotos"
             >
-              <v-img
-                :src="thumbnail.url"
-                :alt="`Photo ${index + 1}`"
-                height="72"
-                width="54"
-              />
+            <v-btn
+              variant="outlined"
+              color="primary"
+              :disabled="busy || photos.lookup.length >= maxPhotos"
+              data-test="add-photo"
+              @click="lookupInput?.click()"
+            >
+              Take a photo of the book
+            </v-btn>
+            <template v-if="photos.lookup.length > 0">
+              <span data-test="photo-count">{{ photos.lookup.length }} of {{ maxPhotos }} photos</span>
+              <div
+                v-for="(thumbnail, index) in thumbnails"
+                :key="thumbnail.url"
+                class="add__thumbnail"
+                data-test="photo-thumbnail"
+              >
+                <v-img
+                  :src="thumbnail.url"
+                  :alt="`Photo ${index + 1}`"
+                  height="72"
+                  width="54"
+                />
+                <v-btn
+                  variant="text"
+                  size="small"
+                  :disabled="busy"
+                  data-test="remove-photo"
+                  @click="removePhoto(thumbnail.blob)"
+                >
+                  Remove
+                </v-btn>
+              </div>
+              <v-btn
+                variant="outlined"
+                color="primary"
+                :disabled="busy"
+                data-test="read-photos"
+                @click="lookUpPhotos"
+              >
+                Look up from photos
+              </v-btn>
               <v-btn
                 variant="text"
-                size="small"
                 :disabled="busy"
-                data-test="remove-photo"
-                @click="removePhoto(thumbnail.blob)"
+                data-test="clear-photos"
+                @click="photos = { ...photos, lookup: [] }"
               >
-                Remove
+                Clear photos
               </v-btn>
-            </div>
+            </template>
+          </div>
+          <div
+            v-if="photoFound && !form.isCollection"
+            class="add__photos"
+            data-test="photo-answers"
+          >
+            <v-text-field
+              v-if="photoFound.asksYear"
+              v-model="yearAnswer"
+              label="Year printed"
+              data-test="photo-year"
+            />
+            <v-select
+              v-if="photoFound.asksFormat"
+              v-model="formatAnswer"
+              :items="formatItems"
+              label="Format"
+              clearable
+              data-test="photo-format"
+            />
             <v-btn
               variant="outlined"
               color="primary"
               :disabled="busy"
-              data-test="read-photos"
-              @click="lookUpPhotos"
+              data-test="none-of-these"
+              @click="useReading(photoFound)"
             >
-              Look up from photos
+              None of these
             </v-btn>
             <v-btn
               variant="text"
               :disabled="busy"
-              data-test="clear-photos"
-              @click="photos = { ...photos, lookup: [] }"
+              data-test="cancel-photo-match"
+              @click="dismissPhotoMatch"
             >
-              Clear photos
+              Cancel
             </v-btn>
-          </template>
-        </div>
-        <div
-          v-if="photoFound && !form.isCollection"
-          class="add__photos"
-          data-test="photo-answers"
-        >
-          <v-text-field
-            v-if="photoFound.asksYear"
-            v-model="yearAnswer"
-            label="Year printed"
-            data-test="photo-year"
-          />
-          <v-select
-            v-if="photoFound.asksFormat"
-            v-model="formatAnswer"
-            :items="formatItems"
-            label="Format"
-            clearable
-            data-test="photo-format"
-          />
-          <v-btn
-            variant="outlined"
-            color="primary"
-            :disabled="busy"
-            data-test="none-of-these"
-            @click="useReading(photoFound)"
+          </div>
+        </v-card>
+        <v-card class="bc-section">
+          <h2 class="bc-section-title">
+            Book details
+          </h2>
+          <template
+            v-for="field in detailFields"
+            :key="field.key"
           >
-            None of these
-          </v-btn>
-          <v-btn
-            variant="text"
-            :disabled="busy"
-            data-test="cancel-photo-match"
-            @click="dismissPhotoMatch"
-          >
-            Cancel
-          </v-btn>
-        </div>
-      </v-card>
-      <v-card class="bc-section">
-        <h2 class="bc-section-title">
-          Book details
-        </h2>
-        <template
-          v-for="field in detailFields"
-          :key="field.key"
-        >
-          <template v-if="field.key === 'authors'">
+            <template v-if="field.key === 'authors'">
+              <v-combobox
+                v-model="form.authors"
+                multiple
+                chips
+                closable-chips
+                :label="field.label"
+                :hint="field.hint"
+                :error-messages="fieldErrors.authors"
+                data-test="authors"
+              />
+              <div
+                class="add__photos"
+                data-test="contributors"
+              >
+                <v-chip
+                  v-for="(contributor, index) in form.contributors"
+                  :key="`${index}-${contributor.role}-${contributor.name}`"
+                  closable
+                  data-test="contributor"
+                  @click:close="form.contributors.splice(index, 1)"
+                >
+                  {{ contributor.name }} ({{ contributor.role }})
+                </v-chip>
+                <v-text-field
+                  v-model="contributorName"
+                  label="Other contributor"
+                  hint="Editor, translator, illustrator and so on"
+                  density="compact"
+                  data-test="contributor-name"
+                  @keydown.enter.prevent="addContributor"
+                />
+                <v-select
+                  v-model="contributorRole"
+                  :items="contributorRoles"
+                  label="Role"
+                  density="compact"
+                  data-test="contributor-role"
+                />
+                <v-btn
+                  variant="outlined"
+                  color="primary"
+                  data-test="add-contributor"
+                  @click="addContributor"
+                >
+                  Add contributor
+                </v-btn>
+              </div>
+            </template>
             <v-combobox
-              v-model="form.authors"
-              multiple
-              chips
-              closable-chips
+              v-else-if="field.key === 'publisher'"
+              v-model="form.publisher"
+              :items="publisherOptions"
+              :label="field.label"
+              :error-messages="fieldErrors.publisher"
+              data-test="publisher"
+            />
+            <v-text-field
+              v-else
+              v-model="form[field.key]"
               :label="field.label"
               :hint="field.hint"
-              :error-messages="fieldErrors.authors"
-              data-test="authors"
+              :error-messages="fieldErrors[field.key]"
+              :data-test="field.key"
             />
-            <div
-              class="add__photos"
-              data-test="contributors"
-            >
-              <v-chip
-                v-for="(contributor, index) in form.contributors"
-                :key="`${index}-${contributor.role}-${contributor.name}`"
-                closable
-                data-test="contributor"
-                @click:close="form.contributors.splice(index, 1)"
-              >
-                {{ contributor.name }} ({{ contributor.role }})
-              </v-chip>
-              <v-text-field
-                v-model="contributorName"
-                label="Other contributor"
-                hint="Editor, translator, illustrator and so on"
-                density="compact"
-                data-test="contributor-name"
-                @keydown.enter.prevent="addContributor"
-              />
-              <v-select
-                v-model="contributorRole"
-                :items="contributorRoles"
-                label="Role"
-                density="compact"
-                data-test="contributor-role"
-              />
-              <v-btn
-                variant="outlined"
-                color="primary"
-                data-test="add-contributor"
-                @click="addContributor"
-              >
-                Add contributor
-              </v-btn>
-            </div>
           </template>
-          <v-combobox
-            v-else-if="field.key === 'publisher'"
-            v-model="form.publisher"
-            :items="publisherOptions"
-            :label="field.label"
-            :error-messages="fieldErrors.publisher"
-            data-test="publisher"
+          <v-textarea
+            v-if="!form.isCollection"
+            v-model="form.synopsis"
+            label="Synopsis"
+            hint="What the work is about. A lookup fills it in; edit it or leave it blank."
+            persistent-hint
+            counter="4000"
+            maxlength="4000"
+            :error-messages="fieldErrors.synopsis"
+            data-test="synopsis"
+          />
+          <v-select
+            v-model="form.format"
+            :items="formatItems"
+            label="Format"
+            :error-messages="fieldErrors.format"
+            data-test="format"
+          />
+          <v-select
+            v-model="form.category"
+            :items="categories"
+            label="Category"
+            :error-messages="fieldErrors.category"
+            data-test="category"
+          />
+        </v-card>
+        <v-card class="bc-section">
+          <h2 class="bc-section-title">
+            Cover photo
+          </h2>
+          <div class="add__photos">
+            <input
+              ref="coverInput"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              data-test="cover-photo"
+              @change="choseCover"
+            >
+            <v-btn
+              variant="outlined"
+              color="primary"
+              :disabled="busy"
+              data-test="add-cover"
+              @click="coverInput?.click()"
+            >
+              {{ photos.cover ? 'Change cover photo' : 'Add a cover photo' }}
+            </v-btn>
+            <v-btn
+              v-if="photos.cover"
+              variant="text"
+              :disabled="busy"
+              data-test="remove-cover"
+              @click="photos = { ...photos, cover: null }"
+            >
+              Remove cover photo
+            </v-btn>
+          </div>
+          <div
+            v-if="form.coverUrl"
+            class="add__photos"
+            data-test="found-cover"
+          >
+            <figure class="add__found-cover">
+              <img
+                :src="form.coverUrl"
+                alt="Cover found by the lookup"
+              >
+              <figcaption>Cover preview</figcaption>
+            </figure>
+            <span>The lookup found this cover. A cover photo, if you add one, replaces it after saving.</span>
+            <v-btn
+              variant="text"
+              :disabled="busy"
+              data-test="remove-found-cover"
+              @click="form.coverUrl = ''"
+            >
+              Remove found cover
+            </v-btn>
+          </div>
+          <v-text-field
+            v-model="form.coverUrl"
+            label="Default cover URL"
+            hint="The book's cover on its own; an https image address"
+            :error-messages="fieldErrors.coverUrl"
+            data-test="default-cover-url"
           />
           <v-text-field
-            v-else
-            v-model="form[field.key]"
-            :label="field.label"
-            :hint="field.hint"
-            :error-messages="fieldErrors[field.key]"
-            :data-test="field.key"
+            v-model="form.editionCoverUrl"
+            label="Edition cover URL"
+            hint="This edition's cover; leave it blank for none"
+            :error-messages="fieldErrors.editionCoverUrl"
+            data-test="edition-cover-url"
           />
-        </template>
-        <v-textarea
-          v-if="!form.isCollection"
-          v-model="form.synopsis"
-          label="Synopsis"
-          hint="What the work is about. A lookup fills it in; edit it or leave it blank."
-          persistent-hint
-          counter="4000"
-          maxlength="4000"
-          :error-messages="fieldErrors.synopsis"
-          data-test="synopsis"
+        </v-card>
+        <collection-rows
+          v-if="form.isCollection"
+          v-model="form"
+          :genre-options="genreOptions"
+          :genres-unavailable="genresUnavailable"
+          :errors="rowErrors"
+          :search="searchWorks"
         />
-        <v-select
-          v-model="form.format"
-          :items="formatItems"
-          label="Format"
-          :error-messages="fieldErrors.format"
-          data-test="format"
-        />
-        <v-select
-          v-model="form.category"
-          :items="categories"
-          label="Category"
-          :error-messages="fieldErrors.category"
-          data-test="category"
-        />
-      </v-card>
-      <v-card class="bc-section">
-        <h2 class="bc-section-title">
-          Cover photo
-        </h2>
-        <div class="add__photos">
-          <input
-            ref="coverInput"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            data-test="cover-photo"
-            @change="choseCover"
-          >
-          <v-btn
-            variant="outlined"
-            color="primary"
-            :disabled="busy"
-            data-test="add-cover"
-            @click="coverInput?.click()"
-          >
-            {{ photos.cover ? 'Change cover photo' : 'Add a cover photo' }}
-          </v-btn>
-          <v-btn
-            v-if="photos.cover"
-            variant="text"
-            :disabled="busy"
-            data-test="remove-cover"
-            @click="photos = { ...photos, cover: null }"
-          >
-            Remove cover photo
-          </v-btn>
-        </div>
-        <div
-          v-if="form.coverUrl"
-          class="add__photos"
-          data-test="found-cover"
+        <v-card
+          v-else
+          class="bc-section"
         >
-          <figure class="add__found-cover">
-            <img
-              :src="form.coverUrl"
-              alt="Cover found by the lookup"
+          <h2 class="bc-section-title">
+            Genres
+          </h2>
+          <genre-picker
+            v-model="form.genreIds"
+            :options="genreOptions"
+            :unavailable="genresUnavailable"
+            :error="fieldErrors.genreIds"
+          />
+          <div
+            v-if="subjectGenres.length > 0"
+            data-test="lookup-subjects"
+          >
+            <p class="text-caption">
+              Lookup returned (fuzzy-matched against the preset list):
+            </p>
+            <v-chip
+              v-for="subject in subjectGenres"
+              :key="subject.subject"
+              size="small"
+              class="mr-1 mb-1"
+              :disabled="subject.genreIds.length === 0"
+              data-test="lookup-subject"
+              @click="addGenres(subject.genreIds)"
             >
-            <figcaption>Cover preview</figcaption>
-          </figure>
-          <span>The lookup found this cover. A cover photo, if you add one, replaces it after saving.</span>
-          <v-btn
-            variant="text"
-            :disabled="busy"
-            data-test="remove-found-cover"
-            @click="form.coverUrl = ''"
-          >
-            Remove found cover
-          </v-btn>
-        </div>
-        <v-text-field
-          v-model="form.coverUrl"
-          label="Default cover URL"
-          hint="The book's cover on its own; an https image address"
-          :error-messages="fieldErrors.coverUrl"
-          data-test="default-cover-url"
-        />
-        <v-text-field
-          v-model="form.editionCoverUrl"
-          label="Edition cover URL"
-          hint="This edition's cover; leave it blank for none"
-          :error-messages="fieldErrors.editionCoverUrl"
-          data-test="edition-cover-url"
-        />
-      </v-card>
-      <collection-rows
-        v-if="form.isCollection"
-        v-model="form"
-        :genre-options="genreOptions"
-        :genres-unavailable="genresUnavailable"
-        :errors="rowErrors"
-        :search="searchWorks"
-      />
-      <v-card
-        v-else
-        class="bc-section"
-      >
-        <h2 class="bc-section-title">
-          Genres
-        </h2>
-        <genre-picker
-          v-model="form.genreIds"
-          :options="genreOptions"
-          :unavailable="genresUnavailable"
-          :error="fieldErrors.genreIds"
-        />
-        <div
-          v-if="subjectGenres.length > 0"
-          data-test="lookup-subjects"
+              {{ subject.subject }}
+            </v-chip>
+          </div>
+        </v-card>
+        <v-card class="bc-section">
+          <h2 class="bc-section-title">
+            Series / collection
+          </h2>
+          <series-picker
+            v-model:series-id="form.seriesId"
+            v-model:series-name="form.seriesName"
+            v-model:series-order="form.seriesOrder"
+            :options="seriesOptions"
+            :unavailable="seriesUnavailable"
+            :error="fieldErrors.seriesName"
+            :order-error="fieldErrors.seriesOrder"
+          />
+        </v-card>
+        <v-card class="bc-section">
+          <h2 class="bc-section-title">
+            Copy
+          </h2>
+          <v-select
+            v-model="form.status"
+            :items="statuses"
+            label="Status"
+            :error-messages="fieldErrors.status"
+            data-test="status"
+          />
+          <v-select
+            v-model="form.rating"
+            :items="ratings"
+            label="Rating"
+            :error-messages="fieldErrors.rating"
+            data-test="rating"
+          />
+          <v-select
+            v-model="form.copyCondition"
+            :items="conditions"
+            label="Copy condition"
+            :error-messages="fieldErrors.copyCondition"
+            data-test="copyCondition"
+          />
+          <v-textarea
+            v-model="form.notes"
+            label="Notes"
+            :error-messages="fieldErrors.notes"
+            data-test="notes"
+          />
+        </v-card>
+        <v-btn
+          class="add__save"
+          type="submit"
+          color="primary"
+          variant="flat"
+          size="large"
+          :loading="busy"
+          data-test="save"
         >
-          <p class="text-caption">
-            Lookup returned (fuzzy-matched against the preset list):
-          </p>
-          <v-chip
-            v-for="subject in subjectGenres"
-            :key="subject.subject"
-            size="small"
-            class="mr-1 mb-1"
-            :disabled="subject.genreIds.length === 0"
-            data-test="lookup-subject"
-            @click="addGenres(subject.genreIds)"
-          >
-            {{ subject.subject }}
-          </v-chip>
-        </div>
-      </v-card>
-      <v-card class="bc-section">
-        <h2 class="bc-section-title">
-          Series / collection
-        </h2>
-        <series-picker
-          v-model:series-id="form.seriesId"
-          v-model:series-name="form.seriesName"
-          v-model:series-order="form.seriesOrder"
-          :options="seriesOptions"
-          :unavailable="seriesUnavailable"
-          :error="fieldErrors.seriesName"
-          :order-error="fieldErrors.seriesOrder"
+          Save
+        </v-btn>
+        <v-checkbox
+          v-model="addAnother"
+          label="Add another?"
+          density="compact"
+          hide-details
+          data-test="add-another"
         />
-      </v-card>
-      <v-card class="bc-section">
-        <h2 class="bc-section-title">
-          Copy
-        </h2>
-        <v-select
-          v-model="form.status"
-          :items="statuses"
-          label="Status"
-          :error-messages="fieldErrors.status"
-          data-test="status"
-        />
-        <v-select
-          v-model="form.rating"
-          :items="ratings"
-          label="Rating"
-          :error-messages="fieldErrors.rating"
-          data-test="rating"
-        />
-        <v-select
-          v-model="form.copyCondition"
-          :items="conditions"
-          label="Copy condition"
-          :error-messages="fieldErrors.copyCondition"
-          data-test="copyCondition"
-        />
-        <v-textarea
-          v-model="form.notes"
-          label="Notes"
-          :error-messages="fieldErrors.notes"
-          data-test="notes"
-        />
-      </v-card>
-      <v-btn
-        class="add__save"
-        type="submit"
-        color="primary"
-        variant="flat"
-        size="large"
-        :loading="busy"
-        data-test="save"
+        <v-btn
+          class="add__cancel"
+          variant="text"
+          size="large"
+          :disabled="busy"
+          data-test="cancel"
+          @click="askCancel"
+        >
+          Cancel
+        </v-btn>
+      </form>
+
+      <v-dialog
+        v-model="confirmingCancel"
+        max-width="420"
       >
-        Save
-      </v-btn>
-      <v-checkbox
-        v-model="addAnother"
-        label="Add another?"
-        density="compact"
-        hide-details
-        data-test="add-another"
+        <v-card data-test="cancel-dialog">
+          <DialogTitle @close="confirmingCancel = false">
+            Discard this book?
+          </DialogTitle>
+          <v-card-text>The draft and any photos will be thrown away.</v-card-text>
+          <v-card-actions>
+            <v-btn
+              variant="text"
+              data-test="keep-draft"
+              @click="confirmingCancel = false"
+            >
+              Keep editing
+            </v-btn>
+            <v-btn
+              color="primary"
+              variant="text"
+              data-test="confirm-cancel"
+              @click="cancel"
+            >
+              Discard
+            </v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
+
+      <v-dialog
+        v-model="helping"
+        max-width="560"
+      >
+        <v-card data-test="help-dialog">
+          <DialogTitle @close="helping = false">
+            Adding a book
+          </DialogTitle>
+          <v-card-text>
+            <p
+              v-for="paragraph in helpParagraphs"
+              :key="paragraph"
+              class="add__help"
+            >
+              {{ paragraph }}
+            </p>
+          </v-card-text>
+          <v-card-actions>
+            <v-btn
+              variant="text"
+              data-test="close-help"
+              @click="helping = false"
+            >
+              Close
+            </v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
+
+      <isbn-scan-dialog
+        v-if="scanning"
+        @isbn="scanned"
+        @close="scanning = false"
       />
-      <v-btn
-        class="add__cancel"
-        variant="text"
-        size="large"
-        :disabled="busy"
-        data-test="cancel"
-        @click="askCancel"
-      >
-        Cancel
-      </v-btn>
-    </form>
-
-    <v-dialog
-      v-model="confirmingCancel"
-      max-width="420"
-    >
-      <v-card data-test="cancel-dialog">
-        <DialogTitle @close="confirmingCancel = false">
-          Discard this book?
-        </DialogTitle>
-        <v-card-text>The draft and any photos will be thrown away.</v-card-text>
-        <v-card-actions>
-          <v-btn
-            variant="text"
-            data-test="keep-draft"
-            @click="confirmingCancel = false"
-          >
-            Keep editing
-          </v-btn>
-          <v-btn
-            color="primary"
-            variant="text"
-            data-test="confirm-cancel"
-            @click="cancel"
-          >
-            Discard
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <v-dialog
-      v-model="helping"
-      max-width="560"
-    >
-      <v-card data-test="help-dialog">
-        <DialogTitle @close="helping = false">
-          Adding a book
-        </DialogTitle>
-        <v-card-text>
-          <p
-            v-for="paragraph in helpParagraphs"
-            :key="paragraph"
-            class="add__help"
-          >
-            {{ paragraph }}
-          </p>
-        </v-card-text>
-        <v-card-actions>
-          <v-btn
-            variant="text"
-            data-test="close-help"
-            @click="helping = false"
-          >
-            Close
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <isbn-scan-dialog
-      v-if="scanning"
-      @isbn="scanned"
-      @close="scanning = false"
-    />
-  </v-container>
+    </v-container>
+  </v-defaults-provider>
 </template>
 
 <style scoped>

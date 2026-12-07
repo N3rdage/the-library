@@ -10,6 +10,7 @@ import BulkAddActions from './BulkAddActions.vue';
 import BulkAddPhotoCapture from './BulkAddPhotoCapture.vue';
 import BulkAddSeriesSuggestion from './BulkAddSeriesSuggestion.vue';
 import DialogTitle from './DialogTitle.vue';
+import { formPageDefaults } from '../theme/vuetify';
 import {
   acceptAll,
   acceptSeries,
@@ -185,305 +186,225 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
 </script>
 
 <template>
-  <v-container class="bulk">
-    <div class="bulk__header">
-      <h1 class="bc-page-title">
-        Bulk add books
-      </h1>
-      <v-btn
-        variant="text"
-        aria-label="Help"
-        data-test="help"
-        @click="helping = true"
-      >
-        ?
-      </v-btn>
-    </div>
-
-    <v-card class="bc-section">
-      <div class="bulk__input">
-        <v-text-field
-          v-model="isbnInput"
-          label="Add ISBN"
-          placeholder="9780345391803"
-          inputmode="numeric"
-          autocomplete="off"
-          hide-details
-          data-test="isbn"
-          @keyup.enter="addTyped"
-        />
-        <v-btn
-          variant="outlined"
-          color="primary"
-          :disabled="isbnInput.trim() === ''"
-          data-test="add"
-          @click="addTyped"
-        >
-          Add
-        </v-btn>
-      </div>
-      <p class="bulk__hint">
-        Type or paste an ISBN and press Enter, or scan a barcode with your camera.
-      </p>
-      <v-btn
-        :variant="scanning ? 'flat' : 'outlined'"
-        :color="scanning ? 'error' : 'primary'"
-        data-test="scan"
-        @click="toggleScanner"
-      >
-        {{ scanning ? 'Stop scanner' : 'Scan barcode' }}
-      </v-btn>
-      <v-btn
-        :variant="photoActive ? 'flat' : 'outlined'"
-        :color="photoActive ? 'error' : 'primary'"
-        data-test="photo"
-        @click="togglePhoto"
-      >
-        {{ photoActive ? 'Cancel photo' : 'Photo ISBN' }}
-      </v-btn>
-      <v-select
-        v-if="providers.length > 0"
-        v-model="provider"
-        :items="providerItems(providers)"
-        label="AI provider"
-        density="compact"
-        hide-details
-        data-test="provider"
-      />
-      <span
-        v-else
-        class="text-body-2 text-medium-emphasis"
-        data-test="no-provider"
-      >
-        No AI provider configured
-      </span>
-      <v-switch
-        v-model="askAiForGenres"
-        label="Ask AI for genres"
-        :disabled="providers.length === 0"
-        hide-details
-        data-test="ask-ai"
-      />
-      <v-alert
-        v-if="photoError"
-        type="warning"
-        density="compact"
-        data-test="photo-error"
-      >
-        {{ photoError }}
-      </v-alert>
-      <bulk-add-photo-capture
-        v-if="photoActive"
-        :reading="photoReading"
-        @photo="photographed"
-        @failed="photoError = $event"
-      />
-      <v-alert
-        v-if="scanError"
-        type="warning"
-        density="compact"
-        data-test="scan-error"
-      >
-        {{ scanError }}
-      </v-alert>
-      <div v-if="scanning">
-        <div
-          id="bulk-scan-host"
-          ref="scanHost"
-        />
-        <p class="bulk__hint">
-          Point your camera at the ISBN barcode on the back of the book.
-        </p>
-      </div>
-    </v-card>
-
-    <v-card
-      v-if="rows.length > 0"
-      class="bc-section"
-    >
+  <v-defaults-provider :defaults="formPageDefaults">
+    <v-container class="bulk">
       <div class="bulk__header">
-        <h2 class="bc-section-title">
-          Discovered ({{ rows.length }})
-        </h2>
+        <h1 class="bc-page-title">
+          Bulk add books
+        </h1>
         <v-btn
-          v-if="canAccept"
-          color="success"
-          variant="flat"
-          size="small"
-          :loading="accepting"
-          data-test="accept-all"
-          @click="acceptEverything"
+          variant="text"
+          aria-label="Help"
+          data-test="help"
+          @click="helping = true"
         >
-          Accept all
+          ?
         </v-btn>
       </div>
 
-      <v-table v-if="mdAndUp">
-        <thead>
-          <tr>
-            <th />
-            <th>ISBN</th>
-            <th>Title</th>
-            <th>Author</th>
-            <th>Source</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in rows"
-            :key="row.id"
-            data-test="row"
+      <v-card class="bc-section">
+        <div class="bulk__input">
+          <v-text-field
+            v-model="isbnInput"
+            label="Add ISBN"
+            placeholder="9780345391803"
+            inputmode="numeric"
+            autocomplete="off"
+            hide-details
+            data-test="isbn"
+            @keyup.enter="addTyped"
+          />
+          <v-btn
+            variant="outlined"
+            color="primary"
+            :disabled="isbnInput.trim() === ''"
+            data-test="add"
+            @click="addTyped"
           >
-            <td>
-              <v-img
-                v-if="row.coverUrl"
-                :src="row.coverUrl"
-                alt=""
-                width="40"
-                height="56"
-                cover
-              />
-              <span v-else>--</span>
-            </td>
-            <td>{{ row.isbn }}</td>
-            <td>
-              <v-text-field
-                v-if="row.status === 'notFound'"
-                v-model="row.title"
-                placeholder="Book title..."
-                density="compact"
-                hide-details
-                data-test="title-input"
-              />
-              <span
-                v-else
-                data-test="title"
-              >{{ row.title }}</span>
-              <div v-if="genresOf(row).length > 0">
-                <v-chip
-                  v-for="genre in genresOf(row)"
-                  :key="genre.name"
-                  size="x-small"
-                  data-test="genre"
-                >
-                  {{ genre.name }}<sup
-                    v-if="genre.ai"
-                    class="text-info"
-                    title="Suggested by AI"
-                    data-test="ai-genre"
-                  >AI</sup>
-                </v-chip>
-              </div>
-              <bulk-add-series-suggestion
-                :row="row"
-                @accept="accepted(row)"
-                @undo="undoSeries(row)"
-              />
-            </td>
-            <td>
-              <v-text-field
-                v-model="row.author"
-                placeholder="Author(s) - use commas for co-authors"
-                density="compact"
-                hide-details
-                data-test="author-input"
-              />
-            </td>
-            <td>
-              <v-progress-circular
-                v-if="row.status === 'searching'"
-                indeterminate
-                size="20"
-              />
-              <span
-                v-else
-                data-test="source"
-              >{{ row.source }}</span>
-            </td>
-            <td>
-              <v-chip
-                size="small"
-                :color="statusChip(row).color"
-                data-test="status"
-              >
-                {{ statusChip(row).label }}
-              </v-chip>
-            </td>
-            <td>
-              <bulk-add-actions
-                :row="row"
-                @accept="accept(row)"
-                @follow-up="accept(row, true)"
-                @skip="row.action = 'skipped'"
-                @remove="remove(row)"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </v-table>
-
-      <div v-else>
-        <v-card
-          v-for="row in rows"
-          :key="row.id"
-          variant="outlined"
-          class="bulk__card"
-          data-test="row"
+            Add
+          </v-btn>
+        </div>
+        <p class="bulk__hint">
+          Type or paste an ISBN and press Enter, or scan a barcode with your camera.
+        </p>
+        <v-btn
+          :variant="scanning ? 'flat' : 'outlined'"
+          :color="scanning ? 'error' : 'primary'"
+          data-test="scan"
+          @click="toggleScanner"
         >
-          <div class="bulk__card-body">
-            <v-img
-              v-if="row.coverUrl"
-              :src="row.coverUrl"
-              alt=""
-              width="40"
-              height="56"
-              cover
-              class="bulk__cover"
-            />
-            <div class="bulk__card-fields">
-              <v-text-field
-                v-if="row.status === 'notFound'"
-                v-model="row.title"
-                placeholder="Book title..."
-                density="compact"
-                hide-details
-                data-test="title-input"
-              />
-              <strong
-                v-else
-                data-test="title"
-              >{{ row.title }}</strong>
-              <v-text-field
-                v-model="row.author"
-                placeholder="Author(s) - commas for co-authors"
-                density="compact"
-                hide-details
-                data-test="author-input"
-              />
-              <small>{{ row.isbn }}</small>
-              <div v-if="genresOf(row).length > 0">
-                <v-chip
-                  v-for="genre in genresOf(row)"
-                  :key="genre.name"
-                  size="x-small"
-                  data-test="genre"
-                >
-                  {{ genre.name }}<sup
-                    v-if="genre.ai"
-                    class="text-info"
-                    title="Suggested by AI"
-                    data-test="ai-genre"
-                  >AI</sup>
-                </v-chip>
-              </div>
-              <bulk-add-series-suggestion
-                :row="row"
-                @accept="accepted(row)"
-                @undo="undoSeries(row)"
-              />
-              <div>
+          {{ scanning ? 'Stop scanner' : 'Scan barcode' }}
+        </v-btn>
+        <v-btn
+          :variant="photoActive ? 'flat' : 'outlined'"
+          :color="photoActive ? 'error' : 'primary'"
+          data-test="photo"
+          @click="togglePhoto"
+        >
+          {{ photoActive ? 'Cancel photo' : 'Photo ISBN' }}
+        </v-btn>
+        <v-select
+          v-if="providers.length > 0"
+          v-model="provider"
+          :items="providerItems(providers)"
+          label="AI provider"
+          density="compact"
+          hide-details
+          data-test="provider"
+        />
+        <span
+          v-else
+          class="text-body-2 text-medium-emphasis"
+          data-test="no-provider"
+        >
+          No AI provider configured
+        </span>
+        <v-switch
+          v-model="askAiForGenres"
+          label="Ask AI for genres"
+          :disabled="providers.length === 0"
+          hide-details
+          data-test="ask-ai"
+        />
+        <v-alert
+          v-if="photoError"
+          type="warning"
+          density="compact"
+          data-test="photo-error"
+        >
+          {{ photoError }}
+        </v-alert>
+        <bulk-add-photo-capture
+          v-if="photoActive"
+          :reading="photoReading"
+          @photo="photographed"
+          @failed="photoError = $event"
+        />
+        <v-alert
+          v-if="scanError"
+          type="warning"
+          density="compact"
+          data-test="scan-error"
+        >
+          {{ scanError }}
+        </v-alert>
+        <div v-if="scanning">
+          <div
+            id="bulk-scan-host"
+            ref="scanHost"
+          />
+          <p class="bulk__hint">
+            Point your camera at the ISBN barcode on the back of the book.
+          </p>
+        </div>
+      </v-card>
+
+      <v-card
+        v-if="rows.length > 0"
+        class="bc-section"
+      >
+        <div class="bulk__header">
+          <h2 class="bc-section-title">
+            Discovered ({{ rows.length }})
+          </h2>
+          <v-btn
+            v-if="canAccept"
+            color="success"
+            variant="flat"
+            size="small"
+            :loading="accepting"
+            data-test="accept-all"
+            @click="acceptEverything"
+          >
+            Accept all
+          </v-btn>
+        </div>
+
+        <v-table v-if="mdAndUp">
+          <thead>
+            <tr>
+              <th />
+              <th>ISBN</th>
+              <th>Title</th>
+              <th>Author</th>
+              <th>Source</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in rows"
+              :key="row.id"
+              data-test="row"
+            >
+              <td>
+                <v-img
+                  v-if="row.coverUrl"
+                  :src="row.coverUrl"
+                  alt=""
+                  width="40"
+                  height="56"
+                  cover
+                />
+                <span v-else>--</span>
+              </td>
+              <td>{{ row.isbn }}</td>
+              <td>
+                <v-text-field
+                  v-if="row.status === 'notFound'"
+                  v-model="row.title"
+                  placeholder="Book title..."
+                  density="compact"
+                  hide-details
+                  data-test="title-input"
+                />
+                <span
+                  v-else
+                  data-test="title"
+                >{{ row.title }}</span>
+                <div v-if="genresOf(row).length > 0">
+                  <v-chip
+                    v-for="genre in genresOf(row)"
+                    :key="genre.name"
+                    size="x-small"
+                    data-test="genre"
+                  >
+                    {{ genre.name }}<sup
+                      v-if="genre.ai"
+                      class="text-info"
+                      title="Suggested by AI"
+                      data-test="ai-genre"
+                    >AI</sup>
+                  </v-chip>
+                </div>
+                <bulk-add-series-suggestion
+                  :row="row"
+                  @accept="accepted(row)"
+                  @undo="undoSeries(row)"
+                />
+              </td>
+              <td>
+                <v-text-field
+                  v-model="row.author"
+                  placeholder="Author(s) - use commas for co-authors"
+                  density="compact"
+                  hide-details
+                  data-test="author-input"
+                />
+              </td>
+              <td>
+                <v-progress-circular
+                  v-if="row.status === 'searching'"
+                  indeterminate
+                  size="20"
+                />
+                <span
+                  v-else
+                  data-test="source"
+                >{{ row.source }}</span>
+              </td>
+              <td>
                 <v-chip
                   size="small"
                   :color="statusChip(row).color"
@@ -491,61 +412,143 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
                 >
                   {{ statusChip(row).label }}
                 </v-chip>
-                <span
-                  v-if="row.source"
-                  data-test="source"
-                > {{ row.source }}</span>
-              </div>
-              <bulk-add-actions
-                :row="row"
-                @accept="accept(row)"
-                @follow-up="accept(row, true)"
-                @skip="row.action = 'skipped'"
-                @remove="remove(row)"
+              </td>
+              <td>
+                <bulk-add-actions
+                  :row="row"
+                  @accept="accept(row)"
+                  @follow-up="accept(row, true)"
+                  @skip="row.action = 'skipped'"
+                  @remove="remove(row)"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </v-table>
+
+        <div v-else>
+          <v-card
+            v-for="row in rows"
+            :key="row.id"
+            variant="outlined"
+            class="bulk__card"
+            data-test="row"
+          >
+            <div class="bulk__card-body">
+              <v-img
+                v-if="row.coverUrl"
+                :src="row.coverUrl"
+                alt=""
+                width="40"
+                height="56"
+                cover
+                class="bulk__cover"
               />
+              <div class="bulk__card-fields">
+                <v-text-field
+                  v-if="row.status === 'notFound'"
+                  v-model="row.title"
+                  placeholder="Book title..."
+                  density="compact"
+                  hide-details
+                  data-test="title-input"
+                />
+                <strong
+                  v-else
+                  data-test="title"
+                >{{ row.title }}</strong>
+                <v-text-field
+                  v-model="row.author"
+                  placeholder="Author(s) - commas for co-authors"
+                  density="compact"
+                  hide-details
+                  data-test="author-input"
+                />
+                <small>{{ row.isbn }}</small>
+                <div v-if="genresOf(row).length > 0">
+                  <v-chip
+                    v-for="genre in genresOf(row)"
+                    :key="genre.name"
+                    size="x-small"
+                    data-test="genre"
+                  >
+                    {{ genre.name }}<sup
+                      v-if="genre.ai"
+                      class="text-info"
+                      title="Suggested by AI"
+                      data-test="ai-genre"
+                    >AI</sup>
+                  </v-chip>
+                </div>
+                <bulk-add-series-suggestion
+                  :row="row"
+                  @accept="accepted(row)"
+                  @undo="undoSeries(row)"
+                />
+                <div>
+                  <v-chip
+                    size="small"
+                    :color="statusChip(row).color"
+                    data-test="status"
+                  >
+                    {{ statusChip(row).label }}
+                  </v-chip>
+                  <span
+                    v-if="row.source"
+                    data-test="source"
+                  > {{ row.source }}</span>
+                </div>
+                <bulk-add-actions
+                  :row="row"
+                  @accept="accept(row)"
+                  @follow-up="accept(row, true)"
+                  @skip="row.action = 'skipped'"
+                  @remove="remove(row)"
+                />
+              </div>
             </div>
-          </div>
-        </v-card>
-      </div>
-    </v-card>
-
-    <v-btn
-      variant="outlined"
-      :to="{ name: 'home' }"
-      data-test="back-home"
-    >
-      Back to home
-    </v-btn>
-
-    <v-dialog
-      v-model="helping"
-      max-width="560"
-    >
-      <v-card data-test="help-dialog">
-        <DialogTitle @close="helping = false">
-          Bulk add
-        </DialogTitle>
-        <v-card-text>
-          <p
-            v-for="paragraph in helpParagraphs"
-            :key="paragraph"
-            class="bulk__help"
-          >
-            {{ paragraph }}
-          </p>
-        </v-card-text>
-        <v-card-actions>
-          <v-btn
-            variant="text"
-            data-test="close-help"
-            @click="helping = false"
-          >
-            Close
-          </v-btn>
-        </v-card-actions>
+          </v-card>
+        </div>
       </v-card>
-    </v-dialog>
-  </v-container>
+
+      <v-btn
+        variant="outlined"
+        :to="{ name: 'home' }"
+        data-test="back-home"
+      >
+        Back to home
+      </v-btn>
+
+      <v-dialog
+        v-model="helping"
+        max-width="560"
+      >
+        <v-card data-test="help-dialog">
+          <DialogTitle @close="helping = false">
+            Bulk add
+          </DialogTitle>
+          <v-card-text>
+            <p
+              v-for="paragraph in helpParagraphs"
+              :key="paragraph"
+              class="bulk__help"
+            >
+              {{ paragraph }}
+            </p>
+          </v-card-text>
+          <v-card-actions>
+            <v-btn
+              variant="text"
+              data-test="close-help"
+              @click="helping = false"
+            >
+              Close
+            </v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
+    </v-container>
+  </v-defaults-provider>
 </template>
 
 <style scoped>

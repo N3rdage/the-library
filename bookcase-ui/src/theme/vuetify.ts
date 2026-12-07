@@ -22,6 +22,7 @@ import {
   VCol,
   VCombobox,
   VContainer,
+  VDefaultsProvider,
   VDivider,
   VDialog,
   VExpansionPanel,
@@ -80,8 +81,15 @@ export const bookcaseTheme = {
 };
 
 // Fields, cards and alerts look as they do in the Blazor app: outlined,
-// dense fields and flat outlined cards.
+// dense fields, and cards as raised panels on the aged-parchment surface
+// (the display pages' MudPaper Elevation="1"), with a card inside a card
+// outlined.
 const field = { variant: 'outlined', density: 'comfortable', color: 'primary' } as const;
+const outlinedCard = { variant: 'outlined', elevation: 0 } as const;
+
+// The form pages (Add, Bulk add) are outlined sections in the Blazor app, not
+// panels. They wrap their content in a v-defaults-provider with these.
+export const formPageDefaults = { VCard: outlinedCard };
 
 export function createBookcaseVuetify() {
   return createVuetify({
@@ -106,6 +114,7 @@ export function createBookcaseVuetify() {
       VCol,
       VCombobox,
       VContainer,
+      VDefaultsProvider,
       VDivider,
       VDialog,
       VExpansionPanel,
@@ -143,11 +152,11 @@ export function createBookcaseVuetify() {
       VSelect: field,
       VAutocomplete: field,
       VCombobox: field,
-      VCard: { variant: 'outlined', elevation: 0 },
-      // An outlined card has no background, so a dialog's card is a flat
-      // surface-coloured one and the page does not show through it. Cards
+      VCard: { variant: 'elevated', elevation: 1, VCard: outlinedCard },
+      // A dialog's card is a flat surface-coloured one, so the page does not
+      // show through it and it casts no panel shadow inside the overlay. Cards
       // inside that card are outlined, as on a page.
-      VDialog: { VCard: { variant: 'flat', color: 'surface', VCard: { variant: 'outlined', color: undefined } } },
+      VDialog: { VCard: { variant: 'flat', color: 'surface', elevation: 0, VCard: { ...outlinedCard, color: undefined } } },
       VSwitch: { color: 'primary', inset: false },
       VAlert: { variant: 'tonal', density: 'compact' },
     },
