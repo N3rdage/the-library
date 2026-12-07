@@ -26,8 +26,7 @@ public static class Covers
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 target.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
-                target.IsVisible = true;
-                placeholder.IsVisible = false;
+                return target.CrossFadeAsync(placeholder);
             });
         }
         catch
@@ -51,8 +50,7 @@ public static class Covers
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 target.Source = ImageSource.FromFile(path);
-                target.IsVisible = true;
-                placeholder.IsVisible = false;
+                return target.CrossFadeAsync(placeholder);
             });
         }
         catch
