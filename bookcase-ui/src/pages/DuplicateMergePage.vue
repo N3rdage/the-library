@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
+import BookCover from './BookCover.vue';
 import {
   authorPreview,
   authorQuery,
@@ -177,12 +178,12 @@ onMounted(load);
                   :value="card.id"
                   :label="card.radio"
                 />
-                <v-img
+                <book-cover
                   v-if="card.coverUrl"
                   :src="card.coverUrl"
                   :alt="card.coverAlt"
-                  max-height="140"
-                  max-width="100"
+                  :width="100"
+                  :height="140"
                   class="my-2"
                 />
                 <div

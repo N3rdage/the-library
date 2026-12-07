@@ -21,7 +21,7 @@ export const mdiPencil =
   'M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.19L3,17.25Z';
 
 // Material Design Icons "chevron-down", "chevron-up" (a work row's open and closed state) and
-// "book-open-page-variant" (the no-cover tile).
+// "book-open-page-variant" (the no-cover placeholder in BookCover).
 export const mdiChevronDown = 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z';
 export const mdiChevronUp = 'M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z';
 export const mdiBookOpenPageVariant =

@@ -218,8 +218,8 @@ describe('AuthorDetailPage', () => {
     expect(rows[0]!.get('[data-test="book-title"]').text()).toBe('Carrie (Pocket)');
     expect(rows[0]!.get('[data-test="book-counts"]').text()).toBe('2 editions · 1 copy');
     expect(rows[1]!.get('[data-test="book-counts"]').text()).toBe('1 edition · 3 copies');
-    expect(rows[0]!.find('[data-test="book-cover"]').exists()).toBe(true);
-    expect(rows[1]!.find('[data-test="book-cover"]').exists()).toBe(false);
+    expect(rows[0]!.find('[data-test="cover"]').exists()).toBe(true);
+    expect(rows[1]!.find('[data-test="cover"]').exists()).toBe(false);
   });
 
   it('reloads when the route id changes', async () => {

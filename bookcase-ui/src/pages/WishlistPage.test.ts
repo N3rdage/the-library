@@ -77,7 +77,7 @@ describe('WishlistPage', () => {
     const rows = page.findAll('[data-test="row"]');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.get('[data-test="priority"]').text()).toBe('High');
-    expect(rows[0]?.text()).toContain('--');
+    expect(rows[0]?.get('[data-test="no-cover"]').attributes('aria-label')).toBe('No cover');
     expect(rows[0]?.find('[data-test="isbn"]').exists()).toBe(false);
     expect(rows[0]?.find('[data-test="series"]').exists()).toBe(false);
     expect(rows[1]?.get('[data-test="priority"]').text()).toBe('Medium');

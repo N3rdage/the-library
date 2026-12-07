@@ -2,7 +2,8 @@
 import { onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
-import { mdiBookOpenPageVariant, mdiChevronDown, mdiChevronUp } from '../theme/icons';
+import { mdiChevronDown, mdiChevronUp } from '../theme/icons';
+import BookCover from './BookCover.vue';
 import { splitWords } from './bookDetailFormat';
 
 // `client` lets tests stand in for the server.
@@ -326,19 +327,10 @@ onMounted(load);
             class="d-flex align-center ga-3 py-1 text-decoration-none"
             data-test="edition"
           >
-            <img
-              v-if="edition.coverUrl"
+            <book-cover
               :src="edition.coverUrl"
-              :alt="edition.bookTitle"
-              width="36"
-              height="52"
-              loading="lazy"
-              decoding="async"
-              style="object-fit: cover; border-radius: 2px"
-            >
-            <v-icon
-              v-else
-              :icon="mdiBookOpenPageVariant"
+              :width="36"
+              :height="52"
             />
             <div style="min-width: 0">
               <div>{{ edition.bookTitle }}</div>

@@ -25,6 +25,7 @@ import {
 } from './libraryList';
 import LibraryStatusMenu from './LibraryStatusMenu.vue';
 import MarkReadDialog from './MarkReadDialog.vue';
+import BookCover from './BookCover.vue';
 import { problemText } from '../api/problemText';
 
 type BookListItem = components['schemas']['BookListItem'];
@@ -462,18 +463,11 @@ onMounted(() => {
                 :aria-label="`Open ${book.title}`"
                 data-test="cover-link"
               >
-                <img
-                  v-if="book.coverUrl"
+                <book-cover
                   :src="book.coverUrl"
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="library__cover"
-                >
-                <span
-                  v-else
-                  class="library__cover library__cover--none"
-                >--</span>
+                  :width="40"
+                  :height="56"
+                />
               </router-link>
             </td>
             <td>
@@ -574,18 +568,11 @@ onMounted(() => {
             :aria-label="`Open ${book.title}`"
             data-test="cover-link"
           >
-            <img
-              v-if="book.coverUrl"
+            <book-cover
               :src="book.coverUrl"
-              alt=""
-              loading="lazy"
-              decoding="async"
-              class="library__cover"
-            >
-            <span
-              v-else
-              class="library__cover library__cover--none"
-            >--</span>
+              :width="40"
+              :height="56"
+            />
           </router-link>
           <div class="library__card-body">
             <div
@@ -736,22 +723,6 @@ onMounted(() => {
 
 .library__cover-column {
   width: var(--bc-cover-column);
-}
-
-.library__cover {
-  border-radius: var(--bc-radius);
-  display: block;
-  height: var(--bc-cover-height);
-  object-fit: cover;
-  width: var(--bc-cover-width);
-}
-
-.library__cover--none {
-  align-items: center;
-  background: var(--bc-color-aged-parchment);
-  color: var(--bc-color-faded-ink);
-  display: flex;
-  justify-content: center;
 }
 
 .library__title {

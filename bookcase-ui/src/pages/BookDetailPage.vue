@@ -11,7 +11,7 @@ import CopyEditDialog from './CopyEditDialog.vue';
 import DialogTitle from './DialogTitle.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
-import NoCoverTile from './NoCoverTile.vue';
+import BookCover from './BookCover.vue';
 import LendDialog, { type LendableCopy } from './LendDialog.vue';
 import { problemText } from '../api/problemText';
 import { mdiChevronDown, mdiChevronUp } from '../theme/icons';
@@ -563,16 +563,11 @@ onMounted(() => load());
     <template v-else>
       <v-card class="mb-4">
         <v-card-text class="d-flex ga-4">
-          <v-img
-            v-if="state.book.coverUrl"
+          <book-cover
             :src="state.book.coverUrl"
             :alt="`Cover of ${state.book.title}`"
-            width="120"
-            max-width="120"
-            class="flex-grow-0"
-            data-test="cover"
+            :width="120"
           />
-          <no-cover-tile v-else />
           <div class="flex-grow-1 header-text">
             <h1
               class="bc-page-title"
@@ -990,13 +985,10 @@ onMounted(() => load());
               </v-btn>
             </div>
             <div class="d-flex ga-3 mt-2">
-              <v-img
+              <book-cover
                 v-if="edition.coverUrl"
                 :src="edition.coverUrl"
-                alt=""
-                width="48"
-                max-width="48"
-                class="flex-grow-0"
+                :width="48"
               />
               <div>
                 <div
