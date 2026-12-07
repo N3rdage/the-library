@@ -1,24 +1,35 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:components="clr-namespace:BookTracker.Mobile.Components"
              x:Class="BookTracker.Mobile.Pages.SeriesGapsPage"
              Title="Series gaps"
+             Shell.NavBarIsVisible="False"
              Style="{StaticResource Page}">
-
-    <ContentPage.ToolbarItems>
-        <ToolbarItem Text="Sync" Clicked="OnSyncClicked" />
-    </ContentPage.ToolbarItems>
 
     <!-- "Series gaps" — at-a-glance "what am I missing?" view for
          series where the user owns some but not all books. Mirror of
          the Web /shopping Card 2. Sources data from
          ICatalogCache.GetSeriesGapsAsync, which already filters out
-         open-ended series and complete sets. Pure-render page; no
-         interaction beyond the system back button. -->
+         open-ended series and complete sets. Pure-render page; the only
+         interaction is the sync chip, which opens the status sheet.
+         Root tab: espresso header, Shell nav bar hidden. -->
 
-    <ScrollView>
-        <VerticalStackLayout x:Name="GapsLayout"
-                             Padding="20,16,20,20"
-                             Spacing="10" />
-    </ScrollView>
+    <Grid RowDefinitions="Auto,*">
+        <Grid Grid.Row="0"
+              BackgroundColor="{AppThemeBinding Light={StaticResource HeaderL}, Dark={StaticResource HeaderD}}"
+              Padding="24,20,24,16"
+              ColumnDefinitions="*,Auto"
+              ColumnSpacing="12">
+            <Label Text="Gaps" FontSize="24" FontAttributes="Bold" VerticalOptions="Center"
+                   TextColor="{StaticResource OnLeather}" />
+            <components:SyncChip x:Name="Chip" Grid.Column="1" VerticalOptions="Center" Tapped="OnSyncChipTapped" />
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout x:Name="GapsLayout"
+                                 Padding="20,16,20,20"
+                                 Spacing="10" />
+        </ScrollView>
+    </Grid>
 </ContentPage>

@@ -32,6 +32,14 @@ public sealed class Badge : ContentView
         _pill.BackgroundColor = background;
     }
 
+    // Theme-paired fill with a mode-stable text colour (OnLeather has no L/D pair).
+    private Badge(string text, string backgroundToken, Color textColor)
+        : this(text, (string?)null)
+    {
+        _label.TextColor = textColor;
+        _pill.SetThemeColor(VisualElement.BackgroundColorProperty, backgroundToken + "L", backgroundToken + "D");
+    }
+
     private Badge(string text, string? glyph)
     {
         _label = new Label
@@ -75,6 +83,9 @@ public sealed class Badge : ContentView
     /// <summary>A brass-filled pill with ink text and a leading glyph (the wishlist button's look).</summary>
     public static Badge Brass(string text, string glyph) =>
         new(text, glyph, ThemeColors.Get("Brass"), ThemeColors.Get("InkOnBrass"));
+
+    /// <summary>A leather-filled pill with parchment text (a missing-volume pill).</summary>
+    public static Badge Leather(string text) => new(text, "Leather", ThemeColors.Get("OnLeather"));
 
     public string Text => _label.Text;
 }

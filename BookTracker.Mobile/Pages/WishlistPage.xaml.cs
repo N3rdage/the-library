@@ -1,9 +1,9 @@
 using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
+using BookTracker.Mobile.Components;
 using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 using BookTracker.Shared.Wishlist;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace BookTracker.Mobile.Pages;
 
@@ -12,28 +12,36 @@ public partial class WishlistPage : ContentPage
     private readonly ICatalogCache _cache;
     private readonly IApiClient _api;
     private readonly IHttpClientFactory _httpFactory;
+    private readonly ISyncService _sync;
 
     private IReadOnlyList<WishlistItemSnapshot> _items = [];
     private enum Sort { Priority, Author, Series }
     private Sort _sort = Sort.Priority;
 
-    public WishlistPage(ICatalogCache cache, IApiClient api, IHttpClientFactory httpFactory)
+    public WishlistPage(ICatalogCache cache, IApiClient api, IHttpClientFactory httpFactory, ISyncService sync)
     {
         InitializeComponent();
         _cache = cache;
         _api = api;
         _httpFactory = httpFactory;
+        _sync = sync;
+        _sync.StateChanged += (_, _) => MainThread.BeginInvokeOnMainThread(RefreshSyncChip);
         UpdateSortButtons();
+        RefreshSyncChip();
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        RefreshSyncChip();
         _ = ((VisualElement)Content).InAsync(rise: 6); // tab cross-fade
         await LoadFromCacheAsync();
     }
 
-    private async void OnSyncClicked(object? sender, EventArgs e) =>
+    private void RefreshSyncChip() =>
+        Chip.Update(_sync.IsOnline, _sync.IsSyncing, SyncService.FormatAge(_sync.Meta?.SyncedAt));
+
+    private async void OnSyncChipTapped(object? sender, EventArgs e) =>
         await StatusSheetPage.OpenAsync(Navigation);
 
     private async Task LoadFromCacheAsync()
@@ -47,6 +55,7 @@ public partial class WishlistPage : ContentPage
         {
             _items = [];
             SortSegment.IsVisible = false;
+            Empty.IsVisible = false;
             StatusLabel.Text = $"Couldn't read cached wishlist: {ex.GetType().Name}";
         }
     }
@@ -60,9 +69,11 @@ public partial class WishlistPage : ContentPage
         ItemsLayout.Children.Clear();
         SortSegment.IsVisible = _items.Count > 0;
 
+        Empty.IsVisible = _items.Count == 0;
         if (_items.Count == 0)
         {
-            StatusLabel.Text = "Wishlist empty. Tap Refresh wishlist to pull from the server, or add books from Bookcase web.";
+            Empty.Text = "Wishlist empty. Tap Refresh wishlist to pull from the server, or add books from Bookcase web.";
+            StatusLabel.Text = "";
             return;
         }
         StatusLabel.Text = $"{_items.Count} {(_items.Count == 1 ? "book" : "books")} on your wishlist.";
@@ -128,59 +139,14 @@ public partial class WishlistPage : ContentPage
 
     private View BuildItemRow(WishlistItemSnapshot item)
     {
-        // Cover thumbnail + text stack + Bought button. Same shape as
-        // ScanPage's per-Edition row (40x60 thumb, parchment placeholder).
-        var coverPlaceholder = new Label
-        {
-            Text = "📖",
-            FontSize = 18,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        coverPlaceholder.SetThemeColor(Label.TextColorProperty, "BrassTextL", "BrassTextD");
-        var coverImage = new Image
-        {
-            IsVisible = false,
-            Aspect = Aspect.AspectFit,
-        };
-        var coverSlot = new Grid
-        {
-            WidthRequest = 48,
-            HeightRequest = 68,
-            VerticalOptions = LayoutOptions.Start,
-            Children = { coverPlaceholder, coverImage },
-        };
-        coverSlot.SetThemeColor(Grid.BackgroundColorProperty, "CoverMissL", "CoverMissD");
-
-        var titleLabel = new Label
-        {
-            Text = item.Title,
-            FontSize = 15,
-            FontAttributes = FontAttributes.Bold,
-            LineBreakMode = LineBreakMode.WordWrap,
-        };
-        titleLabel.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
-        var authorLabel = new Label
-        {
-            Text = item.Author,
-            FontSize = 13,
-        };
-        authorLabel.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
         var badges = new HorizontalStackLayout { Spacing = 6 };
         badges.Children.Add(PriorityBadge(item.Priority));
         if (item.SeriesId is not null && item.SeriesOrder is int seriesOrder)
         {
             // Series-order pill: chip surface + brass text (wishlist items
             // carry a plain int order — no interquel display label).
-            badges.Children.Add(BuildBadge($"#{seriesOrder}", "ChipBgL", "ChipBgD", "BrassTextL", "BrassTextD"));
+            badges.Children.Add(new Badge($"#{seriesOrder}", "ChipBg", "BrassText"));
         }
-
-        var textStack = new VerticalStackLayout
-        {
-            Spacing = 4,
-            VerticalOptions = LayoutOptions.Center,
-            Children = { titleLabel, authorLabel, badges },
-        };
 
         var boughtButton = new Button
         {
@@ -190,87 +156,26 @@ public partial class WishlistPage : ContentPage
             BackgroundColor = ThemeColors.Get("Brass"),
             TextColor = ThemeColors.Get("InkOnBrass"),
             FontSize = 13,
-            CornerRadius = 6,
+            CornerRadius = 8,
             VerticalOptions = LayoutOptions.Center,
             WidthRequest = 88,
         };
-        var row = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-            },
-            ColumnSpacing = 12,
-            Padding = new Thickness(0, 0, 0, 4),
-        };
-        row.Add(coverSlot, 0, 0);
-        row.Add(textStack, 1, 0);
-        row.Add(boughtButton, 2, 0);
-
-        // Wire Bought once the row exists so the handler can collapse it out.
+        var row = new BookRow(item.Title, item.Author, boughtButton, badges);
         boughtButton.Clicked += async (_, _) => await OnBoughtAsync(item.Id, row);
 
-        // Best-effort cover fetch — wishlist covers aren't disk-cached
-        // (unlike Book covers); just stream bytes per render. If the URL
-        // is missing or the fetch fails, the placeholder stays.
-        _ = LoadCoverAsync(item.CoverUrl, coverImage, coverPlaceholder);
-
+        // Wishlist covers are not disk-cached; the bytes stream per render.
+        _ = row.LoadCoverUrlAsync(_httpFactory, item.CoverUrl);
         return row;
-    }
-
-    // Pill badge resolving a light/dark token pair for both fill and text.
-    private static View BuildBadge(string text, string bgLightKey, string bgDarkKey, string txLightKey, string txDarkKey)
-    {
-        var label = new Label
-        {
-            Text = text,
-            FontSize = 11,
-            FontAttributes = FontAttributes.Bold,
-        };
-        label.SetThemeColor(Label.TextColorProperty, txLightKey, txDarkKey);
-
-        var border = new Border
-        {
-            Padding = new Thickness(6, 2),
-            StrokeThickness = 0,
-            StrokeShape = new RoundRectangle { CornerRadius = 4 },
-            Content = label,
-        };
-        border.SetThemeColor(Border.BackgroundColorProperty, bgLightKey, bgDarkKey);
-        return border;
     }
 
     // Priority → status-tag token pair (High = miss-tag red, Medium = warn
     // amber, Low/other = owned green), each dark-mode aware.
-    private static View PriorityBadge(string priority) => priority switch
+    private static Badge PriorityBadge(string priority) => priority switch
     {
-        "High" => BuildBadge(priority, "MissTagBgL", "MissTagBgD", "MissTagTxL", "MissTagTxD"),
-        "Medium" => BuildBadge(priority, "WarnBgL", "WarnBgD", "WarnTxL", "WarnTxD"),
-        _ => BuildBadge(priority, "OwnedBgL", "OwnedBgD", "OwnedTxL", "OwnedTxD"),
+        "High" => new Badge(priority, "MissTagBg", "MissTagTx"),
+        "Medium" => new Badge(priority, "WarnBg", "WarnTx"),
+        _ => new Badge(priority, "OwnedBg", "OwnedTx"),
     };
-
-    private async Task LoadCoverAsync(string? coverUrl, Image target, Label placeholder)
-    {
-        if (string.IsNullOrWhiteSpace(coverUrl)) return;
-        try
-        {
-            var http = _httpFactory.CreateClient("covers");
-            var bytes = await http.GetByteArrayAsync(coverUrl);
-            await MainThread.InvokeOnMainThreadAsync(() =>
-            {
-                target.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
-                target.IsVisible = true;
-                placeholder.IsVisible = false;
-            });
-        }
-        catch
-        {
-            // Best-effort — placeholder stays. Wishlist covers are
-            // gravy, not load-bearing.
-        }
-    }
 
     private async Task OnBoughtAsync(int itemId, View row)
     {
@@ -278,14 +183,17 @@ public partial class WishlistPage : ContentPage
         // tear down the process, so a cache-write failure must surface, not crash.
         try
         {
-            // Collapse the row out instead of yanking it, then reload (the rebuilt
-            // list no longer carries the bought item).
-            if (Motion.Enabled) await row.FadeToAsync(0, 160, Easing.CubicIn);
+            // Fade the row out and animate its height to 0, then reload (the
+            // rebuilt list no longer carries the bought item).
+            await row.CollapseAsync();
             await _cache.MarkBoughtLocallyAsync(itemId);
             await LoadFromCacheAsync();
         }
         catch (Exception ex)
         {
+            // The row has already collapsed; rebuild the list so an item the
+            // write did not mark comes back, then say what failed.
+            await LoadFromCacheAsync();
             StatusLabel.Text = $"Couldn't mark as bought: {ex.GetType().Name}";
         }
     }
