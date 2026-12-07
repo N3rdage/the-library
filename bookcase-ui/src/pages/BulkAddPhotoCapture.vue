@@ -41,6 +41,7 @@ async function capture() {
       variant="flat"
       :loading="reading"
       :disabled="reading"
+      class="capture__button"
       data-test="capture"
       @click="capture"
     >
@@ -51,3 +52,12 @@ async function capture() {
     </p>
   </div>
 </template>
+
+<style scoped>
+/* A phone holds the camera in one hand, so Capture spans the width like Scan barcode. */
+@media (max-width: 599px) {
+  .capture__button {
+    width: 100%;
+  }
+}
+</style>
