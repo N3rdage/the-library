@@ -164,7 +164,6 @@ Recurring values across both surfaces. Use these rungs unless there's a specific
 | 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) — sits at Material's minimum |
 | 48 dp | The Find tab's Scan button (`FindPage.xaml:72`), sized to sit beside the search field |
 | 56 dp | Standard primary action buttons (`PrimaryButton` style) |
-| 64 dp | High-emphasis in-bookshop actions (`KillerButton` style) — the style exists in `Styles.xaml` but no page uses it |
 
 Web targets default to MudBlazor's `Medium` size on `MudButton`; switch to `Large` for primary CTA on dense pages.
 
