@@ -443,21 +443,13 @@
                 Value="{AppThemeBinding Light={StaticResource PageBgL}, Dark={StaticResource PageBgD}}" />
     </Style>
 
-    <!-- Killer CTA — identical both modes, 64 dp -->
-    <Style x:Key="KillerButton" TargetType="Button">
-        <Setter Property="BackgroundColor" Value="{StaticResource Brass}" />
-        <Setter Property="TextColor" Value="{StaticResource InkOnBrass}" />
-        <Setter Property="FontSize" Value="18" />
-        <Setter Property="FontAttributes" Value="Bold" />
-        <Setter Property="HeightRequest" Value="64" />
-        <Setter Property="CornerRadius" Value="8" />
-    </Style>
-
     <!-- Primary CTA — leather brightens in dark, 56 dp -->
     <Style x:Key="PrimaryButton" TargetType="Button">
         <Setter Property="BackgroundColor"
                 Value="{AppThemeBinding Light={StaticResource LeatherL}, Dark={StaticResource LeatherD}}" />
         <Setter Property="TextColor" Value="{StaticResource OnLeather}" />
+        <Setter Property="FontFamily" Value="OpenSansSemibold" />
+        <Setter Property="FontAttributes" Value="Bold" />
         <Setter Property="FontSize" Value="16" />
         <Setter Property="HeightRequest" Value="56" />
         <Setter Property="CornerRadius" Value="8" />
@@ -471,6 +463,7 @@
         <Setter Property="BorderWidth" Value="1" />
         <Setter Property="TextColor"
                 Value="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
+        <Setter Property="FontFamily" Value="OpenSansRegular" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="HeightRequest" Value="44" />
         <Setter Property="CornerRadius" Value="8" />

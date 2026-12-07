@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:components="clr-namespace:BookTracker.Mobile.Components"
+             xmlns:theme="clr-namespace:BookTracker.Mobile.Theming"
              xmlns:zxing="clr-namespace:ZXing.Net.Maui.Controls;assembly=ZXing.Net.MAUI.Controls"
              x:Class="BookTracker.Mobile.Pages.FindPage"
              Shell.NavBarIsVisible="False"
@@ -34,19 +36,7 @@
               ColumnSpacing="12">
             <Label Text="Find" FontSize="24" FontAttributes="Bold" VerticalOptions="Center"
                    TextColor="{StaticResource OnLeather}" />
-            <Border Grid.Column="1"
-                    Stroke="{StaticResource Brass}"
-                    StrokeThickness="1"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource ChipBgL}, Dark={StaticResource ChipBgD}}"
-                    Padding="10,6"
-                    VerticalOptions="Center">
-                <Border.StrokeShape><RoundRectangle CornerRadius="14" /></Border.StrokeShape>
-                <Border.GestureRecognizers>
-                    <TapGestureRecognizer Tapped="OnSyncChipTapped" />
-                </Border.GestureRecognizers>
-                <Label x:Name="SyncChipLabel" Text="⟳ Sync" FontSize="12"
-                       TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
-            </Border>
+            <components:SyncChip x:Name="Chip" Grid.Column="1" VerticalOptions="Center" Tapped="OnSyncChipTapped" />
         </Grid>
 
         <!-- Search field + scan button. -->
@@ -58,24 +48,49 @@
                     Padding="12,0"
                     VerticalOptions="Center">
                 <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                <Entry x:Name="SearchEntry"
-                       Placeholder="Title, author or ISBN…"
-                       ReturnType="Search"
-                       TextChanged="OnSearchTextChanged"
-                       Completed="OnSearchCompleted"
-                       TextColor="{AppThemeBinding Light={StaticResource TextL}, Dark={StaticResource TextD}}" />
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Label Text="{x:Static theme:TablerIcons.Search}"
+                           FontFamily="Tabler"
+                           FontSize="18"
+                           VerticalOptions="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
+                    <Entry x:Name="SearchEntry"
+                           Grid.Column="1"
+                           Placeholder="Title, author or ISBN…"
+                           ReturnType="Search"
+                           TextChanged="OnSearchTextChanged"
+                           Completed="OnSearchCompleted"
+                           TextColor="{AppThemeBinding Light={StaticResource TextL}, Dark={StaticResource TextD}}" />
+                </Grid>
             </Border>
-            <Button Grid.Column="1"
-                    x:Name="ScanButton"
-                    Text="Scan"
-                    Clicked="OnScanClicked"
-                    HeightRequest="48"
-                    Padding="18,0"
-                    BackgroundColor="{StaticResource Brass}"
-                    TextColor="{StaticResource InkOnBrass}"
-                    FontSize="14"
-                    FontAttributes="Bold"
-                    CornerRadius="8" />
+            <!-- 44 dp touch target around the 40 dp brass visual. -->
+            <Grid Grid.Column="1"
+                  x:Name="ScanButton"
+                  WidthRequest="44"
+                  HeightRequest="44"
+                  VerticalOptions="Center"
+                  SemanticProperties.Description="Scan barcode">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnScanClicked" />
+                </Grid.GestureRecognizers>
+                <Border WidthRequest="40"
+                        HeightRequest="40"
+                        StrokeThickness="0"
+                        BackgroundColor="{StaticResource Brass}"
+                        HorizontalOptions="Center"
+                        VerticalOptions="Center">
+                    <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
+                    <Label x:Name="ScanGlyph"
+                           Text="{x:Static theme:TablerIcons.Barcode}"
+                           FontFamily="Tabler"
+                           FontSize="22"
+                           TextColor="{StaticResource InkOnBrass}"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           AutomationProperties.IsInAccessibleTree="False" />
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- Inline scanner — collapsed by default; the Scan button expands it.
@@ -106,16 +121,11 @@
         </Grid>
 
         <!-- Scope segment (All / Authors / Works) — shown only with results. -->
-        <Grid x:Name="ScopeSegment"
-              Grid.Row="3"
-              Padding="20,12,20,0"
-              ColumnDefinitions="*,*,*"
-              ColumnSpacing="8"
-              IsVisible="False">
-            <Button x:Name="ScopeAllButton" Text="All" Clicked="OnScopeAll" HeightRequest="40" CornerRadius="8" FontSize="13" />
-            <Button x:Name="ScopeAuthorsButton" Grid.Column="1" Text="Authors" Clicked="OnScopeAuthors" HeightRequest="40" CornerRadius="8" FontSize="13" />
-            <Button x:Name="ScopeWorksButton" Grid.Column="2" Text="Works" Clicked="OnScopeWorks" HeightRequest="40" CornerRadius="8" FontSize="13" />
-        </Grid>
+        <components:ScopeSegment x:Name="ScopeBar"
+                                 Grid.Row="3"
+                                 Margin="20,12,20,0"
+                                 IsVisible="False"
+                                 SelectionChanged="OnScopeChanged" />
 
         <ScrollView Grid.Row="4" Padding="20,12,20,20">
             <VerticalStackLayout x:Name="ResultsLayout" Spacing="8" />

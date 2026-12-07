@@ -114,20 +114,12 @@ The design token set. `Resources/Styles/Colors.xaml` defines every token below e
 
 ### 2.2 `Styles.xaml` (key semantic styles)
 
-**Built today:** `Resources/Styles/Styles.xaml` defines these five styles (its `PrimaryButton` and `OutlinedButton` also set `FontSize` 16 and 14) plus `GapProgress` (a `ProgressBar` style that no page uses; see §10).
+**Built today:** `Resources/Styles/Styles.xaml` defines the four styles below (its `PrimaryButton` and `OutlinedButton` also set `FontSize` 16 and 14, and the OpenSans font: semibold bold for `PrimaryButton`, regular for `OutlinedButton`) plus `GapProgress` (a `ProgressBar` style that no page uses; see §10).
 
 ```xml
 <Style x:Key="Page" TargetType="ContentPage">
   <Setter Property="BackgroundColor"
     Value="{AppThemeBinding Light={StaticResource PageBgL}, Dark={StaticResource PageBgD}}" />
-</Style>
-
-<!-- Killer CTA — identical both modes, 64 dp -->
-<Style x:Key="KillerButton" TargetType="Button">
-  <Setter Property="BackgroundColor" Value="{StaticResource Brass}" />
-  <Setter Property="TextColor"       Value="{StaticResource InkOnBrass}" />
-  <Setter Property="FontSize" Value="18" /><Setter Property="FontAttributes" Value="Bold" />
-  <Setter Property="HeightRequest" Value="64" /><Setter Property="CornerRadius" Value="8" />
 </Style>
 
 <!-- Primary CTA — leather brightens in dark, 56 dp -->
@@ -174,23 +166,22 @@ The design token set. `Resources/Styles/Colors.xaml` defines every token below e
 
 ## 3. Component kit
 
-The design is a kit of reusable `ContentView`s, each consuming §2 tokens only. **Built today:** `BookTracker.Mobile` has no `ContentView` and no `BookRow`, `ResultCard`, `SyncChip`, `Badge` or `EmptyState` type. The button and card entries exist as styles in `Resources/Styles/Styles.xaml` (`PrimaryButton`, `OutlinedButton`, `Card`); the rest are built per page, mostly in code-behind (the rows in `FindPage`, `AuthorWorksPage` and `WishlistPage`, the badges in `WishlistPage`, the progress bars and missing-volume pills in `SeriesGapsPage`) and partly in page XAML (the result cards in `ResultPage.xaml`, the sync chip in `FindPage.xaml`). Extracting the kit is tracked in the backlog.
+The design is a kit of reusable `ContentView`s, each consuming §2 tokens only. **Built today:** `BookTracker.Mobile/Components/` holds three `ContentView`s, `SyncChip`, `ScopeSegment` and `EmptyState`, which `FindPage` uses; there is no `BookRow`, `ResultCard` or `Badge` type. The button and card entries exist as styles in `Resources/Styles/Styles.xaml` (`PrimaryButton`, `OutlinedButton`, `Card`); the rest are built per page, mostly in code-behind (the rows in `FindPage`, `AuthorWorksPage` and `WishlistPage`, the badges and sort buttons in `WishlistPage`, the progress bars and missing-volume pills in `SeriesGapsPage`) and partly in page XAML (the result cards in `ResultPage.xaml`). Extracting the rest of the kit is tracked in the backlog.
 
 | Component | Design spec | Built today |
 |---|---|---|
-| `KillerButton` | Brass fill, ink text, 64 dp, bold 18. Leading Tabler icon. Mode-stable. | Style exists, no consumer. |
 | `PrimaryButton` | Leather fill, parchment text, 56 dp. (e.g. "Open in app →", "Refresh now"). | Used by `ResultPage` and `StatusSheetPage`. |
 | `OutlinedButton` | Transparent, brass border, muted text, 44 dp. (e.g. "Sign out"). | Used by `StatusSheetPage` (Close, Sign in / Sign out, Reset local cache). |
 | `BookRow` | Cover tile (placeholder→async image) + title (14–15 bold) + optional author/meta + trailing slot (tag / chevron / action). Used in Recent, search Works, Wishlist, Author-works. | Per-page rows in `FindPage`, `AuthorWorksPage`, `WishlistPage`: cover slot with a `📖` placeholder, title, meta line. No trailing tag or chevron. |
 | `ResultCard` | Variants: **Found** (FoundBg/Border, "In your library" pill) and **NotFound** (MissBg/Border, red text pill, no red fill). Cover 64×96, title 18 bold, authors, `★★★★☆ · Read`, mono ISBN. | `FoundFrame`, `MissingFrame` and `OnlineFrame` in `ResultPage.xaml`: Found/Miss colours, 80×120 cover, title 18 bold, authors, stars · status (Found) or provider title, byline and details (Online), mono ISBN. No pill on any; Not found shows "Not in your library." `OnlineFrame` is the online answer (§4.3): a headline, the provider's cover or the `ti-book` placeholder, a note, an "Editions you own" list, the other-editions row, and Open in app / Sync / Add in app buttons shown by state. |
 | `WorkEditionPanel` | Card-styled list: header "You own this work as", checked edition rows. The "Other editions of this work" row belongs to the online answer card, not to this panel (§4.3). | The Found card shows "Works in this book" (only for a multi-Work book) and "Editions you own" (only when more than one is owned); `OnlineFrame` shows "Editions you own" for the owned Book and the "Other editions of this work" row (§4.3). |
 | `Badge` | Pill. Variants: priority **High** (MissTag pair), **Medium** (Warn pair), **Low** (Owned pair); **Series `#N`** (Surface bg, brass border, brass text); **Owned/Missing** tags; **Wishlist** (brass fill, ink). | Priority pills (High/Medium/Low pairs) and a series `#N` pill (ChipBg + brass text, no border) on Wishlist rows. No Owned/Missing or Wishlist badge. |
-| `SyncChip` | Header-right pill. States: **synced Xh ago** (ChipBg/muted, `ti-refresh`) and **offline** (MissTag pair, `ti-wifi-off`). Tappable → status sheet. Icon spins while syncing. | Find only: a `Border` in the header (ChipBg, brass stroke) with a label reading `⟳ {age}` online or `⚠ offline` offline, in brass text in both states. Tappable → status sheet. No spin. Wishlist and Gaps have a "Sync" toolbar item that opens the sheet. |
-| `ScopeSegment` | Segmented control. Container Surface + brass border; active segment leather + parchment; inactive muted. Used for Find scope (All/Authors/Works) and Author-works (All/Missing only). | Three buttons on Find (All/Authors/Works) and the same shape for the Wishlist sort (Priority/Author/Series): active brass fill + ink, inactive Surface + muted text. `AuthorWorksPage` has an All / Missing only pair of the same shape, shown once the online list has arrived. |
+| `SyncChip` | Header-right pill. States: **synced Xh ago** (ChipBg/muted, `ti-refresh`) and **offline** (MissTag pair, `ti-wifi-off`). Tappable → status sheet. Icon spins while syncing. | `Components/SyncChip`, on Find only: a header pill, ChipBg with muted text and `ti-refresh` reading "synced {age}" online, MissTag pair with `ti-wifi-off` reading "offline" offline, inside a 44 dp touch target. Tappable → status sheet. The refresh icon spins while `SyncService.IsSyncing` (not under reduced motion). Wishlist and Gaps have a "Sync" toolbar item that opens the sheet. |
+| `ScopeSegment` | Segmented control. Container Surface + brass border; active segment leather + parchment; inactive muted. Used for Find scope (All/Authors/Works) and Author-works (All/Missing only). | `Components/ScopeSegment` on Find (All/Authors/Works): labels as input, Surface container with a brass border, active segment leather fill with `OnLeather` text, inactive muted, segments 44 dp tall. The Wishlist sort (Priority/Author/Series) is three buttons: active brass fill + ink, inactive Surface + muted text. `AuthorWorksPage` has an All / Missing only pair of the same shape as the Wishlist buttons, shown once the online list has arrived. |
 | `ProgressBar` | Track `BarTrack`, fill green-leather. Used in Gaps. | As specified, coloured in `SeriesGapsPage` code-behind. |
-| `EmptyState` | Centered muted Tabler glyph (~30 px, 50% opacity) + one line. For zero results / empty wishlist / no gaps. | A centred muted line of text, no glyph. |
+| `EmptyState` | Centered muted Tabler glyph (~30 px, 50% opacity) + one line. For zero results / empty wishlist / no gaps. | `Components/EmptyState` (muted `ti-books` glyph at 30 px and 50% opacity above one line) on Find's zero-results state. Wishlist and Gaps show a centred muted line of text, no glyph. |
 
-**Icons:** the design is the Tabler outline set, not emoji, never mixed on one surface. Star rating stays as `★★★★☆` text. **Built today:** `TablerIcons` carries four glyphs: the three tab glyphs (`Search`, `Star`, `Books`, used by `AppShell`) and `Book` (the online answer card's cover placeholder in `ResultPage`). The pages otherwise use emoji and symbol characters: the `📖` cover placeholder in `FindPage`, `ResultPage`, `AuthorWorksPage` and `WishlistPage`; `⭐  On your wishlist` in `ResultPage.xaml`; the `→` on the "Open in app →" and "Add in app →" buttons in `ResultPage.xaml`; the `▸` / `▾` chevron and `✓ You own this` on the other-editions rows in `ResultPage`; `⟳` / `⚠ offline` on the Find sync chip; `↻  Refresh wishlist` in `WishlistPage.xaml`; `● Online` / `● Offline` and the `→` before the top stack frame in the failure line in `StatusSheetPage`; and `Synced ✓` in the status lines `SyncService.SyncCatalogAsync` returns. Moving them to Tabler glyphs is tracked in the backlog.
+**Icons:** the design is the Tabler outline set, not emoji, never mixed on one surface. Star rating stays as `★★★★☆` text. **Built today:** `TablerIcons` carries eight glyphs: `Search` (tab icon, Find's field), `Star` and `Books` (tab icons; `Books` is also `EmptyState`'s default), `Book` (the online answer card's cover placeholder in `ResultPage`), `Refresh` and `WifiOff` (`SyncChip`), and `Barcode` and `X` (Find's scan button). The pages otherwise use emoji and symbol characters: the `📖` cover placeholder in `FindPage`, `ResultPage`, `AuthorWorksPage` and `WishlistPage`; `⭐  On your wishlist` in `ResultPage.xaml`; the `→` on the "Open in app →" and "Add in app →" buttons in `ResultPage.xaml`; the `▸` / `▾` chevron and `✓ You own this` on the other-editions rows in `ResultPage`; `↻  Refresh wishlist` in `WishlistPage.xaml`; `● Online` / `● Offline` and the `→` before the top stack frame in the failure line in `StatusSheetPage`; and `Synced ✓` in the status lines `SyncService.SyncCatalogAsync` returns. Moving them to Tabler glyphs is tracked in the backlog.
 
 ---
 
@@ -203,7 +194,7 @@ The design is a kit of reusable `ContentView`s, each consuming §2 tokens only. 
 - **Recent** list — last few look-ups as `BookRow`s tagged in-library (Owned) / not (Missing). **Parked** (§10): Find opens to an empty search-ready state.
 - **No "updates available" prompt** (peeking the delta costs ~the same as syncing). Sync is auto and/or manual-via-status-sheet.
 
-**Built today:** the header, the field (`InputBg`, 1.5 px brass border, no leading icon) with the placeholder above and auto-focus, and a brass text button "Scan" (48 dp, no icon) that opens an inline camera strip (220 dp, with a green `ScanReticle` outline) and changes to "Cancel" while it is open. No Recent list.
+**Built today:** the header, the field (`InputBg`, 1.5 px brass border, leading `ti-search`) with the placeholder above and auto-focus, and a 40×40 brass `ti-barcode` button (inside a 44 dp touch target) that opens an inline camera strip (220 dp, with a green `ScanReticle` outline) and shows `ti-x` while it is open. No Recent list.
 
 ### 4.2 State: live results
 Debounced (250 ms / 2-char floor, cancellation-guarded). Results **grouped** + a **`ScopeSegment` (All · Authors · Works)** directly under the field, default **All**:
@@ -213,7 +204,7 @@ Debounced (250 ms / 2-char floor, cancellation-guarded). Results **grouped** + a
 - Scope filter re-scopes results instantly (no re-query needed if both already fetched).
 - **Data:** `SearchAuthors` (Authors group), `SearchBooksByTitle` (Works group), `LookupByIsbn` (numeric path).
 
-**Built today:** debounce, floor, grouping, scope segment and data sources as above (up to 30 results per group). Author rows are cards with the name and "N books", no avatar or chevron, and push `AuthorWorksPage`. Work rows are cards with a cover, title and stars · status line, no tag (every hit is owned), and a tap opens the book's web page (`/books/{id}`) in the browser rather than `ResultPage`. An input of 10–13 digits (an `X` allowed last) shows "Press Enter to look up this ISBN." and pushes `ResultPage` on Enter; a scanned barcode pushes it directly.
+**Built today:** debounce, floor, grouping, scope segment and data sources as above (up to 30 results per group). Author rows are cards with the name and "N books", no avatar or chevron, and push `AuthorWorksPage`. Work rows are cards with a cover, title and stars · status line, no tag (every hit is owned), and a tap opens the book's web page (`/books/{id}`) in the browser rather than `ResultPage`. An input of exactly 10 or 13 characters (digits, with an `X` allowed last in a 10) is an ISBN: a valid ISBN-13, or a valid ISBN-10 not starting 978 or 979 (those are most likely the first ten digits of an ISBN-13 being typed), pushes `ResultPage` after the debounce; any other ISBN-shaped input shows "Press Enter to look up this ISBN." and pushes it on Enter. Auto-open and Enter share one guard, so a single `ResultPage` is pushed. A scanned barcode pushes it directly. Zero results show `EmptyState`.
 
 ### 4.3 State: result (`ResultPage`)
 - **Found:** `ResultCard` (Found) + `WorkEditionPanel` + `PrimaryButton` "Open in app →" (deep-link `/books/{id}`).
@@ -322,7 +313,7 @@ public static class Motion
 | **Barcode recognised** | `HapticFeedback.Default.Perform(HapticFeedbackType.Click);` then reticle pulse `ScaleTo(1.06,90,CubicOut)`→`ScaleTo(1.0,110,CubicIn)`. Fire *before* the result renders. | As designed, in `FindPage.OnBarcodesDetected` (`PulseAsync`). |
 | **Tab cross-fade** | `await ContentRoot.InAsync(rise: 6)` in each tab's `OnAppearing` — softens Shell's instant tab switch. | As designed on all three tabs; `AuthorWorksPage` also fades in on push. |
 | **Incremental search** | per row `row.InAsync(rise: 8)` with `Task.Delay(i * 25)` stagger as debounced results stream in. | The whole results list fades in once (`ResultsLayout.InAsync(rise: 8)`); no per-row stagger. |
-| **Refresh spin** | `new Animation(v => icon.Rotation = v, 0, 360).Commit(icon, "spin", length: 800, repeat: () => IsSyncing);` | Not built: the status sheet shows an `ActivityIndicator` while busy. |
+| **Refresh spin** | `new Animation(v => icon.Rotation = v, 0, 360).Commit(icon, "spin", length: 800, repeat: () => IsSyncing);` | `SyncChip` spins its refresh icon while `SyncService.IsSyncing`; the status sheet shows an `ActivityIndicator` while busy. |
 | **Bought toggle** | collapse (`FadeTo(0)` + height→0) instead of yanking the row. | The row fades out (160 ms) before the list reloads; no height collapse. |
 
 **Reduced-motion guard** (Android system animator scale; 0 ⇒ off), built in `Platforms/Android/MainActivity.OnCreate`:
@@ -341,7 +332,7 @@ Theming.Motion.Enabled = scale > 0f;
 | Item | State | Notes |
 |---|---|---|
 | **Add to wishlist (local write)** | **Parked — not built** | Designed for Not-found (§4.3) and Author-works missing rows (§5); no button exists today. Wire as a local write like the Bought flag (survives refresh, reconciles on sync), in all locations at once. |
-| **Unconsumed styles and tokens** | **Parked** | `Styles.xaml` defines `KillerButton` and `GapProgress`, and `Colors.xaml` defines `FoundPillBgL/D`, `FoundPillTxL/D` and `OnlineBgL/D`, with no consumer (`SeriesGapsPage` colours its progress bars in code-behind instead of using `GapProgress`). `TablerIcons` holds four glyphs (the three tab glyphs and `Book`); the full Tabler font is bundled, so other glyphs are a one-line addition. They stay for the surfaces §3 specifies; delete any that the component kit does not end up using. |
+| **Unconsumed styles and tokens** | **Parked** | `Styles.xaml` defines `GapProgress`, and `Colors.xaml` defines `FoundPillBgL/D`, `FoundPillTxL/D` and `OnlineBgL/D`, with no consumer (`SeriesGapsPage` colours its progress bars in code-behind instead of using `GapProgress`). `TablerIcons` holds eight glyphs, each with a consumer; the full Tabler font is bundled, so other glyphs are a one-line addition. They stay for the surfaces §3 specifies; delete any that the component kit does not end up using. |
 | **Gaps tab longevity** | **Watch** | Candidate for later deprecation as missing→wishlist grows. Keep self-contained. |
 | **Recent-lookups list** (§4.1) | **Parked** | Find opens to an empty search-ready state. Adding it needs a lookup-history store (in-memory resets on restart; persisted = new SQLite table). |
 | **Online layer (work-level ownership · author Missing · other editions)** | **Built** | The cache holds only the owned library, so all "what am I *missing*" features need online catalogue data. On a cache miss while online, the Result page asks Bookcase's `GET /api/online/isbn/{isbn}` and answers at work level (§4.3); while online, the Author-works page asks `GET /api/online/author-works` and adds the works the library does not own, with the All · Missing only segment (§5); and the Result page's online answer asks `GET /api/online/work-editions` for the other-editions row (§4.3). |

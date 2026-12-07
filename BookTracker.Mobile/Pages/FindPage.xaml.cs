@@ -1,5 +1,6 @@
 using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
+using BookTracker.Mobile.Components;
 using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 using BookTracker.Shared.Catalog;
@@ -37,6 +38,11 @@ public partial class FindPage : ContentPage
     private bool _cameraExpanded;
     private int _scanHandled; // 0 = ready, 1 = a scan already navigated (Interlocked)
 
+    // ISBN auto-open gate: a typed ISBN opens its ResultPage once, whether via the
+    // debounced auto-open or Enter (or both racing). Reset when the text changes
+    // or the page reappears.
+    private int _isbnOpened; // 0 = ready, 1 = an ISBN already navigated (Interlocked)
+
     public FindPage(ICatalogCache cache, IHttpClientFactory httpFactory, ISyncService sync, IApiClient api)
     {
         InitializeComponent();
@@ -45,8 +51,8 @@ public partial class FindPage : ContentPage
         _sync = sync;
         _api = api;
         _sync.StateChanged += (_, _) => MainThread.BeginInvokeOnMainThread(RefreshSyncChip);
+        ScopeBar.Labels = ["All", "Authors", "Works"];
         RefreshSyncChip();
-        UpdateScopeButtons();
 
         // Book barcodes only — EAN-13 (ISBN-13) + the rare EAN-8.
         Reader.Options = new BarcodeReaderOptions
@@ -60,6 +66,7 @@ public partial class FindPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        Interlocked.Exchange(ref _isbnOpened, 0);
         RefreshSyncChip();
         // Soften Shell's instant tab switch with a content cross-fade.
         _ = ((VisualElement)Content).InAsync(rise: 6);
@@ -78,9 +85,9 @@ public partial class FindPage : ContentPage
     }
 
     private void RefreshSyncChip() =>
-        SyncChipLabel.Text = _sync.IsOnline ? $"⟳ {SyncService.FormatAge(_sync.Meta?.SyncedAt)}" : "⚠ offline";
+        Chip.Update(_sync.IsOnline, _sync.IsSyncing, SyncService.FormatAge(_sync.Meta?.SyncedAt));
 
-    private async void OnSyncChipTapped(object? sender, TappedEventArgs e) =>
+    private async void OnSyncChipTapped(object? sender, EventArgs e) =>
         await StatusSheetPage.OpenAsync(Navigation);
 
     private async void OnScanClicked(object? sender, EventArgs e)
@@ -94,7 +101,7 @@ public partial class FindPage : ContentPage
         if (status != PermissionStatus.Granted)
         {
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
+            ScopeBar.IsVisible = false;
             ResultsLayout.Children.Add(Hint("Camera permission denied. Type an ISBN to look it up instead."));
             return;
         }
@@ -104,7 +111,8 @@ public partial class FindPage : ContentPage
         CameraRow.Height = new GridLength(220); // open the bounded strip
         CameraSection.IsVisible = true;
         Reader.IsDetecting = true;
-        ScanButton.Text = "Cancel";
+        ScanGlyph.Text = TablerIcons.X;
+        SemanticProperties.SetDescription(ScanButton, "Close scanner");
     }
 
     private void CollapseCamera()
@@ -113,7 +121,8 @@ public partial class FindPage : ContentPage
         Reader.IsDetecting = false;
         CameraSection.IsVisible = false;
         CameraRow.Height = new GridLength(0); // reclaim the strip
-        ScanButton.Text = "Scan";
+        ScanGlyph.Text = TablerIcons.Barcode;
+        SemanticProperties.SetDescription(ScanButton, "Scan barcode");
     }
 
     private async void OnBarcodesDetected(object? sender, BarcodeDetectionEventArgs e)
@@ -145,19 +154,33 @@ public partial class FindPage : ContentPage
         _searchCts?.Dispose(); // singleton tab — don't leak a CTS per keystroke
         _searchCts = new CancellationTokenSource();
         var ct = _searchCts.Token;
+        Interlocked.Exchange(ref _isbnOpened, 0); // new text: a new ISBN may open
 
         if (IsbnInput.LooksLikeIsbn(query))
         {
-            // ISBN path — don't search authors/works; resolve on Enter/Search.
+            // ISBN path — don't search authors/works. A complete, checksum-valid
+            // ISBN opens after the debounce (a user still typing cancels it);
+            // anything else resolves on Enter/Search.
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
-            ResultsLayout.Children.Add(Hint("Press Enter to look up this ISBN."));
+            ScopeBar.IsVisible = false;
+            if (!IsbnInput.ShouldAutoOpen(query))
+            {
+                ResultsLayout.Children.Add(Hint("Press Enter to look up this ISBN."));
+                return;
+            }
+            try
+            {
+                await Task.Delay(DebounceWindow, ct);
+                if (ct.IsCancellationRequested) return;
+                await OpenIsbnAsync(query);
+            }
+            catch (TaskCanceledException) { /* typed past the debounce */ }
             return;
         }
         if (query.Length < MinQueryLength)
         {
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
+            ScopeBar.IsVisible = false;
             return;
         }
 
@@ -179,7 +202,7 @@ public partial class FindPage : ContentPage
         catch (Exception ex)
         {
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
+            ScopeBar.IsVisible = false;
             var error = new Label { Text = $"Search failed: {ex.GetType().Name} — {ex.Message}", FontSize = 14, LineBreakMode = LineBreakMode.WordWrap };
             error.SetThemeColor(Label.TextColorProperty, "MissTagTxL", "MissTagTxD");
             ResultsLayout.Children.Add(error);
@@ -190,6 +213,14 @@ public partial class FindPage : ContentPage
     {
         var query = (SearchEntry.Text ?? "").Trim();
         if (!IsbnInput.LooksLikeIsbn(query)) return;
+        _searchCts?.Cancel(); // a pending auto-open must not follow Enter
+        await OpenIsbnAsync(query);
+    }
+
+    // The single door to a typed ISBN's ResultPage, shared by auto-open and Enter.
+    private async Task OpenIsbnAsync(string query)
+    {
+        if (Interlocked.Exchange(ref _isbnOpened, 1) == 1) return;
         await Navigation.PushAsync(new ResultPage(_cache, _httpFactory, _api, IsbnInput.CleanIsbn(query)));
     }
 
@@ -197,11 +228,11 @@ public partial class FindPage : ContentPage
     {
         ResultsLayout.Children.Clear();
         var hasAny = _authors.Count > 0 || _works.Count > 0;
-        ScopeSegment.IsVisible = hasAny;
+        ScopeBar.IsVisible = hasAny;
 
         if (!hasAny)
         {
-            ResultsLayout.Children.Add(Hint($"Nothing in your library matching \"{_query}\"."));
+            ResultsLayout.Children.Add(new EmptyState { Text = $"Nothing in your library matching \"{_query}\"." });
             return;
         }
 
@@ -220,29 +251,10 @@ public partial class FindPage : ContentPage
         _ = ResultsLayout.InAsync(rise: 8);
     }
 
-    private void OnScopeAll(object? sender, EventArgs e) { _scope = Scope.All; UpdateScopeButtons(); RenderResults(); }
-    private void OnScopeAuthors(object? sender, EventArgs e) { _scope = Scope.Authors; UpdateScopeButtons(); RenderResults(); }
-    private void OnScopeWorks(object? sender, EventArgs e) { _scope = Scope.Works; UpdateScopeButtons(); RenderResults(); }
-
-    private void UpdateScopeButtons()
+    private void OnScopeChanged(object? sender, EventArgs e)
     {
-        Style(ScopeAllButton, _scope == Scope.All);
-        Style(ScopeAuthorsButton, _scope == Scope.Authors);
-        Style(ScopeWorksButton, _scope == Scope.Works);
-
-        static void Style(Button b, bool active)
-        {
-            if (active)
-            {
-                b.BackgroundColor = ThemeColors.Get("Brass");
-                b.TextColor = ThemeColors.Get("InkOnBrass");
-            }
-            else
-            {
-                b.SetThemeColor(Button.BackgroundColorProperty, "SurfaceL", "SurfaceD");
-                b.SetThemeColor(Button.TextColorProperty, "TextMutedL", "TextMutedD");
-            }
-        }
+        _scope = (Scope)ScopeBar.SelectedIndex;
+        RenderResults();
     }
 
     // ---- rows ----
