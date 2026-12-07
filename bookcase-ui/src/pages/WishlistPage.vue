@@ -5,6 +5,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import WishlistGapsCard from './WishlistGapsCard.vue';
 import WishlistSearchCard from './WishlistSearchCard.vue';
+import BookCover from './BookCover.vue';
 import { problemText } from '../api/problemText';
 
 type WishlistRow = components['schemas']['WishlistRow'];
@@ -312,18 +313,11 @@ onMounted(() => load());
         class="wishlist__row"
         data-test="row"
       >
-        <img
-          v-if="row.coverUrl"
+        <book-cover
           :src="row.coverUrl"
-          alt=""
-          loading="lazy"
-          decoding="async"
-          class="wishlist__cover"
-        >
-        <span
-          v-else
-          class="wishlist__cover wishlist__cover--none"
-        >--</span>
+          :width="40"
+          :height="56"
+        />
         <div class="wishlist__body">
           <div
             class="wishlist__title"
@@ -408,23 +402,6 @@ onMounted(() => load());
   display: flex;
   gap: var(--bc-space-12);
   padding: var(--bc-space-12) 0;
-}
-
-.wishlist__cover {
-  border-radius: var(--bc-radius);
-  display: block;
-  flex-shrink: 0;
-  height: var(--bc-cover-height);
-  object-fit: cover;
-  width: var(--bc-cover-width);
-}
-
-.wishlist__cover--none {
-  align-items: center;
-  background: var(--bc-color-aged-parchment);
-  color: var(--bc-color-faded-ink);
-  display: flex;
-  justify-content: center;
 }
 
 .wishlist__body {

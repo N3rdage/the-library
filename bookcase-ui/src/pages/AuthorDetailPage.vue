@@ -4,6 +4,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { mdiArrowLeft, mdiPencil } from '../theme/icons';
 import { plural } from './authorList';
+import BookCover from './BookCover.vue';
 import { problemText } from '../api/problemText';
 
 type Result = components['schemas']['AuthorDetailResult'];
@@ -413,21 +414,10 @@ watch(() => props.id, enter, { immediate: true });
             class="author-item d-flex align-center ga-3 pa-2 text-decoration-none text-high-emphasis"
             data-test="book"
           >
-            <img
-              v-if="book.coverUrl"
+            <book-cover
               :src="book.coverUrl"
-              :alt="book.title"
-              width="36"
-              height="52"
-              loading="lazy"
-              decoding="async"
-              class="author-cover"
-              data-test="book-cover"
-            >
-            <span
-              v-else
-              class="author-cover"
-              aria-hidden="true"
+              :width="36"
+              :height="52"
             />
             <span class="flex-grow-1 min-width-0">
               <span
@@ -449,15 +439,6 @@ watch(() => props.id, enter, { immediate: true });
 <style scoped>
 .author-item {
   border-bottom: 1px solid var(--bc-color-aged-parchment);
-}
-
-.author-cover {
-  flex: 0 0 auto;
-  width: 36px;
-  height: 52px;
-  object-fit: cover;
-  border-radius: 2px;
-  background: var(--bc-color-aged-parchment);
 }
 
 .min-width-0 {

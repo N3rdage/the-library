@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import LendDialog from './LendDialog.vue';
+import BookCover from './BookCover.vue';
 import { mdiCalendar } from '../theme/icons';
 import { formatDay } from './bookDetailFormat';
 import {
@@ -234,26 +235,11 @@ onMounted(load);
             :aria-label="`Open ${loan.title}`"
             data-test="cover-link"
           >
-            <v-img
-              v-if="loan.coverUrl"
+            <book-cover
               :src="loan.coverUrl"
-              alt=""
-              width="48"
-              height="68"
-              cover
-              class="rounded"
-              data-test="cover"
+              :width="48"
+              :height="68"
             />
-            <v-sheet
-              v-else
-              width="48"
-              height="68"
-              border
-              class="d-flex align-center justify-center rounded text-caption text-medium-emphasis"
-              data-test="cover-none"
-            >
-              --
-            </v-sheet>
           </router-link>
           <div class="flex-grow-1">
             <router-link
