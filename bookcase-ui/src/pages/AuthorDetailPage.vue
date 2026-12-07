@@ -187,7 +187,7 @@ watch(() => props.id, enter, { immediate: true });
           <v-chip
             v-if="result.header.canonicalAuthorId != null"
             size="small"
-            variant="text"
+            variant="tonal"
             color="info"
             data-test="chip"
           >
@@ -203,7 +203,7 @@ watch(() => props.id, enter, { immediate: true });
           <v-chip
             v-else
             size="small"
-            variant="text"
+            variant="tonal"
             data-test="chip"
           >
             canonical

@@ -219,7 +219,10 @@ function onOrderChange(book: SeriesBook, event: Event) {
             </th>
             <th>Title</th>
             <th>Author</th>
-            <th />
+            <th
+              class="series-books__actions"
+              data-test="actions-column"
+            />
           </tr>
         </thead>
         <tbody>
@@ -250,7 +253,7 @@ function onOrderChange(book: SeriesBook, event: Event) {
             <td data-test="author">
               {{ book.author }}
             </td>
-            <td>
+            <td class="series-books__actions">
               <v-btn
                 size="small"
                 variant="outlined"
@@ -344,6 +347,14 @@ function onOrderChange(book: SeriesBook, event: Event) {
 
 .series-books__order {
   width: 90px;
+}
+
+/* As Blazor: the Remove column is a fixed 120px at the right edge, so Title
+   and Author take the rest of the card's width. */
+.series-books__actions {
+  text-align: end;
+  white-space: nowrap;
+  width: 120px;
 }
 
 .series-books__input {

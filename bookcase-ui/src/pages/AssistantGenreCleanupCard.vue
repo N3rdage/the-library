@@ -121,10 +121,16 @@ function dismiss() {
       >
         All books have genres assigned.
       </p>
-      <template v-else>
+      <template
+        v-for="(book, index) in books"
+        v-else
+        :key="book.id"
+      >
+        <v-divider
+          v-if="index > 0"
+          data-test="genre-divider"
+        />
         <div
-          v-for="book in books"
-          :key="book.id"
           class="py-3"
           data-test="genre-book"
         >

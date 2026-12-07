@@ -88,6 +88,8 @@ describe('AuthorDetailPage', () => {
     expect(server.get).toHaveBeenCalledWith('/api/authors/{id}', { params: { path: { id: 1 } } });
     expect(page.get('[data-test="name"]').text()).toBe('Stephen King');
     expect(page.get('[data-test="chip"]').text()).toBe('canonical');
+    // A tinted chip, as MudBlazor's text chip, not bare text.
+    expect(page.get('[data-test="chip"]').classes()).toContain('v-chip--variant-tonal');
     expect(page.find('[data-test="promote"]').exists()).toBe(false);
     expect(page.get('[data-test="aliases"]').text()).toBe('Including 1 alias: Richard Bachman');
   });
