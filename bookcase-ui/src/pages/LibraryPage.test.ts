@@ -6,6 +6,7 @@ import LibraryPage from './LibraryPage.vue';
 import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
 import { VRating } from 'vuetify/components';
+import { mdiMagnify } from '../theme/icons';
 
 enableAutoUnmount(afterEach);
 afterEach(() => vi.unstubAllGlobals());
@@ -377,6 +378,18 @@ describe('LibraryPage', () => {
       expect(router.currentRoute.value.query).toEqual({ q: 'a', status: 'Read' });
     });
 
+    it('draws each group as a tappable row with a count pill and a chevron', async () => {
+      const { page } = await mountPage(answering(groups), '/library');
+
+      const rows = page.findAll('[data-test="group-row"]');
+      expect(rows[0]!.get('.library__title').text()).toBe('Terry Pratchett');
+      expect(rows[0]!.get('[data-test="group-count"]').classes()).toContain('v-chip');
+      expect(rows[0]!.get('[data-test="group-count"]').text()).toBe('3 books');
+      expect(rows[0]!.find('.v-list-item__append .v-icon').exists()).toBe(true);
+      expect(rows[0]!.classes()).toContain('v-list-item--link');
+      expect(page.get('[data-test="groups"]').classes()).toContain('v-card');
+    });
+
     it('renders every group in the page flow, not in a box of its own', async () => {
       const many = Array.from({ length: 100 }, (_, i) => ({ key: `a${i}`, label: `Author ${i}`, count: 1 }));
       const { page } = await mountPage(answering(many), '/library');
@@ -479,6 +492,40 @@ describe('LibraryPage', () => {
 
     await page.get('[data-test="toggle-filters"]').trigger('click');
     expect(page.find('[data-test="genre-filter"]').exists()).toBe(true);
+  });
+
+  it('puts Filters and Clear filters side by side on a narrow screen, inside the filter panel', async () => {
+    const { page } = await mountPage(answering(result([mort])), '/library?group=None', 400);
+
+    const panel = page.get('[data-test="filters-panel"]');
+    expect(panel.classes()).toContain('v-card');
+    const toggle = panel.get('[data-test="toggle-filters"]');
+    const clear = panel.get('[data-test="clear-filters"]');
+    expect(page.findAll('[data-test="clear-filters"]')).toHaveLength(1);
+    // The two buttons are the halves of one row.
+    expect(toggle.element.parentElement?.classList).toContain('v-col--cols-6');
+    expect(clear.element.parentElement?.classList).toContain('v-col--cols-6');
+    expect(toggle.element.parentElement?.nextElementSibling).toBe(clear.element.parentElement);
+  });
+
+  it('gives the search box a magnifier and a placeholder shown before focus', async () => {
+    const { page } = await mountPage(answering(result([mort])), '/library?group=None');
+
+    const search = page.getComponent('[data-test="search"]') as VueWrapper<ComponentPublicInstance<{ prependInnerIcon: unknown; persistentPlaceholder: boolean }>>;
+    expect(search.props('prependInnerIcon')).toBe(mdiMagnify);
+    expect(search.props('persistentPlaceholder')).toBe(true);
+    expect(page.get('[data-test="search"] input').attributes('placeholder')).toBe('Title or author...');
+  });
+
+  it('shows Status as a solid menu button in the status colour', async () => {
+    const { page } = await mountPage(answering(result([mort, omnibus])), '/library?group=None');
+
+    const [read, unread] = page.findAll('[data-test="status"]');
+    expect(read!.element.tagName).toBe('BUTTON');
+    expect(read!.classes()).toEqual(expect.arrayContaining(['v-btn--variant-flat', 'bg-success']));
+    expect(read!.find('.v-btn__append').exists()).toBe(true);
+    expect(read!.attributes('aria-haspopup')).toBe('menu');
+    expect(unread!.classes()).toContain('library-status--neutral');
   });
 
   it('shows the empty state with a link to the Add page', async () => {
