@@ -1,4 +1,5 @@
 using BookTracker.Mobile.Cache.Presentation;
+using BookTracker.Mobile.Components;
 using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 
@@ -30,6 +31,8 @@ public partial class StatusSheetPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _sync.StateChanged -= OnSyncStateChanged;
+        _sync.StateChanged += OnSyncStateChanged;
         // async void — an unhandled throw (e.g. MSAL on RefreshSignInAsync) would
         // crash the app, so guard and render whatever state we have.
         // Both messages can apply at once (a failed launch sync, then a failed
@@ -55,15 +58,13 @@ public partial class StatusSheetPage : ContentPage
     {
         Busy.IsRunning = _busy;
 
-        ConnectivityLabel.Text = _sync.IsOnline ? "● Online" : "● Offline";
-        ConnectivityLabel.SetThemeColor(Label.TextColorProperty,
-            _sync.IsOnline ? "OnlineTxL" : "MissTagTxL",
-            _sync.IsOnline ? "OnlineTxD" : "MissTagTxD");
+        RenderConnectivity();
 
         var meta = _sync.Meta;
         if (meta is not null)
         {
-            StatsLabel.Text = $"{meta.BookCount:N0} books · {meta.AuthorCount:N0} authors";
+            StatsLabel.Text = $"{meta.BookCount:N0} books · {meta.AuthorCount:N0} authors · "
+                + $"{meta.EditionCount:N0} editions · {meta.WishlistCount:N0} on wishlist";
             SyncedAtLabel.Text = $"Last synced {SyncService.FormatAge(meta.SyncedAt)}";
         }
         else
@@ -79,6 +80,36 @@ public partial class StatusSheetPage : ContentPage
         AuthButton.Text = _sync.IsSignedIn ? "Sign out" : "Sign in";
         AuthButton.IsEnabled = !_busy;
         ResetButton.IsEnabled = !_busy;
+    }
+
+    // Online or Offline badge; offline adds a muted line saying what still works.
+    private void RenderConnectivity()
+    {
+        ConnectivityRow.Children.Clear();
+        if (_sync.IsOnline)
+        {
+            ConnectivityRow.Children.Add(new Badge("Online", "OnlineBg", "OnlineTx", TablerIcons.Wifi));
+            return;
+        }
+
+        ConnectivityRow.Children.Add(new Badge("Offline", "MissTagBg", "MissTagTx", TablerIcons.WifiOff));
+        var note = new Label
+        {
+            Text = "Showing your cached library. Refresh needs a connection.",
+            FontSize = 12,
+            LineBreakMode = LineBreakMode.WordWrap,
+        };
+        note.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
+        ConnectivityRow.Children.Add(note);
+    }
+
+    private void OnSyncStateChanged(object? sender, EventArgs e) =>
+        MainThread.BeginInvokeOnMainThread(Render);
+
+    protected override void OnDisappearing()
+    {
+        _sync.StateChanged -= OnSyncStateChanged;
+        base.OnDisappearing();
     }
 
     private async void OnResetClicked(object? sender, EventArgs e)

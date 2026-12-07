@@ -21,7 +21,8 @@ public static class TablerIcons
     // (cover placeholders on BookRow and the Result page), ChevronRight
     // (AuthorRow, collapsed other-editions row), ChevronDown (expanded
     // other-editions row), Check (owned edition rows), Refresh (SyncChip
-    // online), WifiOff (SyncChip offline), Barcode (Find's scan button), X
+    // online), WifiOff (SyncChip offline, and the status sheet's offline
+    // badge), Wifi (status sheet online badge), Barcode (Find's scan button), X
     // (Find's scan button while the camera is open). The full font is bundled,
     // so add a line here (with its upstream \eXXXX codepoint) when a surface
     // actually needs one.
@@ -30,6 +31,7 @@ public static class TablerIcons
     public static readonly string Books = G(0xEFF2);
     public static readonly string Book = G(0xEA39);
     public static readonly string Refresh = G(0xEB13);
+    public static readonly string Wifi = G(0xEB52);
     public static readonly string WifiOff = G(0xECFA);
     public static readonly string Barcode = G(0xEBC6);
     public static readonly string X = G(0xEB55);
