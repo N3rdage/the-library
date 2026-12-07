@@ -4,6 +4,7 @@ import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { failureText } from './assistantUsage';
 import { problemText } from '../api/problemText';
+import StatusChip from './StatusChip.vue';
 
 type BookRow = components['schemas']['BookGenreRow'];
 
@@ -136,14 +137,13 @@ function dismiss() {
                 {{ book.author }}
               </div>
               <div class="mt-1 d-flex flex-wrap ga-1">
-                <v-chip
+                <status-chip
                   v-if="book.currentGenres.length === 0"
-                  size="small"
                   color="error"
                   data-test="no-genres"
                 >
                   No genres
-                </v-chip>
+                </status-chip>
                 <v-chip
                   v-for="genre in book.currentGenres"
                   :key="genre"

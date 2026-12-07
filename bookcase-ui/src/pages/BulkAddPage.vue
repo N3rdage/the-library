@@ -10,6 +10,7 @@ import BulkAddActions from './BulkAddActions.vue';
 import BulkAddPhotoCapture from './BulkAddPhotoCapture.vue';
 import BulkAddSeriesSuggestion from './BulkAddSeriesSuggestion.vue';
 import DialogTitle from './DialogTitle.vue';
+import StatusChip from './StatusChip.vue';
 import { formPageDefaults } from '../theme/vuetify';
 import {
   acceptAll,
@@ -405,13 +406,12 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
                 >{{ row.source }}</span>
               </td>
               <td>
-                <v-chip
-                  size="small"
+                <status-chip
                   :color="statusChip(row).color"
                   data-test="status"
                 >
                   {{ statusChip(row).label }}
-                </v-chip>
+                </status-chip>
               </td>
               <td>
                 <bulk-add-actions
@@ -486,13 +486,12 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
                   @undo="undoSeries(row)"
                 />
                 <div>
-                  <v-chip
-                    size="small"
+                  <status-chip
                     :color="statusChip(row).color"
                     data-test="status"
                   >
                     {{ statusChip(row).label }}
-                  </v-chip>
+                  </status-chip>
                   <span
                     v-if="row.source"
                     data-test="source"
