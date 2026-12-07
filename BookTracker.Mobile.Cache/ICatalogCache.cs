@@ -182,4 +182,10 @@ public record CacheMeta(
     // server returns only changed Books + tombstones. Null when no
     // snapshot has been applied yet (or it was stored before the
     // server started shipping the field — back-compat).
-    DateTime? LatestUpdatedAt = null);
+    DateTime? LatestUpdatedAt = null,
+    // Count of cached Edition rows (every physical edition across the
+    // owned Books). Read live from the cache tables, not from meta.
+    int EditionCount = 0,
+    // Wishlist items not marked bought on this phone: the number the
+    // Wishlist tab lists. Read live from the cache tables.
+    int WishlistCount = 0);

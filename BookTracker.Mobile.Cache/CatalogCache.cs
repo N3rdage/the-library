@@ -741,9 +741,15 @@ public class CatalogCache : ICatalogCache
     public async Task<CacheMeta?> GetMetaAsync()
     {
         List<CachedMeta> rows;
+        int editionCount;
+        int wishlistCount;
         using (await EnterGateAsync())
         {
             rows = await Db.Table<CachedMeta>().ToListAsync();
+            editionCount = await Db.Table<CachedBookEdition>().CountAsync();
+            // Same set GetWishlistAsync returns: items without a local bought flag.
+            wishlistCount = await Db.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM wishlist_items WHERE Id NOT IN (SELECT WishlistItemId FROM wishlist_bought_local)");
         }
         if (rows.Count == 0) return null;
         var lookup = rows.ToDictionary(r => r.Key, r => r.Value);
@@ -769,7 +775,9 @@ public class CatalogCache : ICatalogCache
             SyncedAt: syncedAt,
             BookCount: int.TryParse(lookup.GetValueOrDefault(MetaKeyBookCount), out var bc) ? bc : 0,
             AuthorCount: int.TryParse(lookup.GetValueOrDefault(MetaKeyAuthorCount), out var ac) ? ac : 0,
-            LatestUpdatedAt: latestUpdatedAt);
+            LatestUpdatedAt: latestUpdatedAt,
+            EditionCount: editionCount,
+            WishlistCount: wishlistCount);
     }
 
     private async Task<BookSnapshot> ToSnapshotAsync(CachedBook book)
