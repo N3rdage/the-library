@@ -96,6 +96,7 @@ afterEach(() => vi.useRealTimers());
 async function loaded(others: { put?: Mock; post?: Mock; del?: Mock } = {}, get?: Mock) {
   const page = mountPage(get ?? vi.fn().mockResolvedValue(answer(200, book)), others);
   await flushPromises();
+  for (const toggle of page.findAll('[data-test="copies-toggle"]')) await toggle.trigger('click');
   return page;
 }
 
@@ -123,6 +124,17 @@ describe('BookDetailPage', () => {
     expectLibraryLink(page);
     expect(page.get('[data-test="edition"]').text()).toContain('2nd ed.');
     expect(page.get('[data-test="edition"]').text()).toContain('9780552131063');
+    expect(page.get('[data-test="editions-summary"]').text()).toBe('1 edition · 1 copy · 1 removed');
+
+    // Copies start folded under a toggle that counts them, as in Blazor.
+    const toggle = page.get('[data-test="copies-toggle"]');
+    expect(toggle.text()).toBe('1 copy · 1 lent · 1 removed');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    expect(page.find('[data-test="copy"]').exists()).toBe(false);
+    expect(page.find('[data-test="add-copy"]').exists()).toBe(false);
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+
     expect(page.get('[data-test="copy"]').text()).toContain('Very Good');
     expect(page.get('[data-test="loan"]').text()).toContain('Lent to Ada since 1 Mar 2026');
     expect(page.get('[data-test="loan"]').text()).toContain('due 1 Apr 2099');

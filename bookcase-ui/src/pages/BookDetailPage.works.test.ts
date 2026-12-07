@@ -61,6 +61,17 @@ describe('BookDetailPage works', () => {
     expect(page.find('[data-test="reorder-works"]').exists()).toBe(false);
   });
 
+  it('keeps the work actions out of the card title, whose text never wraps, so they wrap on a phone', async () => {
+    const { page } = mountPage(two);
+    await flushPromises();
+
+    const actions = page.get('[data-test="work-actions"]');
+    expect(actions.classes()).toContain('flex-wrap');
+    expect(actions.find('[data-test="add-multiple-works"]').exists()).toBe(true);
+    expect(actions.find('[data-test="reorder-works"]').exists()).toBe(true);
+    expect(page.find('.v-card-title [data-test="add-work"]').exists()).toBe(false);
+  });
+
   it('offers Remove on every work and Reorder when there are two', async () => {
     const { page } = mountPage(two);
     await flushPromises();

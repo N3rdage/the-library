@@ -43,7 +43,8 @@ const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue">
 const removedCopy = { id: 6, condition: 'Good', label: null, notes: null, dateAcquired: null, disposition: 'Lost', removedOn: '2026-03-09', removalNote: 'Left on a train', openLoan: null };
 const lentCopy = { id: 7, condition: 'Good', label: null, notes: null, dateAcquired: null, disposition: 'Owned', openLoan: { loanId: 2, borrowerName: 'Sam', lentOn: '2026-03-01', dueOn: null } };
 
-function mountPage(extraCopies: object[] = [], wishlist: unknown = answer(200, { outcome: 'Added' })) {
+// Mounts the page, waits for the book, and opens every edition's folded copies.
+async function mountPage(extraCopies: object[] = [], wishlist: unknown = answer(200, { outcome: 'Added' })) {
   const withCopies = { ...book, editions: [{ ...book.editions[0], copies: [...book.editions[0]!.copies, ...extraCopies] }] };
   const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(
     path === '/api/books/{bookId}' ? answer(200, withCopies)
@@ -59,10 +60,12 @@ function mountPage(extraCopies: object[] = [], wishlist: unknown = answer(200, {
     props: { id: '9', client: { GET: get, PUT: put, POST: post, DELETE: del } as never },
     global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
   });
+  await flushPromises();
+  for (const toggle of page.findAll('[data-test="copies-toggle"]')) await toggle.trigger('click');
   return { page, get, put, post, del };
 }
 
-async function removeWith(page: ReturnType<typeof mountPage>['page'], reason: string) {
+async function removeWith(page: Awaited<ReturnType<typeof mountPage>>['page'], reason: string) {
   await page.get('[data-test="remove-copy"]').trigger('click');
   await flushPromises();
   (page.getComponent('[data-test="remove-reason"]') as VueWrapper).vm.$emit('update:modelValue', reason);
@@ -75,7 +78,7 @@ const bookLoads = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([pat
 
 describe('BookDetailPage copies', () => {
   it('draws each copy action as a tappable row action with the icon Blazor uses', async () => {
-    const { page } = mountPage([removedCopy, lentCopy]);
+    const { page } = await mountPage([removedCopy, lentCopy]);
     await flushPromises();
 
     const icons: Record<string, string> = {
@@ -95,7 +98,7 @@ describe('BookDetailPage copies', () => {
   });
 
   it('adds a copy to the edition and refreshes in place', async () => {
-    const { page, get, post } = mountPage();
+    const { page, get, post } = await mountPage();
     await flushPromises();
 
     await page.get('[data-test="add-copy"]').trigger('click');
@@ -112,7 +115,7 @@ describe('BookDetailPage copies', () => {
   });
 
   it('edits a copy and refreshes in place', async () => {
-    const { page, get, put } = mountPage();
+    const { page, get, put } = await mountPage();
     await flushPromises();
 
     await page.get('[data-test="edit-copy"]').trigger('click');
@@ -130,7 +133,7 @@ describe('BookDetailPage copies', () => {
 
 describe('BookDetailPage removing and restoring copies', () => {
   it('removes a copy, refreshes, and offers no wishlist for a donation', async () => {
-    const { page, get, post } = mountPage();
+    const { page, get, post } = await mountPage();
     await flushPromises();
 
     const before = bookLoads(get);
@@ -143,7 +146,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('offers the wishlist after a loss and reports it added', async () => {
-    const { page, post } = mountPage();
+    const { page, post } = await mountPage();
     await flushPromises();
     await removeWith(page, 'Lost');
 
@@ -157,7 +160,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('reports a book already on the wishlist after damage', async () => {
-    const { page } = mountPage([], answer(200, { outcome: 'AlreadyOnWishlist' }));
+    const { page } = await mountPage([], answer(200, { outcome: 'AlreadyOnWishlist' }));
     await flushPromises();
     await removeWith(page, 'Damaged');
     await page.get('[data-test="wishlist-yes"]').trigger('click');
@@ -167,7 +170,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('declines the wishlist offer without a call', async () => {
-    const { page, post } = mountPage();
+    const { page, post } = await mountPage();
     await flushPromises();
     await removeWith(page, 'Lost');
     await page.get('[data-test="wishlist-no"]').trigger('click');
@@ -178,7 +181,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('cannot remove a copy that is lent out', async () => {
-    const { page } = mountPage([lentCopy]);
+    const { page } = await mountPage([lentCopy]);
     await flushPromises();
 
     const buttons = page.findAll('[data-test="remove-copy"]');
@@ -187,7 +190,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('restores a removed copy and refreshes', async () => {
-    const { page, get, del } = mountPage([removedCopy]);
+    const { page, get, del } = await mountPage([removedCopy]);
     await flushPromises();
 
     const before = bookLoads(get);
@@ -200,7 +203,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('shows the server reason when a copy cannot be restored', async () => {
-    const { page, del } = mountPage([removedCopy]);
+    const { page, del } = await mountPage([removedCopy]);
     await flushPromises();
     del.mockResolvedValue(answer(409, { detail: 'That copy is already back in the collection.' }));
 
@@ -212,7 +215,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('says the copy is gone when a restore finds no copy', async () => {
-    const { page, del } = mountPage([removedCopy]);
+    const { page, del } = await mountPage([removedCopy]);
     await flushPromises();
     del.mockResolvedValue(answer(404, { title: 'Not found', status: 404, detail: 'Copy 6 not found.' }));
 
@@ -225,7 +228,7 @@ describe('BookDetailPage removing and restoring copies', () => {
   });
 
   it('edits a removed copy', async () => {
-    const { page, get } = mountPage([removedCopy]);
+    const { page, get } = await mountPage([removedCopy]);
     await flushPromises();
 
     await page.get('[data-test="edit-removed-copy"]').trigger('click');
