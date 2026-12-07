@@ -72,9 +72,28 @@ html {
   top: var(--bc-space-8);
 }
 
+/* Plain links in the palette, as MudBlazor's links: leather, underlined on
+   hover. Vuetify components rendered as links (buttons, list items, tabs)
+   carry a v- class and keep their own colours; utility classes such as
+   text-decoration-none still win, being !important. */
+.v-application a:not([class*='v-']) {
+  color: var(--bc-color-leather);
+  text-decoration: none;
+}
+
+.v-application a:not([class*='v-']):hover {
+  text-decoration: underline;
+}
+
 :focus-visible {
   outline: 2px solid var(--bc-color-leather);
   outline-offset: 2px;
+}
+
+/* A text field draws its own focused outline, so the input inside it does
+   not take a second, offset ring. */
+.v-field :focus-visible {
+  outline: none;
 }
 
 .v-app-bar :focus-visible {
