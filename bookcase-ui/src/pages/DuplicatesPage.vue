@@ -30,7 +30,6 @@ const state = ref<LoadState>({ status: 'loading' });
 const report = ref<DuplicateReport>({ authors: [], works: [], books: [], editions: [] });
 const activeTab = ref<DuplicateTab>('authors');
 const showDismissed = ref<Record<DuplicateTab, boolean>>({ authors: false, works: false, books: false, editions: false });
-const explainerOpen = ref(false);
 const notice = ref('');
 const error = ref('');
 const busy = ref(false);
@@ -126,18 +125,7 @@ onMounted(() => {
       Duplicates
     </h1>
 
-    <v-btn
-      variant="text"
-      size="small"
-      class="px-0 mb-2"
-      :aria-expanded="explainerOpen"
-      data-test="explainer-toggle"
-      @click="explainerOpen = !explainerOpen"
-    >
-      {{ explainerOpen ? '▾' : '▸' }} About this page
-    </v-btn>
     <p
-      v-if="explainerOpen"
       class="text-medium-emphasis mb-4"
       data-test="explainer"
     >
@@ -194,6 +182,7 @@ onMounted(() => {
     <template v-else>
       <v-tabs
         v-model="activeTab"
+        show-arrows
         class="mb-3"
       >
         <v-tab

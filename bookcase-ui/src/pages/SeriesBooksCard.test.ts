@@ -85,6 +85,15 @@ describe('SeriesBooksCard', () => {
     expect(card.get('[data-test="title"]').attributes('href')).toContain('/books/1');
   });
 
+  it('keeps Remove in a narrow right-hand column and titles as plain palette links', async () => {
+    const card = await mountCard();
+
+    expect(card.get('[data-test="actions-column"]').classes()).toContain('series-books__actions');
+    expect(card.get('[data-test="remove"]').element.closest('td')?.classList).toContain('series-books__actions');
+    // base.css colours every <a> with no v- class in the palette's leather.
+    expect(card.get('[data-test="title"]').classes().some((c) => c.startsWith('v-'))).toBe(false);
+  });
+
   it('shows the empty text with no books', async () => {
     const router = makeRouter();
     await router.push('/series/5');

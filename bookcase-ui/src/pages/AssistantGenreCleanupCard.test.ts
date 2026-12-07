@@ -52,6 +52,8 @@ describe('AssistantGenreCleanupCard', () => {
     expect(books[0]!.get('[data-test="current-genre"]').text()).toBe('Fiction');
     expect(books[1]!.get('[data-test="no-genres"]').text()).toBe('No genres');
     expect(card.find('[data-test="load-books"]').exists()).toBe(false);
+    // A divider between rows, as Blazor, and none above the first.
+    expect(card.findAll('[data-test="genre-divider"]')).toHaveLength(1);
   });
 
   it('says so when every book has genres', async () => {

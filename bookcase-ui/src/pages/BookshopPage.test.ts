@@ -88,6 +88,18 @@ describe('BookshopPage', () => {
     expect(catalogStore.refreshCatalog).toHaveBeenCalledTimes(2);
   });
 
+  it('puts a small Refresh under the sync line and fills the selected mode', async () => {
+    const page = await mountPage();
+
+    const refresh = page.get('[data-test="refresh"]');
+    expect(refresh.classes()).toContain('v-btn--size-small');
+    expect(refresh.classes()).not.toContain('v-btn--block');
+    expect(page.get('.bookshop__card').find('[data-test="refresh"]').exists()).toBe(true);
+
+    expect(page.get('[data-test="mode-isbn"]').classes()).toContain('bg-primary');
+    expect(page.get('[data-test="mode-author"]').classes()).not.toContain('bg-primary');
+  });
+
   it('disables the button while refreshing', async () => {
     let finish: (meta: typeof cached) => void = () => undefined;
     vi.mocked(catalogStore.refreshCatalog).mockReturnValue(new Promise((resolve) => (finish = resolve)));

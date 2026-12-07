@@ -187,13 +187,16 @@ describe('DuplicatesPage', () => {
     expect(page.get('[data-test="failed"]').text()).toBe('The server answered 500.');
   });
 
-  it('opens and closes the explainer', async () => {
+  it('shows the explanation without a toggle, as Blazor does', async () => {
     const page = await mountPage(serve().client);
 
-    expect(page.find('[data-test="explainer"]').exists()).toBe(false);
-    await page.get('[data-test="explainer-toggle"]').trigger('click');
     expect(page.get('[data-test="explainer"]').text()).toContain('Candidate duplicate pairs');
-    await page.get('[data-test="explainer-toggle"]').trigger('click');
-    expect(page.find('[data-test="explainer"]').exists()).toBe(false);
+    expect(page.find('[data-test="explainer-toggle"]').exists()).toBe(false);
+  });
+
+  it('shows scroll arrows on the tab strip when it overflows a phone', async () => {
+    const page = await mountPage(serve().client);
+
+    expect(page.getComponent({ name: 'VTabs' }).props('showArrows')).toBe(true);
   });
 });

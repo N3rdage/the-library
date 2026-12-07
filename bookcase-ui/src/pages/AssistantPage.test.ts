@@ -98,6 +98,13 @@ describe('AssistantPage', () => {
   });
 
   describe('book advisor', () => {
+    it('shows the hint under the whole row, not inside the field', async () => {
+      const page = await mountPage(serve().client);
+
+      expect(page.get('[data-test="advisor-hint"]').text()).toContain('assess how well it fits your reading taste');
+      expect(page.get('[data-test="query"]').text()).not.toContain('reading taste');
+    });
+
     it('keeps Advise disabled while the query is blank', async () => {
       const page = await mountPage(serve().client);
       expect(page.get('[data-test="advise"]').attributes('disabled')).toBeDefined();

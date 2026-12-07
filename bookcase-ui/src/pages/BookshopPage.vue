@@ -159,6 +159,17 @@ onMounted(async () => {
         >
           {{ catalog.online ? 'No catalogue is saved on this device yet.' : 'No catalogue is saved on this device yet, and you are offline.' }}
         </p>
+        <v-btn
+          variant="outlined"
+          size="small"
+          class="bookshop__refresh"
+          :disabled="catalog.refreshing || !catalog.online"
+          :loading="catalog.refreshing"
+          data-test="refresh"
+          @click="catalog.refresh()"
+        >
+          Refresh
+        </v-btn>
       </v-card-text>
     </v-card>
 
@@ -171,6 +182,7 @@ onMounted(async () => {
           v-model="mode"
           mandatory
           divided
+          color="primary"
           class="bookshop__modes"
         >
           <v-btn
@@ -441,18 +453,6 @@ onMounted(async () => {
       </v-card-actions>
     </v-card>
 
-    <v-btn
-      color="primary"
-      size="large"
-      block
-      :disabled="catalog.refreshing || !catalog.online"
-      :loading="catalog.refreshing"
-      data-test="refresh"
-      @click="catalog.refresh()"
-    >
-      Refresh
-    </v-btn>
-
     <isbn-scan-dialog
       v-if="scanning"
       @isbn="scanned"
@@ -485,6 +485,9 @@ onMounted(async () => {
 
 .bookshop__modes {
   margin-bottom: var(--bc-space-16);
+}
+.bookshop__refresh {
+  margin-top: var(--bc-space-8);
 }
 
 .bookshop__note,

@@ -56,8 +56,7 @@ function clear() {
           placeholder="e.g. &quot;Dune by Frank Herbert&quot; or &quot;anything by Brandon Sanderson&quot;"
           aria-label="Book or author to assess"
           density="compact"
-          hint="Ask about a book or author — the AI will assess how well it fits your reading taste. Uses Claude Opus for deeper analysis."
-          persistent-hint
+          hide-details
           data-test="query"
           @keyup.enter="advise"
         />
@@ -71,6 +70,12 @@ function clear() {
           Advise
         </v-btn>
       </div>
+      <p
+        class="text-caption text-medium-emphasis mt-1"
+        data-test="advisor-hint"
+      >
+        Ask about a book or author — the AI will assess how well it fits your reading taste. Uses Claude Opus for deeper analysis.
+      </p>
 
       <v-alert
         v-if="error"
