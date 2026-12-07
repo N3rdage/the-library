@@ -87,6 +87,44 @@ function toggleWork(id: number) {
   expandedWorks.value = next;
 }
 
+// An edition's copies fold under an "N copies" toggle, as in Blazor. They start
+// folded: the page's own Lend and Returned buttons cover a visit to lend a copy,
+// and the toggle says when one of the edition's copies is lent out.
+const expandedEditions = ref<Set<number>>(new Set());
+
+function toggleEdition(id: number) {
+  const next = new Set(expandedEditions.value);
+  if (!next.delete(id)) next.add(id);
+  expandedEditions.value = next;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function copiesToggleLabel(edition: EditionDetail): string {
+  const owned = edition.copies.filter(isOwned);
+  const lent = owned.filter((c) => c.openLoan).length;
+  const removed = edition.copies.length - owned.length;
+  return [
+    plural(owned.length, 'copy', 'copies'),
+    lent ? `${lent} lent` : '',
+    removed ? `${removed} removed` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+// The Editions card header: "1 edition · 2 copies", with removed copies counted apart.
+function editionsSummary(book: BookDetail): string {
+  const copies = book.editions.flatMap((e) => e.copies);
+  const owned = copies.filter(isOwned).length;
+  const removed = copies.length - owned;
+  return [
+    plural(book.editions.length, 'edition', 'editions'),
+    plural(owned, 'copy', 'copies'),
+    removed ? `${removed} removed` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 // The filter applies only while its box shows, so removing works below the threshold
 // cannot leave the list filtered by text the user can no longer see.
 function filteredWorks(works: WorkDetail[], filter: string | null): WorkDetail[] {
@@ -798,39 +836,43 @@ onMounted(() => load());
             class="text-body-2 text-medium-emphasis"
             data-test="work-count"
           >{{ state.book.works.length }}</span>
-          <v-spacer />
-          <div class="d-flex flex-wrap ga-1">
-            <row-action
-              :icon="mdiPlus"
-              data-test="add-work"
-              @click="addWorkOpen = true"
-            >
-              Add work
-            </row-action>
-            <row-action
-              :icon="mdiPlus"
-              data-test="add-multiple-works"
-              @click="addMultipleOpen = true"
-            >
-              Add multiple works
-            </row-action>
-            <row-action
-              :icon="mdiFormatListNumbered"
-              data-test="contents-open"
-              @click="contentsOpen = true"
-            >
-              Contents
-            </row-action>
-            <row-action
-              v-if="state.book.works.length > 1"
-              :icon="mdiSwapVertical"
-              data-test="reorder-works"
-              @click="reorderOpen = true"
-            >
-              Reorder
-            </row-action>
-          </div>
         </v-card-title>
+        <!-- Outside the title, whose text never wraps, so on a phone the buttons
+             wrap onto a second line instead of running past the card's edge. -->
+        <div
+          class="d-flex flex-wrap ga-1 px-4"
+          data-test="work-actions"
+        >
+          <row-action
+            :icon="mdiPlus"
+            data-test="add-work"
+            @click="addWorkOpen = true"
+          >
+            Add work
+          </row-action>
+          <row-action
+            :icon="mdiPlus"
+            data-test="add-multiple-works"
+            @click="addMultipleOpen = true"
+          >
+            Add multiple works
+          </row-action>
+          <row-action
+            :icon="mdiFormatListNumbered"
+            data-test="contents-open"
+            @click="contentsOpen = true"
+          >
+            Contents
+          </row-action>
+          <row-action
+            v-if="state.book.works.length > 1"
+            :icon="mdiSwapVertical"
+            data-test="reorder-works"
+            @click="reorderOpen = true"
+          >
+            Reorder
+          </row-action>
+        </div>
         <v-card-text>
           <v-text-field
             v-if="state.book.works.length >= FILTER_FROM"
@@ -953,7 +995,14 @@ onMounted(() => load());
       </v-card>
 
       <v-card class="mb-4">
-        <v-card-title>Editions &amp; copies</v-card-title>
+        <v-card-title class="d-flex flex-wrap align-center ga-2 text-wrap">
+          <span>Editions &amp; copies</span>
+          <v-spacer />
+          <span
+            class="text-body-2 text-medium-emphasis"
+            data-test="editions-summary"
+          >{{ editionsSummary(state.book) }}</span>
+        </v-card-title>
         <v-card-text>
           <p
             v-if="!state.book.editions.length"
@@ -1027,160 +1076,177 @@ onMounted(() => load());
               </div>
             </div>
 
-            <div class="mt-2">
-              <template
-                v-for="copy in edition.copies"
-                :key="copy.id"
-              >
-                <div
-                  v-if="isOwned(copy)"
-                  class="mb-2"
-                  data-test="copy"
-                >
-                  <div class="text-body-2">
-                    <strong>Copy {{ ownedNumber(edition.copies, copy) }}</strong>
-                    <v-chip
-                      v-if="copy.label"
-                      size="x-small"
-                      variant="outlined"
-                      class="ml-2"
-                    >
-                      {{ copy.label }}
-                    </v-chip>
-                  </div>
-                  <div class="text-body-2">
-                    {{ splitWords(copy.condition) }}
-                  </div>
-                  <div class="d-flex flex-wrap ga-1">
-                    <row-action
-                      :icon="mdiPencil"
-                      data-test="edit-copy"
-                      @click="openCopyDialog(Number(edition.id), Number(copy.id))"
-                    >
-                      Edit
-                    </row-action>
-                    <row-action
-                      v-if="!copy.openLoan"
-                      :icon="mdiTrayArrowUp"
-                      color="primary"
-                      data-test="lend-copy"
-                      @click="openLendDialog(Number(copy.id))"
-                    >
-                      Lend
-                    </row-action>
-                    <row-action
-                      :icon="mdiArchive"
-                      color="error"
-                      :disabled="!!copy.openLoan"
-                      data-test="remove-copy"
-                      @click="openRemoveDialog(Number(copy.id), `Copy ${ownedNumber(edition.copies, copy)}`)"
-                    >
-                      Remove
-                    </row-action>
-                  </div>
-                  <div
-                    v-if="copy.dateAcquired"
-                    class="text-caption text-pre-wrap"
-                  >
-                    Acquired {{ formatDay(copy.dateAcquired) }}
-                  </div>
-                  <div
-                    v-if="copy.notes"
-                    class="text-caption text-pre-wrap"
-                  >
-                    {{ copy.notes }}
-                  </div>
-                  <div
-                    v-if="copy.openLoan"
-                    data-test="loan"
-                  >
-                    <div class="text-body-2">
-                      Lent to <strong>{{ copy.openLoan.borrowerName }}</strong> since {{ formatDay(copy.openLoan.lentOn) }}
-                    </div>
-                    <div
-                      v-if="isOverdue(copy.openLoan.dueOn, today)"
-                      class="text-caption text-error"
-                    >
-                      overdue, due {{ formatDay(copy.openLoan.dueOn!) }}
-                    </div>
-                    <div
-                      v-else
-                      class="text-caption text-pre-wrap"
-                    >
-                      {{ copy.openLoan.dueOn ? `due ${formatDay(copy.openLoan.dueOn)}` : 'no return date' }}
-                    </div>
-                    <row-action
-                      :icon="mdiKeyboardReturn"
-                      color="primary"
-                      :disabled="returning"
-                      data-test="return-loan"
-                      @click="returnLoan(Number(copy.openLoan.loanId))"
-                    >
-                      Mark returned
-                    </row-action>
-                  </div>
-                </div>
-              </template>
-            </div>
+            <v-btn
+              :append-icon="expandedEditions.has(Number(edition.id)) ? mdiChevronUp : mdiChevronDown"
+              :aria-expanded="expandedEditions.has(Number(edition.id))"
+              variant="text"
+              size="small"
+              class="mt-1 row-toggle"
+              data-test="copies-toggle"
+              @click="toggleEdition(Number(edition.id))"
+            >
+              {{ copiesToggleLabel(edition) }}
+            </v-btn>
 
             <div
-              v-if="edition.copies.some((c) => !isOwned(c))"
-              class="mt-2"
-              data-test="removed-copies"
+              v-if="expandedEditions.has(Number(edition.id))"
+              data-test="edition-copies"
             >
-              <div class="text-caption text-primary">
-                Removed copies
-              </div>
-              <template
-                v-for="copy in edition.copies"
-                :key="copy.id"
-              >
-                <div
-                  v-if="!isOwned(copy)"
-                  class="mb-2"
-                  data-test="removed-copy"
+              <div class="mt-2">
+                <template
+                  v-for="copy in edition.copies"
+                  :key="copy.id"
                 >
-                  <div class="text-body-2">
-                    {{ splitWords(copy.condition) }}<template v-if="copy.label">
-                      ({{ copy.label }})
-                    </template>
-                  </div>
-                  <div class="text-body-2 text-warning">
-                    Removed: {{ removalLabel(copy.disposition ?? 'Owned', copy.removedOn) }}
-                  </div>
                   <div
-                    v-if="copy.removalNote"
-                    class="text-caption text-pre-wrap"
+                    v-if="isOwned(copy)"
+                    class="mb-2"
+                    data-test="copy"
                   >
-                    {{ copy.removalNote }}
-                  </div>
-                  <div class="d-flex flex-wrap ga-1">
-                    <row-action
-                      :icon="mdiRestore"
-                      color="primary"
-                      data-test="restore-copy"
-                      @click="restoreCopy(Number(copy.id))"
+                    <div class="text-body-2">
+                      <strong>Copy {{ ownedNumber(edition.copies, copy) }}</strong>
+                      <v-chip
+                        v-if="copy.label"
+                        size="x-small"
+                        variant="outlined"
+                        class="ml-2"
+                      >
+                        {{ copy.label }}
+                      </v-chip>
+                    </div>
+                    <div class="text-body-2">
+                      {{ splitWords(copy.condition) }}
+                    </div>
+                    <div class="d-flex flex-wrap ga-1">
+                      <row-action
+                        :icon="mdiPencil"
+                        data-test="edit-copy"
+                        @click="openCopyDialog(Number(edition.id), Number(copy.id))"
+                      >
+                        Edit
+                      </row-action>
+                      <row-action
+                        v-if="!copy.openLoan"
+                        :icon="mdiTrayArrowUp"
+                        color="primary"
+                        data-test="lend-copy"
+                        @click="openLendDialog(Number(copy.id))"
+                      >
+                        Lend
+                      </row-action>
+                      <row-action
+                        :icon="mdiArchive"
+                        color="error"
+                        :disabled="!!copy.openLoan"
+                        data-test="remove-copy"
+                        @click="openRemoveDialog(Number(copy.id), `Copy ${ownedNumber(edition.copies, copy)}`)"
+                      >
+                        Remove
+                      </row-action>
+                    </div>
+                    <div
+                      v-if="copy.dateAcquired"
+                      class="text-caption text-pre-wrap"
                     >
-                      Restore
-                    </row-action>
-                    <row-action
-                      :icon="mdiPencil"
-                      data-test="edit-removed-copy"
-                      @click="openCopyDialog(Number(edition.id), Number(copy.id))"
+                      Acquired {{ formatDay(copy.dateAcquired) }}
+                    </div>
+                    <div
+                      v-if="copy.notes"
+                      class="text-caption text-pre-wrap"
                     >
-                      Edit
-                    </row-action>
+                      {{ copy.notes }}
+                    </div>
+                    <div
+                      v-if="copy.openLoan"
+                      data-test="loan"
+                    >
+                      <div class="text-body-2">
+                        Lent to <strong>{{ copy.openLoan.borrowerName }}</strong> since {{ formatDay(copy.openLoan.lentOn) }}
+                      </div>
+                      <div
+                        v-if="isOverdue(copy.openLoan.dueOn, today)"
+                        class="text-caption text-error"
+                      >
+                        overdue, due {{ formatDay(copy.openLoan.dueOn!) }}
+                      </div>
+                      <div
+                        v-else
+                        class="text-caption text-pre-wrap"
+                      >
+                        {{ copy.openLoan.dueOn ? `due ${formatDay(copy.openLoan.dueOn)}` : 'no return date' }}
+                      </div>
+                      <row-action
+                        :icon="mdiKeyboardReturn"
+                        color="primary"
+                        :disabled="returning"
+                        data-test="return-loan"
+                        @click="returnLoan(Number(copy.openLoan.loanId))"
+                      >
+                        Mark returned
+                      </row-action>
+                    </div>
                   </div>
+                </template>
+              </div>
+
+              <div
+                v-if="edition.copies.some((c) => !isOwned(c))"
+                class="mt-2"
+                data-test="removed-copies"
+              >
+                <div class="text-caption text-primary">
+                  Removed copies
                 </div>
-              </template>
+                <template
+                  v-for="copy in edition.copies"
+                  :key="copy.id"
+                >
+                  <div
+                    v-if="!isOwned(copy)"
+                    class="mb-2"
+                    data-test="removed-copy"
+                  >
+                    <div class="text-body-2">
+                      {{ splitWords(copy.condition) }}<template v-if="copy.label">
+                        ({{ copy.label }})
+                      </template>
+                    </div>
+                    <div class="text-body-2 text-warning">
+                      Removed: {{ removalLabel(copy.disposition ?? 'Owned', copy.removedOn) }}
+                    </div>
+                    <div
+                      v-if="copy.removalNote"
+                      class="text-caption text-pre-wrap"
+                    >
+                      {{ copy.removalNote }}
+                    </div>
+                    <div class="d-flex flex-wrap ga-1">
+                      <row-action
+                        :icon="mdiRestore"
+                        color="primary"
+                        data-test="restore-copy"
+                        @click="restoreCopy(Number(copy.id))"
+                      >
+                        Restore
+                      </row-action>
+                      <row-action
+                        :icon="mdiPencil"
+                        data-test="edit-removed-copy"
+                        @click="openCopyDialog(Number(edition.id), Number(copy.id))"
+                      >
+                        Edit
+                      </row-action>
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <row-action
+                :icon="mdiPlus"
+                data-test="add-copy"
+                @click="openCopyDialog(Number(edition.id))"
+              >
+                Add copy
+              </row-action>
             </div>
-            <row-action
-              :icon="mdiPlus"
-              data-test="add-copy"
-              @click="openCopyDialog(Number(edition.id))"
-            >
-              Add copy
-            </row-action>
           </div>
           <v-btn
             :prepend-icon="mdiPlus"
@@ -1466,5 +1532,12 @@ onMounted(() => load());
 .work-row-text {
   min-width: 0;
   word-break: break-word;
+}
+
+/* The copies toggle is tapped like a row action, so it gets the same 44px. */
+@media (pointer: coarse) {
+  .row-toggle {
+    min-height: 44px;
+  }
 }
 </style>

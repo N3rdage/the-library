@@ -49,6 +49,34 @@ const notesValue = (page: ReturnType<typeof mount>) => (page.get('[data-test="no
 const bookLoads = (get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([path]) => path === '/api/books/{bookId}').length;
 
 describe('BookDetailPage editions', () => {
+  it('counts editions and copies in the card header, and folds each edition on its own', async () => {
+    const copy = (id: number) => ({ id, condition: 'Good', label: null, notes: null, dateAcquired: null, disposition: 'Owned', openLoan: null });
+    const twoEditions = {
+      ...book,
+      editions: [
+        { ...book.editions[0]!, copies: [copy(1), copy(2)] },
+        { ...book.editions[0]!, id: 6, isbn: null, copies: [copy(3)] },
+      ],
+    };
+    const page = mount(BookDetailPage, {
+      props: { id: '9', client: { GET: vi.fn().mockResolvedValue(answer(200, twoEditions)) } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+
+    expect(page.get('[data-test="editions-summary"]').text()).toBe('2 editions · 3 copies');
+    const toggles = page.findAll('[data-test="copies-toggle"]');
+    expect(toggles.map((t) => t.text())).toEqual(['2 copies', '1 copy']);
+
+    await toggles[1]!.trigger('click');
+    expect(page.findAll('[data-test="edition-copies"]')).toHaveLength(1);
+    expect(page.get('[data-test="edition-copies"] [data-test="copy"]').text()).toContain('Copy 1');
+    expect(page.findAll('[data-test="copy"]')).toHaveLength(1);
+
+    await toggles[1]!.trigger('click');
+    expect(page.find('[data-test="edition-copies"]').exists()).toBe(false);
+  });
+
   it('adds an edition and refreshes in place', async () => {
     const { page, get, post } = mountPage();
     await flushPromises();

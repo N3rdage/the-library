@@ -38,13 +38,16 @@ function bookWith(copies: object[]) {
 
 const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
 
-function mountPage(copies: object[], post = vi.fn().mockResolvedValue(answer(204, undefined))) {
+// Mounts the page, waits for the book, and opens every edition's folded copies.
+async function mountPage(copies: object[], post = vi.fn().mockResolvedValue(answer(204, undefined))) {
   const get = vi.fn<(path: string, init?: unknown) => Promise<unknown>>((path) => Promise.resolve(
     path === '/api/books/{bookId}' ? answer(200, bookWith(copies)) : answer(200, [])));
   const page = mount(BookDetailPage, {
     props: { id: '9', client: { GET: get, PUT: vi.fn(), POST: post, DELETE: vi.fn() } as never },
     global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
   });
+  await flushPromises();
+  for (const toggle of page.findAll('[data-test="copies-toggle"]')) await toggle.trigger('click');
   return { page, get, post };
 }
 
@@ -57,7 +60,7 @@ async function typeName(page: ReturnType<typeof mount>, name: string) {
 
 describe('BookDetailPage lending', () => {
   it('lends the first free copy from the header, then reloads and says so', async () => {
-    const { page, get, post } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6)]);
+    const { page, get, post } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6)]);
     await flushPromises();
 
     await page.get('[data-test="lend"]').trigger('click');
@@ -77,7 +80,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('lets Lend add a copy of another book, lent in one loan with this one', async () => {
-    const { page, get, post } = mountPage([copy(6)]);
+    const { page, get, post } = await mountPage([copy(6)]);
     get.mockImplementation((path: string) => Promise.resolve(
       path === '/api/books/{bookId}' ? answer(200, bookWith([copy(6)]))
         : path === '/api/loans/lendable'
@@ -114,7 +117,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('offers Lend on a free copy only, seeded with that copy', async () => {
-    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6), copy(7)]);
+    const { page } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6), copy(7)]);
     await flushPromises();
 
     const buttons = page.findAll('[data-test="lend-copy"]');
@@ -126,7 +129,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('offers no Lend on a removed copy', async () => {
-    const { page } = mountPage([removedCopy]);
+    const { page } = await mountPage([removedCopy]);
     await flushPromises();
 
     expect(page.find('[data-test="lend"]').exists()).toBe(false);
@@ -134,7 +137,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('replaces the header Lend with who has the copies when every owned copy is out', async () => {
-    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Ann') }), copy(6, { openLoan: loan(2, 'Bob') }), copy(7, { openLoan: loan(3, 'Ann') })]);
+    const { page } = await mountPage([copy(4, { openLoan: loan(1, 'Ann') }), copy(6, { openLoan: loan(2, 'Bob') }), copy(7, { openLoan: loan(3, 'Ann') })]);
     await flushPromises();
 
     expect(page.find('[data-test="lend"]').exists()).toBe(false);
@@ -142,7 +145,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('marks one loan returned and reloads', async () => {
-    const { page, get, post } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })]);
+    const { page, get, post } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') })]);
     await flushPromises();
 
     const before = bookLoads(get);
@@ -156,7 +159,7 @@ describe('BookDetailPage lending', () => {
 
   it('shows the rule when a return is refused', async () => {
     const post = vi.fn().mockResolvedValue(answer(409, { detail: 'The loan has already been returned.' }));
-    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
+    const { page } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
     await flushPromises();
 
     await page.get('[data-test="return-loan"]').trigger('click');
@@ -167,7 +170,7 @@ describe('BookDetailPage lending', () => {
 
   it('says the loan is gone when a return finds no loan', async () => {
     const post = vi.fn().mockResolvedValue(answer(404, { title: 'Not found', status: 404, detail: 'Loan 1 not found.' }));
-    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
+    const { page } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
     await flushPromises();
 
     await page.get('[data-test="return-loan"]').trigger('click');
@@ -178,7 +181,7 @@ describe('BookDetailPage lending', () => {
 
   it('says the loan is gone when Return all finds no loan', async () => {
     const post = vi.fn().mockResolvedValue(answer(404, { title: 'Not found', status: 404, detail: 'Loan 1 not found.' }));
-    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
+    const { page } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') })], post);
     await flushPromises();
 
     await page.get('[data-test="return-all"]').trigger('click');
@@ -190,7 +193,7 @@ describe('BookDetailPage lending', () => {
   it('sends one return when Mark returned is tapped twice, and disables Return all meanwhile', async () => {
     let finish: (value: unknown) => void = () => {};
     const post = vi.fn().mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    const { page } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') })], post);
+    const { page } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') })], post);
     await flushPromises();
 
     const button = page.get('[data-test="return-loan"]');
@@ -207,7 +210,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('returns every loan one after another, then reloads once', async () => {
-    const { page, get, post } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') }), copy(7)]);
+    const { page, get, post } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') }), copy(7)]);
     await flushPromises();
 
     const before = bookLoads(get);
@@ -224,7 +227,7 @@ describe('BookDetailPage lending', () => {
 
   it('stops at the first refused return, shows it and still reloads once', async () => {
     const post = vi.fn().mockResolvedValueOnce(answer(204, undefined)).mockResolvedValueOnce(answer(409, { detail: 'The loan has already been returned.' }));
-    const { page, get } = mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') }), copy(7, { openLoan: loan(3, 'Bob') })], post);
+    const { page, get } = await mountPage([copy(4, { openLoan: loan(1, 'Sam') }), copy(6, { openLoan: loan(2, 'Ann') }), copy(7, { openLoan: loan(3, 'Bob') })], post);
     await flushPromises();
 
     const before = bookLoads(get);
@@ -238,7 +241,7 @@ describe('BookDetailPage lending', () => {
   });
 
   it('offers no Return all when nothing is on loan', async () => {
-    const { page } = mountPage([copy(4)]);
+    const { page } = await mountPage([copy(4)]);
     await flushPromises();
 
     expect(page.find('[data-test="return-all"]').exists()).toBe(false);
