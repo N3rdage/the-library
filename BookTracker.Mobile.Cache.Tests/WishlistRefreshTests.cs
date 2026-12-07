@@ -24,34 +24,34 @@ public class WishlistRefreshTests
             CoverUrl: null, Isbns: null);
 
     [Fact]
-    public async Task TryRefreshAsync_PopulatesCacheFromFetchAndReturnsTrue()
+    public async Task TryRefreshAsync_PopulatesCacheFromFetchAndReturnsNoFailure()
     {
         var cache = await NewCacheAsync();
 
-        var ok = await WishlistRefresh.TryRefreshAsync(
+        var failure = await WishlistRefresh.TryRefreshAsync(
             _ => Task.FromResult(Snapshot(Item(1, "Foundation"), Item(2, "Dune"))), cache);
 
-        Assert.True(ok);
+        Assert.Null(failure);
         var items = await cache.GetWishlistAsync();
         Assert.Equal(new[] { "Dune", "Foundation" }, items.Select(i => i.Title).Order().ToArray());
         Assert.Equal("Synced ✓ (delta · no changes)",
-            SyncStatusLine.Compose("delta · no changes", serverLacksSeries: false, wishlistRefreshed: ok));
+            SyncStatusLine.Compose("delta · no changes", serverLacksSeries: false, wishlistFailure: failure));
     }
 
     [Fact]
-    public async Task TryRefreshAsync_FetchThrows_ReturnsFalseAndKeepsCachedWishlist()
+    public async Task TryRefreshAsync_FetchThrows_ReturnsFailureAndKeepsCachedWishlist()
     {
         var cache = await NewCacheAsync();
         await cache.PopulateWishlistAsync(Snapshot(Item(1, "Foundation")));
 
-        var ok = await WishlistRefresh.TryRefreshAsync(
+        var failure = await WishlistRefresh.TryRefreshAsync(
             _ => throw new HttpRequestException("offline"), cache);
 
-        Assert.False(ok);
+        Assert.Equal("HttpRequestException", failure);
         var items = await cache.GetWishlistAsync();
         Assert.Equal("Foundation", Assert.Single(items).Title);
-        Assert.Equal("Synced ✓ (delta · no changes) · wishlist not refreshed",
-            SyncStatusLine.Compose("delta · no changes", serverLacksSeries: false, wishlistRefreshed: ok));
+        Assert.Equal("Synced ✓ (delta · no changes) · wishlist not refreshed (HttpRequestException)",
+            SyncStatusLine.Compose("delta · no changes", serverLacksSeries: false, wishlistFailure: failure));
     }
 
     [Fact]
@@ -64,9 +64,9 @@ public class WishlistRefreshTests
     }
 
     [Theory]
-    [InlineData(false, true, "Synced ✓ (full)")]
-    [InlineData(true, true, "Synced ✓ (full, server lacks /series field — redeploy Web)")]
-    [InlineData(true, false, "Synced ✓ (full, server lacks /series field — redeploy Web) · wishlist not refreshed")]
-    public void Compose_CombinesSeriesNoteAndWishlistSuffix(bool lacksSeries, bool wishlistOk, string expected) =>
-        Assert.Equal(expected, SyncStatusLine.Compose("full", lacksSeries, wishlistOk));
+    [InlineData(false, null, "Synced ✓ (full)")]
+    [InlineData(true, null, "Synced ✓ (full, server lacks /series field — redeploy Web)")]
+    [InlineData(true, "TaskCanceledException", "Synced ✓ (full, server lacks /series field — redeploy Web) · wishlist not refreshed (TaskCanceledException)")]
+    public void Compose_CombinesSeriesNoteAndWishlistSuffix(bool lacksSeries, string? wishlistFailure, string expected) =>
+        Assert.Equal(expected, SyncStatusLine.Compose("full", lacksSeries, wishlistFailure));
 }

@@ -181,9 +181,9 @@ public sealed class SyncService : ISyncService
             LastSyncError = null;
             LastSyncErrorAt = null;
             // A wishlist failure leaves the catalog result standing.
-            var wishlistRefreshed = await WishlistRefresh.TryRefreshAsync(_api.GetWishlistSnapshotAsync, _cache);
+            var wishlistFailure = await WishlistRefresh.TryRefreshAsync(_api.GetWishlistSnapshotAsync, _cache);
             await RefreshMetaAsync();
-            return SyncStatusLine.Compose(statusSuffix, snapshot.Series is null, wishlistRefreshed);
+            return SyncStatusLine.Compose(statusSuffix, snapshot.Series is null, wishlistFailure);
         }
         catch (Exception ex)
         {

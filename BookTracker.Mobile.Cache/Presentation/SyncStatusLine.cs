@@ -4,12 +4,12 @@ namespace BookTracker.Mobile.Cache.Presentation;
 public static class SyncStatusLine
 {
     /// <summary>"Synced ✓ (delta · no changes)", with the missing-/series note
-    /// and a "wishlist not refreshed" suffix when they apply.</summary>
-    public static string Compose(string detail, bool serverLacksSeries, bool wishlistRefreshed)
+    /// and a "wishlist not refreshed (failure)" suffix when they apply.</summary>
+    public static string Compose(string detail, bool serverLacksSeries, string? wishlistFailure)
     {
         var line = serverLacksSeries
             ? $"Synced ✓ ({detail}, server lacks /series field — redeploy Web)"
             : $"Synced ✓ ({detail})";
-        return wishlistRefreshed ? line : $"{line} · wishlist not refreshed";
+        return wishlistFailure is null ? line : $"{line} · wishlist not refreshed ({wishlistFailure})";
     }
 }

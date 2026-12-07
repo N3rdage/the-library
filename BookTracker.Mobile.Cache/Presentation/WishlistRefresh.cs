@@ -17,9 +17,10 @@ public static class WishlistRefresh
         await cache.PopulateWishlistAsync(snapshot);
     }
 
-    /// <summary>Same as <see cref="RefreshAsync"/> but returns false instead of
-    /// throwing, leaving the cached wishlist as it was.</summary>
-    public static async Task<bool> TryRefreshAsync(
+    /// <summary>Same as <see cref="RefreshAsync"/> but never throws: returns null
+    /// on success, or the failure's exception type name, leaving the cached
+    /// wishlist as it was.</summary>
+    public static async Task<string?> TryRefreshAsync(
         Func<CancellationToken, Task<WishlistSnapshot>> fetch,
         ICatalogCache cache,
         CancellationToken ct = default)
@@ -27,11 +28,11 @@ public static class WishlistRefresh
         try
         {
             await RefreshAsync(fetch, cache, ct);
-            return true;
+            return null;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return false;
+            return ex.GetType().Name;
         }
     }
 }
