@@ -239,12 +239,12 @@ public partial class FindPage : ContentPage
         if (_scope != Scope.Works && _authors.Count > 0)
         {
             ResultsLayout.Children.Add(GroupHeader($"Authors · {_authors.Count}"));
-            foreach (var a in _authors) ResultsLayout.Children.Add(BuildAuthorCard(a));
+            foreach (var a in _authors) ResultsLayout.Children.Add(BuildAuthorRow(a));
         }
         if (_scope != Scope.Authors && _works.Count > 0)
         {
             ResultsLayout.Children.Add(GroupHeader($"Works · {_works.Count}"));
-            foreach (var b in _works) ResultsLayout.Children.Add(BuildWorkCard(b));
+            foreach (var b in _works) ResultsLayout.Children.Add(BuildWorkRow(b));
         }
 
         // Reveal the freshly-bound results as a group (decorates, never gates).
@@ -273,55 +273,20 @@ public partial class FindPage : ContentPage
         return label;
     }
 
-    private View BuildAuthorCard(AuthorSnapshot author)
+    private View BuildAuthorRow(AuthorSnapshot author)
     {
-        var name = new Label { Text = author.Name, FontSize = 16, FontAttributes = FontAttributes.Bold };
-        name.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
-        var count = new Label { Text = author.BookCount == 1 ? "1 book" : $"{author.BookCount:N0} books", FontSize = 13 };
-        count.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-
-        var border = new Border
-        {
-            Style = (Style)Application.Current!.Resources["Card"],
-            Padding = new Thickness(14, 12),
-            Content = new VerticalStackLayout { Spacing = 4, Children = { name, count } },
-        };
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await Navigation.PushAsync(new AuthorWorksPage(_cache, _httpFactory, _api, author));
-        border.GestureRecognizers.Add(tap);
-        return border;
+        var row = new AuthorRow(author.Name, author.BookCount);
+        row.Tapped += async (_, _) => await Navigation.PushAsync(new AuthorWorksPage(_cache, _httpFactory, _api, author));
+        return row;
     }
 
-    private View BuildWorkCard(BookSnapshot book)
+    private View BuildWorkRow(BookSnapshot book)
     {
-        var titleLabel = new Label { Text = book.Title, FontSize = 16, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.WordWrap };
-        titleLabel.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
-        var metaLabel = new Label { Text = BookMetaFormatter.FormatBookMeta(book), FontSize = 13, LineBreakMode = LineBreakMode.WordWrap };
-        metaLabel.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-
-        var coverPlaceholder = new Label { Text = "📖", FontSize = 24, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
-        coverPlaceholder.SetThemeColor(Label.TextColorProperty, "BrassTextL", "BrassTextD");
-        var coverImage = new Image { IsVisible = false, Aspect = Aspect.AspectFit };
-        var coverSlot = new Grid { WidthRequest = 56, HeightRequest = 84, VerticalOptions = LayoutOptions.Start, Children = { coverPlaceholder, coverImage } };
-        coverSlot.SetThemeColor(Grid.BackgroundColorProperty, "CoverMissL", "CoverMissD");
-
-        var layout = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 12 };
-        layout.Add(coverSlot, 0, 0);
-        layout.Add(new VerticalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.Center, Children = { titleLabel, metaLabel } }, 1, 0);
-
-        var border = new Border
-        {
-            Style = (Style)Application.Current!.Resources["Card"],
-            Padding = new Thickness(12, 10),
-            Content = layout,
-        };
         // Search hits are owned books — tap deep-links to the web detail.
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await OpenInAppAsync(book.Id);
-        border.GestureRecognizers.Add(tap);
-
-        _ = Covers.LoadIntoAsync(_cache, _httpFactory, book.Id, coverImage, coverPlaceholder);
-        return border;
+        var row = new BookRow(book.Title, BookMetaFormatter.FormatBookMeta(book), Badge.Owned());
+        row.Tapped += async (_, _) => await OpenInAppAsync(book.Id);
+        _ = row.LoadCoverAsync(_cache, _httpFactory, book.Id);
+        return row;
     }
 
     private async Task OpenInAppAsync(int bookId)

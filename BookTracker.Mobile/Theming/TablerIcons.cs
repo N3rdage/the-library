@@ -17,7 +17,7 @@ public static class TablerIcons
     private static string G(int codepoint) => char.ConvertFromUtf32(codepoint);
 
     // In use: Search (tab bar, Find's field), Star (tab bar), Books (tab bar,
-    // EmptyState default), Book (Result page's online-answer cover placeholder),
+    // EmptyState default), Book (BookRow's cover placeholder, Result page's online-answer cover placeholder), ChevronRight (AuthorRow),
     // Refresh (SyncChip online), WifiOff (SyncChip offline), Barcode (Find's scan
     // button), X (Find's scan button while the camera is open). The full font is
     // bundled, so add a line here (with its upstream \eXXXX codepoint) when a
@@ -30,4 +30,5 @@ public static class TablerIcons
     public static readonly string WifiOff = G(0xECFA);
     public static readonly string Barcode = G(0xEBC6);
     public static readonly string X = G(0xEB55);
+    public static readonly string ChevronRight = G(0xEA61);
 }

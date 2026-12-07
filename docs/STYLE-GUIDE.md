@@ -330,7 +330,7 @@ When designing or updating the Mobile launcher foreground SVG, the visible desig
 
 Web uses MudBlazor's `MudIcon` with Material icons (`Icons.Material.Filled.Search`, etc.) where icons are needed inline. Don't mix Material font icons with emoji on the same surface — pick one per page.
 
-Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`, glyphs in `Theming/TablerIcons.cs`), not emoji (see `docs/BOOKSHELF-UI-REDESIGN.md` §3). The code does not meet that yet: Tabler supplies the three tab icons in `AppShell.xaml.cs`, the online answer card's cover placeholder in `ResultPage`, the Find sync chip, the Find search field's leading glyph, the Find scan button and the empty state's glyph. The pages otherwise use emoji and symbol characters: the `📖` cover placeholder on the Find, Result, Author-works and Wishlist rows, and `⭐ On your wishlist` in `ResultPage.xaml`. Moving them to Tabler is tracked in the backlog.
+Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`, glyphs in `Theming/TablerIcons.cs`), not emoji (see `docs/BOOKSHELF-UI-REDESIGN.md` §3). The code does not meet that yet: Tabler supplies the three tab icons in `AppShell.xaml.cs`, the cover placeholder of the Find book rows and of the online answer card in `ResultPage`, the chevron on the Find author rows, the Find sync chip, the Find search field's leading glyph, the Find scan button and the empty state's glyph. The pages otherwise use emoji and symbol characters: the `📖` cover placeholder on the Result, Author-works and Wishlist rows, and `⭐ On your wishlist` in `ResultPage.xaml`. Moving them to Tabler is tracked in the backlog.
 
 ## Accessibility
 
