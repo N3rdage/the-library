@@ -977,10 +977,10 @@ public class CatalogCache : ICatalogCache
         ArgumentNullException.ThrowIfNull(snapshot);
         using var gate = await EnterGateAsync();
 
-        // Wipe + rewrite atomically. Bought-local entries are NOT
-        // touched — they survive catalog refresh and become orphan-
-        // tolerant if a server row is removed (the join in
-        // GetWishlistAsync yields nothing for the missing row).
+        // Wipe + rewrite atomically. In the same transaction, bought-local
+        // rows whose item is not in the new snapshot are deleted (the server
+        // dropped the item, so its flag has nothing left to hide); rows for
+        // items still present keep their flag.
         await Db.RunInTransactionAsync(conn =>
         {
             conn.DeleteAll<CachedWishlistItem>();
@@ -1011,6 +1011,13 @@ public class CatalogCache : ICatalogCache
                         Isbn = isbn,
                     });
                 }
+            }
+
+            var kept = (snapshot.Items ?? []).Select(i => i.Id).ToHashSet();
+            foreach (var flag in conn.Table<WishlistBoughtLocal>().ToList())
+            {
+                if (!kept.Contains(flag.WishlistItemId))
+                    conn.Delete<WishlistBoughtLocal>(flag.WishlistItemId);
             }
         });
     }
