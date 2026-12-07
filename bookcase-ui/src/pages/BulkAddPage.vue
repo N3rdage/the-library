@@ -201,6 +201,29 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
       </div>
 
       <v-card class="bc-section">
+        <div
+          class="bulk__camera"
+          data-test="camera-actions"
+        >
+          <v-btn
+            variant="flat"
+            :color="scanning ? 'error' : 'primary'"
+            class="bulk__camera-button"
+            data-test="scan"
+            @click="toggleScanner"
+          >
+            {{ scanning ? 'Stop scanner' : 'Scan barcode' }}
+          </v-btn>
+          <v-btn
+            :variant="photoActive ? 'flat' : 'outlined'"
+            :color="photoActive ? 'error' : 'primary'"
+            class="bulk__camera-button"
+            data-test="photo"
+            @click="togglePhoto"
+          >
+            {{ photoActive ? 'Cancel photo' : 'Photo ISBN' }}
+          </v-btn>
+        </div>
         <div class="bulk__input">
           <v-text-field
             v-model="isbnInput"
@@ -225,22 +248,6 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
         <p class="bulk__hint">
           Type or paste an ISBN and press Enter, or scan a barcode with your camera.
         </p>
-        <v-btn
-          :variant="scanning ? 'flat' : 'outlined'"
-          :color="scanning ? 'error' : 'primary'"
-          data-test="scan"
-          @click="toggleScanner"
-        >
-          {{ scanning ? 'Stop scanner' : 'Scan barcode' }}
-        </v-btn>
-        <v-btn
-          :variant="photoActive ? 'flat' : 'outlined'"
-          :color="photoActive ? 'error' : 'primary'"
-          data-test="photo"
-          @click="togglePhoto"
-        >
-          {{ photoActive ? 'Cancel photo' : 'Photo ISBN' }}
-        </v-btn>
         <v-select
           v-if="providers.length > 0"
           v-model="provider"
@@ -563,6 +570,25 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
   display: flex;
   align-items: center;
   gap: var(--bc-space-8);
+}
+
+.bulk__camera {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-8);
+  margin-bottom: var(--bc-space-16);
+}
+
+/* On a phone the camera is the main way in: Scan is a full-width filled button, Photo sits under it. */
+@media (max-width: 599px) {
+  .bulk__camera {
+    flex-direction: column;
+    gap: var(--bc-space-12);
+  }
+
+  .bulk__camera-button {
+    width: 100%;
+  }
 }
 
 .bulk__hint,

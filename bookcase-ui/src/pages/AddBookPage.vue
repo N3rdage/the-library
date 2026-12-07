@@ -64,20 +64,21 @@ const draftKey = 'add-book';
 const photosKey = 'add-book-photos';
 const noLookupSignal = 'There is no signal, so the lookup could not run. Your draft is kept.';
 const noSignal = 'There is no signal, so nothing was saved. Your draft is kept; save again when you are back online.';
-const textFields: { key: TextField; label: string; hint?: string }[] = [
-  { key: 'title', label: 'Title' },
-  { key: 'workTitle', label: 'Work title', hint: 'Leave it blank to use the book title' },
-  { key: 'subtitle', label: 'Subtitle' },
-  { key: 'authors', label: 'Authors', hint: 'Type a name and press Enter' },
-  { key: 'isbn', label: 'ISBN', hint: '10 or 13 digits, or leave it blank' },
-  { key: 'publisher', label: 'Publisher' },
-  { key: 'datePrinted', label: 'Date printed', hint: '1973, 1973-10 or 1973-10-12' },
-  { key: 'firstPublished', label: 'First published', hint: 'When the work itself was first published. Year alone is fine.' },
-  { key: 'editionNumber', label: 'Edition number', hint: '1 for a first edition, 2 for a second, or leave it blank' },
+// md is the field's width out of 12 on a desktop, so short fields share a row; a phone stacks them all.
+const textFields: { key: TextField; label: string; hint?: string; md: number }[] = [
+  { key: 'title', label: 'Title', hint: "For a single-work book this mirrors the work's title. For a collection it is the book's own title, such as 'Best of Christie'.", md: 12 },
+  { key: 'workTitle', label: 'Work title', hint: 'Leave it blank to use the book title', md: 6 },
+  { key: 'subtitle', label: 'Subtitle', md: 6 },
+  { key: 'authors', label: 'Authors', hint: 'Type a name and press Enter', md: 12 },
+  { key: 'isbn', label: 'ISBN', hint: '10 or 13 digits, or leave it blank', md: 12 },
+  { key: 'publisher', label: 'Publisher', hint: 'Pick an existing publisher, or type a new one', md: 6 },
+  { key: 'firstPublished', label: 'First published', hint: 'When the work itself was first published. Year alone is fine.', md: 6 },
+  { key: 'datePrinted', label: 'Date printed', hint: '1973, 1973-10 or 1973-10-12', md: 6 },
+  { key: 'editionNumber', label: 'Edition number', hint: '1 for a first edition, 2 for a second, or leave it blank', md: 6 },
 ];
 const helpParagraphs = [
   'Type an ISBN and press Look up (or Enter) to fill the form from Open Library, then Google Books. You can edit anything before saving. Scan reads the ISBN from the barcode with the camera.',
-  'Take a photo of the book reads a photo of the cover or title page and suggests matching books. Press a match to use it, or None of these to fill the form from the photo alone. Nothing is saved until you press Save.',
+  'Take a photo of the book reads a photo of the cover or title page and suggests matching books. Press a match to use it, or None of these to fill the form from the photo alone. Nothing is saved until you press Save book.',
   'For an old book with no ISBN, search by title and author, and press a candidate to fill the form. You still enter the format, print date and publisher yourself.',
   'For a compendium, turn on This is a collection (several works in one book). Each row is then one work, for example one story in an anthology.',
 ];
@@ -950,101 +951,124 @@ async function addCopy(match: ExistingBookMatch) {
           <h2 class="bc-section-title">
             Book details
           </h2>
-          <template
-            v-for="field in detailFields"
-            :key="field.key"
-          >
-            <template v-if="field.key === 'authors'">
+          <v-row dense>
+            <v-col
+              v-for="field in detailFields"
+              :key="field.key"
+              cols="12"
+              :md="field.md"
+            >
+              <template v-if="field.key === 'authors'">
+                <v-combobox
+                  v-model="form.authors"
+                  multiple
+                  chips
+                  closable-chips
+                  :label="field.label"
+                  :hint="field.hint"
+                  persistent-hint
+                  :error-messages="fieldErrors.authors"
+                  data-test="authors"
+                />
+                <div
+                  class="add__photos"
+                  data-test="contributors"
+                >
+                  <v-chip
+                    v-for="(contributor, index) in form.contributors"
+                    :key="`${index}-${contributor.role}-${contributor.name}`"
+                    closable
+                    data-test="contributor"
+                    @click:close="form.contributors.splice(index, 1)"
+                  >
+                    {{ contributor.name }} ({{ contributor.role }})
+                  </v-chip>
+                  <v-text-field
+                    v-model="contributorName"
+                    label="Other contributor"
+                    hint="Editor, translator, illustrator and so on"
+                    persistent-hint
+                    density="compact"
+                    data-test="contributor-name"
+                    @keydown.enter.prevent="addContributor"
+                  />
+                  <v-select
+                    v-model="contributorRole"
+                    :items="contributorRoles"
+                    label="Role"
+                    density="compact"
+                    data-test="contributor-role"
+                  />
+                  <v-btn
+                    variant="outlined"
+                    color="primary"
+                    data-test="add-contributor"
+                    @click="addContributor"
+                  >
+                    Add contributor
+                  </v-btn>
+                </div>
+              </template>
               <v-combobox
-                v-model="form.authors"
-                multiple
-                chips
-                closable-chips
+                v-else-if="field.key === 'publisher'"
+                v-model="form.publisher"
+                :items="publisherOptions"
                 :label="field.label"
                 :hint="field.hint"
-                :error-messages="fieldErrors.authors"
-                data-test="authors"
+                persistent-hint
+                :error-messages="fieldErrors.publisher"
+                data-test="publisher"
               />
-              <div
-                class="add__photos"
-                data-test="contributors"
-              >
-                <v-chip
-                  v-for="(contributor, index) in form.contributors"
-                  :key="`${index}-${contributor.role}-${contributor.name}`"
-                  closable
-                  data-test="contributor"
-                  @click:close="form.contributors.splice(index, 1)"
-                >
-                  {{ contributor.name }} ({{ contributor.role }})
-                </v-chip>
-                <v-text-field
-                  v-model="contributorName"
-                  label="Other contributor"
-                  hint="Editor, translator, illustrator and so on"
-                  density="compact"
-                  data-test="contributor-name"
-                  @keydown.enter.prevent="addContributor"
-                />
-                <v-select
-                  v-model="contributorRole"
-                  :items="contributorRoles"
-                  label="Role"
-                  density="compact"
-                  data-test="contributor-role"
-                />
-                <v-btn
-                  variant="outlined"
-                  color="primary"
-                  data-test="add-contributor"
-                  @click="addContributor"
-                >
-                  Add contributor
-                </v-btn>
-              </div>
-            </template>
-            <v-combobox
-              v-else-if="field.key === 'publisher'"
-              v-model="form.publisher"
-              :items="publisherOptions"
-              :label="field.label"
-              :error-messages="fieldErrors.publisher"
-              data-test="publisher"
-            />
-            <v-text-field
-              v-else
-              v-model="form[field.key]"
-              :label="field.label"
-              :hint="field.hint"
-              :error-messages="fieldErrors[field.key]"
-              :data-test="field.key"
-            />
-          </template>
-          <v-textarea
-            v-if="!form.isCollection"
-            v-model="form.synopsis"
-            label="Synopsis"
-            hint="What the work is about. A lookup fills it in; edit it or leave it blank."
-            persistent-hint
-            counter="4000"
-            maxlength="4000"
-            :error-messages="fieldErrors.synopsis"
-            data-test="synopsis"
-          />
-          <v-select
-            v-model="form.format"
-            :items="formatItems"
-            label="Format"
-            :error-messages="fieldErrors.format"
-            data-test="format"
-          />
-          <v-select
-            v-model="form.category"
-            :items="categoryItems"
-            label="Category"
-            :error-messages="fieldErrors.category"
-            data-test="category"
-          />
+              <v-text-field
+                v-else
+                v-model="form[field.key]"
+                :label="field.label"
+                :hint="field.hint"
+                :persistent-hint="field.hint !== undefined"
+                :error-messages="fieldErrors[field.key]"
+                :data-test="field.key"
+              />
+            </v-col>
+            <v-col
+              v-if="!form.isCollection"
+              cols="12"
+            >
+              <v-textarea
+                v-model="form.synopsis"
+                label="Synopsis"
+                hint="What the work is about. A lookup fills it in; edit it or leave it blank."
+                persistent-hint
+                counter="4000"
+                maxlength="4000"
+                :error-messages="fieldErrors.synopsis"
+                data-test="synopsis"
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              md="6"
+            >
+              <v-select
+                v-model="form.format"
+                :items="formatItems"
+                label="Format"
+                :error-messages="fieldErrors.format"
+                data-test="format"
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              md="6"
+            >
+              <v-select
+                v-model="form.category"
+                :items="categoryItems"
+                label="Category"
+                :error-messages="fieldErrors.category"
+                data-test="category"
+              />
+            </v-col>
+          </v-row>
         </v-card>
         <v-card class="bc-section">
           <h2 class="bc-section-title">
@@ -1101,20 +1125,34 @@ async function addCopy(match: ExistingBookMatch) {
               Remove found cover
             </v-btn>
           </div>
-          <v-text-field
-            v-model="form.coverUrl"
-            label="Default cover URL"
-            hint="The book's cover on its own; an https image address"
-            :error-messages="fieldErrors.coverUrl"
-            data-test="default-cover-url"
-          />
-          <v-text-field
-            v-model="form.editionCoverUrl"
-            label="Edition cover URL"
-            hint="This edition's cover; leave it blank for none"
-            :error-messages="fieldErrors.editionCoverUrl"
-            data-test="edition-cover-url"
-          />
+          <v-row dense>
+            <v-col
+              cols="12"
+              md="6"
+            >
+              <v-text-field
+                v-model="form.coverUrl"
+                label="Default cover URL"
+                hint="The book's cover on its own; an https image address"
+                persistent-hint
+                :error-messages="fieldErrors.coverUrl"
+                data-test="default-cover-url"
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              md="6"
+            >
+              <v-text-field
+                v-model="form.editionCoverUrl"
+                label="Edition cover URL"
+                hint="This edition's cover; leave it blank for none"
+                persistent-hint
+                :error-messages="fieldErrors.editionCoverUrl"
+                data-test="edition-cover-url"
+              />
+            </v-col>
+          </v-row>
         </v-card>
         <collection-rows
           v-if="form.isCollection"
@@ -1175,62 +1213,86 @@ async function addCopy(match: ExistingBookMatch) {
           <h2 class="bc-section-title">
             Copy
           </h2>
-          <v-select
-            v-model="form.status"
-            :items="statuses"
-            label="Status"
-            :error-messages="fieldErrors.status"
-            data-test="status"
-          />
-          <v-select
-            v-model="form.rating"
-            :items="ratings"
-            label="Rating"
-            :error-messages="fieldErrors.rating"
-            data-test="rating"
-          />
-          <v-select
-            v-model="form.copyCondition"
-            :items="conditionItems"
-            label="Copy condition"
-            :error-messages="fieldErrors.copyCondition"
-            data-test="copyCondition"
-          />
-          <v-textarea
-            v-model="form.notes"
-            label="Notes"
-            :error-messages="fieldErrors.notes"
-            data-test="notes"
-          />
+          <v-row dense>
+            <v-col
+              cols="12"
+              md="4"
+            >
+              <v-select
+                v-model="form.status"
+                :items="statuses"
+                label="Status"
+                :error-messages="fieldErrors.status"
+                data-test="status"
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              md="4"
+            >
+              <v-select
+                v-model="form.rating"
+                :items="ratings"
+                label="Rating"
+                :error-messages="fieldErrors.rating"
+                data-test="rating"
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              md="4"
+            >
+              <v-select
+                v-model="form.copyCondition"
+                :items="conditionItems"
+                label="Copy condition"
+                :error-messages="fieldErrors.copyCondition"
+                data-test="copyCondition"
+              />
+            </v-col>
+            <v-col cols="12">
+              <v-textarea
+                v-model="form.notes"
+                label="Notes"
+                :error-messages="fieldErrors.notes"
+                data-test="notes"
+              />
+            </v-col>
+          </v-row>
         </v-card>
-        <v-btn
-          class="add__save"
-          type="submit"
-          color="primary"
-          variant="flat"
-          size="large"
-          :loading="busy"
-          data-test="save"
+        <div
+          class="add__actions"
+          data-test="actions"
         >
-          Save
-        </v-btn>
-        <v-checkbox
-          v-model="addAnother"
-          label="Add another?"
-          density="compact"
-          hide-details
-          data-test="add-another"
-        />
-        <v-btn
-          class="add__cancel"
-          variant="text"
-          size="large"
-          :disabled="busy"
-          data-test="cancel"
-          @click="askCancel"
-        >
-          Cancel
-        </v-btn>
+          <v-btn
+            class="add__save"
+            type="submit"
+            color="primary"
+            variant="flat"
+            size="large"
+            :loading="busy"
+            data-test="save"
+          >
+            Save book
+          </v-btn>
+          <v-btn
+            class="add__cancel"
+            variant="outlined"
+            size="large"
+            :disabled="busy"
+            data-test="cancel"
+            @click="askCancel"
+          >
+            Cancel
+          </v-btn>
+          <v-checkbox
+            v-model="addAnother"
+            label="Add another?"
+            density="compact"
+            hide-details
+            data-test="add-another"
+          />
+        </div>
       </form>
 
       <v-dialog
@@ -1316,19 +1378,34 @@ async function addCopy(match: ExistingBookMatch) {
   margin-bottom: var(--bc-space-8);
 }
 
+/* Save book, Cancel and Add another? share one row; on a phone the two buttons span the width. */
+.add__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-8);
+}
+
+.add__save,
 .add__cancel {
   width: 100%;
-  margin-top: var(--bc-space-8);
 }
 
 .add__save {
-  width: 100%;
   font-weight: 700;
 }
 
+.add__actions :deep(.v-checkbox) {
+  flex: 0 0 auto;
+}
+
 @media (min-width: 768px) {
-  .add__save {
+  .add__save,
+  .add__cancel {
     width: auto;
+  }
+
+  .add__save {
     min-width: 200px;
   }
 }

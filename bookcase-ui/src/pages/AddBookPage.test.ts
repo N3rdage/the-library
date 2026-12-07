@@ -1337,6 +1337,36 @@ describe('AddBookPage chrome', () => {
     page.unmount();
   });
 
+  it('pairs the short fields in rows on a desktop, each showing its hint before focus', async () => {
+    const page = mountPage(fakeClient(vi.fn()));
+    await flushPromises();
+
+    const column = (field: string) => page.get(`[data-test="${field}"]`).element.closest('.v-col')!.className;
+    expect(column('title')).toContain('v-col--cols-12');
+    expect(column('title')).toContain('v-col--cols-md-12');
+    for (const field of ['workTitle', 'subtitle', 'publisher', 'firstPublished', 'datePrinted', 'editionNumber', 'format', 'category']) {
+      expect(column(field)).toContain('v-col--cols-md-6');
+    }
+    for (const field of ['status', 'rating', 'copyCondition']) {
+      expect(column(field)).toContain('v-col--cols-md-4');
+    }
+    expect(page.get('[data-test="title"]').text()).toContain("For a single-work book this mirrors the work's title.");
+    expect(page.get('[data-test="publisher"]').text()).toContain('Pick an existing publisher, or type a new one');
+    expect(page.get('[data-test="datePrinted"]').text()).toContain('1973, 1973-10 or 1973-10-12');
+    expect(page.get('[data-test="editionNumber"]').text()).toContain('1 for a first edition');
+    expect(page.get('[data-test="default-cover-url"]').text()).toContain('an https image address');
+  });
+
+  it('puts Save book, Cancel and Add another? in one row', async () => {
+    const page = mountPage(fakeClient(vi.fn()));
+    await flushPromises();
+
+    const actions = page.get('[data-test="actions"]');
+    const order = actions.findAll('[data-test]').map((item) => item.attributes('data-test'));
+    expect(order).toEqual(['save', 'cancel', 'add-another']);
+    expect(actions.get('[data-test="save"]').text()).toBe('Save book');
+  });
+
   it('shows the synopsis hint and counter, and the series hints', async () => {
     const page = await mountWithDraft(fakeClient(vi.fn()), { seriesId: 4, seriesName: 'Dune' });
 

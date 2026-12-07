@@ -378,6 +378,18 @@ describe('BulkAddPage', () => {
     expect(page.find('[data-test="accept-series"]').exists()).toBe(false);
   });
 
+  it('puts Scan barcode first as a filled button, with Photo ISBN beside it as the secondary', async () => {
+    const page = await mountPage(serve({}).client);
+
+    const camera = page.get('[data-test="camera-actions"]');
+    const isbn = page.get('[data-test="isbn"]').element;
+    expect(camera.element.compareDocumentPosition(isbn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const buttons = camera.findAll('button');
+    expect(buttons.map((button) => button.attributes('data-test'))).toEqual(['scan', 'photo']);
+    expect(buttons[0]!.classes()).toContain('v-btn--variant-flat');
+    expect(buttons[1]!.classes()).toContain('v-btn--variant-outlined');
+  });
+
   it('links back to home', async () => {
     const page = await mountPage(serve({}).client);
 
