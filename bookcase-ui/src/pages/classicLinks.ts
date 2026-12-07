@@ -7,7 +7,6 @@ export interface ClassicLink {
 
 export const classicLinks: readonly ClassicLink[] = [
   { label: 'Shelf order', href: '/shelf-order' },
-  { label: 'Publishers', href: '/publishers' },
   { label: 'Help', href: '/help' },
   { label: 'Manual', href: '/manual' },
   { label: 'Privacy', href: '/privacy' },
