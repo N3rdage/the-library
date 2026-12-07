@@ -16,12 +16,15 @@ public static class TablerIcons
 {
     private static string G(int codepoint) => char.ConvertFromUtf32(codepoint);
 
-    // In use: Search (tab bar, Find's field), Star (tab bar), Books (tab bar,
-    // EmptyState default), Book (BookRow's cover placeholder, Result page's online-answer cover placeholder), ChevronRight (AuthorRow),
-    // Refresh (SyncChip online), WifiOff (SyncChip offline), Barcode (Find's scan
-    // button), X (Find's scan button while the camera is open). The full font is
-    // bundled, so add a line here (with its upstream \eXXXX codepoint) when a
-    // surface actually needs one.
+    // In use: Search (tab bar, Find's field), Star (tab bar, Result page's
+    // wishlist banner and button), Books (tab bar, EmptyState default), Book
+    // (cover placeholders on BookRow and the Result page), ChevronRight
+    // (AuthorRow, collapsed other-editions row), ChevronDown (expanded
+    // other-editions row), Check (owned edition rows), Refresh (SyncChip
+    // online), WifiOff (SyncChip offline), Barcode (Find's scan button), X
+    // (Find's scan button while the camera is open). The full font is bundled,
+    // so add a line here (with its upstream \eXXXX codepoint) when a surface
+    // actually needs one.
     public static readonly string Search = G(0xEB1C);
     public static readonly string Star = G(0xEB2E);
     public static readonly string Books = G(0xEFF2);
@@ -31,4 +34,6 @@ public static class TablerIcons
     public static readonly string Barcode = G(0xEBC6);
     public static readonly string X = G(0xEB55);
     public static readonly string ChevronRight = G(0xEA61);
+    public static readonly string ChevronDown = G(0xEA5F);
+    public static readonly string Check = G(0xEA5E);
 }

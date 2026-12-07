@@ -1,5 +1,6 @@
 using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
+using BookTracker.Mobile.Components;
 using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 using BookTracker.Shared.Catalog;
@@ -7,10 +8,11 @@ using Microsoft.Maui.Networking;
 
 namespace BookTracker.Mobile.Pages;
 
-// "Do I own this?" result for an ISBN, resolved against the offline cache.
-// Self-contained: constructed with the ISBN, does the lookup in OnAppearing.
-// Token-based + dark. A cache hit answers at the (this-)edition level. On a
-// miss the offline "not found" answer renders at once; when the phone is
+// "Do I own this?" result, resolved against the offline cache. Two doors: an
+// ISBN (scan, typed ISBN) that does the lookup in OnAppearing, and a book the
+// cache already returned (a Find search hit), which renders straight away.
+// Token-based + dark. An ISBN cache hit answers at the (this-)edition level. On
+// a miss the offline "not found" answer renders at once; when the phone is
 // online, Bookcase's GET /api/online/isbn/{isbn} is then asked and its
 // work-level answer (OnlineResultFormatter) replaces the "not found" card.
 public partial class ResultPage : ContentPage
@@ -18,9 +20,10 @@ public partial class ResultPage : ContentPage
     private readonly ICatalogCache _cache;
     private readonly IHttpClientFactory _httpFactory;
     private readonly IApiClient _api;
-    private readonly string _isbn;
+    private readonly string? _isbn;
+    private readonly BookSnapshot? _book;
+    private readonly CancellationTokenSource _cts = new();
     private bool _loaded;
-    private CancellationTokenSource? _coverCts;
 
     public ResultPage(ICatalogCache cache, IHttpClientFactory httpFactory, IApiClient api, string isbn)
     {
@@ -29,7 +32,25 @@ public partial class ResultPage : ContentPage
         _httpFactory = httpFactory;
         _api = api;
         _isbn = isbn;
+        InitIcons();
+    }
+
+    // A book already in hand (Find's search hits): no ISBN lookup, no online path.
+    public ResultPage(ICatalogCache cache, IHttpClientFactory httpFactory, IApiClient api, BookSnapshot book)
+    {
+        InitializeComponent();
+        _cache = cache;
+        _httpFactory = httpFactory;
+        _api = api;
+        _book = book;
+        _isbn = book.Isbns.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i));
+        InitIcons();
+    }
+
+    private void InitIcons()
+    {
         OnlineCoverPlaceholder.Text = TablerIcons.Book;
+        WishlistGlyph.Text = TablerIcons.Star;
     }
 
     protected override async void OnAppearing()
@@ -37,25 +58,27 @@ public partial class ResultPage : ContentPage
         base.OnAppearing();
         if (_loaded) return; // pushed page, fresh per visit
         _loaded = true;
-        await LookupAsync();
+        if (_book is not null) RenderFound(_book);
+        else await LookupAsync(_isbn!);
     }
 
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        // Popping mid-load: cancel the enriched-detail fetch so its UI-thread
-        // continuation doesn't mutate this (now off-stack) page.
-        _coverCts?.Cancel();
+        // Popping mid-load: cancel the enriched-detail, wishlist and online
+        // fetches so their UI-thread continuations don't mutate this (now
+        // off-stack) page.
+        _cts.Cancel();
     }
 
-    private async Task LookupAsync()
+    private async Task LookupAsync(string isbn)
     {
-        StatusLabel.Text = $"Looking up {_isbn}…";
+        StatusLabel.Text = $"Looking up {isbn}…";
 
         BookSnapshot? book;
         try
         {
-            book = await _cache.LookupByIsbnAsync(_isbn);
+            book = await _cache.LookupByIsbnAsync(isbn);
         }
         catch (Exception ex)
         {
@@ -63,40 +86,56 @@ public partial class ResultPage : ContentPage
             return;
         }
 
-        // Wishlist flag — independent of ownership. Best-effort.
-        try { WishlistFlag.IsVisible = await _cache.IsWishlistedIsbnAsync(_isbn); }
-        catch { /* gravy */ }
-
+        StatusLabel.Text = "";
         if (book is null)
         {
-            StatusLabel.Text = "";
-            MissingIsbn.Text = $"ISBN: {_isbn}";
-            MissingFrame.IsVisible = true;
-            _ = MissingFrame.InAsync(); // answer + motion land together
+            Card.ShowNotFound(isbn);
+            AddToLibraryButton.IsVisible = true;
+            _ = Card.InAsync(); // answer + motion land together
+            _ = ShowWishlistFlagAsync(isbn, _cts.Token);
 
             // The offline answer is already on screen; the online one only
             // ever replaces it, never delays it.
             if (Connectivity.Current.NetworkAccess == NetworkAccess.Internet)
-            {
-                _coverCts = new CancellationTokenSource();
-                _ = LookupOnlineAsync(_coverCts.Token);
-            }
+                _ = LookupOnlineAsync(isbn, _cts.Token);
             return;
         }
 
-        StatusLabel.Text = "";
-        FoundTitle.Text = book.Title;
-        var formatted = ContributorFormatter.Format(book.AllAuthors);
-        FoundAuthors.Text = string.IsNullOrEmpty(formatted) ? book.PrimaryAuthor : formatted;
-        FoundStatusRating.Text = BookMetaFormatter.FormatBookMeta(book);
-        FoundIsbn.Text = $"ISBN: {_isbn}";
-        OpenInAppButton.CommandParameter = book.Id;
-        FoundFrame.IsVisible = true;
-        _ = FoundFrame.InAsync(); // answer + motion land together
+        RenderFound(book);
+    }
 
-        _coverCts = new CancellationTokenSource();
-        _ = Covers.LoadIntoAsync(_cache, _httpFactory, book.Id, FoundCover, FoundCoverPlaceholder);
-        _ = LoadEnrichedDetailAsync(book.Id, _coverCts.Token);
+    private void RenderFound(BookSnapshot book)
+    {
+        var formatted = ContributorFormatter.Format(book.AllAuthors);
+        Card.ShowFound(
+            book.Title,
+            string.IsNullOrEmpty(formatted) ? book.PrimaryAuthor : formatted,
+            BookMetaFormatter.FormatBookMeta(book),
+            _isbn);
+        OpenInAppButton.CommandParameter = book.Id;
+        OpenInAppButton.IsVisible = true;
+        _ = Card.InAsync(); // answer + motion land together
+
+        var ct = _cts.Token;
+        _ = Card.LoadCoverAsync(_cache, _httpFactory, book.Id);
+        _ = LoadEnrichedDetailAsync(book.Id, ct);
+        if (_isbn is not null) _ = ShowWishlistFlagAsync(_isbn, ct);
+    }
+
+    // The flag pops in after the answer card and never delays it; a result
+    // landing after the page closed touches nothing.
+    private async Task ShowWishlistFlagAsync(string isbn, CancellationToken ct)
+    {
+        bool wishlisted;
+        try { wishlisted = await _cache.IsWishlistedIsbnAsync(isbn); }
+        catch { return; } // gravy
+        if (!wishlisted || ct.IsCancellationRequested) return;
+
+        await MainThread.InvokeOnMainThreadAsync(() =>
+        {
+            if (ct.IsCancellationRequested) return;
+            WishlistFlag.IsVisible = true;
+        });
     }
 
     private async Task LoadEnrichedDetailAsync(int bookId, CancellationToken ct)
@@ -118,20 +157,19 @@ public partial class ResultPage : ContentPage
                 WorksSection.IsVisible = true;
             }
 
-            // Editions: only when you own more than one.
-            if (detail.Editions.Count > 1)
+            // Editions: every owned edition.
+            if (detail.Editions.Count > 0)
             {
-                foreach (var edition in detail.Editions)
-                    EditionsLayout.Children.Add(BuildEditionRow(edition));
-                EditionsSection.IsVisible = true;
+                EditionsHost.Content = new WorkEditionPanel(_httpFactory, detail.Editions);
+                EditionsHost.IsVisible = true;
             }
         });
     }
 
-    private async Task LookupOnlineAsync(CancellationToken ct)
+    private async Task LookupOnlineAsync(string isbn, CancellationToken ct)
     {
         OnlineCheckingLabel.IsVisible = true;
-        var lookup = await _api.LookupIsbnOnlineAsync(_isbn, ct); // null on any failure
+        var lookup = await _api.LookupIsbnOnlineAsync(isbn, ct); // null on any failure
         var answer = OnlineResultFormatter.Decide(lookup, wasOnline: true);
 
         BookEnrichedDetail? owned = null;
@@ -151,14 +189,13 @@ public partial class ResultPage : ContentPage
             SetLine(OnlineTitle, answer.Title);
             SetLine(OnlineByline, answer.Byline);
             SetLine(OnlineDetails, answer.Details);
-            OnlineIsbn.Text = $"ISBN: {_isbn}";
+            OnlineIsbn.Text = $"ISBN: {isbn}";
             SetLine(OnlineNote, answer.Note);
 
             if (owned is not null && owned.Editions.Count > 0)
             {
-                foreach (var edition in owned.Editions)
-                    OnlineEditionsLayout.Children.Add(BuildEditionRow(edition));
-                OnlineEditionsSection.IsVisible = true;
+                OnlineEditionsHost.Content = new WorkEditionPanel(_httpFactory, owned.Editions);
+                OnlineEditionsHost.IsVisible = true;
             }
 
             OnlineOpenInAppButton.IsVisible = answer.OwnedBookId is not null;
@@ -170,13 +207,14 @@ public partial class ResultPage : ContentPage
             OtherEditionsCaption.Text = WorkEditionsOrdering.OnlineOnlyCaption;
             OtherEditionsSection.IsVisible = true;
 
-            MissingFrame.IsVisible = false;
+            Card.IsVisible = false;
+            AddToLibraryButton.IsVisible = false;
             OnlineFrame.IsVisible = true;
             _ = OnlineFrame.InAsync();
         });
 
         if (lookup is not null && !ct.IsCancellationRequested && answer.State != OnlineResultState.Unknown)
-            _ = LoadEditionCoverAsync(lookup.CoverUrl, OnlineCover, OnlineCoverPlaceholder);
+            _ = WorkEditionPanel.LoadCoverAsync(_httpFactory, lookup.CoverUrl, OnlineCover, OnlineCoverPlaceholder);
 
         if (lookup?.WorkKey is { Length: > 0 } workKey && !ct.IsCancellationRequested
             && answer.State != OnlineResultState.Unknown)
@@ -202,7 +240,7 @@ public partial class ResultPage : ContentPage
 
             OtherEditionsTitle.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
             OtherEditionsCaption.Text = rows.Count == 1 ? "1 edition" : $"{rows.Count:N0} editions";
-            OtherEditionsChevron.Text = "▸";
+            OtherEditionsChevron.Text = TablerIcons.ChevronRight;
             OtherEditionsChevron.IsVisible = true;
         });
     }
@@ -211,7 +249,7 @@ public partial class ResultPage : ContentPage
     {
         if (!OtherEditionsChevron.IsVisible) return; // disabled: nothing to expand
         OtherEditionsLayout.IsVisible = !OtherEditionsLayout.IsVisible;
-        OtherEditionsChevron.Text = OtherEditionsLayout.IsVisible ? "▾" : "▸";
+        OtherEditionsChevron.Text = OtherEditionsLayout.IsVisible ? TablerIcons.ChevronDown : TablerIcons.ChevronRight;
     }
 
     private static void SetLine(Label label, string text)
@@ -235,32 +273,6 @@ public partial class ResultPage : ContentPage
         };
         label.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
         return label;
-    }
-
-    // A 40x60 thumbnail slot. Edition thumbs use the edition CoverUrl directly
-    // (no disk cache — EnsureCoverCachedAsync keys on Book.Id and would
-    // clobber the main cover).
-    private Grid BuildEditionCoverSlot(string? coverUrl)
-    {
-        var coverPlaceholder = new Label
-        {
-            Text = "📖",
-            FontSize = 16,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        coverPlaceholder.SetThemeColor(Label.TextColorProperty, "BrassTextL", "BrassTextD");
-        var coverImage = new Image { IsVisible = false, Aspect = Aspect.AspectFit };
-        var coverSlot = new Grid
-        {
-            WidthRequest = 40,
-            HeightRequest = 60,
-            VerticalOptions = LayoutOptions.Start,
-            Children = { coverPlaceholder, coverImage },
-        };
-        coverSlot.SetThemeColor(Grid.BackgroundColorProperty, "CoverMissL", "CoverMissD");
-        _ = LoadEditionCoverAsync(coverUrl, coverImage, coverPlaceholder);
-        return coverSlot;
     }
 
     private View BuildOtherEditionRow(WorkEditionRow edition)
@@ -288,77 +300,37 @@ public partial class ResultPage : ContentPage
             textStack.Children.Add(metaLabel);
         }
 
-        var isbnText = string.IsNullOrWhiteSpace(edition.Isbn) ? "no ISBN" : edition.Isbn;
-        var isbnLabel = new Label
-        {
-            Text = edition.IsOwned ? $"{isbnText}  ·  ✓ You own this" : isbnText,
-            FontSize = 11,
-            FontFamily = "Courier New",
-        };
-        isbnLabel.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-        textStack.Children.Add(isbnLabel);
-
-        var row = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) },
-            ColumnSpacing = 10,
-        };
-        row.Add(BuildEditionCoverSlot(edition.CoverUrl), 0, 0);
-        row.Add(textStack, 1, 0);
-        return row;
-    }
-
-    private View BuildEditionRow(EditionSnapshot edition)
-    {
-        var formatText = edition.EditionNumber is int n
-            ? $"{EditionFormatName.FormatPrettyName(edition.Format)} · {FormatOrdinalEdition(n)}"
-            : EditionFormatName.FormatPrettyName(edition.Format);
-        var formatLabel = new Label { Text = formatText, FontSize = 13, FontAttributes = FontAttributes.Bold };
-        formatLabel.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
         var isbnLabel = new Label
         {
             Text = string.IsNullOrWhiteSpace(edition.Isbn) ? "no ISBN" : edition.Isbn,
-            FontSize = 11,
+            FontSize = 12,
             FontFamily = "Courier New",
+            VerticalOptions = LayoutOptions.Center,
         };
         isbnLabel.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-
-        var textStack = new VerticalStackLayout
+        var isbnLine = new HorizontalStackLayout { Spacing = 6, Children = { isbnLabel } };
+        if (edition.IsOwned)
         {
-            Spacing = 2,
-            VerticalOptions = LayoutOptions.Center,
-            Children = { formatLabel, isbnLabel },
-        };
+            var check = new Label { FontFamily = "Tabler", FontSize = 14, Text = TablerIcons.Check, VerticalOptions = LayoutOptions.Center };
+            check.SetThemeColor(Label.TextColorProperty, "OwnedTxL", "OwnedTxD");
+            AutomationProperties.SetIsInAccessibleTree(check, false);
+            var owned = new Label { Text = "You own this", FontSize = 12, VerticalOptions = LayoutOptions.Center };
+            owned.SetThemeColor(Label.TextColorProperty, "OwnedTxL", "OwnedTxD");
+            isbnLine.Children.Add(check);
+            isbnLine.Children.Add(owned);
+        }
+        textStack.Children.Add(isbnLine);
 
         var row = new Grid
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) },
             ColumnSpacing = 10,
+            MinimumHeightRequest = 44,
         };
-        row.Add(BuildEditionCoverSlot(edition.CoverUrl), 0, 0);
+        row.Add(WorkEditionPanel.BuildCoverSlot(_httpFactory, edition.CoverUrl), 0, 0);
         row.Add(textStack, 1, 0);
         return row;
     }
-
-    private async Task LoadEditionCoverAsync(string? coverUrl, Image target, Label placeholder)
-    {
-        if (string.IsNullOrWhiteSpace(coverUrl)) return;
-        try
-        {
-            var http = _httpFactory.CreateClient("covers");
-            var bytes = await http.GetByteArrayAsync(coverUrl);
-            await MainThread.InvokeOnMainThreadAsync(() =>
-            {
-                target.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
-                target.IsVisible = true;
-                placeholder.IsVisible = false;
-            });
-        }
-        catch { /* placeholder stays */ }
-    }
-
-    private static string FormatOrdinalEdition(int n) =>
-        BookTracker.Shared.Formatting.OrdinalFormatter.OrdinalEdition(n);
 
     private async void OnOpenInAppClicked(object? sender, EventArgs e)
     {

@@ -282,16 +282,10 @@ public partial class FindPage : ContentPage
 
     private View BuildWorkRow(BookSnapshot book)
     {
-        // Search hits are owned books — tap deep-links to the web detail.
+        // Search hits are owned books — tap opens the result page for the book.
         var row = new BookRow(book.Title, BookMetaFormatter.FormatBookMeta(book), Badge.Owned());
-        row.Tapped += async (_, _) => await OpenInAppAsync(book.Id);
+        row.Tapped += async (_, _) => await Navigation.PushAsync(new ResultPage(_cache, _httpFactory, _api, book));
         _ = row.LoadCoverAsync(_cache, _httpFactory, book.Id);
         return row;
-    }
-
-    private async Task OpenInAppAsync(int bookId)
-    {
-        try { await Launcher.Default.OpenAsync(new Uri($"{AppConfig.ApiBaseUrl}/books/{bookId}")); }
-        catch { /* best-effort */ }
     }
 }
