@@ -112,9 +112,10 @@ public interface ICatalogCache
     /// <summary>Wipes existing wishlist rows and rewrites from the
     /// snapshot. Same wipe-and-rewrite shape as Authors / Series on the
     /// catalog snapshot — the wishlist is small enough that delta-sync
-    /// adds complexity without payoff. WishlistBoughtLocal entries are
-    /// preserved across the rewrite (orphan-tolerant — entries whose
-    /// server row is gone become harmless no-ops).</summary>
+    /// adds complexity without payoff. In the same transaction, the
+    /// WishlistBoughtLocal entry of every item still in the snapshot is
+    /// kept and the entry of every item the snapshot no longer lists is
+    /// deleted.</summary>
     Task PopulateWishlistAsync(WishlistSnapshot snapshot);
 
     /// <summary>Returns the wishlist rows the user hasn't tapped
@@ -124,9 +125,10 @@ public interface ICatalogCache
     /// not via the per-Book disk cache used for the catalog).</summary>
     Task<IReadOnlyList<WishlistItemSnapshot>> GetWishlistAsync();
 
-    /// <summary>Marks a wishlist row as locally bought. Survives catalog
-    /// refresh — entries whose server row is gone (Drew captured the
-    /// book) become harmless. <see cref="GetWishlistAsync"/> excludes
+    /// <summary>Marks a wishlist row as locally bought. The flag survives
+    /// a wishlist refresh while the server still lists the item, and the
+    /// refresh that no longer lists it deletes the flag (see
+    /// <see cref="PopulateWishlistAsync"/>). <see cref="GetWishlistAsync"/> excludes
     /// any row whose Id is in this table.</summary>
     Task MarkBoughtLocallyAsync(int wishlistItemId);
 

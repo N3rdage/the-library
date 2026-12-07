@@ -191,6 +191,9 @@ public partial class WishlistPage : ContentPage
         }
         catch (Exception ex)
         {
+            // The row has already collapsed; rebuild the list so an item the
+            // write did not mark comes back, then say what failed.
+            await LoadFromCacheAsync();
             StatusLabel.Text = $"Couldn't mark as bought: {ex.GetType().Name}";
         }
     }

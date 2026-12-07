@@ -111,11 +111,10 @@ public class CatalogCache : ICatalogCache
         await _db.CreateTableAsync<CachedAuthor>();
         await _db.CreateTableAsync<CachedSeries>();
         await _db.CreateTableAsync<CachedMeta>();
-        // Wishlist tables — landed 2026-05-25 with PR D of the wishlist
-        // rework arc. CachedWishlistItem + CachedWishlistItemIsbn back
-        // the WishlistPage + ScanPage scan-flag; WishlistBoughtLocal
-        // is the local-only "user tapped bought" toggle that survives
-        // catalog refresh.
+        // Wishlist tables. CachedWishlistItem + CachedWishlistItemIsbn back
+        // the WishlistPage + ScanPage scan-flag; WishlistBoughtLocal is the
+        // local-only "user tapped bought" toggle, kept by a wishlist refresh
+        // while the server still lists its item.
         await _db.CreateTableAsync<CachedWishlistItem>();
         await _db.CreateTableAsync<CachedWishlistItemIsbn>();
         await _db.CreateTableAsync<WishlistBoughtLocal>();
