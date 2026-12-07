@@ -122,7 +122,6 @@ The design token set. `Resources/Styles/Colors.xaml` defines every token below e
     Value="{AppThemeBinding Light={StaticResource PageBgL}, Dark={StaticResource PageBgD}}" />
 </Style>
 
-
 <!-- Primary CTA — leather brightens in dark, 56 dp -->
 <Style x:Key="PrimaryButton" TargetType="Button">
   <Setter Property="BackgroundColor"
