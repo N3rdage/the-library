@@ -38,7 +38,7 @@ Mobile names the light-mode value of each colour as a token in `BookTracker.Mobi
 |---|---|---|---|---|
 | Leather | `#6B2737` | Primary actions, primary text accent (e.g. panel headings), the web keyboard focus ring (`:focus-visible` in `site.css`) | `Primary` | `LeatherL`: `PrimaryButton` style background, the "Cached catalog" heading and spinner in `StatusSheetPage.xaml` |
 | Parchment (light) | `#FAF6EC` | Page background, primary-button text | `Background`, `PrimaryContrastText` | `PageBgL` (the `Page` style), `OnLeather` (text on leather buttons and on the Find banner) |
-| Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA fill, accent borders, icons, active nav link on espresso (never text on parchment or cards) | `Secondary` | `Brass`: the Scan button fill and the search-field and sync-chip borders in `FindPage.xaml`; `BorderL` (card and outlined-button borders) |
+| Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA fill, accent borders, icons, active nav link on espresso (never text on parchment or cards) | `Secondary` | `Brass`: the Scan button fill and the search-field border in `FindPage.xaml`, and the `ScopeSegment` border; `BorderL` (card and outlined-button borders) |
 | Ink | `#2C2416` | Primary text on parchment / on brass | `TextPrimary`, `SecondaryContrastText` | `TextL` (body text), `InkOnBrass` (Scan button text) |
 | Espresso | `#3E2723` | Top app bar / mobile header banner (its web keyboard focus ring is parchment) | `AppbarBackground` | `HeaderL`: the Find banner (`FindPage.xaml`) and the Shell tab bar (`AppShell.xaml`) |
 | Aged parchment | `#F2EADB` | Card / panel surface, drawer bg, espresso text colour | `Surface`, `BackgroundGray`, `AppbarText` | `SurfaceL` (the `Card` style background) |
@@ -123,7 +123,7 @@ Mobile uses explicit `FontSize` values on each Label / Button, in XAML and in th
 | 18 | Result-card title | `ResultPage.xaml:60` |
 | 16 | Standard button text | `PrimaryButton` style (`Styles.xaml:461`) |
 | 15 | Panel content text | `StatusSheetPage.xaml:39` (cache stats line), `ResultPage.xaml:31` (wishlist flag) |
-| 14 | Body labels, outlined buttons | `OutlinedButton` style (`Styles.xaml:474`), `ResultPage.xaml:62` (authors), `FindPage.xaml:76` (Scan) |
+| 14 | Body labels, outlined buttons | `OutlinedButton` style, `ResultPage.xaml:62` (authors) |
 | 13 | Secondary and status text | `StatusSheetPage.xaml:53`, `ResultPage.xaml:64`, the scope buttons at `FindPage.xaml:115–117` |
 | 12 | Microcopy (timestamps, section labels, ISBN in Courier New) | `StatusSheetPage.xaml:35, 42`, `ResultPage.xaml:66`, the sync chip at `FindPage.xaml:47` |
 | 11 | Footnotes | `StatusSheetPage.xaml:77-78` (build footer) |
@@ -159,10 +159,8 @@ Recurring values across both surfaces. Use these rungs unless there's a specific
 
 | Size | Use |
 |---|---|
-| 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) — sits at Material's minimum |
-| 48 dp | The Find tab's Scan button (`FindPage.xaml:72`), sized to sit beside the search field |
+| 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) — sits at Material's minimum; also the touch target around the Find tab's 40 dp brass Scan button, the sync chip and the scope segments |
 | 56 dp | Standard primary action buttons (`PrimaryButton` style) |
-| 64 dp | High-emphasis in-bookshop actions (`KillerButton` style) — the style exists in `Styles.xaml` but no page uses it |
 
 Web targets default to MudBlazor's `Medium` size on `MudButton`; switch to `Large` for primary CTA on dense pages.
 
@@ -196,7 +194,7 @@ References: `BookTracker.Mobile/Pages/StatusSheetPage.xaml:58–61` (Refresh now
 
 A step up from primary — used sparingly for the action that defines the page. Brass background, ink text, larger height.
 
-**Mobile**: the `KillerButton` style (`Styles.xaml:447–454`, 64 dp, bold 18) defines this treatment, but no page uses it. The Find tab's Scan button (`Pages/FindPage.xaml:68–78`) carries the brass fill and ink text inline at 48 dp beside the search field.
+**Mobile**: no style defines this treatment. The Find tab's Scan button (`Pages/FindPage.xaml`) carries the brass fill and ink glyph inline as a 40 dp `ti-barcode` square beside the search field.
 
 **Web equivalent** doesn't yet exist as a distinct treatment — the `/bookshop` scan action uses the same primary-button shape. When `/bookshop` next gets touched, consider whether the Scan button there should pop the same way.
 
@@ -332,13 +330,13 @@ When designing or updating the Mobile launcher foreground SVG, the visible desig
 
 Web uses MudBlazor's `MudIcon` with Material icons (`Icons.Material.Filled.Search`, etc.) where icons are needed inline. Don't mix Material font icons with emoji on the same surface — pick one per page.
 
-Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`, glyphs in `Theming/TablerIcons.cs`), not emoji (see `docs/BOOKSHELF-UI-REDESIGN.md` §3). The code does not meet that yet: Tabler supplies only the three tab icons in `AppShell.xaml.cs` and the online answer card's cover placeholder in `ResultPage`, and the pages use emoji and symbol characters — the `📖` cover placeholder, `⭐ On your wishlist` in `ResultPage.xaml`, and `⟳` / `⚠ offline` on the Find sync chip. Moving them to Tabler is tracked in the backlog.
+Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`, glyphs in `Theming/TablerIcons.cs`), not emoji (see `docs/BOOKSHELF-UI-REDESIGN.md` §3). The code does not meet that yet: Tabler supplies the three tab icons in `AppShell.xaml.cs`, the online answer card's cover placeholder in `ResultPage`, the Find sync chip, the Find search field's leading glyph, the Find scan button and the empty state's glyph, and the other pages use emoji and symbol characters — the `📖` cover placeholder and `⭐ On your wishlist` in `ResultPage.xaml`. Moving them to Tabler is tracked in the backlog.
 
 ## Accessibility
 
 ### Touch targets
 
-- Mobile: 44 dp minimum per Material guidelines; 48 dp for the Find tab's Scan button; 56 dp for standard primary actions; 64 dp for in-bookshop killer actions (the `KillerButton` style, which no page uses).
+- Mobile: 44 dp minimum per Material guidelines; 56 dp for standard primary actions.
 - Web: MudBlazor's `Size="Size.Large"` ≈ 48 px height; matches the touch-target floor when the page is used on a phone.
 
 ### Contrast (light theme)
