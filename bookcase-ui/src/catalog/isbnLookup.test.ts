@@ -80,4 +80,9 @@ describe('editionLine', () => {
     expect(editionLine({ format: 'Paperback', editionNumber: 3 })).toBe('Paperback, edition 3');
     expect(editionLine({ format: 'Hardcover', editionNumber: null })).toBe('Hardcover');
   });
+
+  it('names the format as Bookcase shows it', () => {
+    expect(editionLine({ format: 'MassMarketPaperback', editionNumber: null })).toBe('Mass Market Paperback');
+    expect(editionLine({ format: 'TradePaperback', editionNumber: 2 })).toBe('Trade Paperback, edition 2');
+  });
 });

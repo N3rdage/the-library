@@ -1,3 +1,4 @@
+import { splitWords } from '../pages/bookDetailFormat';
 import type { BookSnapshot } from './catalogStore';
 
 // The saved catalogue holds ISBNs as bare digits, so what was typed or pasted
@@ -24,6 +25,9 @@ export function seriesLine(book: BookSnapshot, seriesName: string | undefined): 
   return position ? `${seriesName}, book ${position}` : seriesName;
 }
 
+// The catalogue carries the format as its enum name ("TradePaperback");
+// shown as "Trade Paperback", the way Bookcase names it.
 export function editionLine(edition: { format: string; editionNumber?: number | string | null }): string {
-  return edition.editionNumber == null ? edition.format : `${edition.format}, edition ${edition.editionNumber}`;
+  const format = splitWords(edition.format);
+  return edition.editionNumber == null ? format : `${format}, edition ${edition.editionNumber}`;
 }

@@ -91,6 +91,7 @@ describe('PublishersPage', () => {
     expect(editions[0]!.text()).toContain('ISBN 9780441013593');
     expect(editions[0]!.text()).toContain('2 copies');
     expect(editions[0]!.get('img').attributes('src')).toBe('https://covers.example/dune.jpg');
+    expect(editions[1]!.text()).toContain('Trade Paperback');
     expect(editions[1]!.text()).toContain('1 copy');
     expect(editions[1]!.find('img').exists()).toBe(false);
 

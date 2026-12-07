@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachWork,
+  categoryItems,
+  conditionItems,
   detachWork,
   emptyForm,
   emptyRow,
@@ -168,6 +170,15 @@ describe('formatItems', () => {
   it('spaces the format names out and keeps the enum value', () => {
     expect(formatItems.map((f) => f.title)).toEqual(['Hardcover', 'Trade Paperback', 'Mass Market Paperback', 'Large Print']);
     expect(formatItems[1]!.value).toBe('TradePaperback');
+  });
+});
+
+describe('categoryItems and conditionItems', () => {
+  it('name the values as Bookcase shows them and keep the enum value', () => {
+    expect(categoryItems.map((c) => c.title)).toEqual(['Fiction', 'Non-Fiction']);
+    expect(categoryItems[1]!.value).toBe('NonFiction');
+    expect(conditionItems.map((c) => c.title)).toEqual(['As New', 'Fine', 'Very Good', 'Good', 'Fair', 'Poor']);
+    expect(conditionItems[0]!.value).toBe('AsNew');
   });
 });
 
