@@ -9,9 +9,10 @@ import { helpConcepts, helpSurfaces } from './help';
     </h1>
     <p class="mb-4">
       This page tells you where things are and what the main ideas mean.
-      For the full details, read the <router-link :to="{ name: 'manual' }">
-        manual
-      </router-link>.
+      For the full details, read the <router-link
+        :to="{ name: 'manual' }"
+        data-test="intro-manual-link"
+      >manual</router-link>.
     </p>
 
     <h2 class="text-h5 mb-2">
@@ -52,9 +53,10 @@ import { helpConcepts, helpSurfaces } from './help';
       Key concepts
     </h2>
     <p class="mb-2">
-      The <router-link :to="{ name: 'manual', hash: '#key-concepts' }">
-        manual
-      </router-link> explains each of these in full.
+      The <router-link
+        :to="{ name: 'manual', hash: '#key-concepts' }"
+        data-test="concepts-manual-link"
+      >manual</router-link> explains each of these in full.
     </p>
     <ul
       id="help-concepts"

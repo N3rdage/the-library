@@ -25,6 +25,14 @@ describe('HelpPage', () => {
     expect(page.text()).toContain('This page tells you where things are and what the main ideas mean.');
   });
 
+  it('links the manual from the intro and the concepts with no space inside the link', async () => {
+    const { page } = await mountPage();
+
+    expect(page.get('[data-test="intro-manual-link"]').element.textContent).toBe('manual');
+    expect(page.get('[data-test="concepts-manual-link"]').element.textContent).toBe('manual');
+    expect(page.text()).toContain('read the manual.');
+  });
+
   it('lists every surface with a Vue link and a manual More link', async () => {
     const { page, router } = await mountPage();
 
