@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '../api/schema';
 import StatusChip from './StatusChip.vue';
-import { bookStatusColors } from './statusChip';
+import { bookStatusColors } from './bookStatusColors';
 
 type BookStatus = components['schemas']['BookStatus'];
 

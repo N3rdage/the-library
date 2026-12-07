@@ -17,7 +17,7 @@ import { problemText } from '../api/problemText';
 import { mdiChevronDown, mdiChevronUp } from '../theme/icons';
 import RemoveCopyDialog from './RemoveCopyDialog.vue';
 import StatusChip from './StatusChip.vue';
-import { bookStatusColors } from './statusChip';
+import { bookStatusColors } from './bookStatusColors';
 import ReorderWorksDialog from './ReorderWorksDialog.vue';
 import SuggestField from './SuggestField.vue';
 import WorkEditDialog from './WorkEditDialog.vue';

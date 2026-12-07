@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import StatusChip from './StatusChip.vue';
-import { bookStatusColors } from './statusChip';
+import { bookStatusColors } from './bookStatusColors';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 enableAutoUnmount(afterEach);
