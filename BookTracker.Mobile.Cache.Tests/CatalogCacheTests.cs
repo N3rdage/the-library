@@ -141,6 +141,22 @@ public class CatalogCacheTests
     }
 
     [Fact]
+    public async Task GetAliasNamesAsync_ListsTheCanonicalAuthorsAliasesOnly()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(authors:
+        [
+            new(1, "Stephen King", 1, 20),
+            new(2, "Richard Bachman", 1, 5),
+            new(3, "John Swithen", 1, 1),
+            new(4, "Isaac Asimov", 4, 10),
+        ]));
+
+        Assert.Equal(["John Swithen", "Richard Bachman"], await cache.GetAliasNamesAsync(1));
+        Assert.Empty(await cache.GetAliasNamesAsync(4));
+    }
+
+    [Fact]
     public async Task SearchAuthorsAsync_EmptyQueryReturnsEmpty()
     {
         var cache = await NewCacheAsync();

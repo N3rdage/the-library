@@ -61,6 +61,10 @@ public interface ICatalogCache
     /// "Bachman" finds King via the alias row.</summary>
     Task<IReadOnlyList<AuthorSnapshot>> SearchAuthorsAsync(string query, int limit);
 
+    /// <summary>The names of the pen-name aliases whose CanonicalId is the
+    /// given author, sorted by name; empty for an author with none.</summary>
+    Task<IReadOnlyList<string>> GetAliasNamesAsync(int canonicalId);
+
     /// <summary>Substring search on book title (case-insensitive).
     /// Mirrors <see cref="SearchAuthorsAsync"/> shape for the "I'm
     /// pretty sure I have a book called <i>something Mountain</i>"
