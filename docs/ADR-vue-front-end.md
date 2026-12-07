@@ -42,7 +42,7 @@ Nothing else without a line in the PR saying why.
 - Order of a build: `npm ci && npm run build` in `bookcase-ui/`, then `dotnet publish`, so the static-assets pipeline picks the files up.
 - Local development: `dotnet watch` for the server and `npm run dev` for Vite, which proxies `/api` and `/.auth` to Kestrel.
 - When every page has moved, the Vue app moves from `/app/` to `/` and the Blazor host goes (section 7).
-- The Vue app gets its own Content-Security-Policy header, with no `'unsafe-inline'` or `'unsafe-eval'` in `script-src`: compiled single-file components need neither. The Blazor pages get a nonce-based policy from `SecurityHeaders`, which leaves `/app/` alone.
+- The Vue app gets its own Content-Security-Policy header, with no `'unsafe-inline'` or `'unsafe-eval'` in `script-src`: compiled single-file components need neither. That is the hardening TODO row 2 asks for, for the new interface, without the nonce work.
 
 ## 4. Sign-in
 
