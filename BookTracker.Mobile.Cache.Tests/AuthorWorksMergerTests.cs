@@ -152,6 +152,27 @@ public class AuthorWorksMergerTests
     public void NormaliseTitle_FollowsBookcasesRule(string? input, string expected) =>
         Assert.Equal(expected, AuthorWorksMerger.NormaliseTitle(input));
 
+    [Theory]
+    [InlineData(0, "0 works · 0 owned")]
+    [InlineData(1, "1 work · 1 owned")]
+    [InlineData(1234, "1,234 works · 1,234 owned")]
+    public void OwnedSummary_CountsTheOwnedListOnly(int count, string expected) =>
+        Assert.Equal(expected, AuthorWorksMerger.OwnedSummary(count));
+
+    [Fact]
+    public void AliasHint_NamesTheCanonicalAuthor() =>
+        Assert.Equal("A pen name: this list rolls up to Stephen King.",
+            AuthorWorksMerger.AliasHint(new AuthorSnapshot(2, "Richard Bachman", 1, 3), "Stephen King"));
+
+    [Fact]
+    public void AliasHint_WithoutTheCanonicalName_StaysGeneric() =>
+        Assert.Equal("A pen name: this list rolls up to the main author.",
+            AuthorWorksMerger.AliasHint(new AuthorSnapshot(2, "Richard Bachman", 1, 3), null));
+
+    [Fact]
+    public void AliasHint_IsNullForACanonicalAuthor() =>
+        Assert.Null(AuthorWorksMerger.AliasHint(new AuthorSnapshot(1, "Stephen King", 1, 3), "Stephen King"));
+
     [Fact]
     public void Summary_SingularWork()
     {

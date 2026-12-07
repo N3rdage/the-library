@@ -10,17 +10,26 @@
          works you don't own (muted, "Not owned") and the All · Missing only
          segment appears. -->
 
-    <Grid RowDefinitions="Auto,Auto,*" Padding="20,16,20,0">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Padding="20,16,20,0">
         <Label x:Name="HeaderLabel"
                Grid.Row="0"
                FontSize="14"
                LineBreakMode="WordWrap"
                TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
 
+        <!-- Pen-name hint: shown for an alias author. -->
+        <Label x:Name="AliasHintLabel"
+               Grid.Row="1"
+               FontSize="13"
+               Margin="0,4,0,0"
+               IsVisible="False"
+               LineBreakMode="WordWrap"
+               TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
+
         <!-- Scope segment (All / Missing only) — shown only once the online
              list has arrived. Same control as the Find page's scope. -->
         <Grid x:Name="ScopeSegment"
-              Grid.Row="1"
+              Grid.Row="2"
               Padding="0,12,0,0"
               ColumnDefinitions="*,*"
               ColumnSpacing="8"
@@ -29,7 +38,7 @@
             <Button x:Name="ScopeMissingButton" Grid.Column="1" Text="Missing only" Clicked="OnScopeMissing" HeightRequest="40" CornerRadius="8" FontSize="13" />
         </Grid>
 
-        <ScrollView Grid.Row="2" Margin="0,12,0,0">
+        <ScrollView Grid.Row="3" Margin="0,12,0,0">
             <VerticalStackLayout x:Name="WorksLayout"
                                  Spacing="8"
                                  Padding="0,0,0,20" />

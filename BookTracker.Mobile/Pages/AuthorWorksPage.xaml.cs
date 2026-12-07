@@ -1,5 +1,6 @@
 using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
+using BookTracker.Mobile.Components;
 using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 using BookTracker.Shared.Catalog;
@@ -7,13 +8,13 @@ using Microsoft.Maui.Networking;
 
 namespace BookTracker.Mobile.Pages;
 
-// The works by an author. Token-based + dark; replaces the old AuthorBooksPage.
-// The owned works render first from the cache. When the phone is online,
-// Bookcase's GET /api/online/author-works is then asked for the author's
-// bibliography; AuthorWorksMerger adds the works the library does not own
-// (muted, "Not owned") and the All · Missing only segment appears. Offline,
-// on failure, or while the call is in flight the owned list stands alone.
-// Reached from the search flow with a runtime-chosen AuthorSnapshot.
+// The works by an author, as BookRows. The owned works render first from the
+// cache. When the phone is online, Bookcase's GET /api/online/author-works is
+// then asked for the author's bibliography; AuthorWorksMerger adds the works
+// the library does not own (muted, "Not owned") and the All · Missing only
+// segment appears. Offline, on failure, or while the call is in flight the
+// owned list stands alone. Reached from the search flow with a runtime-chosen
+// AuthorSnapshot.
 public partial class AuthorWorksPage : ContentPage
 {
     private readonly ICatalogCache _cache;
@@ -24,12 +25,12 @@ public partial class AuthorWorksPage : ContentPage
     private bool _missingOnly;
     private CancellationTokenSource? _onlineCts;
 
-    // Owned cards by Book id, built once from the cache and reused when the
+    // Owned rows by Book id, built once from the cache and reused when the
     // online list arrives so their covers are not loaded twice.
-    private readonly Dictionary<int, View> _ownedCards = [];
+    private readonly Dictionary<int, BookRow> _ownedCards = [];
     private IReadOnlyList<BookSnapshot> _owned = [];
     private IReadOnlyList<AuthorWorkRow> _rows = [];
-    private readonly List<(AuthorWorkRow Row, View Card)> _rowCards = [];
+    private readonly List<(AuthorWorkRow Row, BookRow Card)> _rowCards = [];
     private Label? _nothingMissingHint;
 
     public AuthorWorksPage(ICatalogCache cache, IHttpClientFactory httpFactory, IApiClient api, AuthorSnapshot author)
@@ -40,9 +41,7 @@ public partial class AuthorWorksPage : ContentPage
         _api = api;
         _author = author;
         Title = author.Name;
-        HeaderLabel.Text = author.BookCount == 1
-            ? "1 book in your library"
-            : $"{author.BookCount:N0} books in your library";
+        HeaderLabel.Text = AuthorWorksMerger.OwnedSummary(author.BookCount);
         UpdateScopeButtons();
     }
 
@@ -52,6 +51,7 @@ public partial class AuthorWorksPage : ContentPage
         if (_loaded) return; // pushed page, fresh instance per visit — load once
         _loaded = true;
         _ = ((VisualElement)Content).InAsync(); // soften the push
+        await ShowAliasHintAsync();
         await LoadWorksAsync();
     }
 
@@ -61,6 +61,17 @@ public partial class AuthorWorksPage : ContentPage
         // Popping mid-call: cancel the online fetch so its UI-thread
         // continuation doesn't mutate this (now off-stack) page.
         _onlineCts?.Cancel();
+    }
+
+    // An alias author's list rolls up to the canonical author. The cache cannot
+    // list an author's aliases, so only the alias side shows a hint.
+    private async Task ShowAliasHintAsync()
+    {
+        if (_author.Id == _author.CanonicalId) return;
+        var matches = await _cache.SearchAuthorsAsync(_author.Name, 20);
+        var canonicalName = matches.FirstOrDefault(a => a.Id == _author.CanonicalId)?.Name;
+        AliasHintLabel.Text = AuthorWorksMerger.AliasHint(_author, canonicalName);
+        AliasHintLabel.IsVisible = true;
     }
 
     private async Task LoadWorksAsync()
@@ -75,26 +86,20 @@ public partial class AuthorWorksPage : ContentPage
         {
             books = await _cache.LookupByAuthorAsync(_author.CanonicalId);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             WorksLayout.Children.Clear();
-            var error = new Label
-            {
-                Text = $"Couldn't load books: {ex.GetType().Name} — {ex.Message}",
-                FontSize = 14,
-                LineBreakMode = LineBreakMode.WordWrap,
-            };
-            error.SetThemeColor(Label.TextColorProperty, "MissTagTxL", "MissTagTxD");
-            WorksLayout.Children.Add(error);
+            WorksLayout.Children.Add(new EmptyState { Text = "Couldn't load your books. Close this page and try again." });
             return;
         }
 
         _owned = books;
         WorksLayout.Children.Clear();
+        HeaderLabel.Text = AuthorWorksMerger.OwnedSummary(books.Count);
 
         if (books.Count == 0)
         {
-            WorksLayout.Children.Add(Hint("No books in your library for this author."));
+            WorksLayout.Children.Add(new EmptyState { Text = "No books in your library for this author." });
         }
         else
         {
@@ -131,7 +136,7 @@ public partial class AuthorWorksPage : ContentPage
             WorksLayout.Children.Clear();
             foreach (var row in _rows)
             {
-                View card = row.OwnedBook is { } book && _ownedCards.TryGetValue(book.Id, out var built)
+                var card = row.OwnedBook is { } book && _ownedCards.TryGetValue(book.Id, out var built)
                     ? built
                     : BuildOnlineCard(row);
                 _rowCards.Add((row, card));
@@ -200,105 +205,27 @@ public partial class AuthorWorksPage : ContentPage
         return label;
     }
 
-    private View BuildBookCard(BookSnapshot book)
+    private BookRow BuildBookCard(BookSnapshot book)
     {
-        var (coverSlot, coverImage, coverPlaceholder) = BuildCoverSlot();
-        var border = BuildCard(book.Title, BookMetaFormatter.FormatBookMeta(book), coverSlot);
-
-        // Tap → deep-link to the web book detail (mobile stays read-only in v1).
-        AddOpenTap(border, book.Id);
-
-        _ = Covers.LoadIntoAsync(_cache, _httpFactory, book.Id, coverImage, coverPlaceholder);
-        return border;
+        var row = new BookRow(book.Title, BookMetaFormatter.FormatBookMeta(book), Badge.Owned());
+        row.Tapped += async (_, _) => await Navigation.PushAsync(new ResultPage(_cache, _httpFactory, _api, book));
+        _ = row.LoadCoverAsync(_cache, _httpFactory, book.Id);
+        return row;
     }
 
     // A row from the online list: a work the library does not own (muted, no
     // action), or one Bookcase reports as owned that the cache does not hold
-    // yet (opens the web book detail like any owned row).
-    private View BuildOnlineCard(AuthorWorkRow row)
+    // yet (opens the web book detail).
+    private BookRow BuildOnlineCard(AuthorWorkRow row)
     {
-        var (coverSlot, _, _) = BuildCoverSlot();
         if (row.OwnedBookId is int bookId)
         {
-            var owned = BuildCard(row.Title, AuthorWorksMerger.NotSyncedMeta, coverSlot);
-            AddOpenTap(owned, bookId);
+            var owned = new BookRow(row.Title, AuthorWorksMerger.NotSyncedMeta, Badge.Owned());
+            owned.Tapped += async (_, _) => await OpenInAppAsync(bookId);
             return owned;
         }
 
-        var missing = BuildCard(row.Title, AuthorWorksMerger.MissingMeta(row), coverSlot);
-        missing.Opacity = 0.8;
-        return missing;
-    }
-
-    private static (Grid Slot, Image Image, Label Placeholder) BuildCoverSlot()
-    {
-        var coverPlaceholder = new Label
-        {
-            Text = "📖",
-            FontSize = 24,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center,
-        };
-        coverPlaceholder.SetThemeColor(Label.TextColorProperty, "BrassTextL", "BrassTextD");
-        var coverImage = new Image { IsVisible = false, Aspect = Aspect.AspectFit };
-        var coverSlot = new Grid
-        {
-            WidthRequest = 56,
-            HeightRequest = 84,
-            VerticalOptions = LayoutOptions.Start,
-            Children = { coverPlaceholder, coverImage },
-        };
-        coverSlot.SetThemeColor(Grid.BackgroundColorProperty, "CoverMissL", "CoverMissD");
-        return (coverSlot, coverImage, coverPlaceholder);
-    }
-
-    private static Border BuildCard(string title, string meta, View coverSlot)
-    {
-        var titleLabel = new Label
-        {
-            Text = title,
-            FontSize = 16,
-            FontAttributes = FontAttributes.Bold,
-            LineBreakMode = LineBreakMode.WordWrap,
-        };
-        titleLabel.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
-
-        var metaLabel = new Label
-        {
-            Text = meta,
-            FontSize = 13,
-            LineBreakMode = LineBreakMode.WordWrap,
-        };
-        metaLabel.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-
-        var textStack = new VerticalStackLayout
-        {
-            Spacing = 4,
-            VerticalOptions = LayoutOptions.Center,
-            Children = { titleLabel, metaLabel },
-        };
-
-        var layout = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) },
-            ColumnSpacing = 12,
-        };
-        layout.Add(coverSlot, 0, 0);
-        layout.Add(textStack, 1, 0);
-
-        return new Border
-        {
-            Style = (Style)Application.Current!.Resources["Card"],
-            Padding = new Thickness(12, 10),
-            Content = layout,
-        };
-    }
-
-    private void AddOpenTap(Border border, int bookId)
-    {
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await OpenInAppAsync(bookId);
-        border.GestureRecognizers.Add(tap);
+        return new BookRow(row.Title, AuthorWorksMerger.MissingMeta(row)) { Opacity = 0.8 };
     }
 
     private async Task OpenInAppAsync(int bookId)
