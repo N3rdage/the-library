@@ -10,6 +10,7 @@ import BulkAddActions from './BulkAddActions.vue';
 import BulkAddPhotoCapture from './BulkAddPhotoCapture.vue';
 import BulkAddSeriesSuggestion from './BulkAddSeriesSuggestion.vue';
 import DialogTitle from './DialogTitle.vue';
+import HelpButton from './HelpButton.vue';
 import StatusChip from './StatusChip.vue';
 import { formPageDefaults } from '../theme/vuetify';
 import {
@@ -193,14 +194,10 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
         <h1 class="bc-page-title">
           Bulk add books
         </h1>
-        <v-btn
-          variant="text"
-          aria-label="Help"
-          data-test="help"
+        <HelpButton
+          title="Help: bulk add"
           @click="helping = true"
-        >
-          ?
-        </v-btn>
+        />
       </div>
 
       <v-card class="bc-section">
@@ -559,7 +556,7 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
 .bulk__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--bc-space-8);
 }
 
 .bulk__input {

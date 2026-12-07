@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import DialogTitle from './DialogTitle.vue';
+import HelpButton from './HelpButton.vue';
 import { orderLabel, seriesOrderHelp, sortBooks, toSeriesBook, type SeriesBook } from './seriesBooks';
 
 interface Candidate {
@@ -126,15 +127,11 @@ function onOrderChange(book: SeriesBook, event: Event) {
   >
     <v-card-title class="series-books__title">
       <span>Books in this series ({{ books.length }})</span>
-      <v-btn
-        variant="text"
-        size="small"
-        aria-label="Help: series order"
-        data-test="help"
+      <HelpButton
+        title="Help: series order"
+        label="Help: series order"
         @click="helping = true"
-      >
-        ?
-      </v-btn>
+      />
       <v-btn
         class="series-books__toggle"
         variant="outlined"

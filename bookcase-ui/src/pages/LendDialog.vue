@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
+import RowAction from './RowAction.vue';
+import { mdiClose } from '../theme/icons';
 import SuggestField from './SuggestField.vue';
 import type { components } from '../api/schema';
 import { splitWords } from './bookDetailFormat';
@@ -231,16 +233,15 @@ onBeforeUnmount(() => {
           data-test="lend-entry"
         >
           <span class="flex-grow-1 text-body-2">{{ copy.label }}</span>
-          <v-btn
-            size="x-small"
-            variant="text"
+          <row-action
+            :icon="mdiClose"
             :disabled="saving"
             :aria-label="`Remove ${copy.label}`"
             data-test="lend-entry-remove"
             @click="removeCopy(copy.copyId)"
           >
             Remove
-          </v-btn>
+          </row-action>
         </div>
         <v-autocomplete
           v-if="searchable"

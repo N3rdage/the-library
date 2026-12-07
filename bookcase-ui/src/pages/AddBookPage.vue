@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
+import HelpButton from './HelpButton.vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { clearDraft, loadDraft, saveDraft } from '../drafts/draftStore';
@@ -628,14 +629,10 @@ async function addCopy(match: ExistingBookMatch) {
         <h1 class="bc-page-title">
           Add a book
         </h1>
-        <v-btn
-          variant="text"
-          aria-label="Help"
-          data-test="help"
+        <HelpButton
+          title="Help: adding a book"
           @click="helping = true"
-        >
-          ?
-        </v-btn>
+        />
       </div>
 
       <v-alert
@@ -1312,7 +1309,7 @@ async function addCopy(match: ExistingBookMatch) {
 .add__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--bc-space-8);
 }
 
 .add__help {
