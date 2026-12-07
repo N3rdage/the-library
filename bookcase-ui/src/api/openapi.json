@@ -8606,15 +8606,11 @@
       },
       "DocumentResponse": {
         "required": [
-          "title",
           "html",
           "headings"
         ],
         "type": "object",
         "properties": {
-          "title": {
-            "type": "string"
-          },
           "html": {
             "type": "string"
           },

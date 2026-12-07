@@ -9,7 +9,6 @@ import { createBookcaseVuetify } from '../theme/vuetify';
 enableAutoUnmount(afterEach);
 
 const doc = {
-  title: 'User manual',
   html: '<h2 id="intro">Intro</h2><p>Hello <a href="manual#intro">there</a></p>',
   headings: [{ text: 'Intro', id: 'intro' }],
 };
@@ -24,7 +23,7 @@ async function mountPage(GET: ReturnType<typeof vi.fn>, path = '/manual') {
   await router.push(path);
   const page = mount(ManualPage, {
     attachTo: document.body,
-    props: { client: { GET } as unknown as ApiClient, document: 'user-guide', title: 'User manual' },
+    props: { client: { GET } as unknown as ApiClient, document: 'user-guide' },
     global: { plugins: [router, createBookcaseVuetify()] },
   });
   await flushPromises();
@@ -38,7 +37,6 @@ describe('ManualPage', () => {
     const { page } = await mountPage(GET);
 
     expect(GET).toHaveBeenCalledWith('/api/documents/{name}', { params: { path: { name: 'user-guide' } } });
-    expect(page.get('h1').text()).toBe('User manual');
     expect(page.get('article.markdown-document h2#intro').text()).toBe('Intro');
     expect(page.get('article a').attributes('href')).toBe('manual#intro');
   });

@@ -1,4 +1,5 @@
 using BookTracker.Web.Services;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BookTracker.Web.Api;
 
@@ -16,15 +17,12 @@ public static class DocumentEndpoints
         return app;
     }
 
-    internal static IResult Get(string name, HttpContext context)
+    internal static IResult Get(string name, [FromServices] IMarkdownDocumentService documents)
     {
-        // Resolved here, not as a parameter, so a host that maps the api group without the
-        // markdown service (most endpoint tests) still starts.
-        var document = context.RequestServices.GetRequiredService<IMarkdownDocumentService>().Get(name);
+        var document = documents.Get(name);
         return document is null
             ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: "That document does not exist.")
             : Results.Ok(new DocumentResponse(
-                document.Name == "style-guide" ? "Style guide" : "User manual",
                 document.Html,
                 document.Headings.Select(h => new DocumentHeading(h.Text, h.Id)).ToList()));
     }
@@ -32,4 +30,4 @@ public static class DocumentEndpoints
 
 public sealed record DocumentHeading(string Text, string Id);
 
-public sealed record DocumentResponse(string Title, string Html, IReadOnlyList<DocumentHeading> Headings);
+public sealed record DocumentResponse(string Html, IReadOnlyList<DocumentHeading> Headings);

@@ -2473,7 +2473,6 @@ export interface components {
             id: string;
         };
         DocumentResponse: {
-            title: string;
             html: string;
             headings: components["schemas"]["DocumentHeading"][];
         };

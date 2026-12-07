@@ -8,8 +8,9 @@ import type { components } from '../api/schema';
 type DocumentResponse = components['schemas']['DocumentResponse'];
 
 // `client` lets tests stand in for the server. `document` is the server's
-// document name (user-guide or style-guide); `title` is the page heading.
-const props = defineProps<{ client?: ApiClient; document: string; title: string }>();
+// document name (user-guide or style-guide). The document carries its own top
+// heading, so the page adds none.
+const props = defineProps<{ client?: ApiClient; document: string }>();
 
 const route = useRoute();
 const doc = ref<DocumentResponse | null>(null);
@@ -40,10 +41,6 @@ onMounted(load);
 
 <template>
   <v-container max-width="960">
-    <h1 class="bc-page-title">
-      {{ title }}
-    </h1>
-
     <v-alert
       v-if="notFound"
       id="document-not-found"
