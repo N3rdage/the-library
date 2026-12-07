@@ -56,10 +56,10 @@ public class CoverImageProcessorTests
     [Fact]
     public void Process_ExtremeAspectRatio_ClampsShortEdgeToOne()
     {
-        // 3000×1 source — long edge 3000 > cap. Short edge scales to 1200/3000 = 0.4,
+        // 30000×8 source — long edge 30000 > cap. Short edge scales to 8 × 1200/30000 = 0.32,
         // which rounds to 0 without the Math.Max(1, …) floor; a zero-dimension
         // SKImageInfo makes Resize return null and the cover would be skipped.
-        var jpegBytes = MakeJpeg(width: 3000, height: 1);
+        var jpegBytes = MakeJpeg(width: 30000, height: CoverImageProcessor.MinEdgePixels);
 
         var result = CoverImageProcessor.Process(jpegBytes, sourceContentType: "image/jpeg");
 
@@ -67,6 +67,67 @@ public class CoverImageProcessorTests
         var (width, height) = Decode(result.Bytes);
         Assert.Equal(CoverImageProcessor.MaxEdgePixels, width);
         Assert.Equal(1, height); // floored, not 0
+    }
+
+    // Open Library's "no cover" answer: a 1x1 transparent GIF.
+    private static readonly byte[] OneByOneGif =
+        Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+
+    [Fact]
+    public void Process_OneByOneGif_ReturnsNull()
+    {
+        Assert.Equal(new CoverImageProcessor.ImageSize(1, 1), CoverImageProcessor.Measure(OneByOneGif));
+
+        Assert.Null(CoverImageProcessor.Process(OneByOneGif, sourceContentType: "image/gif"));
+    }
+
+    [Fact]
+    public void Process_OneByOnePng_ReturnsNull()
+    {
+        Assert.Null(CoverImageProcessor.Process(MakePng(width: 1, height: 1), sourceContentType: "image/png"));
+    }
+
+    [Theory]
+    [InlineData(7, 300)]
+    [InlineData(300, 7)]
+    public void Process_EitherEdgeUnderTheMinimum_ReturnsNull(int width, int height)
+    {
+        Assert.Null(CoverImageProcessor.Process(MakePng(width, height), sourceContentType: "image/png"));
+    }
+
+    [Fact]
+    public void Process_EdgesAtTheMinimum_AreKept()
+    {
+        var min = CoverImageProcessor.MinEdgePixels;
+
+        var result = CoverImageProcessor.Process(MakePng(min, min), sourceContentType: "image/png");
+
+        Assert.NotNull(result);
+        Assert.Equal((min, min), Decode(result.Bytes));
+    }
+
+    [Fact]
+    public void Process_TransparentPixels_AreFlattenedOntoWhite()
+    {
+        // A cover with a transparent margin: the left half clear, the right half red.
+        using var bitmap = new SKBitmap(new SKImageInfo(40, 60, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Transparent);
+            using var paint = new SKPaint { Color = SKColors.Red };
+            canvas.DrawRect(20, 0, 20, 60, paint);
+        }
+        using var image = SKImage.FromBitmap(bitmap);
+        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+
+        var result = CoverImageProcessor.Process(png.ToArray(), sourceContentType: "image/png");
+
+        Assert.NotNull(result);
+        using var decoded = SKBitmap.Decode(result.Bytes);
+        var margin = decoded.GetPixel(5, 30);
+        Assert.True(margin.Red > 240 && margin.Green > 240 && margin.Blue > 240, $"margin was {margin}, not white");
+        var body = decoded.GetPixel(35, 30);
+        Assert.True(body.Red > 200 && body.Green < 60 && body.Blue < 60, $"body was {body}, not red");
     }
 
     [Fact]

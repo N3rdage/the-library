@@ -75,7 +75,7 @@ public class BlobBookCoverStorage : IBookCoverStorage
             var processed = CoverImageProcessor.Process(cover.Bytes, cover.MediaType);
             if (processed is null)
             {
-                _logger.LogWarning("Cover mirror skipped — {Url} could not be decoded as {MediaType}, or its declared size is over the pixel cap; the row keeps its upstream URL.",
+                _logger.LogWarning("Cover mirror skipped — {Url} could not be decoded as {MediaType}, is under the minimum edge (a provider's \"no cover\" stand-in), or its declared size is over the pixel cap; the row keeps its upstream URL.",
                     sourceUrl, cover.MediaType);
                 return Refused(sourceUrl);
             }

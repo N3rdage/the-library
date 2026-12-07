@@ -220,7 +220,7 @@ public class CoverUploadEndpointTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(
-            "That image couldn't be read, or is larger than 40 megapixels.",
+            "That image couldn't be read, is under 8 pixels on a side, or is larger than 40 megapixels.",
             (await ReadAsync(response)).GetProperty("errors").GetProperty("cover")[0].GetString());
         await _dispatcher.DidNotReceive().Send(Arg.Any<SetEditionCover>(), Arg.Any<CancellationToken>());
         await _dispatcher.DidNotReceive().Send(Arg.Any<SetBookCover>(), Arg.Any<CancellationToken>());
