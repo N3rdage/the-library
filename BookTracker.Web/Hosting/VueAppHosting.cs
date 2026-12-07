@@ -20,7 +20,7 @@ public static class VueAppHosting
     public const string IndexFile = "app/index.html";
 
     /// <summary>
-    /// The Vue app's own policy; the Blazor pages keep the meta tag in App.razor.
+    /// The Vue app's own policy; the Blazor pages get theirs from SecurityHeaders.
     /// script-src is 'self' alone: compiled single-file components need neither
     /// 'unsafe-inline' nor 'unsafe-eval', and the service worker registers from
     /// a file (registerSW.js), not an inline script. style-src needs
