@@ -61,12 +61,58 @@ describe('ManualPage', () => {
   });
 
   it('scrolls to the anchor in the address once the document has loaded', async () => {
+    const original = Object.getOwnPropertyDescriptor(window.HTMLElement.prototype, 'scrollIntoView');
     const scrollIntoView = vi.fn();
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      await mountPage(vi.fn().mockResolvedValue(answer(200, doc)), '/manual#intro');
 
-    await mountPage(vi.fn().mockResolvedValue(answer(200, doc)), '/manual#intro');
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original) Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', original);
+      else delete (window.HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  });
 
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  it('loads the other document when the route goes from /manual to /style', async () => {
+    const styleDoc = { html: '<h2 id="colour">Colour</h2>', headings: [{ text: 'Colour', id: 'colour' }] };
+    const GET = vi.fn().mockImplementation((_path: string, options: { params: { path: { name: string } } }) =>
+      Promise.resolve(answer(200, options.params.path.name === 'style-guide' ? styleDoc : doc)));
+    const router = createBookcaseRouter(createMemoryHistory('/app/'));
+    await router.push('/manual');
+    const page = mount(
+      {
+        template: '<router-view v-slot="slot"><component :is="slot.Component" :client="client" /></router-view>',
+        data: () => ({ client: { GET } as unknown as ApiClient }),
+      },
+      { global: { plugins: [router, createBookcaseVuetify()] } },
+    );
+    await flushPromises();
+    expect(page.get('article.markdown-document').html()).toContain('Intro');
+
+    await router.push('/style');
+    await flushPromises();
+
+    expect(GET).toHaveBeenCalledTimes(2);
+    expect(GET).toHaveBeenLastCalledWith('/api/documents/{name}', { params: { path: { name: 'style-guide' } } });
+    expect(page.get('article.markdown-document').html()).toContain('<h2 id="colour">Colour</h2>');
+    expect(page.get('[data-test="toc-link"]').text()).toBe('Colour');
+  });
+
+  it('drops a late answer for the document it has moved away from', async () => {
+    let answerManual: (value: unknown) => void = () => undefined;
+    const GET = vi.fn()
+      .mockReturnValueOnce(new Promise((resolve) => { answerManual = resolve; }))
+      .mockResolvedValueOnce(answer(200, { html: '<h2 id="colour">Colour</h2>', headings: [] }));
+    const { page } = await mountPage(GET);
+
+    await page.setProps({ document: 'style-guide' });
+    await flushPromises();
+    answerManual(answer(200, doc));
+    await flushPromises();
+
+    expect(page.get('article.markdown-document').html()).toContain('Colour');
+    expect(page.find('#document-toc').exists()).toBe(false);
   });
 
   it('says so on a 404', async () => {
