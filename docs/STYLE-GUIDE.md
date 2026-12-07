@@ -56,6 +56,8 @@ Deliberately muted so they sit inside the palette rather than shouting over it. 
 | Warning | `#896414` | Soft warnings — staleness banners, "consider re-syncing" prompts; text on it is Parchment `#FAF6EC` (`WarningContrastText`) |
 | Error | `#9B3B2E` | Validation errors, exception messages |
 
+Mobile takes its status colours from the redesign brief's token table (`docs/BOOKSHELF-UI-REDESIGN.md` §2.1), which wins over the values above: the `WarnBgL/D` and `WarnTxL/D` pair (`#8A6510` text on light, `#D6A93F` on dark), the `OwnedBg`/`OwnedTx`, `MissTagBg`/`MissTagTx` and `FoundBg` pairs. Mobile has no Info token.
+
 ### Brand-mark colours (icon-only)
 
 Each app's launcher icon is its own brand mark, deliberately distinct from the in-app palette so a phone with both apps installed reads them as different things at a glance.
@@ -196,7 +198,7 @@ References: `BookTracker.Mobile/Pages/StatusSheetPage.xaml:58–61` (Refresh now
 
 A step up from primary — used sparingly for the action that defines the page. Brass background, ink text, larger height.
 
-**Mobile**: the `KillerButton` style (`Styles.xaml:447–454`, 64 dp, bold 18) defines this treatment, but no page uses it. The Find tab's Scan button (`Pages/FindPage.xaml:68–78`) carries the brass fill and ink text inline at 48 dp beside the search field.
+**Mobile**: the Find tab's scan button (`Pages/FindPage.xaml`) carries the brass fill and ink text inline at 48 dp beside the search field. The brief (`docs/BOOKSHELF-UI-REDESIGN.md` §4.1) specifies a 40×40 `ti-barcode` button there, and no other brass-accent CTA: the unused `KillerButton` style (64 dp, bold 18) is not part of the design.
 
 **Web equivalent** doesn't yet exist as a distinct treatment — the `/bookshop` scan action uses the same primary-button shape. When `/bookshop` next gets touched, consider whether the Scan button there should pop the same way.
 
@@ -338,7 +340,7 @@ Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`,
 
 ### Touch targets
 
-- Mobile: 44 dp minimum per Material guidelines; 48 dp for the Find tab's Scan button; 56 dp for standard primary actions; 64 dp for in-bookshop killer actions (the `KillerButton` style, which no page uses).
+- Mobile: 44 dp minimum per Material guidelines; 48 dp for the Find tab's Scan button (the brief specifies 40×40 for its `ti-barcode` replacement); 56 dp for standard primary actions.
 - Web: MudBlazor's `Size="Size.Large"` ≈ 48 px height; matches the touch-target floor when the page is used on a phone.
 
 ### Contrast (light theme)
@@ -383,7 +385,7 @@ Web inherits Bootstrap / MudBlazor semantics by default. The `.clickable-tile` c
 ### Mobile (MAUI Android)
 
 - **Android-only.** iOS deferred until / unless an Apple developer account materialises; the design is platform-agnostic enough to add `net10.0-ios` later without restructuring. See `BookTracker.Mobile.csproj:1–8`.
-- **Design tokens, not a theme provider.** MAUI has no equivalent of `MudThemeProvider`. Bookshelf uses a token set (listed in `docs/BOOKSHELF-UI-REDESIGN.md` §2) whose light/dark pairs resolve via `AppThemeBinding`; `Theming/ThemeColors` bridges them into code. Values are mirrored manually from `BookTrackerTheme.cs` — see [Known inconsistencies](#known-inconsistencies).
+- **Design tokens, not a theme provider.** MAUI has no equivalent of `MudThemeProvider`. Bookshelf uses a token set (listed in `docs/BOOKSHELF-UI-REDESIGN.md` §2) whose light/dark pairs resolve via `AppThemeBinding`; `Theming/ThemeColors` bridges them into code. The brief's token table is the Mobile source of truth; most values mirror `BookTrackerTheme.cs` by hand, and where they differ (the brass and warning values) the brief wins — see [Known inconsistencies](#known-inconsistencies).
 - **Shell + bottom TabBar.** Find / Wishlist / Gaps tabs; drill-downs push within the active tab's stack. See `docs/BOOKSHELF-UI-REDESIGN.md` §1.
 - **Adaptive icon safe zone.** Foreground SVG design must live in the inner 66% (≈ 300×300 of a 456×456 canvas) to survive launcher masks. See [Iconography](#iconography).
 
@@ -407,7 +409,7 @@ Options for the Bookcase resolution (deferred, TODO #38):
 
 ### Mobile palette is manually mirrored from Web
 
-Bookshelf's token dictionary holds hex values copied from `BookTrackerTheme.cs`. The canonical source is `BookTrackerTheme.cs`, but there's no language-level enforcement that Mobile stays in sync, and the drift risk grows over time.
+Bookshelf's token dictionary (`Resources/Styles/Colors.xaml`) holds hex values copied by hand from `BookTrackerTheme.cs`, except where the brief deliberately differs. Nothing enforces that the shared values stay in sync, and the drift risk grows over time.
 
 Long-term resolution options:
 
