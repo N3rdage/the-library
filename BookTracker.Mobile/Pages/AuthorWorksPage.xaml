@@ -17,7 +17,7 @@
                LineBreakMode="WordWrap"
                TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
 
-        <!-- Pen-name hint: shown for an alias author. -->
+        <!-- Pen-name hint: names the aliases the list rolls up. -->
         <Label x:Name="AliasHintLabel"
                Grid.Row="1"
                FontSize="13"

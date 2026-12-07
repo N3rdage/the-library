@@ -591,6 +591,18 @@ public class CatalogCache : ICatalogCache
             .ToList();
     }
 
+    public async Task<IReadOnlyList<string>> GetAliasNamesAsync(int canonicalId)
+    {
+        using var gate = await EnterGateAsync();
+        var aliases = await Db.Table<CachedAuthor>()
+            .Where(a => a.CanonicalId == canonicalId && a.Id != canonicalId)
+            .ToListAsync();
+        return aliases
+            .Select(a => a.Name)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<BookSnapshot>> SearchBooksByTitleAsync(string query, int limit)
     {
         var cap = limit > 0 ? limit : 20;

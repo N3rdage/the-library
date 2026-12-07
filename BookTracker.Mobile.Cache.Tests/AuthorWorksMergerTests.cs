@@ -160,18 +160,18 @@ public class AuthorWorksMergerTests
         Assert.Equal(expected, AuthorWorksMerger.OwnedSummary(count));
 
     [Fact]
-    public void AliasHint_NamesTheCanonicalAuthor() =>
-        Assert.Equal("A pen name: this list rolls up to Stephen King.",
-            AuthorWorksMerger.AliasHint(new AuthorSnapshot(2, "Richard Bachman", 1, 3), "Stephen King"));
+    public void PenNameHint_NamesOneAlias() =>
+        Assert.Equal("Includes books written as Richard Bachman.",
+            AuthorWorksMerger.PenNameHint(["Richard Bachman"]));
 
     [Fact]
-    public void AliasHint_WithoutTheCanonicalName_StaysGeneric() =>
-        Assert.Equal("A pen name: this list rolls up to the main author.",
-            AuthorWorksMerger.AliasHint(new AuthorSnapshot(2, "Richard Bachman", 1, 3), null));
+    public void PenNameHint_JoinsSeveralAliases() =>
+        Assert.Equal("Includes books written as Beryl Evans, John Swithen and Richard Bachman.",
+            AuthorWorksMerger.PenNameHint(["Beryl Evans", "John Swithen", "Richard Bachman"]));
 
     [Fact]
-    public void AliasHint_IsNullForACanonicalAuthor() =>
-        Assert.Null(AuthorWorksMerger.AliasHint(new AuthorSnapshot(1, "Stephen King", 1, 3), "Stephen King"));
+    public void PenNameHint_IsNullWithoutAliases() =>
+        Assert.Null(AuthorWorksMerger.PenNameHint([]));
 
     [Fact]
     public void Summary_SingularWork()

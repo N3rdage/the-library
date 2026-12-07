@@ -63,15 +63,21 @@ public partial class AuthorWorksPage : ContentPage
         _onlineCts?.Cancel();
     }
 
-    // An alias author's list rolls up to the canonical author. The cache cannot
-    // list an author's aliases, so only the alias side shows a hint.
+    // The list rolls up the canonical author's pen names; say which. The hint
+    // is a nicety, so a cache failure leaves it hidden.
     private async Task ShowAliasHintAsync()
     {
-        if (_author.Id == _author.CanonicalId) return;
-        var matches = await _cache.SearchAuthorsAsync(_author.Name, 20);
-        var canonicalName = matches.FirstOrDefault(a => a.Id == _author.CanonicalId)?.Name;
-        AliasHintLabel.Text = AuthorWorksMerger.AliasHint(_author, canonicalName);
-        AliasHintLabel.IsVisible = true;
+        try
+        {
+            var hint = AuthorWorksMerger.PenNameHint(await _cache.GetAliasNamesAsync(_author.CanonicalId));
+            if (hint is null) return;
+            AliasHintLabel.Text = hint;
+            AliasHintLabel.IsVisible = true;
+        }
+        catch (Exception)
+        {
+            AliasHintLabel.IsVisible = false;
+        }
     }
 
     private async Task LoadWorksAsync()

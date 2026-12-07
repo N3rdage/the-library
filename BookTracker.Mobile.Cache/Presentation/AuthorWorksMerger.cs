@@ -88,15 +88,16 @@ public static class AuthorWorksMerger
     /// the owned list is every work counted, so "5 works · 5 owned".</summary>
     public static string OwnedSummary(int ownedCount) => FormatSummary(ownedCount, ownedCount);
 
-    /// <summary>The muted line under the header for a pen-name alias: the
-    /// list rolls up to the canonical author, named when the cache has the
-    /// name. Null for an author that is its own canonical.</summary>
-    public static string? AliasHint(AuthorSnapshot author, string? canonicalName)
+    /// <summary>The muted line under the header for an author with pen
+    /// names, whose books the list rolls up: "Includes books written as
+    /// Richard Bachman." Null for an author with no aliases.</summary>
+    public static string? PenNameHint(IReadOnlyList<string> aliasNames)
     {
-        if (author.Id == author.CanonicalId) return null;
-        return string.IsNullOrWhiteSpace(canonicalName)
-            ? "A pen name: this list rolls up to the main author."
-            : $"A pen name: this list rolls up to {canonicalName}.";
+        if (aliasNames.Count == 0) return null;
+        var names = aliasNames.Count == 1
+            ? aliasNames[0]
+            : $"{string.Join(", ", aliasNames.Take(aliasNames.Count - 1))} and {aliasNames[^1]}";
+        return $"Includes books written as {names}.";
     }
 
     private static string FormatSummary(int works, int owned) =>
