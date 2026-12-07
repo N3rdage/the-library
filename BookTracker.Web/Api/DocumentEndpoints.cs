@@ -1,0 +1,33 @@
+using BookTracker.Web.Services;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BookTracker.Web.Api;
+
+// The shipped markdown documents (user guide, style guide) for the Vue front end,
+// rendered by the same service as the Blazor pages. Only the fixed names on the
+// service's allow-list are served; any other name is a 404.
+public static class DocumentEndpoints
+{
+    public static IEndpointRouteBuilder MapDocumentEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/documents/{name}", Get)
+            .WithName("GetDocument")
+            .Produces<DocumentResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        return app;
+    }
+
+    internal static IResult Get(string name, [FromServices] IMarkdownDocumentService documents)
+    {
+        var document = documents.Get(name);
+        return document is null
+            ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: "That document does not exist.")
+            : Results.Ok(new DocumentResponse(
+                document.Html,
+                document.Headings.Select(h => new DocumentHeading(h.Text, h.Id)).ToList()));
+    }
+}
+
+public sealed record DocumentHeading(string Text, string Id);
+
+public sealed record DocumentResponse(string Html, IReadOnlyList<DocumentHeading> Headings);

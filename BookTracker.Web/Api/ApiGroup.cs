@@ -49,6 +49,7 @@ public static class ApiGroup
         api.MapGenreEndpoints();
         api.MapPublisherEndpoints();
         api.MapShelfOrderEndpoints();
+        api.MapDocumentEndpoints();
         api.MapHomeEndpoints();
         return api;
     }

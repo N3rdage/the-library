@@ -5343,6 +5343,46 @@
         }
       }
     },
+    "/api/documents/{name}": {
+      "get": {
+        "tags": [
+          "DocumentEndpoints"
+        ],
+        "operationId": "GetDocument",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/dashboard": {
       "get": {
         "tags": [
@@ -8546,6 +8586,39 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "DocumentHeading": {
+        "required": [
+          "text",
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "DocumentResponse": {
+        "required": [
+          "html",
+          "headings"
+        ],
+        "type": "object",
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "headings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentHeading"
+            }
           }
         }
       },
@@ -13033,6 +13106,9 @@
     },
     {
       "name": "ShelfOrderEndpoints"
+    },
+    {
+      "name": "DocumentEndpoints"
     },
     {
       "name": "HomeEndpoints"

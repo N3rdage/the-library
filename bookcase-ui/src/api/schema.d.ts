@@ -1664,6 +1664,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/dashboard": {
         parameters: {
             query?: never;
@@ -2451,6 +2467,14 @@ export interface components {
             /** Format: int32 */
             idB: number | string;
             note: null | string;
+        };
+        DocumentHeading: {
+            text: string;
+            id: string;
+        };
+        DocumentResponse: {
+            html: string;
+            headings: components["schemas"]["DocumentHeading"][];
         };
         DuplicateAuthorView: {
             /** Format: int32 */
@@ -7269,6 +7293,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShelfOrderView"];
+                };
+            };
+        };
+    };
+    GetDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

@@ -8,11 +8,14 @@ import BookshopPage from './pages/BookshopPage.vue';
 import BulkAddPage from './pages/BulkAddPage.vue';
 import DuplicateMergePage from './pages/DuplicateMergePage.vue';
 import DuplicatesPage from './pages/DuplicatesPage.vue';
+import HelpPage from './pages/HelpPage.vue';
 import HomePage from './pages/HomePage.vue';
 import LibraryPage from './pages/LibraryPage.vue';
 import LoansPage from './pages/LoansPage.vue';
 import GenresPage from './pages/GenresPage.vue';
+import ManualPage from './pages/ManualPage.vue';
 import NotFoundPage from './pages/NotFoundPage.vue';
+import PrivacyPage from './pages/PrivacyPage.vue';
 import PublishersPage from './pages/PublishersPage.vue';
 import ShelfOrderPage from './pages/ShelfOrderPage.vue';
 import SeriesEditPage from './pages/SeriesEditPage.vue';
@@ -39,7 +42,11 @@ export const routes = [
       idB: Number(route.params.idB),
     }),
   },
+  { path: '/help', name: 'help', component: HelpPage },
   { path: '/library', name: 'library', component: LibraryPage },
+  { path: '/manual', name: 'manual', component: ManualPage, props: { document: 'user-guide' } },
+  { path: '/privacy', name: 'privacy', component: PrivacyPage },
+  { path: '/style', name: 'style', component: ManualPage, props: { document: 'style-guide' } },
   { path: '/bookshop', name: 'bookshop', component: BookshopPage },
   { path: '/loans', name: 'loans', component: LoansPage },
   { path: '/genres', name: 'genres', component: GenresPage },
@@ -54,5 +61,16 @@ export const routes = [
 ];
 
 export function createBookcaseRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
-  return createRouter({ history, routes });
+  return createRouter({
+    history,
+    routes,
+    // A link with a hash (a manual contents entry, a Help "More" link) scrolls to
+    // that element once it exists; anything else keeps the default behaviour. A
+    // page that loads its content late (the manual) scrolls itself on arrival.
+    scrollBehavior(to) {
+      if (!to.hash) return undefined;
+      const id = decodeURIComponent(to.hash.slice(1));
+      return window.document.getElementById(id) ? { el: to.hash, top: 0 } : false;
+    },
+  });
 }

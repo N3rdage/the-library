@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { ApiClient } from '../api/client';
 import { useSessionStore } from '../stores/session';
-import { mdiOpenInNew } from '../theme/icons';
-import { classicLinks } from './classicLinks';
 import HomeDashboard from './HomeDashboard.vue';
 
 // `client` lets tests stand in for the server.
@@ -84,39 +82,6 @@ const appPages = [
         </router-link>
       </li>
     </ul>
-
-    <section
-      class="home__classic"
-      aria-labelledby="classic-heading"
-    >
-      <h2
-        id="classic-heading"
-        class="home__classic-title"
-      >
-        Still in the classic Bookcase
-      </h2>
-      <p>
-        These pages have not moved yet. Each one opens the classic Bookcase.
-      </p>
-      <ul class="home__classic-list">
-        <li
-          v-for="link in classicLinks"
-          :key="link.href"
-        >
-          <a
-            :href="link.href"
-            :aria-label="`${link.label} (classic, leaves this app)`"
-            data-test="classic-link"
-          >
-            {{ link.label }}
-            <v-icon
-              :icon="mdiOpenInNew"
-              size="small"
-            />
-          </a>
-        </li>
-      </ul>
-    </section>
   </v-container>
 </template>
 
@@ -130,14 +95,9 @@ const appPages = [
   margin-bottom: var(--bc-space-16);
 }
 
-.home__pages,
-.home__classic-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 .home__pages {
+  list-style: none;
+  padding: 0;
   display: grid;
   gap: var(--bc-space-12);
   margin-bottom: var(--bc-space-20);
@@ -159,17 +119,5 @@ const appPages = [
 
 .home__page-text {
   display: block;
-}
-
-.home__classic-title {
-  font-size: 1.25rem;
-  margin-bottom: var(--bc-space-8);
-}
-
-.home__classic-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--bc-space-8) var(--bc-space-16);
-  margin-top: var(--bc-space-12);
 }
 </style>
