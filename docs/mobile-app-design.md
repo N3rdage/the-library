@@ -1,10 +1,10 @@
 # Mobile companion app — design
 
-A separate **.NET MAUI** app that owns the offline-mobile-lookup use case, decoupled from the Blazor monolith — a real native companion that doesn't have to fight the Blazor circuit to feel native. It consumes the same catalog data shape as `/bookshop`.
+A separate **.NET MAUI** app that owns the offline-mobile-lookup use case, decoupled from the Blazor monolith — a real native companion that doesn't have to fight the Blazor circuit to feel native. It consumes the same catalog data shape as `/legacy/bookshop`.
 
 ## Why split
 
-`/bookshop` doesn't belong in the Blazor app:
+`/legacy/bookshop` doesn't belong in the Blazor app:
 
 - Page has zero Blazor interactivity by design (no `@onclick` / `@bind` / `@code` beyond a one-shot `OnAfterRenderAsync` JS init kick) — every event handler is plain DOM JS.
 - Page deliberately avoids the SignalR circuit but the project's global rendermode forces one anyway.
@@ -69,41 +69,41 @@ Then in MAUI:
 4. **MSAL.NET** (`Microsoft.Identity.Client`; `MainActivity` forwards the sign-in result to MSAL) does the interactive sign-in once via Chrome Custom Tabs, refresh-token from then on. Tokens stay in MSAL.NET's own built-in mobile cache in the app's private storage; the app adds no cache serializer and does not use `SecureStorage`. MSAL.NET's documentation calls that mechanism secure but does not say whether it is encrypted at rest, so the cache is treated as protected by the app sandbox rather than by the Keystore. `Platforms/Android/AndroidManifest.xml` sets `android:allowBackup="false"`, so the app's data, the token cache included, is left out of Android's cloud Auto Backup. The manifest declares no data-extraction rules, and on Android 12 and later `allowBackup` does not govern device-to-device transfer.
 5. **`ApiClient`** acquires a token silently before each request, falls back to interactive sign-in when silent acquisition returns none, and attaches `Authorization: Bearer <token>`. For the two snapshot calls (`GetAuthorisedAsync`), a 401 means the API rejected the cached token: the cached account is signed out, `SignInAsync` goes interactive, and the request is retried exactly once with the new token; a second 401, or any other failure status, throws from `EnsureSuccessStatusCode` and the caller shows the failure. The three online calls treat any non-success status or exception as "no online answer" and return null, so the page keeps its offline answer.
 
-The browser flow on `/bookshop` keeps working through the same cookie-mode Easy Auth until that route is retired.
+The browser flow on `/legacy/bookshop` keeps working through the same cookie-mode Easy Auth until that route is retired.
 
 ## API surface
 
-- `GET /api/catalog-snapshot` — books, authors, series; consumed by `/bookshop` and Bookshelf. `BookSnapshot` carries `seriesId` + `seriesOrder` and `CatalogSnapshot` has a top-level `series` array (id, name, type, expectedCount), which enables the "missing books in series" view client-side.
+- `GET /api/catalog-snapshot` — books, authors, series; consumed by `/legacy/bookshop` and Bookshelf. `BookSnapshot` carries `seriesId` + `seriesOrder` and `CatalogSnapshot` has a top-level `series` array (id, name, type, expectedCount), which enables the "missing books in series" view client-side.
 - `GET /api/wishlist-snapshot` — wishlist rows (id, title, author, isbn, priority, seriesId, seriesOrder). Read-only.
 - `GET /api/online/isbn/{isbn}` — an ISBN the phone does not own, resolved by Bookcase against its provider chain; `ResultPage` calls it on a cache miss while online.
 - `GET /api/online/author-works?author=<name>` — an author's online bibliography; `AuthorWorksPage` calls it while online.
 - `GET /api/online/work-editions?workKey=<key>` — the editions of a work; `ResultPage` calls it for the other-editions row.
-- "Favourite authors" — there is no favourites model, and Bookshelf has no favourites view. The nearest thing is Bookcase's top-10 authors card on the `/` dashboard.
+- "Favourite authors" — there is no favourites model, and Bookshelf has no favourites view. The nearest thing is Bookcase's top-10 authors card on the `/legacy/` dashboard.
 
 Deferred to v2 if the use case actually surfaces:
 - `POST /api/books/{id}/status` — mark read from mobile. Mobile queues writes offline + syncs on reconnect. Drew's own framing: "honestly could use the other app for that," so this stays out of v1.
 
 ## What stays in BookTracker.Web
 
-Everything except `/bookshop`. Specifically:
+Everything except `/legacy/bookshop`. Specifically:
 
-- All edit / capture pages: `/books/add`, `/books/bulk-add`, `/books/{id}`
-- All browse pages: `/books`, `/authors`, `/publishers`, `/series`
-- `/wishlist` (also reachable as `/shopping`) stays as the desktop wishlist write surface
-- `/duplicates`, `/assistant`
+- All edit / capture pages: `/legacy/books/add`, `/legacy/books/bulk-add`, `/legacy/books/{id}`
+- All browse pages: `/legacy/books`, `/legacy/authors`, `/legacy/publishers`, `/legacy/series`
+- `/legacy/wishlist` (also reachable as `/legacy/shopping`) stays as the desktop wishlist write surface
+- `/legacy/duplicates`, `/legacy/assistant`
 - All `/api/*` endpoints — these grow, they don't move
 
 ## What moves out (eventually)
 
-When the MAUI app is stable and Drew has stopped using `/bookshop` in the field:
+When the MAUI app is stable and Drew has stopped using `/legacy/bookshop` in the field:
 
 - `Components/Pages/Bookshop/Index.razor` (the page)
 - `wwwroot/js/bookshop-page.js`, `wwwroot/js/catalog-cache.js`
-- `service-worker.js` route-specific cache-first handling for `/bookshop*` and `/api/catalog-snapshot`
+- `service-worker.js` route-specific cache-first handling for `/legacy/bookshop*` and `/api/catalog-snapshot`
 - Bookshop nav link in `MainLayout.razor`
-- `BarcodeScanner.startJs` (the pure-JS variant used by `/bookshop` — the `start` Blazor variant stays since `/books/bulk-add` uses it)
+- `BarcodeScanner.startJs` (the pure-JS variant used by `/legacy/bookshop` — the `start` Blazor variant stays since `/legacy/books/bulk-add` uses it)
 
-The wishlist page is not folded into `/bookshop`: with `/bookshop` leaving the main app there is nothing to consolidate into, and `/wishlist` keeps its shape as the desktop wishlist surface.
+The wishlist page is not folded into `/legacy/bookshop`: with `/legacy/bookshop` leaving the main app there is nothing to consolidate into, and `/legacy/wishlist` keeps its shape as the desktop wishlist surface.
 
 ## Decisions
 
