@@ -101,7 +101,7 @@ onMounted(load);
     <h1 class="bc-page-title">
       Authors
     </h1>
-    <p class="text-body-2 text-medium-emphasis mb-3">
+    <p class="text-body-medium text-medium-emphasis mb-3">
       Each author has its own row. Pen names are linked back to a canonical author so totals roll together.
       Open a row to rename, link or unlink aliases, and browse works or books. Switch on Unused only to
       find authors with no works and no pen names, and delete them.
@@ -238,15 +238,15 @@ onMounted(load);
             {{ author.canonicalAuthorId != null ? `alias of ${author.canonicalName}` : 'canonical' }}
           </v-chip>
           <span
-            class="text-body-2 text-medium-emphasis"
+            class="text-body-medium text-medium-emphasis"
             data-test="works"
           >{{ plural(Number(author.workCount), 'work') }}</span>
           <span
-            class="text-body-2 text-medium-emphasis d-none d-md-inline"
+            class="text-body-medium text-medium-emphasis d-none d-md-inline"
             data-test="books"
           >{{ plural(Number(author.bookCount), 'book') }}</span>
           <span
-            class="text-body-2 text-medium-emphasis d-none d-md-inline"
+            class="text-body-medium text-medium-emphasis d-none d-md-inline"
             data-test="series"
           >{{ Number(author.seriesCount) }} series</span>
           <v-btn

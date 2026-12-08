@@ -259,7 +259,7 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
         />
         <span
           v-else
-          class="text-body-2 text-medium-emphasis"
+          class="text-body-medium text-medium-emphasis"
           data-test="no-provider"
         >
           No AI provider configured

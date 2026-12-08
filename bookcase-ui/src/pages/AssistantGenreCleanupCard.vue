@@ -110,13 +110,13 @@ function dismiss() {
       </v-alert>
       <p
         v-if="!loaded"
-        class="text-body-2 text-medium-emphasis"
+        class="text-body-medium text-medium-emphasis"
       >
         Tap "Load books" to see books that could use better genre classification.
       </p>
       <p
         v-else-if="books.length === 0"
-        class="text-body-2 text-medium-emphasis"
+        class="text-body-medium text-medium-emphasis"
         data-test="all-genred"
       >
         All books have genres assigned.
@@ -139,7 +139,7 @@ function dismiss() {
               <div class="font-weight-medium">
                 {{ book.title }}
               </div>
-              <div class="text-body-2 text-medium-emphasis">
+              <div class="text-body-medium text-medium-emphasis">
                 {{ book.author }}
               </div>
               <div class="mt-1 d-flex flex-wrap ga-1">
@@ -180,7 +180,7 @@ function dismiss() {
             class="mt-2 pa-3"
             data-test="genre-suggestion"
           >
-            <div class="text-body-2 font-weight-medium mb-1">
+            <div class="text-body-medium font-weight-medium mb-1">
               AI suggests:
             </div>
             <div class="d-flex flex-wrap ga-1 mb-2">
@@ -197,7 +197,7 @@ function dismiss() {
             </div>
             <div
               v-if="suggestion.reasoning"
-              class="text-body-2 text-medium-emphasis mb-2"
+              class="text-body-medium text-medium-emphasis mb-2"
               data-test="genre-reasoning"
             >
               {{ suggestion.reasoning }}

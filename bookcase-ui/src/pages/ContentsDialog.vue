@@ -116,7 +116,7 @@ async function save() {
         Contents
       </DialogTitle>
       <v-card-text>
-        <p class="text-body-2 text-medium-emphasis mb-4">
+        <p class="text-body-medium text-medium-emphasis mb-4">
           Paste or type the contents, one work per line. Add <b>/ Author</b>
           to a line when its author differs from the default. List numbers
           and page numbers are dropped.

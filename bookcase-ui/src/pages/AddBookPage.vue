@@ -1179,7 +1179,7 @@ async function addCopy(match: ExistingBookMatch) {
             v-if="subjectGenres.length > 0"
             data-test="lookup-subjects"
           >
-            <p class="text-caption">
+            <p class="text-body-small">
               Lookup returned (fuzzy-matched against the preset list):
             </p>
             <v-chip

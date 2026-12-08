@@ -79,7 +79,7 @@ async function upload() {
         Upload cover photo
       </DialogTitle>
       <v-card-text>
-        <p class="text-body-2 mb-4">
+        <p class="text-body-medium mb-4">
           Take or choose a photo of this edition's cover. Phones open the rear camera by default.
         </p>
         <v-alert

@@ -175,7 +175,7 @@ async function save() {
           class="mb-4"
           data-test="work-authors"
         />
-        <div class="text-caption mb-1">
+        <div class="text-body-small mb-1">
           Other contributors: editor, translator, illustrator, etc.
         </div>
         <div
