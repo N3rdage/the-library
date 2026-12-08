@@ -261,6 +261,7 @@ onMounted(load);
               density="compact"
               hide-details
               clearable
+              class="bc-merge-into"
               data-test="merge-into"
               @update:model-value="startMerge(Number(genre.id), $event)"
             />
@@ -280,3 +281,12 @@ onMounted(load);
     </template>
   </v-container>
 </template>
+
+<style scoped>
+/* The merge field keeps room for a genre's name: on a phone, Delete wraps onto
+   its own line rather than squeezing the field. */
+.bc-merge-into {
+  flex: 1 1 12rem;
+  min-width: 12rem;
+}
+</style>

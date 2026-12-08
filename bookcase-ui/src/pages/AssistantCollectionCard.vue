@@ -62,7 +62,7 @@ function dismiss() {
 
 <template>
   <v-card class="mb-4">
-    <v-card-title class="d-flex justify-space-between align-center">
+    <v-card-title class="d-flex flex-wrap justify-space-between align-center ga-2">
       <h2 class="bc-section-title">
         Collection helper
       </h2>

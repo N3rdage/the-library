@@ -194,9 +194,10 @@ describe('DuplicatesPage', () => {
     expect(page.find('[data-test="explainer-toggle"]').exists()).toBe(false);
   });
 
-  it('shows scroll arrows on the tab strip when it overflows a phone', async () => {
+  it('wraps the tab strip on a phone instead of hiding tabs behind scroll arrows', async () => {
     const page = await mountPage(serve().client);
 
-    expect(page.getComponent({ name: 'VTabs' }).props('showArrows')).toBe(true);
+    expect(page.getComponent({ name: 'VTabs' }).props('showArrows')).toBeFalsy();
+    expect(page.get('.v-tabs').classes()).toContain('bc-wrapping-tabs');
   });
 });
