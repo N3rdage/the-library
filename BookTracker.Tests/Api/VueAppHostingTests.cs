@@ -6,16 +6,21 @@ using Microsoft.AspNetCore.TestHost;
 
 namespace BookTracker.Tests.Api;
 
-// The real /app/ mapping behind a TestServer, over a web root in a temp folder
+// The real root mapping behind a TestServer, over a web root in a temp folder
 // that stands in for wwwroot with (or without) Vite's output in app/.
 [Trait("Category", TestCategories.Unit)]
 public sealed class VueAppHostingTests : IDisposable
 {
     private const string IndexHtml = "<!doctype html><title>Bookcase</title>";
+    private const string RetiredWorker = "self.registration.unregister();";
 
     private readonly string _webRoot = Path.Combine(Path.GetTempPath(), $"vue-app-{Guid.NewGuid():N}");
 
-    public VueAppHostingTests() => Directory.CreateDirectory(_webRoot);
+    public VueAppHostingTests()
+    {
+        Directory.CreateDirectory(_webRoot);
+        WriteFile(VueAppHosting.RetiredServiceWorkerFile, RetiredWorker);
+    }
 
     public void Dispose() => Directory.Delete(_webRoot, recursive: true);
 
@@ -32,6 +37,7 @@ public sealed class VueAppHostingTests : IDisposable
         WriteFile("app/assets/index-abc123.js", "console.log('bookcase');");
         WriteFile("app/sw.js", "self.addEventListener('install', () => {});");
         WriteFile("app/manifest.webmanifest", "{\"name\":\"Bookcase\"}");
+        WriteFile("app/icons/icon.svg", "<svg/>");
     }
 
     private async Task<WebApplication> StartAsync()
@@ -44,22 +50,18 @@ public sealed class VueAppHostingTests : IDisposable
         builder.WebHost.UseTestServer();
 
         var app = builder.Build();
-        app.MapVueApp();
-        app.MapGet("/", () => "blazor");
+        app.UseVueApp();
+        app.MapGet("/api/ping", () => "api");
+        app.MapGet("/books", () => "blazor");
         await app.StartAsync();
         return app;
     }
 
-    private static string ScriptSrc(HttpResponseMessage response)
-    {
-        var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
-        return Assert.Single(policy.Split(';').Select(d => d.Trim()), d => d.StartsWith("script-src ", StringComparison.Ordinal));
-    }
-
     [Theory]
-    [InlineData("/app/")]
-    [InlineData("/app/books/7")]
-    [InlineData("/app/books/add?isbn=9780141036144")]
+    [InlineData("/")]
+    [InlineData("/books")]
+    [InlineData("/books/7")]
+    [InlineData("/add?isbn=9780141036144")]
     public async Task AClientRoute_servesIndexHtml_withNoCache(string url)
     {
         WriteBuiltApp();
@@ -79,7 +81,7 @@ public sealed class VueAppHostingTests : IDisposable
         WriteBuiltApp();
         await using var app = await StartAsync();
 
-        var response = await app.GetTestClient().GetAsync("/app/assets/index-abc123.js");
+        var response = await app.GetTestClient().GetAsync("/assets/index-abc123.js");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("console.log('bookcase');", await response.Content.ReadAsStringAsync());
@@ -87,10 +89,11 @@ public sealed class VueAppHostingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("/app/sw.js", "self.addEventListener('install', () => {});")]
-    [InlineData("/app/manifest.webmanifest", "{\"name\":\"Bookcase\"}")]
-    [InlineData("/app/index.html", IndexHtml)]
-    public async Task TheServiceWorker_manifest_andIndex_areServedAsFiles_withNoCache(string url, string content)
+    [InlineData("/sw.js", "self.addEventListener('install', () => {});")]
+    [InlineData("/manifest.webmanifest", "{\"name\":\"Bookcase\"}")]
+    [InlineData("/index.html", IndexHtml)]
+    [InlineData("/icons/icon.svg", "<svg/>")]
+    public async Task TheServiceWorker_manifest_icons_andIndex_areServedAsFiles_withNoCache(string url, string content)
     {
         WriteBuiltApp();
         await using var app = await StartAsync();
@@ -102,69 +105,90 @@ public sealed class VueAppHostingTests : IDisposable
         Assert.True(response.Headers.CacheControl?.NoCache);
     }
 
-    [Fact]
-    public async Task AMissingFile_isA404_notIndexHtml()
-    {
-        WriteBuiltApp();
-        await using var app = await StartAsync();
-
-        var response = await app.GetTestClient().GetAsync("/app/assets/index-gone.js");
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.NotEqual(IndexHtml, await response.Content.ReadAsStringAsync());
-    }
-
     [Theory]
-    [InlineData("/app/")]
-    [InlineData("/app/books/7")]
-    [InlineData("/app/assets/index-abc123.js")]
-    [InlineData("/app/assets/index-gone.js")]
-    public async Task EveryResponseUnderApp_carriesTheCsp_withNoUnsafeScriptSources(string url)
+    [InlineData("/assets/index-gone.js")]
+    [InlineData("/_framework/blazor.web.js")]
+    public async Task AMissingFile_isA404_notIndexHtml(string url)
     {
         WriteBuiltApp();
         await using var app = await StartAsync();
 
         var response = await app.GetTestClient().GetAsync(url);
 
-        var scriptSrc = ScriptSrc(response);
-        Assert.Equal("script-src 'self'", scriptSrc);
-        Assert.DoesNotContain("unsafe-inline", scriptSrc);
-        Assert.DoesNotContain("unsafe-eval", scriptSrc);
-    }
-
-    [Fact]
-    public async Task ThePolicy_forbidsFramingAndOtherOriginsForScriptsAndConnections()
-    {
-        Assert.Contains("default-src 'self'", VueAppHosting.ContentSecurityPolicy);
-        Assert.Contains("connect-src 'self'", VueAppHosting.ContentSecurityPolicy);
-        Assert.Contains("frame-ancestors 'none'", VueAppHosting.ContentSecurityPolicy);
-        Assert.Contains("object-src 'none'", VueAppHosting.ContentSecurityPolicy);
-        Assert.DoesNotContain("unsafe-eval", VueAppHosting.ContentSecurityPolicy);
-
-        WriteBuiltApp();
-        await using var app = await StartAsync();
-        var response = await app.GetTestClient().GetAsync("/app/");
-
-        Assert.Equal(VueAppHosting.ContentSecurityPolicy, Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
-    }
-
-    [Fact]
-    public async Task ThePathsOutsideApp_getNoCspHeader()
-    {
-        WriteBuiltApp();
-        await using var app = await StartAsync();
-
-        var response = await app.GetTestClient().GetAsync("/");
-
-        Assert.Equal("blazor", await response.Content.ReadAsStringAsync());
-        Assert.False(response.Headers.Contains("Content-Security-Policy"));
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.NotEqual(IndexHtml, await response.Content.ReadAsStringAsync());
     }
 
     [Theory]
-    [InlineData("/app/")]
-    [InlineData("/app/books/7")]
-    [InlineData("/app/index.html")]
-    public async Task WithNoBuiltApp_everythingUnderAppIsA404(string url)
+    [InlineData("/api/ping", HttpStatusCode.OK)]
+    [InlineData("/api/nope", HttpStatusCode.NotFound)]
+    [InlineData("/openapi/v1.json", HttpStatusCode.NotFound)]
+    [InlineData("/warmup", HttpStatusCode.NotFound)]
+    [InlineData("/.auth/me", HttpStatusCode.NotFound)]
+    public async Task TheServerPaths_areNeverIndexHtml(string url, HttpStatusCode status)
+    {
+        WriteBuiltApp();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync(url);
+
+        Assert.Equal(status, response.StatusCode);
+        Assert.NotEqual(IndexHtml, await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("/app", "/")]
+    [InlineData("/app/", "/")]
+    [InlineData("/app/books?x=1", "/books?x=1")]
+    [InlineData("/app/books/7?tab=copies", "/books/7?tab=copies")]
+    [InlineData("/app/assets/index-abc123.js", "/assets/index-abc123.js")]
+    [InlineData("/app//evil.example/x", "/evil.example/x")]
+    [InlineData("/app///evil.example/x?y=1", "/evil.example/x?y=1")]
+    [InlineData("/app/%5Cevil.example", "/evil.example")]
+    [InlineData("/app/%5C%5Cevil.example", "/evil.example")]
+    [InlineData("/app/%2F%2Fevil.example", "/%2F%2Fevil.example")]
+    public async Task AnOldAppAddress_is302dToTheRoot(string url, string location)
+    {
+        WriteBuiltApp();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync(url);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(location, response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task TheOldAppServiceWorker_isTheRetiredOne()
+    {
+        WriteBuiltApp();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/app/sw.js");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(RetiredWorker, await response.Content.ReadAsStringAsync());
+        Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoCache);
+    }
+
+    [Fact]
+    public async Task APathThatOnlyStartsLikeApp_isAClientRoute()
+    {
+        WriteBuiltApp();
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/appendix");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(IndexHtml, await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/books/7")]
+    [InlineData("/index.html")]
+    public async Task WithNoBuiltApp_everyVueAddressIsA404(string url)
     {
         await using var app = await StartAsync();
 
@@ -179,14 +203,14 @@ public sealed class VueAppHostingTests : IDisposable
         await using var app = await StartAsync();
         var client = app.GetTestClient();
 
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/app/books/7")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/books/7")).StatusCode);
 
         WriteBuiltApp();
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/app/books/7")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/app/assets/index-abc123.js")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/books/7")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/assets/index-abc123.js")).StatusCode);
 
         File.Delete(Path.Combine(_webRoot, "app", "assets", "index-abc123.js"));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/app/assets/index-abc123.js")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/assets/index-abc123.js")).StatusCode);
     }
 
     [Fact]
@@ -195,7 +219,7 @@ public sealed class VueAppHostingTests : IDisposable
         WriteBuiltApp();
         await using var app = await StartAsync();
 
-        var response = await app.GetTestClient().PostAsync("/app/books/7", new StringContent(""));
+        var response = await app.GetTestClient().PostAsync("/books/7", new StringContent(""));
 
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
     }

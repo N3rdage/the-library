@@ -4,10 +4,10 @@ namespace BookTracker.Web.Hosting;
 
 /// <summary>
 /// Baseline security response headers. The CSP carries a per-request script
-/// nonce (read it with <see cref="GetCspNonce"/>) and covers the Blazor pages
-/// under /legacy/ and every other path, the root redirects included; the Vue app
-/// under /app/ sets its own CSP (see <see cref="VueAppHosting"/>), so this
-/// middleware leaves that path's CSP alone. The other four headers apply everywhere.
+/// nonce (read it with <see cref="GetCspNonce"/>) and covers everything under
+/// /legacy/, the Blazor app; every response outside /legacy/ carries the Vue
+/// app's policy (<see cref="VueAppHosting.ContentSecurityPolicy"/>) instead.
+/// The other four headers apply everywhere.
 /// </summary>
 public static class SecurityHeaders
 {
@@ -45,11 +45,15 @@ public static class SecurityHeaders
             // The /bookshop barcode scanner uses getUserMedia, so the camera stays open to this origin.
             headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(), payment=()";
 
-            if (!VueAppHosting.IsVueAppRequest(context.Request))
+            if (LegacyAppHosting.IsLegacyRequest(context.Request))
             {
                 var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
                 context.Items[NonceKey] = nonce;
                 headers.ContentSecurityPolicy = BuildContentSecurityPolicy(nonce);
+            }
+            else
+            {
+                headers.ContentSecurityPolicy = VueAppHosting.ContentSecurityPolicy;
             }
 
             return next(context);

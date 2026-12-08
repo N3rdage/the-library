@@ -1,4 +1,11 @@
-import { createRouter, createWebHistory, type RouteLocationNormalized, type RouterHistory } from 'vue-router';
+import {
+  createRouter,
+  createWebHistory,
+  type LocationQuery,
+  type RouteLocationNormalized,
+  type RouteRecordRaw,
+  type RouterHistory,
+} from 'vue-router';
 import AddBookPage from './pages/AddBookPage.vue';
 import AssistantPage from './pages/AssistantPage.vue';
 import AuthorDetailPage from './pages/AuthorDetailPage.vue';
@@ -23,8 +30,19 @@ import SeriesListPage from './pages/SeriesListPage.vue';
 import TidyPage from './pages/TidyPage.vue';
 import WishlistPage from './pages/WishlistPage.vue';
 
-export const routes = [
+// The Library filters the Blazor book list also read from its query; the rest of an old query is dropped.
+const libraryQueryKeys = ['q', 'group', 'category', 'genre', 'tag', 'series', 'status', 'author', 'page', 'removed'];
+
+function pick(query: LocationQuery, keys: string[]): LocationQuery {
+  return Object.fromEntries(Object.entries(query).filter(([key]) => keys.includes(key)));
+}
+
+export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: HomePage },
+  // The Blazor app's addresses where this app's differ, for old bookmarks and links.
+  { path: '/books', redirect: (to) => ({ path: '/library', query: pick(to.query, libraryQueryKeys) }) },
+  { path: '/books/add', redirect: { path: '/add', query: {} } },
+  { path: '/shopping', redirect: { path: '/wishlist', query: {} } },
   { path: '/add', name: 'add', component: AddBookPage },
   { path: '/assistant', name: 'assistant', component: AssistantPage },
   { path: '/authors', name: 'authors', component: AuthorsListPage },

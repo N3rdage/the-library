@@ -54,7 +54,7 @@ describe('App', () => {
     const link = app.get('[data-test="classic-link"]');
 
     expect(link.text()).toBe('Bookcase (legacy)');
-    expect(link.attributes('href')).toBe('/');
+    expect(link.attributes('href')).toBe('/legacy/');
     expect(link.attributes('aria-label')).toBe('Bookcase (legacy), leaves this app');
     expect(link.find('.v-icon').exists()).toBe(true);
     app.unmount();
@@ -68,7 +68,7 @@ describe('App', () => {
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
     expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(16);
-    expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/');
+    expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/legacy/');
     app.unmount();
   });
 

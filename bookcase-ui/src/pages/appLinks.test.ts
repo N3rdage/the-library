@@ -9,8 +9,9 @@ describe('appHref', () => {
 });
 
 describe('legacyHref', () => {
-  it('returns a Blazor path unchanged, as the Blazor app is served from the site root', () => {
-    expect(legacyHref('/')).toBe('/');
-    expect(legacyHref('/series/4')).toBe('/series/4');
+  it('puts a Blazor path under /legacy/, with or without a leading slash', () => {
+    expect(legacyHref('/')).toBe('/legacy/');
+    expect(legacyHref('/series/4')).toBe('/legacy/series/4');
+    expect(legacyHref('series/4')).toBe('/legacy/series/4');
   });
 });
