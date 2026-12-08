@@ -18,6 +18,8 @@ public partial class FindPage : ContentPage
     private static readonly TimeSpan DebounceWindow = TimeSpan.FromMilliseconds(250);
     private const int MinQueryLength = 2;
     private const int ResultLimit = 30;
+    private const int MaxStaggeredRows = 10; // rows past this appear with the rest of the list
+    private static readonly TimeSpan RowStagger = TimeSpan.FromMilliseconds(30);
 
     private readonly ICatalogCache _cache;
     private readonly IHttpClientFactory _httpFactory;
@@ -25,6 +27,7 @@ public partial class FindPage : ContentPage
     private readonly IApiClient _api; // handed to ResultPage for its online lookup
 
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _revealCts; // the row stagger of the results on screen
     private IReadOnlyList<AuthorSnapshot> _authors = [];
     private IReadOnlyList<BookSnapshot> _works = [];
     private string _query = "";
@@ -79,6 +82,7 @@ public partial class FindPage : ContentPage
     {
         base.OnDisappearing();
         _searchCts?.Cancel();
+        CancelReveal();
         // Stop + collapse the camera when leaving the tab so we never hold it
         // open in the background.
         if (_cameraExpanded) CollapseCamera();
@@ -150,6 +154,7 @@ public partial class FindPage : ContentPage
     private async void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
     {
         var query = (e.NewTextValue ?? "").Trim();
+        CancelReveal(); // rows of the previous search stop animating in
         _searchCts?.Cancel();
         _searchCts?.Dispose(); // singleton tab — don't leak a CTS per keystroke
         _searchCts = new CancellationTokenSource();
@@ -226,6 +231,7 @@ public partial class FindPage : ContentPage
 
     private void RenderResults()
     {
+        CancelReveal();
         ResultsLayout.Children.Clear();
         var hasAny = _authors.Count > 0 || _works.Count > 0;
         ScopeBar.IsVisible = hasAny;
@@ -247,8 +253,49 @@ public partial class FindPage : ContentPage
             foreach (var b in _works) ResultsLayout.Children.Add(BuildWorkRow(b));
         }
 
-        // Reveal the freshly-bound results as a group (decorates, never gates).
-        _ = ResultsLayout.InAsync(rise: 8);
+        // Reveal the freshly-bound rows one after another (decorates, never gates).
+        if (!Motion.Enabled) return;
+        var rows = ResultsLayout.Children.OfType<View>().Take(MaxStaggeredRows).ToList();
+        foreach (var row in rows) row.Opacity = 0;
+        _revealCts = new CancellationTokenSource();
+        _ = RevealRowsAsync(rows, _revealCts.Token);
+    }
+
+    // Each row fades in RowStagger after the one before it. A new search, a scope
+    // change or leaving the tab cancels the pass; rows left over snap to their final
+    // state, so a stale search never keeps animating (and never stays invisible).
+    private static async Task RevealRowsAsync(List<View> rows, CancellationToken ct)
+    {
+        try
+        {
+            var animations = new List<Task>(rows.Count);
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (i > 0) await Task.Delay(RowStagger, ct);
+                animations.Add(rows[i].InAsync(rise: 8));
+            }
+            await Task.WhenAll(animations);
+        }
+        catch (OperationCanceledException) { /* superseded */ }
+        finally
+        {
+            if (ct.IsCancellationRequested)
+            {
+                foreach (var row in rows)
+                {
+                    row.CancelAnimations();
+                    row.Opacity = 1;
+                    row.TranslationY = 0;
+                }
+            }
+        }
+    }
+
+    private void CancelReveal()
+    {
+        _revealCts?.Cancel();
+        _revealCts?.Dispose();
+        _revealCts = null;
     }
 
     private void OnScopeChanged(object? sender, EventArgs e)

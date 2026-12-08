@@ -16,6 +16,10 @@ public static class TablerIcons
 {
     private static string G(int codepoint) => char.ConvertFromUtf32(codepoint);
 
+    // Icon rule: every icon in the app is a Tabler outline glyph from this class,
+    // never an emoji, and the two are never mixed on one surface (star ratings
+    // stay as text stars).
+    //
     // In use: Search (tab bar, Find's field), Star (tab bar, Result page's
     // wishlist banner and button), Books (tab bar, EmptyState default), Book
     // (cover placeholders on BookRow and the Result page), ChevronRight

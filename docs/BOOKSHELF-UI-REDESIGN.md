@@ -89,8 +89,6 @@ The design token set. `Resources/Styles/Colors.xaml` defines every token below e
   <!-- Found (success) card -->
   <Color x:Key="FoundBgL">#E8F5E9</Color>     <Color x:Key="FoundBgD">#1B3320</Color>
   <Color x:Key="FoundBorderL">#A3D9A5</Color> <Color x:Key="FoundBorderD">#356735</Color>
-  <Color x:Key="FoundPillBgL">#4F6B3D</Color> <Color x:Key="FoundPillBgD">#2E5A33</Color>
-  <Color x:Key="FoundPillTxL">#FAF6EC</Color> <Color x:Key="FoundPillTxD">#BFE3C2</Color>
 
   <!-- Not-found / neutral card -->
   <Color x:Key="MissBgL">#F0EADF</Color>      <Color x:Key="MissBgD">#2A2018</Color>
@@ -114,7 +112,7 @@ The design token set. `Resources/Styles/Colors.xaml` defines every token below e
 
 ### 2.2 `Styles.xaml` (key semantic styles)
 
-**Built today:** `Resources/Styles/Styles.xaml` defines the four styles below (its `PrimaryButton` and `OutlinedButton` also set `FontSize` 16 and 14, and the OpenSans font: semibold bold for `PrimaryButton`, regular for `OutlinedButton`) plus `GapProgress` (a `ProgressBar` style that no page uses; see §10).
+**Built today:** `Resources/Styles/Styles.xaml` defines the four styles below (its `PrimaryButton` and `OutlinedButton` also set `FontSize` 16 and 14, and the OpenSans font: semibold bold for `PrimaryButton`, regular for `OutlinedButton`) plus `GapProgress` (the `ProgressBar` style `SeriesGapsPage` applies to each card's bar). Every implicit style in the file (buttons, entries, labels, pickers, the Shell nav and tab bars and the rest) resolves from the tokens above through `AppThemeBinding`; no template palette remains. The Shell nav bar (shown on the pushed Result and Author-works pages) is the Header pair with parchment (`OnLeather`) text, and the tab bar is the Header pair with brass selected and muted unselected tabs.
 
 ```xml
 <Style x:Key="Page" TargetType="ContentPage">
@@ -181,7 +179,7 @@ The design is a kit of reusable `ContentView`s, each consuming §2 tokens only. 
 | `ProgressBar` | Track `BarTrack`, fill green-leather. Used in Gaps. | The `GapProgress` style in `Resources/Styles/Styles.xaml`, applied to each card's bar in `SeriesGapsPage`. |
 | `EmptyState` | Centered muted Tabler glyph (~30 px, 50% opacity) + one line. For zero results / empty wishlist / no gaps. | `Components/EmptyState` (muted `ti-books` glyph at 30 px and 50% opacity above one line) on Find's zero-results state, Author-works' empty state, the empty Wishlist (the line points at Refresh wishlist) and Gaps ("No gaps — you're complete"). |
 
-**Icons:** the design is the Tabler outline set, not emoji, never mixed on one surface. Star rating stays as `★★★★☆` text. **Built today:** `TablerIcons` carries twelve glyphs: `Search` (tab icon, Find's field), `Star` (tab icon, `ResultPage`'s wishlist banner and its inert wishlist button) and `Books` (tab icon; also `EmptyState`'s default), `Book` (the cover placeholders of `BookRow`, which `AuthorWorksPage` and Find use, and of `ResultPage`), `ChevronRight` (`AuthorRow`, the collapsed other-editions row) and `ChevronDown` (the expanded one), `Check` (owned edition rows), `Refresh` and `WifiOff` (`SyncChip`), `Wifi` and `WifiOff` (the status sheet's connectivity badge), and `Barcode` and `X` (Find's scan button). `ResultPage` uses no emoji; its `→` on the "Open in app →" and "Add in app →" buttons is the design's own copy. `WishlistPage` and `SeriesGapsPage` use no emoji. The other pages use symbol characters: the `→` before the top stack frame in the failure line in `StatusSheetPage`; and `Synced ✓` in the status lines `SyncService.SyncCatalogAsync` returns. Moving them to Tabler glyphs is tracked in the backlog.
+**Icons:** the design is the Tabler outline set, not emoji, never mixed on one surface. Star rating stays as `★★★★☆` text. **Built today:** `TablerIcons` carries twelve glyphs: `Search` (tab icon, Find's field), `Star` (tab icon, `ResultPage`'s wishlist banner and its inert wishlist button) and `Books` (tab icon; also `EmptyState`'s default), `Book` (the cover placeholders of `BookRow`, which `AuthorWorksPage` and Find use, and of `ResultPage`), `ChevronRight` (`AuthorRow`, the collapsed other-editions row) and `ChevronDown` (the expanded one), `Check` (owned edition rows), `Refresh` and `WifiOff` (`SyncChip`), `Wifi` and `WifiOff` (the status sheet's connectivity badge), and `Barcode` and `X` (Find's scan button). `ResultPage` uses no emoji; its `→` on the "Open in app →" and "Add in app →" buttons is the design's own copy. `WishlistPage` and `SeriesGapsPage` use no emoji. No page, component or string in the app uses an emoji; the only non-ASCII symbols are text punctuation and arrows (`·`, `—`, `…`, `→`).
 
 ---
 
@@ -288,7 +286,7 @@ The home for sync detail; **not a tab**. Presented modally.
 
 **Principle: motion decorates the result, never gates it.** Animate containers *as* data binds, so a fast tap still feels instant. Durations 150–220 ms, decelerating, skippable. No third-party lib — `ViewExtensions` + the `Animation` class cover everything.
 
-**Built today:** `Theming/Motion.cs` provides `InAsync` (fade + rise) and `PulseAsync` (scale pulse), both no-ops when `Motion.Enabled` is false:
+**Built today:** `Theming/Motion.cs` provides `InAsync` (fade + rise), `CrossFadeAsync` (dissolve one view in over another), `CollapseAsync` (fade, then height to 0) and `PulseAsync` (scale pulse); each goes straight to its final state when `Motion.Enabled` is false:
 
 ```csharp
 public static class Motion
@@ -309,12 +307,12 @@ public static class Motion
 | Moment | Design treatment | Built today |
 |---|---|---|
 | **Result reveal** | `await resultCard.InAsync();` right after binding — answer + motion land together. | `ResultPage` calls `InAsync` on the Found or Not-found card. |
-| **Cover cross-fade** | `cover.Opacity = 0; cover.Source = src; await cover.FadeTo(1, 250, Easing.CubicInOut);` — dissolves over the placeholder. | Not built: the image replaces the placeholder without a fade. |
+| **Cover cross-fade** | `cover.Opacity = 0; cover.Source = src; await cover.FadeTo(1, 250, Easing.CubicInOut);` — dissolves over the placeholder. | `Covers` loads through `CrossFadeAsync`: the image fades in over 180 ms (`CubicOut`) while the placeholder glyph fades out and is then hidden. Under reduced motion the image appears at once. |
 | **Barcode recognised** | `HapticFeedback.Default.Perform(HapticFeedbackType.Click);` then reticle pulse `ScaleTo(1.06,90,CubicOut)`→`ScaleTo(1.0,110,CubicIn)`. Fire *before* the result renders. | As designed, in `FindPage.OnBarcodesDetected` (`PulseAsync`). |
 | **Tab cross-fade** | `await ContentRoot.InAsync(rise: 6)` in each tab's `OnAppearing` — softens Shell's instant tab switch. | As designed on all three tabs; `AuthorWorksPage` also fades in on push. |
-| **Incremental search** | per row `row.InAsync(rise: 8)` with `Task.Delay(i * 25)` stagger as debounced results stream in. | The whole results list fades in once (`ResultsLayout.InAsync(rise: 8)`); no per-row stagger. |
-| **Refresh spin** | `new Animation(v => icon.Rotation = v, 0, 360).Commit(icon, "spin", length: 800, repeat: () => IsSyncing);` | `SyncChip` spins its refresh icon while `SyncService.IsSyncing`; the status sheet shows an `ActivityIndicator` while busy. |
-| **Bought toggle** | collapse (`FadeTo(0)` + height→0) instead of yanking the row. | The row fades out (160 ms) before the list reloads; no height collapse. |
+| **Incremental search** | per row `row.InAsync(rise: 8)` with `Task.Delay(i * 25)` stagger as debounced results stream in. | Each of the first ten rows (headers included) fades in with `InAsync(rise: 8)`, 30 ms after the one before; later rows are there with the list. A new search, a scope change, a cleared query or leaving the tab cancels the pass, and the rows it had not reached snap to their final state, so a stale search never keeps animating. Under reduced motion there is no delay and every row is at its final state at once. |
+| **Refresh spin** | `new Animation(v => icon.Rotation = v, 0, 360).Commit(icon, "spin", length: 800, repeat: () => IsSyncing);` | `SyncChip` spins its refresh icon (800 ms a turn) while the phone is online and `SyncService.IsSyncing`, on Find and Wishlist, which re-read the flag on every `StateChanged`; the spin stops at once under reduced motion. The Gaps chip shows its age only. The status sheet shows an `ActivityIndicator` while busy. |
+| **Bought toggle** | collapse (`FadeTo(0)` + height→0) instead of yanking the row. | The row fades out (160 ms) and its height animates to 0 (`CollapseAsync`) before the list reloads. |
 
 **Reduced-motion guard** (Android system animator scale; 0 ⇒ off), built in `Platforms/Android/MainActivity.OnCreate`:
 
@@ -332,7 +330,6 @@ Theming.Motion.Enabled = scale > 0f;
 | Item | State | Notes |
 |---|---|---|
 | **Add to wishlist (local write)** | **Parked — not built** | Designed for Not-found (§4.3) and Author-works missing rows (§5); no button exists today. Wire as a local write like the Bought flag (survives refresh, reconciles on sync), in all locations at once. |
-| **Unconsumed styles and tokens** | **Parked** | `Styles.xaml` defines `GapProgress`, and `Colors.xaml` defines `FoundPillBgL/D`, `FoundPillTxL/D` and `OnlineBgL/D`, with no consumer (`SeriesGapsPage` colours its progress bars in code-behind instead of using `GapProgress`). `TablerIcons` holds eight glyphs, each with a consumer; the full Tabler font is bundled, so other glyphs are a one-line addition. They stay for the surfaces §3 specifies; delete any that the component kit does not end up using. |
 | **Gaps tab longevity** | **Watch** | Candidate for later deprecation as missing→wishlist grows. Keep self-contained. |
 | **Recent-lookups list** (§4.1) | **Parked** | Find opens to an empty search-ready state. Adding it needs a lookup-history store (in-memory resets on restart; persisted = new SQLite table). |
 | **Online layer (work-level ownership · author Missing · other editions)** | **Built** | The cache holds only the owned library, so all "what am I *missing*" features need online catalogue data. On a cache miss while online, the Result page asks Bookcase's `GET /api/online/isbn/{isbn}` and answers at work level (§4.3); while online, the Author-works page asks `GET /api/online/author-works` and adds the works the library does not own, with the All · Missing only segment (§5); and the Result page's online answer asks `GET /api/online/work-editions` for the other-editions row (§4.3). |
