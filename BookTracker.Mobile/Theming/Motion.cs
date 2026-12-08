@@ -26,6 +26,41 @@ public static class Motion
             v.TranslateToAsync(0, 0, ms, Easing.CubicOut));
     }
 
+    /// <summary>Dissolve <paramref name="incoming"/> in over <paramref name="outgoing"/>
+    /// (a cover image over its placeholder glyph); the outgoing view is hidden when
+    /// the fade ends. Both are left in their final state at once under reduced motion.</summary>
+    public static async Task CrossFadeAsync(this VisualElement incoming, VisualElement outgoing, uint ms = 180)
+    {
+        if (!Enabled)
+        {
+            incoming.Opacity = 1;
+            incoming.IsVisible = true;
+            outgoing.IsVisible = false;
+            return;
+        }
+        incoming.Opacity = 0;
+        incoming.IsVisible = true;
+        await Task.WhenAll(
+            incoming.FadeToAsync(1, ms, Easing.CubicOut),
+            outgoing.FadeToAsync(0, ms, Easing.CubicOut));
+        outgoing.IsVisible = false;
+        outgoing.Opacity = 1;
+    }
+
+    /// <summary>Fade a row out, then animate its height to 0 so the rows below
+    /// slide up. Completes at once under reduced motion.</summary>
+    public static async Task CollapseAsync(this VisualElement v, uint fadeMs = 160, uint heightMs = 160)
+    {
+        if (!Enabled) return;
+        await v.FadeToAsync(0, fadeMs, Easing.CubicIn);
+        var from = v.Height;
+        if (from <= 0) return;
+        var done = new TaskCompletionSource();
+        new Animation(h => v.HeightRequest = h, from, 0, Easing.CubicIn)
+            .Commit(v, "collapse", length: heightMs, finished: (_, _) => done.TrySetResult());
+        await done.Task;
+    }
+
     /// <summary>A quick scale pulse — used as the "barcode recognised" cue on the
     /// scan reticle. No-op (and no delay) under reduced motion.</summary>
     public static async Task PulseAsync(this VisualElement v, double scale = 1.06, uint up = 90, uint down = 110)

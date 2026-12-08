@@ -53,6 +53,43 @@ public class CatalogCacheTests
     }
 
     [Fact]
+    public async Task GetMetaAsync_CountsCachedEditions()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(
+            books:
+            [
+                new(1, "Foundation", "Isaac Asimov", ["Isaac Asimov"], "Read", 5, ["9780553293357"], null, null,
+                    Editions: [new(10, "9780553293357", "Hardcover", null), new(11, "9780553382570", "Paperback", null)]),
+                new(2, "Dune", "Frank Herbert", ["Frank Herbert"], "Read", 5, ["9780441172719"], null, null,
+                    Editions: [new(12, "9780441172719", "Paperback", null)]),
+            ]));
+
+        var meta = await cache.GetMetaAsync();
+        Assert.Equal(3, meta!.EditionCount);
+        Assert.Equal(0, meta.WishlistCount);
+    }
+
+    [Fact]
+    public async Task GetMetaAsync_WishlistCountExcludesItemsMarkedBoughtLocally()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot());
+        static WishlistItemSnapshot Item(int id) => new(
+            id, $"Title {id}", "Author", "Medium", Isbn: null, SeriesId: null, SeriesOrder: null,
+            DateAdded: new DateTime(2026, 5, 1, 0, 0, 0, DateTimeKind.Utc), CoverUrl: null, Isbns: null);
+        await cache.PopulateWishlistAsync(new WishlistSnapshot(
+            "w1", new DateTime(2026, 5, 25, 12, 0, 0, DateTimeKind.Utc), [Item(1), Item(2), Item(3)]));
+
+        Assert.Equal(3, (await cache.GetMetaAsync())!.WishlistCount);
+
+        await cache.MarkBoughtLocallyAsync(2);
+        var meta = await cache.GetMetaAsync();
+        Assert.Equal(2, meta!.WishlistCount);
+        Assert.Equal((await cache.GetWishlistAsync()).Count, meta.WishlistCount);
+    }
+
+    [Fact]
     public async Task PopulateAsync_WritesMetaCountersAndTimestamp()
     {
         var cache = await NewCacheAsync();
@@ -138,6 +175,22 @@ public class CatalogCacheTests
         // Single result, and it's the canonical (King), not the alias.
         Assert.Equal("Stephen King", hit[0].Name);
         Assert.Equal(1, hit[0].Id);
+    }
+
+    [Fact]
+    public async Task GetAliasNamesAsync_ListsTheCanonicalAuthorsAliasesOnly()
+    {
+        var cache = await NewCacheAsync();
+        await cache.PopulateAsync(SampleSnapshot(authors:
+        [
+            new(1, "Stephen King", 1, 20),
+            new(2, "Richard Bachman", 1, 5),
+            new(3, "John Swithen", 1, 1),
+            new(4, "Isaac Asimov", 4, 10),
+        ]));
+
+        Assert.Equal(["John Swithen", "Richard Bachman"], await cache.GetAliasNamesAsync(1));
+        Assert.Empty(await cache.GetAliasNamesAsync(4));
     }
 
     [Fact]

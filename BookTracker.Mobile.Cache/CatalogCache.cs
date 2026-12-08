@@ -111,11 +111,10 @@ public class CatalogCache : ICatalogCache
         await _db.CreateTableAsync<CachedAuthor>();
         await _db.CreateTableAsync<CachedSeries>();
         await _db.CreateTableAsync<CachedMeta>();
-        // Wishlist tables — landed 2026-05-25 with PR D of the wishlist
-        // rework arc. CachedWishlistItem + CachedWishlistItemIsbn back
-        // the WishlistPage + ScanPage scan-flag; WishlistBoughtLocal
-        // is the local-only "user tapped bought" toggle that survives
-        // catalog refresh.
+        // Wishlist tables. CachedWishlistItem + CachedWishlistItemIsbn back
+        // the WishlistPage + ScanPage scan-flag; WishlistBoughtLocal is the
+        // local-only "user tapped bought" toggle, kept by a wishlist refresh
+        // while the server still lists its item.
         await _db.CreateTableAsync<CachedWishlistItem>();
         await _db.CreateTableAsync<CachedWishlistItemIsbn>();
         await _db.CreateTableAsync<WishlistBoughtLocal>();
@@ -591,6 +590,18 @@ public class CatalogCache : ICatalogCache
             .ToList();
     }
 
+    public async Task<IReadOnlyList<string>> GetAliasNamesAsync(int canonicalId)
+    {
+        using var gate = await EnterGateAsync();
+        var aliases = await Db.Table<CachedAuthor>()
+            .Where(a => a.CanonicalId == canonicalId && a.Id != canonicalId)
+            .ToListAsync();
+        return aliases
+            .Select(a => a.Name)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<BookSnapshot>> SearchBooksByTitleAsync(string query, int limit)
     {
         var cap = limit > 0 ? limit : 20;
@@ -730,9 +741,15 @@ public class CatalogCache : ICatalogCache
     public async Task<CacheMeta?> GetMetaAsync()
     {
         List<CachedMeta> rows;
+        int editionCount;
+        int wishlistCount;
         using (await EnterGateAsync())
         {
             rows = await Db.Table<CachedMeta>().ToListAsync();
+            editionCount = await Db.Table<CachedBookEdition>().CountAsync();
+            // Same set GetWishlistAsync returns: items without a local bought flag.
+            wishlistCount = await Db.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM wishlist_items WHERE Id NOT IN (SELECT WishlistItemId FROM wishlist_bought_local)");
         }
         if (rows.Count == 0) return null;
         var lookup = rows.ToDictionary(r => r.Key, r => r.Value);
@@ -758,7 +775,9 @@ public class CatalogCache : ICatalogCache
             SyncedAt: syncedAt,
             BookCount: int.TryParse(lookup.GetValueOrDefault(MetaKeyBookCount), out var bc) ? bc : 0,
             AuthorCount: int.TryParse(lookup.GetValueOrDefault(MetaKeyAuthorCount), out var ac) ? ac : 0,
-            LatestUpdatedAt: latestUpdatedAt);
+            LatestUpdatedAt: latestUpdatedAt,
+            EditionCount: editionCount,
+            WishlistCount: wishlistCount);
     }
 
     private async Task<BookSnapshot> ToSnapshotAsync(CachedBook book)
@@ -965,10 +984,10 @@ public class CatalogCache : ICatalogCache
         ArgumentNullException.ThrowIfNull(snapshot);
         using var gate = await EnterGateAsync();
 
-        // Wipe + rewrite atomically. Bought-local entries are NOT
-        // touched — they survive catalog refresh and become orphan-
-        // tolerant if a server row is removed (the join in
-        // GetWishlistAsync yields nothing for the missing row).
+        // Wipe + rewrite atomically. In the same transaction, bought-local
+        // rows whose item is not in the new snapshot are deleted (the server
+        // dropped the item, so its flag has nothing left to hide); rows for
+        // items still present keep their flag.
         await Db.RunInTransactionAsync(conn =>
         {
             conn.DeleteAll<CachedWishlistItem>();
@@ -999,6 +1018,13 @@ public class CatalogCache : ICatalogCache
                         Isbn = isbn,
                     });
                 }
+            }
+
+            var kept = (snapshot.Items ?? []).Select(i => i.Id).ToHashSet();
+            foreach (var flag in conn.Table<WishlistBoughtLocal>().ToList())
+            {
+                if (!kept.Contains(flag.WishlistItemId))
+                    conn.Delete<WishlistBoughtLocal>(flag.WishlistItemId);
             }
         });
     }

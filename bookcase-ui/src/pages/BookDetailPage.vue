@@ -625,7 +625,7 @@ onMounted(() => load());
           />
           <div class="flex-grow-1 header-text">
             <h1
-              class="bc-page-title"
+              class="bc-page-title book-title"
               data-test="title"
             >
               {{ state.book.title }}
@@ -653,6 +653,7 @@ onMounted(() => load());
             <div class="d-flex flex-wrap align-center ga-2 mt-2">
               <v-chip-group
                 :model-value="status"
+                column
                 mandatory
                 role="group"
                 aria-label="Status"
@@ -833,7 +834,7 @@ onMounted(() => load());
           <span>{{ state.book.works.length === 1 ? 'Work' : 'Works in this book' }}</span>
           <span
             v-if="state.book.works.length > 1"
-            class="text-body-2 text-medium-emphasis"
+            class="card-count text-medium-emphasis"
             data-test="work-count"
           >{{ state.book.works.length }}</span>
         </v-card-title>
@@ -999,7 +1000,7 @@ onMounted(() => load());
           <span>Editions &amp; copies</span>
           <v-spacer />
           <span
-            class="text-body-2 text-medium-emphasis"
+            class="card-count text-medium-emphasis"
             data-test="editions-summary"
           >{{ editionsSummary(state.book) }}</span>
         </v-card-title>
@@ -1519,6 +1520,22 @@ onMounted(() => load());
 .header-text {
   min-width: 0;
   word-break: break-word;
+}
+
+/* The book title beside the cover is smaller than a page title: 24px, which is
+   21px on a phone because the root size steps down to 14px there (Blazor's h5). */
+.book-title {
+  font-size: 1.5rem;
+  line-height: 1.334;
+}
+
+/* Vuetify 4 has no text-body-2 class, so the count beside a card title sets its
+   own small size; it sits grey at the right. */
+.card-count {
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.43;
+  margin-inline-start: auto;
 }
 
 .work-row {

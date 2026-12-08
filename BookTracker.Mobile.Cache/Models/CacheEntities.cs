@@ -181,11 +181,10 @@ internal class CachedWishlistItemIsbn
     [Indexed] public string Isbn { get; set; } = string.Empty;
 }
 
-// Local-only "bought" toggle state. Survives catalog refreshes —
-// orphan-tolerant: if a server wishlist row goes away (Drew captured
-// the book), the bought-local entry becomes harmless (the join
-// against CachedWishlistItem yields nothing). PR D's WishlistPage
-// filters out any CachedWishlistItem whose Id appears in this table.
+// Local-only "bought" toggle state. A wishlist refresh keeps the flag of
+// every item still in the snapshot and deletes the flag of every item
+// the server no longer lists. WishlistPage filters out any
+// CachedWishlistItem whose Id appears in this table.
 [Table("wishlist_bought_local")]
 internal class WishlistBoughtLocal
 {

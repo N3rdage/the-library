@@ -167,10 +167,7 @@ public class WishlistCacheTests
     [Fact]
     public async Task PopulateWishlistAsync_PreservesBoughtLocalEntriesAcrossRefresh()
     {
-        // Bought-local entries survive catalog refresh — orphan-tolerant.
-        // If the server row is gone (Drew captured the book via
-        // Bookcase) the bought-local entry becomes a harmless no-op
-        // (the GetWishlist join yields nothing for the missing id).
+        // The bought flag of an item still in the snapshot survives a refresh.
         var cache = await NewCacheAsync();
         await cache.PopulateWishlistAsync(Snapshot(
             Item(1, "Foundation"),
@@ -192,13 +189,10 @@ public class WishlistCacheTests
     }
 
     [Fact]
-    public async Task PopulateWishlistAsync_OrphanBoughtLocalRowsBecomeHarmless()
+    public async Task PopulateWishlistAsync_DeletesBoughtFlagOfItemRemovedFromSnapshot()
     {
-        // Item 1 is marked bought locally. Then a server refresh comes
-        // back without item 1 (Drew captured it via Bookcase, server-
-        // side row is gone). The bought-local entry is now an orphan
-        // but causes no UI weirdness — it just doesn't match any cached
-        // row in the GetWishlist join.
+        // Item 1 is marked bought, then a refresh arrives without it: its
+        // flag is deleted, so the same id in a later snapshot is un-bought.
         var cache = await NewCacheAsync();
         await cache.PopulateWishlistAsync(Snapshot(
             Item(1, "Foundation"),
@@ -212,6 +206,12 @@ public class WishlistCacheTests
         var loaded = await cache.GetWishlistAsync();
         var sole = Assert.Single(loaded);
         Assert.Equal(2, sole.Id);
+
+        await cache.PopulateWishlistAsync(Snapshot(
+            Item(1, "Foundation"),
+            Item(2, "The Hobbit")));
+
+        Assert.Equal(2, (await cache.GetWishlistAsync()).Count);
     }
 
     [Fact]

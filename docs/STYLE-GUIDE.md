@@ -38,8 +38,8 @@ Mobile names the light-mode value of each colour as a token in `BookTracker.Mobi
 |---|---|---|---|---|
 | Leather | `#6B2737` | Primary actions, primary text accent (e.g. panel headings), the web keyboard focus ring (`:focus-visible` in `site.css`) | `Primary` | `LeatherL`: `PrimaryButton` style background, the "Cached catalog" heading and spinner in `StatusSheetPage.xaml` |
 | Parchment (light) | `#FAF6EC` | Page background, primary-button text | `Background`, `PrimaryContrastText` | `PageBgL` (the `Page` style), `OnLeather` (text on leather buttons and on the Find banner) |
-| Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA fill, accent borders, icons, active nav link on espresso (never text on parchment or cards) | `Secondary` | `Brass`: the Scan button fill and the search-field and sync-chip borders in `FindPage.xaml`; `BorderL` (card and outlined-button borders) |
-| Ink | `#2C2416` | Primary text on parchment / on brass | `TextPrimary`, `SecondaryContrastText` | `TextL` (body text), `InkOnBrass` (Scan button text) |
+| Brass | `#B1833E` (web); `#A67B3A` (mobile `Brass` token in `Colors.xaml`, not yet moved to the web value) | Secondary CTA fill, accent borders, icons, active nav link on espresso (never text on parchment or cards) | `Secondary` | `Brass`: the Scan button fill and the search-field border in `FindPage.xaml`, and the `ScopeSegment` border; `BorderL` (card and outlined-button borders) |
+| Ink | `#2C2416` | Primary text on parchment / on brass | `TextPrimary`, `SecondaryContrastText` | `TextL` (body text), `InkOnBrass` (the Scan button glyph) |
 | Espresso | `#3E2723` | Top app bar / mobile header banner (its web keyboard focus ring is parchment) | `AppbarBackground` | `HeaderL`: the Find banner (`FindPage.xaml`) and the Shell tab bar (`AppShell.xaml`) |
 | Aged parchment | `#F2EADB` | Card / panel surface, drawer bg, espresso text colour | `Surface`, `BackgroundGray`, `AppbarText` | `SurfaceL` (the `Card` style background) |
 | Faded ink | `#6B5D4A` | Secondary text, drawer icon, status / hint labels | `TextSecondary`, `DrawerIcon`, `ActionDefault` | `TextMutedL`: status and hint labels, `OutlinedButton` text |
@@ -55,8 +55,6 @@ Deliberately muted so they sit inside the palette rather than shouting over it. 
 | Info | `#3A6B7A` | Neutral informational messages, hint banners |
 | Warning | `#896414` | Soft warnings — staleness banners, "consider re-syncing" prompts; text on it is Parchment `#FAF6EC` (`WarningContrastText`) |
 | Error | `#9B3B2E` | Validation errors, exception messages |
-
-Mobile takes its status colours from the redesign brief's token table (`docs/BOOKSHELF-UI-REDESIGN.md` §2.1), which wins over the values above: the `WarnBgL/D` and `WarnTxL/D` pair (`#8A6510` text on light, `#D6A93F` on dark), the `OwnedBg`/`OwnedTx`, `MissTagBg`/`MissTagTx` and `FoundBg` pairs. Mobile has no Info token.
 
 ### Brand-mark colours (icon-only)
 
@@ -121,14 +119,14 @@ Mobile uses explicit `FontSize` values on each Label / Button, in XAML and in th
 
 | Size | Use | Examples |
 |---|---|---|
-| 24 | Page title | `FindPage.xaml:35` (Find banner), `StatusSheetPage.xaml:17` |
+| 24 | Page title | `FindPage.xaml:37` (Find banner), `StatusSheetPage.xaml:17` |
 | 18 | Result-card title | `ResultPage.xaml:60` |
-| 16 | Standard button text | `PrimaryButton` style (`Styles.xaml:461`) |
-| 15 | Panel content text | `StatusSheetPage.xaml:39` (cache stats line), `ResultPage.xaml:31` (wishlist flag) |
-| 14 | Body labels, outlined buttons | `OutlinedButton` style (`Styles.xaml:474`), `ResultPage.xaml:62` (authors), `FindPage.xaml:76` (Scan) |
-| 13 | Secondary and status text | `StatusSheetPage.xaml:53`, `ResultPage.xaml:64`, the scope buttons at `FindPage.xaml:115–117` |
-| 12 | Microcopy (timestamps, section labels, ISBN in Courier New) | `StatusSheetPage.xaml:35, 42`, `ResultPage.xaml:66`, the sync chip at `FindPage.xaml:47` |
-| 11 | Footnotes | `StatusSheetPage.xaml:77-78` (build footer) |
+| 16 | Standard button text | `PrimaryButton` style (`Styles.xaml:453`) |
+| 15 | Panel content text | `StatusSheetPage.xaml:37` (cache stats line), `ResultPage.xaml:31` (wishlist flag) |
+| 14 | Body labels, outlined buttons | `OutlinedButton` style, `ResultPage.xaml:62` (authors) |
+| 13 | Secondary and status text | `StatusSheetPage.xaml:51`, `ResultPage.xaml:64`, the scope segments in `Components/ScopeSegment.cs` |
+| 12 | Microcopy (timestamps, section labels, ISBN in Courier New) | `StatusSheetPage.xaml:33, 40`, `ResultPage.xaml:66`, the sync chip in `Components/SyncChip.cs` |
+| 11 | Footnotes | `StatusSheetPage.xaml:75-76` (build footer) |
 
 When adding a new size, snap to the nearest existing rung rather than introducing intermediate values.
 
@@ -147,23 +145,21 @@ Recurring values across both surfaces. Use these rungs unless there's a specific
 
 | Value | Use |
 |---|---|
-| 4 | Tight vertical spacing inside a label group (`StatusSheetPage.xaml:33`, timestamp under stats) |
+| 4 | Tight vertical spacing inside a label group (`StatusSheetPage.xaml:31`, timestamp under stats) |
 | 6 | Inner spacing inside result cards (`ResultPage.xaml:59`) |
-| 8 | CornerRadius on Borders / buttons; small element gaps (`FindPage.xaml:53`) |
-| 12 | Standard component padding (the `Card` style, `Styles.xaml:486`; `ResultPage.xaml:42`); standard element spacing in stacks (`ResultPage.xaml:14`) |
+| 8 | CornerRadius on Borders / buttons; small element gaps (`FindPage.xaml:43`) |
+| 12 | Standard component padding (the `Card` style, `Styles.xaml:479`; `ResultPage.xaml:42`); standard element spacing in stacks (`ResultPage.xaml:14`) |
 | 14 | Horizontal padding of code-built rows (`FindPage.xaml.cs:274`, `SeriesGapsPage.xaml.cs:151`) |
-| 16 | Spacing between sections of a sheet (`StatusSheetPage.xaml:13`); top padding under a header (`FindPage.xaml:53`, `WishlistPage.xaml:26`) |
-| 20 | Page content padding (`StatusSheetPage.xaml:13`, `ResultPage.xaml:14`, `FindPage.xaml:120`) |
-| 24 | Header banner horizontal padding (`FindPage.xaml:32`) |
+| 16 | Spacing between sections of a sheet (`StatusSheetPage.xaml:13`); top padding under a header (`FindPage.xaml:43`, `WishlistPage.xaml:26`) |
+| 20 | Page content padding (`StatusSheetPage.xaml:13`, `ResultPage.xaml:14`, `FindPage.xaml:130`) |
+| 24 | Header banner horizontal padding (`FindPage.xaml:34`) |
 | 32 | No current use on Mobile |
 
 ### Touch / click target heights (Mobile)
 
 | Size | Use |
 |---|---|
-| 40 dp | Compact in-row and toolbar buttons: the Wishlist sort buttons (`WishlistPage.xaml:63–65`) and each row's Bought button; the brief's 40×40 `ti-barcode` scan button |
-| 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) |
-| 48 dp | The Find tab's Scan button (`FindPage.xaml:72`), sized to sit beside the search field |
+| 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) — sits at Material's minimum; also the touch target around the Find tab's 40 dp brass Scan button, the sync chip and the scope segments |
 | 56 dp | Standard primary action buttons (`PrimaryButton` style) |
 
 Web targets default to MudBlazor's `Medium` size on `MudButton`; switch to `Large` for primary CTA on dense pages.
@@ -188,17 +184,17 @@ The standard "do the main thing on this screen" button. Leather background, parc
 ```
 Reference: the Save button in `Components/Shared/BookEditDialog.razor` (and the other edit dialogs under `Components/Shared/`).
 
-**Mobile** (MAUI) — the `PrimaryButton` style (`Resources/Styles/Styles.xaml:457–464`: `LeatherL`/`LeatherD` background, `OnLeather` text, 16, 56 dp, corner radius 8):
+**Mobile** (MAUI) — the `PrimaryButton` style (`Resources/Styles/Styles.xaml:447–456`: `LeatherL`/`LeatherD` background, `OnLeather` text, OpenSans semibold bold 16, 56 dp, corner radius 8):
 ```xml
 <Button Text="Refresh now" Style="{StaticResource PrimaryButton}" />
 ```
-References: `BookTracker.Mobile/Pages/StatusSheetPage.xaml:58–61` (Refresh now), `Pages/ResultPage.xaml:68–69` (Open in app).
+References: `BookTracker.Mobile/Pages/StatusSheetPage.xaml:56–59` (Refresh now), `Pages/ResultPage.xaml:68–69` (Open in app).
 
 ### Brass-accent CTA (in-bookshop killer action)
 
 A step up from primary — used sparingly for the action that defines the page. Brass background, ink text, larger height.
 
-**Mobile**: the Find tab's scan button (`Pages/FindPage.xaml`) carries the brass fill and ink text inline at 48 dp beside the search field. The brief (`docs/BOOKSHELF-UI-REDESIGN.md` §4.1) specifies a 40×40 `ti-barcode` button there, and no other brass-accent CTA: the unused `KillerButton` style (64 dp, bold 18) is not part of the design.
+**Mobile**: no style defines this treatment. The Find tab's Scan button (`Pages/FindPage.xaml`) carries the brass fill and ink glyph inline as a 40 dp `ti-barcode` square beside the search field.
 
 **Web equivalent** doesn't yet exist as a distinct treatment — the `/bookshop` scan action uses the same primary-button shape. When `/bookshop` next gets touched, consider whether the Scan button there should pop the same way.
 
@@ -213,13 +209,13 @@ Surface for showing state to the user — cached counts, scan results, status in
 </MudPaper>
 ```
 
-**Mobile** (MAUI) — the `Card` style (`Resources/Styles/Styles.xaml:480–488`: `SurfaceL`/`SurfaceD` background, `BorderL`/`BorderD` 1 px stroke, padding 12, corner radius 8):
+**Mobile** (MAUI) — the `Card` style (`Resources/Styles/Styles.xaml:473–481`: `SurfaceL`/`SurfaceD` background, `BorderL`/`BorderD` 1 px stroke, padding 12, corner radius 8):
 ```xml
 <Border Style="{StaticResource Card}">
     <!-- content -->
 </Border>
 ```
-References: `Pages/StatusSheetPage.xaml:32–45` (cached-catalog panel). The result cards in `Pages/ResultPage.xaml` keep the same shape with their own tokens: `FoundFrame` (lines 38–85, below) and `MissingFrame` (lines 88–103, the neutral `MissBg` / `MissBorder` variant).
+References: `Pages/StatusSheetPage.xaml:30–43` (cached-catalog panel). The result cards in `Pages/ResultPage.xaml` keep the same shape with their own tokens: `FoundFrame` (lines 38–85, below) and `MissingFrame` (lines 88–103, the neutral `MissBg` / `MissBorder` variant).
 
 ### Result card — found state
 
@@ -233,11 +229,11 @@ These are the `FoundBorderL`/`FoundBorderD` and `FoundBgL`/`FoundBgD` tokens. Re
 
 For actions that should be available but not invitational (Sign out, dismissive Cancel, "open advanced settings").
 
-**Mobile** — the `OutlinedButton` style (`Resources/Styles/Styles.xaml:467–477`: transparent, `BorderL`/`BorderD` 1 px border, `TextMutedL`/`TextMutedD` text, 14, 44 dp, corner radius 8):
+**Mobile** — the `OutlinedButton` style (`Resources/Styles/Styles.xaml:459–470`: transparent, `BorderL`/`BorderD` 1 px border, `TextMutedL`/`TextMutedD` text, OpenSans 14, 44 dp, corner radius 8):
 ```xml
 <Button Style="{StaticResource OutlinedButton}" HorizontalOptions="Center" WidthRequest="160" />
 ```
-References: `Pages/StatusSheetPage.xaml:63–68` (Sign in / Sign out), `StatusSheetPage.xaml:21–25` (Close).
+References: `Pages/StatusSheetPage.xaml:61–66` (Sign in / Sign out), `StatusSheetPage.xaml:21–25` (Close).
 
 **Web**: `<MudButton Variant="Variant.Outlined">` (default colour, ink text); `Color="Color.Primary"` when the action is the page's main one. Brass (`Color.Secondary`) is never used on an outlined button, since its text would be brass.
 
@@ -245,7 +241,7 @@ References: `Pages/StatusSheetPage.xaml:63–68` (Sign in / Sign out), `StatusSh
 
 In-content header that replaces the Shell navigation bar. Espresso (`HeaderL`/`HeaderD`) background, parchment (`OnLeather`) title, and a brass-bordered sync chip on the right.
 
-Reference: `Pages/FindPage.xaml:29–50`. The page sets `Shell.NavBarIsVisible="False"` to hide the Shell bar, then renders this banner as the topmost grid row. Find is the only page with a banner.
+Reference: `Pages/FindPage.xaml:31–40`. The page sets `Shell.NavBarIsVisible="False"` to hide the Shell bar, then renders this banner as the topmost grid row. Find is the only page with a banner.
 
 The other pages (Wishlist and Gaps tabs, `ResultPage`, `AuthorWorksPage`) keep the Shell navigation bar with a title; on the drill-down pages it carries the back button. The status sheet is pushed modally (`PushModalAsync`) as a bare `ContentPage`, so it draws its own "Sync & account" heading and Close button instead of a navigation bar.
 
@@ -270,7 +266,7 @@ References: the `<nav class="navbar ... navbar-themed">` in `Components/Layout/M
 └──────────────────────────────┘
 ```
 
-Reference: `Pages/FindPage.xaml:15–123`. `Shell.NavBarIsVisible="False"` hides the Shell bar at the very top. The Shell bottom tab bar (`AppShell.xaml`) sits below every tab.
+Reference: `Pages/FindPage.xaml:17–133`. `Shell.NavBarIsVisible="False"` hides the Shell bar at the very top. The Shell bottom tab bar (`AppShell.xaml`) sits below every tab.
 
 ### Other pages (Mobile)
 
@@ -299,7 +295,7 @@ Camera viewfinder with a scan target window in the centre. Aspect ratio approxim
 
 **Web**: html5-qrcode library renders its own qrbox at 280×80 px. Reference: `BookTracker.Web/wwwroot/js/barcode-scanner.js:23`.
 
-**Mobile**: an inline scanner on the Find tab, a hand-rolled XAML overlay layered above the ZXing CameraBarcodeReaderView in a 220 dp grid row that the Scan button expands. Star sizing (`1.5*:1*:1.5*` rows × `*:6*:*` cols) gives ~75% width × 25% height; no letterbox dimming (at the inline size it read as a grey box); the `ScanReticle` token (`#4CAF50`, Material green) as a 3 px stroke on the scan target. Reference: `BookTracker.Mobile/Pages/FindPage.xaml:81–106`.
+**Mobile**: an inline scanner on the Find tab, a hand-rolled XAML overlay layered above the ZXing CameraBarcodeReaderView in a 220 dp grid row that the Scan button expands. Star sizing (`1.5*:1*:1.5*` rows × `*:6*:*` cols) gives ~75% width × 25% height; no letterbox dimming (at the inline size it read as a grey box); the `ScanReticle` token (`#4CAF50`, Material green) as a 3 px stroke on the scan target. Reference: `BookTracker.Mobile/Pages/FindPage.xaml:96–121`.
 
 Note: the Mobile scan target uses Material green rather than the leather palette because "scan UI" is a recognised cross-app convention (green = recognised barcode area). Diverging from convention for brand consistency would be net-negative.
 
@@ -334,13 +330,13 @@ When designing or updating the Mobile launcher foreground SVG, the visible desig
 
 Web uses MudBlazor's `MudIcon` with Material icons (`Icons.Material.Filled.Search`, etc.) where icons are needed inline. Don't mix Material font icons with emoji on the same surface — pick one per page.
 
-Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`, glyphs in `Theming/TablerIcons.cs`), not emoji (see `docs/BOOKSHELF-UI-REDESIGN.md` §3). The code does not meet that yet: Tabler supplies only the three tab icons in `AppShell.xaml.cs` and the online answer card's cover placeholder in `ResultPage`, and the pages use emoji and symbol characters — the `📖` cover placeholder, `⭐ On your wishlist` in `ResultPage.xaml`, and `⟳` / `⚠ offline` on the Find sync chip. Moving them to Tabler is tracked in the backlog.
+Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`, glyphs in `Theming/TablerIcons.cs`), not emoji (see `docs/BOOKSHELF-UI-REDESIGN.md` §3). Tabler supplies the three tab icons in `AppShell.xaml.cs`, the cover placeholder of the book rows (Find, Author-works, Wishlist) and of the online answer card in `ResultPage`, the chevron on the Find author rows, the sync chip (Find, Wishlist, Gaps), the Find search field's leading glyph, the Find scan button and the empty state's glyph; the Wishlist and Gaps pages use no emoji. `⭐ On your wishlist` in `ResultPage.xaml` still uses an emoji; moving it to Tabler is tracked in the backlog.
 
 ## Accessibility
 
 ### Touch targets
 
-- Mobile: 40 dp for compact in-row and toolbar buttons (the Wishlist sort and Bought buttons, and the brief's scan button); 44 dp for outlined buttons; 48 dp for the Find tab's Scan button (the brief specifies 40×40 for its `ti-barcode` replacement); 56 dp for standard primary actions.
+- Mobile: 44 dp minimum per Material guidelines; 56 dp for standard primary actions.
 - Web: MudBlazor's `Size="Size.Large"` ≈ 48 px height; matches the touch-target floor when the page is used on a phone.
 
 ### Contrast (light theme)
@@ -385,7 +381,7 @@ Web inherits Bootstrap / MudBlazor semantics by default. The `.clickable-tile` c
 ### Mobile (MAUI Android)
 
 - **Android-only.** iOS deferred until / unless an Apple developer account materialises; the design is platform-agnostic enough to add `net10.0-ios` later without restructuring. See `BookTracker.Mobile.csproj:1–8`.
-- **Design tokens, not a theme provider.** MAUI has no equivalent of `MudThemeProvider`. Bookshelf uses a token set (listed in `docs/BOOKSHELF-UI-REDESIGN.md` §2) whose light/dark pairs resolve via `AppThemeBinding`; `Theming/ThemeColors` bridges them into code. The brief's token table is the Mobile source of truth; most values mirror `BookTrackerTheme.cs` by hand, and where they differ (the brass and warning values) the brief wins — see [Known inconsistencies](#known-inconsistencies).
+- **Design tokens, not a theme provider.** MAUI has no equivalent of `MudThemeProvider`. Bookshelf uses a token set (listed in `docs/BOOKSHELF-UI-REDESIGN.md` §2) whose light/dark pairs resolve via `AppThemeBinding`; `Theming/ThemeColors` bridges them into code. Values are mirrored manually from `BookTrackerTheme.cs` — see [Known inconsistencies](#known-inconsistencies).
 - **Shell + bottom TabBar.** Find / Wishlist / Gaps tabs; drill-downs push within the active tab's stack. See `docs/BOOKSHELF-UI-REDESIGN.md` §1.
 - **Adaptive icon safe zone.** Foreground SVG design must live in the inner 66% (≈ 300×300 of a 456×456 canvas) to survive launcher masks. See [Iconography](#iconography).
 
@@ -409,7 +405,7 @@ Options for the Bookcase resolution (deferred, TODO #38):
 
 ### Mobile palette is manually mirrored from Web
 
-Bookshelf's token dictionary (`Resources/Styles/Colors.xaml`) holds hex values copied by hand from `BookTrackerTheme.cs`, except where the brief deliberately differs. Nothing enforces that the shared values stay in sync, and the drift risk grows over time.
+Bookshelf's token dictionary holds hex values copied from `BookTrackerTheme.cs`. The canonical source is `BookTrackerTheme.cs`, but there's no language-level enforcement that Mobile stays in sync, and the drift risk grows over time.
 
 Long-term resolution options:
 

@@ -152,6 +152,27 @@ public class AuthorWorksMergerTests
     public void NormaliseTitle_FollowsBookcasesRule(string? input, string expected) =>
         Assert.Equal(expected, AuthorWorksMerger.NormaliseTitle(input));
 
+    [Theory]
+    [InlineData(0, "0 works · 0 owned")]
+    [InlineData(1, "1 work · 1 owned")]
+    [InlineData(1234, "1,234 works · 1,234 owned")]
+    public void OwnedSummary_CountsTheOwnedListOnly(int count, string expected) =>
+        Assert.Equal(expected, AuthorWorksMerger.OwnedSummary(count));
+
+    [Fact]
+    public void PenNameHint_NamesOneAlias() =>
+        Assert.Equal("Includes books written as Richard Bachman.",
+            AuthorWorksMerger.PenNameHint(["Richard Bachman"]));
+
+    [Fact]
+    public void PenNameHint_JoinsSeveralAliases() =>
+        Assert.Equal("Includes books written as Beryl Evans, John Swithen and Richard Bachman.",
+            AuthorWorksMerger.PenNameHint(["Beryl Evans", "John Swithen", "Richard Bachman"]));
+
+    [Fact]
+    public void PenNameHint_IsNullWithoutAliases() =>
+        Assert.Null(AuthorWorksMerger.PenNameHint([]));
+
     [Fact]
     public void Summary_SingularWork()
     {

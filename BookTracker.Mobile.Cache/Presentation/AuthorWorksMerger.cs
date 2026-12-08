@@ -81,12 +81,27 @@ public static class AuthorWorksMerger
 
     /// <summary>"12 works · 5 owned" for the page header once the online
     /// list has arrived.</summary>
-    public static string Summary(IReadOnlyList<AuthorWorkRow> rows)
+    public static string Summary(IReadOnlyList<AuthorWorkRow> rows) =>
+        FormatSummary(rows.Count, rows.Count(r => r.IsOwned));
+
+    /// <summary>The same header before the online list arrives, or offline:
+    /// the owned list is every work counted, so "5 works · 5 owned".</summary>
+    public static string OwnedSummary(int ownedCount) => FormatSummary(ownedCount, ownedCount);
+
+    /// <summary>The muted line under the header for an author with pen
+    /// names, whose books the list rolls up: "Includes books written as
+    /// Richard Bachman." Null for an author with no aliases.</summary>
+    public static string? PenNameHint(IReadOnlyList<string> aliasNames)
     {
-        var owned = rows.Count(r => r.IsOwned);
-        var works = rows.Count == 1 ? "1 work" : $"{rows.Count:N0} works";
-        return $"{works} · {owned:N0} owned";
+        if (aliasNames.Count == 0) return null;
+        var names = aliasNames.Count == 1
+            ? aliasNames[0]
+            : $"{string.Join(", ", aliasNames.Take(aliasNames.Count - 1))} and {aliasNames[^1]}";
+        return $"Includes books written as {names}.";
     }
+
+    private static string FormatSummary(int works, int owned) =>
+        $"{(works == 1 ? "1 work" : $"{works:N0} works")} · {owned:N0} owned";
 
     /// <summary>The meta line under a not-owned row: "Not owned", with the
     /// first-publish year when Open Library has one.</summary>

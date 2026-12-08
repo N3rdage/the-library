@@ -10,6 +10,31 @@ namespace BookTracker.Mobile.Theming;
 /// </summary>
 public static class Covers
 {
+    /// <summary>Streams the bytes at <paramref name="coverUrl"/> (not disk-cached)
+    /// into the slot; best-effort, the placeholder stays on any failure.</summary>
+    public static async Task LoadUrlIntoAsync(
+        IHttpClientFactory httpFactory,
+        string? coverUrl,
+        Image target,
+        Label placeholder)
+    {
+        if (string.IsNullOrWhiteSpace(coverUrl)) return;
+        try
+        {
+            var http = httpFactory.CreateClient("covers");
+            var bytes = await http.GetByteArrayAsync(coverUrl);
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                target.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
+                return target.CrossFadeAsync(placeholder);
+            });
+        }
+        catch
+        {
+            // Placeholder stays.
+        }
+    }
+
     public static async Task LoadIntoAsync(
         ICatalogCache cache,
         IHttpClientFactory httpFactory,
@@ -25,8 +50,7 @@ public static class Covers
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 target.Source = ImageSource.FromFile(path);
-                target.IsVisible = true;
-                placeholder.IsVisible = false;
+                return target.CrossFadeAsync(placeholder);
             });
         }
         catch

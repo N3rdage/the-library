@@ -1,7 +1,8 @@
 using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
+using BookTracker.Mobile.Components;
+using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
-using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Layouts;
 
 namespace BookTracker.Mobile.Pages;
@@ -9,11 +10,20 @@ namespace BookTracker.Mobile.Pages;
 public partial class SeriesGapsPage : ContentPage
 {
     private readonly ICatalogCache _cache;
+    private readonly ISyncService _sync;
 
-    public SeriesGapsPage(ICatalogCache cache)
+    private DateTime? _loadedSyncedAt;
+
+    public SeriesGapsPage(ICatalogCache cache, ISyncService sync)
     {
         InitializeComponent();
         _cache = cache;
+        _sync = sync;
+        // Subscribed for the page's lifetime (a singleton, like Find and
+        // Wishlist), not per appearance: the status sheet opens as a modal,
+        // which fires OnDisappearing here, and the chip must keep following
+        // the sync that sheet starts.
+        _sync.StateChanged += (_, _) => MainThread.BeginInvokeOnMainThread(OnSyncStateChanged);
     }
 
     protected override async void OnAppearing()
@@ -24,14 +34,28 @@ public partial class SeriesGapsPage : ContentPage
         // (the singleton AppShell holds it), so a one-shot guard would leave
         // the gaps list stale after the catalog is refreshed on the Find tab.
         // GetSeriesGapsAsync is a single cached-table scan — cheap to re-run.
+        RefreshSyncChip();
         await LoadGapsAsync();
     }
 
-    private async void OnSyncClicked(object? sender, EventArgs e) =>
+    // A finished sync refreshes the cached series; reload when one landed
+    // since the last load, not on every connectivity flip.
+    private async void OnSyncStateChanged()
+    {
+        RefreshSyncChip();
+        if (_sync.IsSyncing || _sync.Meta?.SyncedAt == _loadedSyncedAt) return;
+        await LoadGapsAsync();
+    }
+
+    private async void OnSyncChipTapped(object? sender, EventArgs e) =>
         await StatusSheetPage.OpenAsync(Navigation);
+
+    private void RefreshSyncChip() =>
+        Chip.Update(_sync.IsOnline, _sync.IsSyncing, SyncService.FormatAge(_sync.Meta?.SyncedAt));
 
     private async Task LoadGapsAsync()
     {
+        _loadedSyncedAt = _sync.Meta?.SyncedAt;
         GapsLayout.Children.Clear();
         var spinner = new ActivityIndicator
         {
@@ -67,16 +91,7 @@ public partial class SeriesGapsPage : ContentPage
             // Empty-state surfaces both "no series at all" and "all
             // series you own are complete" with a single message —
             // both are good news.
-            var empty = new Label
-            {
-                Text = "No gaps in your series collection — either you're complete, or you haven't started any series with a known length yet.",
-                FontSize = 14,
-                HorizontalTextAlignment = TextAlignment.Center,
-                LineBreakMode = LineBreakMode.WordWrap,
-                Margin = new Thickness(0, 16, 0, 0),
-            };
-            empty.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-            GapsLayout.Children.Add(empty);
+            GapsLayout.Children.Add(new EmptyState { Text = "No gaps — you're complete" });
             return;
         }
 
@@ -114,16 +129,15 @@ public partial class SeriesGapsPage : ContentPage
         };
         progressLabel.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
 
-        // Owned/expected as a bar — green-leather fill on a BarTrack track.
+        // Owned/expected as a bar, coloured by the GapProgress style.
         var bar = new ProgressBar
         {
+            Style = (Style)Application.Current!.Resources["GapProgress"],
             Progress = gap.ExpectedCount > 0
                 ? Math.Clamp((double)gap.OwnedCount / gap.ExpectedCount, 0, 1)
                 : 0,
             Margin = new Thickness(0, 2, 0, 4),
         };
-        bar.SetThemeColor(ProgressBar.ProgressColorProperty, "GreenL", "GreenD");
-        bar.SetThemeColor(ProgressBar.BackgroundColorProperty, "BarTrackL", "BarTrackD");
 
         var missingHeader = new Label
         {
@@ -135,7 +149,11 @@ public partial class SeriesGapsPage : ContentPage
 
         var pills = new FlexLayout { Wrap = FlexWrap.Wrap };
         foreach (var part in SeriesGapFormatter.MissingParts(gap.MissingOrders))
-            pills.Add(MissingPill(part));
+        {
+            var pill = Badge.Leather(part);
+            pill.Margin = new Thickness(0, 0, 6, 6);
+            pills.Add(pill);
+        }
 
         var stack = new VerticalStackLayout
         {
@@ -151,25 +169,5 @@ public partial class SeriesGapsPage : ContentPage
             Padding = new Thickness(14, 12),
             Content = stack,
         };
-    }
-
-    // Surface chip, brass border + brass text — the design kit's "Series #N"
-    // badge. One per missing slot, or a collapsed range for a long run.
-    private static View MissingPill(string text)
-    {
-        var label = new Label { Text = text, FontSize = 12, FontAttributes = FontAttributes.Bold };
-        label.SetThemeColor(Label.TextColorProperty, "BrassTextL", "BrassTextD");
-
-        var border = new Border
-        {
-            Padding = new Thickness(8, 3),
-            Margin = new Thickness(0, 0, 6, 6),
-            Stroke = new SolidColorBrush(ThemeColors.Get("Brass")), // Brass is mode-stable
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 4 },
-            Content = label,
-        };
-        border.SetThemeColor(Border.BackgroundColorProperty, "SurfaceL", "SurfaceD");
-        return border;
     }
 }

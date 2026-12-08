@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:components="clr-namespace:BookTracker.Mobile.Components"
              x:Class="BookTracker.Mobile.Pages.ResultPage"
              Style="{StaticResource Page}"
              Title="Result">
 
     <!-- The scan/search result destination: "do I own this?" at the
-         (this-)edition level. Found → cover + title + authors + status +
-         editions/works. Not-found → neutral card + add-in-app. Wishlist flag
-         shows in both. Found is offline (this exact ISBN). Online, a miss is
+         (this-)edition level. Found → ResultCard + owned editions + works.
+         Not found → NotFound card + add-in-app. The wishlist flag pops in under
+         the answer in both. Found is offline (this exact ISBN). Online, a miss is
          then asked of Bookcase and OnlineFrame gives the work-level answer. -->
     <ScrollView>
         <VerticalStackLayout Padding="20" Spacing="12">
@@ -19,7 +20,11 @@
                    LineBreakMode="WordWrap"
                    TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
 
-            <!-- Wishlist flag — "am I looking for this?", regardless of owned. -->
+            <!-- The answer from the cache; Found or NotFound. -->
+            <components:ResultCard x:Name="Card" />
+
+            <!-- Wishlist flag — "am I looking for this?", regardless of owned.
+                 Shown after the answer card, never before it. -->
             <Border x:Name="WishlistFlag"
                     IsVisible="False"
                     Stroke="{StaticResource Brass}"
@@ -27,80 +32,36 @@
                     BackgroundColor="{AppThemeBinding Light={StaticResource MissBgL}, Dark={StaticResource MissBgD}}"
                     Padding="12,8">
                 <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                <Label Text="⭐  On your wishlist"
-                       FontSize="15"
-                       FontAttributes="Bold"
-                       HorizontalTextAlignment="Center"
-                       TextColor="{AppThemeBinding Light={StaticResource LeatherL}, Dark={StaticResource LeatherD}}" />
-            </Border>
-
-            <!-- Found (owned this edition) -->
-            <Border x:Name="FoundFrame"
-                    IsVisible="False"
-                    Stroke="{AppThemeBinding Light={StaticResource FoundBorderL}, Dark={StaticResource FoundBorderD}}"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource FoundBgL}, Dark={StaticResource FoundBgD}}"
-                    Padding="12">
-                <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                <VerticalStackLayout Spacing="12">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                        <Grid Grid.Column="0"
-                              WidthRequest="80"
-                              HeightRequest="120"
-                              VerticalOptions="Start"
-                              BackgroundColor="{AppThemeBinding Light={StaticResource CoverMissL}, Dark={StaticResource CoverMissD}}">
-                            <Label x:Name="FoundCoverPlaceholder"
-                                   Text="📖"
-                                   FontSize="32"
-                                   HorizontalOptions="Center"
-                                   VerticalOptions="Center"
-                                   TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
-                            <Image x:Name="FoundCover" IsVisible="False" Aspect="AspectFit" />
-                        </Grid>
-                        <VerticalStackLayout Grid.Column="1" Spacing="6">
-                            <Label x:Name="FoundTitle" FontAttributes="Bold" FontSize="18"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextL}, Dark={StaticResource TextD}}" />
-                            <Label x:Name="FoundAuthors" FontSize="14"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
-                            <Label x:Name="FoundStatusRating" FontSize="13"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextL}, Dark={StaticResource TextD}}" />
-                            <Label x:Name="FoundIsbn" FontSize="12" FontFamily="Courier New"
-                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
-                            <Button x:Name="OpenInAppButton" Text="Open in app →" Clicked="OnOpenInAppClicked"
-                                    Style="{StaticResource PrimaryButton}" HorizontalOptions="Start" Padding="16,0" />
-                        </VerticalStackLayout>
-                    </Grid>
-
-                    <VerticalStackLayout x:Name="WorksSection" IsVisible="False" Spacing="4">
-                        <Label Text="Works in this book" FontSize="12" FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
-                        <VerticalStackLayout x:Name="WorksLayout" Spacing="4" />
-                    </VerticalStackLayout>
-
-                    <VerticalStackLayout x:Name="EditionsSection" IsVisible="False" Spacing="4">
-                        <Label Text="Editions you own" FontSize="12" FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
-                        <VerticalStackLayout x:Name="EditionsLayout" Spacing="6" />
-                    </VerticalStackLayout>
-                </VerticalStackLayout>
-            </Border>
-
-            <!-- Not found (this edition not owned) -->
-            <Border x:Name="MissingFrame"
-                    IsVisible="False"
-                    Stroke="{AppThemeBinding Light={StaticResource MissBorderL}, Dark={StaticResource MissBorderD}}"
-                    BackgroundColor="{AppThemeBinding Light={StaticResource MissBgL}, Dark={StaticResource MissBgD}}"
-                    Padding="12">
-                <Border.StrokeShape><RoundRectangle CornerRadius="8" /></Border.StrokeShape>
-                <VerticalStackLayout Spacing="6">
-                    <Label x:Name="MissingHeadline" Text="Not in your library."
+                <HorizontalStackLayout Spacing="8" HorizontalOptions="Center">
+                    <Label x:Name="WishlistGlyph"
+                           FontFamily="Tabler"
+                           FontSize="16"
+                           VerticalOptions="Center"
+                           AutomationProperties.IsInAccessibleTree="False"
+                           TextColor="{AppThemeBinding Light={StaticResource LeatherL}, Dark={StaticResource LeatherD}}" />
+                    <Label Text="On your wishlist"
+                           FontSize="15"
                            FontAttributes="Bold"
-                           TextColor="{AppThemeBinding Light={StaticResource TextL}, Dark={StaticResource TextD}}" />
-                    <Label x:Name="MissingIsbn" FontSize="12" FontFamily="Courier New"
-                           TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
-                    <Button x:Name="AddToLibraryButton" Text="Add in app →" Clicked="OnAddToLibraryClicked"
-                            Style="{StaticResource PrimaryButton}" HorizontalOptions="Start" Padding="16,0" />
-                </VerticalStackLayout>
+                           VerticalOptions="Center"
+                           TextColor="{AppThemeBinding Light={StaticResource LeatherL}, Dark={StaticResource LeatherD}}" />
+                </HorizontalStackLayout>
             </Border>
+
+            <VerticalStackLayout x:Name="WorksSection" IsVisible="False" Spacing="4">
+                <Label Text="Works in this book" FontSize="12" FontAttributes="Bold"
+                       TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
+                <VerticalStackLayout x:Name="WorksLayout" Spacing="4" />
+            </VerticalStackLayout>
+
+            <!-- Holds the WorkEditionPanel of owned editions. -->
+            <ContentView x:Name="EditionsHost" IsVisible="False" />
+
+            <Button x:Name="OpenInAppButton" Text="Open in app →" Clicked="OnOpenInAppClicked"
+                    IsVisible="False"
+                    Style="{StaticResource PrimaryButton}" HorizontalOptions="Start" Padding="16,0" />
+            <Button x:Name="AddToLibraryButton" Text="Add in app →" Clicked="OnAddToLibraryClicked"
+                    IsVisible="False"
+                    Style="{StaticResource PrimaryButton}" HorizontalOptions="Start" Padding="16,0" />
 
             <!-- Shown under the cache "not found" answer while Bookcase is
                  asked about the ISBN; the answer is never blocked on it. -->
@@ -125,15 +86,16 @@
                            TextColor="{AppThemeBinding Light={StaticResource TextL}, Dark={StaticResource TextD}}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                         <Grid Grid.Column="0"
-                              WidthRequest="80"
-                              HeightRequest="120"
+                              WidthRequest="64"
+                              HeightRequest="96"
                               VerticalOptions="Start"
                               BackgroundColor="{AppThemeBinding Light={StaticResource CoverMissL}, Dark={StaticResource CoverMissD}}">
                             <Label x:Name="OnlineCoverPlaceholder"
                                    FontFamily="Tabler"
-                                   FontSize="32"
+                                   FontSize="28"
                                    HorizontalOptions="Center"
                                    VerticalOptions="Center"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
                             <Image x:Name="OnlineCover" IsVisible="False" Aspect="AspectFit" />
                         </Grid>
@@ -152,25 +114,23 @@
                     <Label x:Name="OnlineNote" FontSize="13" LineBreakMode="WordWrap"
                            TextColor="{AppThemeBinding Light={StaticResource TextL}, Dark={StaticResource TextD}}" />
 
-                    <VerticalStackLayout x:Name="OnlineEditionsSection" IsVisible="False" Spacing="4">
-                        <Label Text="Editions you own" FontSize="12" FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
-                        <VerticalStackLayout x:Name="OnlineEditionsLayout" Spacing="6" />
-                    </VerticalStackLayout>
+                    <!-- Holds the WorkEditionPanel of owned editions. -->
+                    <ContentView x:Name="OnlineEditionsHost" IsVisible="False" />
 
                     <!-- Other editions of the provider's work. Disabled with an
                          "online only" caption until the editions arrive; then
                          tapping the header expands the list. -->
                     <VerticalStackLayout x:Name="OtherEditionsSection" IsVisible="False" Spacing="6">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <VerticalStackLayout Grid.Column="0" Spacing="0">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" MinimumHeightRequest="44">
+                            <VerticalStackLayout Grid.Column="0" Spacing="0" VerticalOptions="Center">
                                 <Label x:Name="OtherEditionsTitle" FontSize="14" FontAttributes="Bold"
                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
                                 <Label x:Name="OtherEditionsCaption" FontSize="12"
                                        TextColor="{AppThemeBinding Light={StaticResource TextMutedL}, Dark={StaticResource TextMutedD}}" />
                             </VerticalStackLayout>
-                            <Label x:Name="OtherEditionsChevron" Grid.Column="1" FontSize="16"
+                            <Label x:Name="OtherEditionsChevron" Grid.Column="1" FontSize="16" FontFamily="Tabler"
                                    VerticalOptions="Center" IsVisible="False"
+                                   AutomationProperties.IsInAccessibleTree="False"
                                    TextColor="{AppThemeBinding Light={StaticResource BrassTextL}, Dark={StaticResource BrassTextD}}" />
                             <Grid.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="OnOtherEditionsTapped" />

@@ -25,9 +25,7 @@
                         WidthRequest="90" />
             </Grid>
 
-            <Label x:Name="ConnectivityLabel"
-                   FontSize="14"
-                   FontAttributes="Bold" />
+            <VerticalStackLayout x:Name="ConnectivityRow" Spacing="6" />
 
             <Border Style="{StaticResource Card}">
                 <VerticalStackLayout Spacing="4">

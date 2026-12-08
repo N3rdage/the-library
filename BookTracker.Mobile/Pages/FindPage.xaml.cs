@@ -1,5 +1,6 @@
 using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
+using BookTracker.Mobile.Components;
 using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 using BookTracker.Shared.Catalog;
@@ -17,6 +18,8 @@ public partial class FindPage : ContentPage
     private static readonly TimeSpan DebounceWindow = TimeSpan.FromMilliseconds(250);
     private const int MinQueryLength = 2;
     private const int ResultLimit = 30;
+    private const int MaxStaggeredRows = 10; // rows past this appear with the rest of the list
+    private static readonly TimeSpan RowStagger = TimeSpan.FromMilliseconds(30);
 
     private readonly ICatalogCache _cache;
     private readonly IHttpClientFactory _httpFactory;
@@ -24,6 +27,7 @@ public partial class FindPage : ContentPage
     private readonly IApiClient _api; // handed to ResultPage for its online lookup
 
     private CancellationTokenSource? _searchCts;
+    private CancellationTokenSource? _revealCts; // the row stagger of the results on screen
     private IReadOnlyList<AuthorSnapshot> _authors = [];
     private IReadOnlyList<BookSnapshot> _works = [];
     private string _query = "";
@@ -37,6 +41,11 @@ public partial class FindPage : ContentPage
     private bool _cameraExpanded;
     private int _scanHandled; // 0 = ready, 1 = a scan already navigated (Interlocked)
 
+    // ISBN auto-open gate: a typed ISBN opens its ResultPage once, whether via the
+    // debounced auto-open or Enter (or both racing). Reset when the text changes
+    // or the page reappears.
+    private int _isbnOpened; // 0 = ready, 1 = an ISBN already navigated (Interlocked)
+
     public FindPage(ICatalogCache cache, IHttpClientFactory httpFactory, ISyncService sync, IApiClient api)
     {
         InitializeComponent();
@@ -45,8 +54,8 @@ public partial class FindPage : ContentPage
         _sync = sync;
         _api = api;
         _sync.StateChanged += (_, _) => MainThread.BeginInvokeOnMainThread(RefreshSyncChip);
+        ScopeBar.Labels = ["All", "Authors", "Works"];
         RefreshSyncChip();
-        UpdateScopeButtons();
 
         // Book barcodes only — EAN-13 (ISBN-13) + the rare EAN-8.
         Reader.Options = new BarcodeReaderOptions
@@ -60,6 +69,7 @@ public partial class FindPage : ContentPage
     protected override void OnAppearing()
     {
         base.OnAppearing();
+        Interlocked.Exchange(ref _isbnOpened, 0);
         RefreshSyncChip();
         // Soften Shell's instant tab switch with a content cross-fade.
         _ = ((VisualElement)Content).InAsync(rise: 6);
@@ -72,15 +82,16 @@ public partial class FindPage : ContentPage
     {
         base.OnDisappearing();
         _searchCts?.Cancel();
+        CancelReveal();
         // Stop + collapse the camera when leaving the tab so we never hold it
         // open in the background.
         if (_cameraExpanded) CollapseCamera();
     }
 
     private void RefreshSyncChip() =>
-        SyncChipLabel.Text = _sync.IsOnline ? $"⟳ {SyncService.FormatAge(_sync.Meta?.SyncedAt)}" : "⚠ offline";
+        Chip.Update(_sync.IsOnline, _sync.IsSyncing, SyncService.FormatAge(_sync.Meta?.SyncedAt));
 
-    private async void OnSyncChipTapped(object? sender, TappedEventArgs e) =>
+    private async void OnSyncChipTapped(object? sender, EventArgs e) =>
         await StatusSheetPage.OpenAsync(Navigation);
 
     private async void OnScanClicked(object? sender, EventArgs e)
@@ -94,7 +105,7 @@ public partial class FindPage : ContentPage
         if (status != PermissionStatus.Granted)
         {
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
+            ScopeBar.IsVisible = false;
             ResultsLayout.Children.Add(Hint("Camera permission denied. Type an ISBN to look it up instead."));
             return;
         }
@@ -104,7 +115,8 @@ public partial class FindPage : ContentPage
         CameraRow.Height = new GridLength(220); // open the bounded strip
         CameraSection.IsVisible = true;
         Reader.IsDetecting = true;
-        ScanButton.Text = "Cancel";
+        ScanGlyph.Text = TablerIcons.X;
+        SemanticProperties.SetDescription(ScanButton, "Close scanner");
     }
 
     private void CollapseCamera()
@@ -113,7 +125,8 @@ public partial class FindPage : ContentPage
         Reader.IsDetecting = false;
         CameraSection.IsVisible = false;
         CameraRow.Height = new GridLength(0); // reclaim the strip
-        ScanButton.Text = "Scan";
+        ScanGlyph.Text = TablerIcons.Barcode;
+        SemanticProperties.SetDescription(ScanButton, "Scan barcode");
     }
 
     private async void OnBarcodesDetected(object? sender, BarcodeDetectionEventArgs e)
@@ -141,23 +154,38 @@ public partial class FindPage : ContentPage
     private async void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
     {
         var query = (e.NewTextValue ?? "").Trim();
+        CancelReveal(); // rows of the previous search stop animating in
         _searchCts?.Cancel();
         _searchCts?.Dispose(); // singleton tab — don't leak a CTS per keystroke
         _searchCts = new CancellationTokenSource();
         var ct = _searchCts.Token;
+        Interlocked.Exchange(ref _isbnOpened, 0); // new text: a new ISBN may open
 
         if (IsbnInput.LooksLikeIsbn(query))
         {
-            // ISBN path — don't search authors/works; resolve on Enter/Search.
+            // ISBN path — don't search authors/works. A complete, checksum-valid
+            // ISBN opens after the debounce (a user still typing cancels it);
+            // anything else resolves on Enter/Search.
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
-            ResultsLayout.Children.Add(Hint("Press Enter to look up this ISBN."));
+            ScopeBar.IsVisible = false;
+            if (!IsbnInput.ShouldAutoOpen(query))
+            {
+                ResultsLayout.Children.Add(Hint("Press Enter to look up this ISBN."));
+                return;
+            }
+            try
+            {
+                await Task.Delay(DebounceWindow, ct);
+                if (ct.IsCancellationRequested) return;
+                await OpenIsbnAsync(query);
+            }
+            catch (TaskCanceledException) { /* typed past the debounce */ }
             return;
         }
         if (query.Length < MinQueryLength)
         {
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
+            ScopeBar.IsVisible = false;
             return;
         }
 
@@ -179,7 +207,7 @@ public partial class FindPage : ContentPage
         catch (Exception ex)
         {
             ResultsLayout.Children.Clear();
-            ScopeSegment.IsVisible = false;
+            ScopeBar.IsVisible = false;
             var error = new Label { Text = $"Search failed: {ex.GetType().Name} — {ex.Message}", FontSize = 14, LineBreakMode = LineBreakMode.WordWrap };
             error.SetThemeColor(Label.TextColorProperty, "MissTagTxL", "MissTagTxD");
             ResultsLayout.Children.Add(error);
@@ -190,59 +218,90 @@ public partial class FindPage : ContentPage
     {
         var query = (SearchEntry.Text ?? "").Trim();
         if (!IsbnInput.LooksLikeIsbn(query)) return;
+        _searchCts?.Cancel(); // a pending auto-open must not follow Enter
+        await OpenIsbnAsync(query);
+    }
+
+    // The single door to a typed ISBN's ResultPage, shared by auto-open and Enter.
+    private async Task OpenIsbnAsync(string query)
+    {
+        if (Interlocked.Exchange(ref _isbnOpened, 1) == 1) return;
         await Navigation.PushAsync(new ResultPage(_cache, _httpFactory, _api, IsbnInput.CleanIsbn(query)));
     }
 
     private void RenderResults()
     {
+        CancelReveal();
         ResultsLayout.Children.Clear();
         var hasAny = _authors.Count > 0 || _works.Count > 0;
-        ScopeSegment.IsVisible = hasAny;
+        ScopeBar.IsVisible = hasAny;
 
         if (!hasAny)
         {
-            ResultsLayout.Children.Add(Hint($"Nothing in your library matching \"{_query}\"."));
+            ResultsLayout.Children.Add(new EmptyState { Text = $"Nothing in your library matching \"{_query}\"." });
             return;
         }
 
         if (_scope != Scope.Works && _authors.Count > 0)
         {
             ResultsLayout.Children.Add(GroupHeader($"Authors · {_authors.Count}"));
-            foreach (var a in _authors) ResultsLayout.Children.Add(BuildAuthorCard(a));
+            foreach (var a in _authors) ResultsLayout.Children.Add(BuildAuthorRow(a));
         }
         if (_scope != Scope.Authors && _works.Count > 0)
         {
             ResultsLayout.Children.Add(GroupHeader($"Works · {_works.Count}"));
-            foreach (var b in _works) ResultsLayout.Children.Add(BuildWorkCard(b));
+            foreach (var b in _works) ResultsLayout.Children.Add(BuildWorkRow(b));
         }
 
-        // Reveal the freshly-bound results as a group (decorates, never gates).
-        _ = ResultsLayout.InAsync(rise: 8);
+        // Reveal the freshly-bound rows one after another (decorates, never gates).
+        if (!Motion.Enabled) return;
+        var rows = ResultsLayout.Children.OfType<View>().Take(MaxStaggeredRows).ToList();
+        foreach (var row in rows) row.Opacity = 0;
+        _revealCts = new CancellationTokenSource();
+        _ = RevealRowsAsync(rows, _revealCts.Token);
     }
 
-    private void OnScopeAll(object? sender, EventArgs e) { _scope = Scope.All; UpdateScopeButtons(); RenderResults(); }
-    private void OnScopeAuthors(object? sender, EventArgs e) { _scope = Scope.Authors; UpdateScopeButtons(); RenderResults(); }
-    private void OnScopeWorks(object? sender, EventArgs e) { _scope = Scope.Works; UpdateScopeButtons(); RenderResults(); }
-
-    private void UpdateScopeButtons()
+    // Each row fades in RowStagger after the one before it. A new search, a scope
+    // change or leaving the tab cancels the pass; rows left over snap to their final
+    // state, so a stale search never keeps animating (and never stays invisible).
+    private static async Task RevealRowsAsync(List<View> rows, CancellationToken ct)
     {
-        Style(ScopeAllButton, _scope == Scope.All);
-        Style(ScopeAuthorsButton, _scope == Scope.Authors);
-        Style(ScopeWorksButton, _scope == Scope.Works);
-
-        static void Style(Button b, bool active)
+        try
         {
-            if (active)
+            var animations = new List<Task>(rows.Count);
+            for (var i = 0; i < rows.Count; i++)
             {
-                b.BackgroundColor = ThemeColors.Get("Brass");
-                b.TextColor = ThemeColors.Get("InkOnBrass");
+                if (i > 0) await Task.Delay(RowStagger, ct);
+                animations.Add(rows[i].InAsync(rise: 8));
             }
-            else
+            await Task.WhenAll(animations);
+        }
+        catch (OperationCanceledException) { /* superseded */ }
+        finally
+        {
+            if (ct.IsCancellationRequested)
             {
-                b.SetThemeColor(Button.BackgroundColorProperty, "SurfaceL", "SurfaceD");
-                b.SetThemeColor(Button.TextColorProperty, "TextMutedL", "TextMutedD");
+                foreach (var row in rows)
+                {
+                    row.CancelAnimations();
+                    row.Opacity = 1;
+                    row.TranslationY = 0;
+                }
             }
         }
+    }
+
+    private void CancelReveal()
+    {
+        _revealCts?.Cancel();
+        _revealCts?.Dispose();
+        _revealCts = null;
+    }
+
+    private void OnScopeChanged(object? sender, EventArgs e)
+    {
+        _scope = (Scope)ScopeBar.SelectedIndex;
+        RenderResults();
     }
 
     // ---- rows ----
@@ -261,60 +320,19 @@ public partial class FindPage : ContentPage
         return label;
     }
 
-    private View BuildAuthorCard(AuthorSnapshot author)
+    private View BuildAuthorRow(AuthorSnapshot author)
     {
-        var name = new Label { Text = author.Name, FontSize = 16, FontAttributes = FontAttributes.Bold };
-        name.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
-        var count = new Label { Text = author.BookCount == 1 ? "1 book" : $"{author.BookCount:N0} books", FontSize = 13 };
-        count.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-
-        var border = new Border
-        {
-            Style = (Style)Application.Current!.Resources["Card"],
-            Padding = new Thickness(14, 12),
-            Content = new VerticalStackLayout { Spacing = 4, Children = { name, count } },
-        };
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await Navigation.PushAsync(new AuthorWorksPage(_cache, _httpFactory, _api, author));
-        border.GestureRecognizers.Add(tap);
-        return border;
+        var row = new AuthorRow(author.Name, author.BookCount);
+        row.Tapped += async (_, _) => await Navigation.PushAsync(new AuthorWorksPage(_cache, _httpFactory, _api, author));
+        return row;
     }
 
-    private View BuildWorkCard(BookSnapshot book)
+    private View BuildWorkRow(BookSnapshot book)
     {
-        var titleLabel = new Label { Text = book.Title, FontSize = 16, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.WordWrap };
-        titleLabel.SetThemeColor(Label.TextColorProperty, "TextL", "TextD");
-        var metaLabel = new Label { Text = BookMetaFormatter.FormatBookMeta(book), FontSize = 13, LineBreakMode = LineBreakMode.WordWrap };
-        metaLabel.SetThemeColor(Label.TextColorProperty, "TextMutedL", "TextMutedD");
-
-        var coverPlaceholder = new Label { Text = "📖", FontSize = 24, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
-        coverPlaceholder.SetThemeColor(Label.TextColorProperty, "BrassTextL", "BrassTextD");
-        var coverImage = new Image { IsVisible = false, Aspect = Aspect.AspectFit };
-        var coverSlot = new Grid { WidthRequest = 56, HeightRequest = 84, VerticalOptions = LayoutOptions.Start, Children = { coverPlaceholder, coverImage } };
-        coverSlot.SetThemeColor(Grid.BackgroundColorProperty, "CoverMissL", "CoverMissD");
-
-        var layout = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 12 };
-        layout.Add(coverSlot, 0, 0);
-        layout.Add(new VerticalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.Center, Children = { titleLabel, metaLabel } }, 1, 0);
-
-        var border = new Border
-        {
-            Style = (Style)Application.Current!.Resources["Card"],
-            Padding = new Thickness(12, 10),
-            Content = layout,
-        };
-        // Search hits are owned books — tap deep-links to the web detail.
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await OpenInAppAsync(book.Id);
-        border.GestureRecognizers.Add(tap);
-
-        _ = Covers.LoadIntoAsync(_cache, _httpFactory, book.Id, coverImage, coverPlaceholder);
-        return border;
-    }
-
-    private async Task OpenInAppAsync(int bookId)
-    {
-        try { await Launcher.Default.OpenAsync(new Uri($"{AppConfig.ApiBaseUrl}/books/{bookId}")); }
-        catch { /* best-effort */ }
+        // Search hits are owned books — tap opens the result page for the book.
+        var row = new BookRow(book.Title, BookMetaFormatter.FormatBookMeta(book), Badge.Owned());
+        row.Tapped += async (_, _) => await Navigation.PushAsync(new ResultPage(_cache, _httpFactory, _api, book));
+        _ = row.LoadCoverAsync(_cache, _httpFactory, book.Id);
+        return row;
     }
 }
