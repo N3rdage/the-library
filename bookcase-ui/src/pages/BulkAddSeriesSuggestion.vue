@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { mdiOpenInNew } from '../theme/icons';
+import { appHref } from './appLinks';
 import { canAcceptSeries, type BulkRow } from './bulkAdd';
 
 defineProps<{ row: BulkRow }>();
@@ -33,7 +35,10 @@ defineEmits<{ accept: []; undo: [] }>();
         v-if="row.seriesSuggestion.seriesId != null"
         size="small"
         variant="text"
-        :to="`/series/${row.seriesSuggestion.seriesId}`"
+        :href="appHref(`series/${row.seriesSuggestion.seriesId}`)"
+        target="_blank"
+        :append-icon="mdiOpenInNew"
+        aria-label="View series, opens in a new tab"
         data-test="view-series"
       >
         View

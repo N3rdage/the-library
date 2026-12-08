@@ -41,10 +41,7 @@ const dune = answer(200, { existing: null, match, seriesSuggestion: null, matche
 const emma = answer(200, { existing: owned, match: null, seriesSuggestion: null, matchedGenreIds: [], aiGenreIds: [] });
 
 async function mountPage(client: ApiClient) {
-  const router = createRouter({ history: createMemoryHistory('/app/'), routes: [
-    { path: '/', name: 'home', component: { render: () => null } },
-    { path: '/series/:id', component: { render: () => null } },
-  ] });
+  const router = createRouter({ history: createMemoryHistory('/app/'), routes: [{ path: '/', name: 'home', component: { render: () => null } }] });
   const page = mount(BulkAddPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
   await flushPromises();
   return page;
@@ -340,7 +337,8 @@ describe('BulkAddPage', () => {
     await add(page, '9780441172719');
 
     expect(page.get('[data-test="series-suggestion"]').text()).toContain('Part of Dune Chronicles');
-    expect(page.get('[data-test="view-series"]').attributes('href')).toBe('/app/series/5');
+    // A new tab, so the scanned rows (held only in page memory) survive.
+    expect(page.get('[data-test="view-series"]').attributes()).toMatchObject({ href: '/series/5', target: '_blank' });
 
     await page.get('[data-test="accept-series"]').trigger('click');
     await flushPromises();
