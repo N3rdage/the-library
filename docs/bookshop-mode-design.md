@@ -74,7 +74,7 @@ Cache-first with background refresh:
 - **Stale beyond 7 days**: footer warning escalates to "Catalog last synced N days ago. Refresh when online." The 7-day threshold is intentionally lenient — bookshop scanning is mostly informational; even a week-old "do I have this?" answer is correct for ~99% of books in the library.
 - **Manual refresh**: always available. "Refresh now" button in the footer; spinner; success/failure snackbar.
 
-## /bookshop UI
+## /legacy/bookshop UI
 
 Mobile-first single-column layout. Two modes via a top tab switcher (Scan / Author).
 
