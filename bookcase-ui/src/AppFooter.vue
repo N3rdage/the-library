@@ -52,9 +52,8 @@ onMounted(async () => {
     <span
       v-else-if="session.state.status === 'failed'"
       class="footer__item"
-      :title="session.state.message"
       data-test="footer-session-failed"
-    >- Sign-in check failed</span>
+    >- Sign-in check failed: {{ session.state.message }}</span>
     <span
       v-if="info?.shortSha && info.commitUrl"
       class="footer__item"

@@ -72,12 +72,11 @@ describe('AppFooter', () => {
     expect(footer.find('[data-test="footer-session-failed"]').exists()).toBe(false);
   });
 
-  it('flags a failed sign-in check and keeps the reason in the title', async () => {
+  it('flags a failed sign-in check with its reason, readable on a phone', async () => {
     const { footer } = await mountWith(vi.fn().mockRejectedValue(new Error('offline')), { status: 'failed', message: '/.auth/me answered 500.' });
 
     const failed = footer.get('[data-test="footer-session-failed"]');
-    expect(failed.text()).toBe('- Sign-in check failed');
-    expect(failed.attributes('title')).toBe('/.auth/me answered 500.');
+    expect(failed.text()).toBe('- Sign-in check failed: /.auth/me answered 500.');
   });
 
   it('keeps Privacy and Help when the build cannot be read', async () => {

@@ -117,6 +117,13 @@ describe('HomeDashboard', () => {
     expect(page.get('[data-test="due-open-ended"]').text()).toBe('2 more out, no return date');
   });
 
+  it('drops "more" when no open loan has a return date', async () => {
+    const page = await mountWith(clientAnswering(ok(dashboard), ok([loan(1, 'A', null), loan(2, 'B', null)])));
+
+    expect(page.findAll('[data-test="due-loan"]')).toHaveLength(0);
+    expect(page.get('[data-test="due-open-ended"]').text()).toBe('2 out, no return date');
+  });
+
   it('hides the Due back card when nothing is out', async () => {
     const page = await mountWith(clientAnswering(ok(dashboard)));
 

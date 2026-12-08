@@ -146,7 +146,7 @@ onMounted(load);
             class="dash__due-more"
             data-test="due-open-ended"
           >
-            {{ due.openEnded }} more out, no return date
+            {{ due.openEnded }} {{ due.shown.length > 0 ? 'more out' : 'out' }}, no return date
           </p>
         </v-card-text>
       </v-card>
