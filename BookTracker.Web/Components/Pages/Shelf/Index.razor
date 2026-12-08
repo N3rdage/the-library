@@ -41,7 +41,7 @@
                             {
                                 <span>@book.ShelvedAs — </span>
                             }
-                            <a href="@($"/books/{book.BookId}")" class="fw-semibold">@book.Title</a>
+                            <a href="@($"books/{book.BookId}")" class="fw-semibold">@book.Title</a>
                             <span class="text-muted"> @ShelfOrderViewModel.Detail(book)</span>
                             @if (book.AlsoIn.Count > 0)
                             {
