@@ -3,17 +3,14 @@ import { mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import HomePage from './HomePage.vue';
 import type { ApiClient } from '../api/client';
-import { useSessionStore, type SessionState } from '../stores/session';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 let pinia: Pinia;
 
-// The dashboard's request never answers: these tests are about the rest of the page.
+// The dashboard's request never answers: these tests are about the hero.
 const quietClient = { GET: () => new Promise(() => {}) } as unknown as ApiClient;
 
-function mountWith(state: SessionState) {
-  const session = useSessionStore();
-  session.state = state;
+function mountPage() {
   return mount(HomePage, {
     props: { client: quietClient },
     global: { plugins: [pinia, createBookcaseVuetify()], stubs: { RouterLink: RouterLinkStub } },
@@ -26,36 +23,37 @@ describe('HomePage', () => {
     setActivePinia(pinia);
   });
 
-  it('says who is signed in', () => {
-    const page = mountWith({ status: 'ready', user: { kind: 'signed-in', name: 'Drew' } });
+  it('welcomes the reader with the page title', () => {
+    const page = mountPage();
 
-    expect(page.get('[data-test="session-user"]').text()).toBe('Signed in as Drew');
+    const heading = page.get('h1');
+    expect(heading.text()).toBe('Welcome to your library');
+    expect(heading.classes()).toContain('bc-page-title');
   });
 
-  it('shows the local development state without an error', () => {
-    const page = mountWith({ status: 'ready', user: { kind: 'local-development' } });
+  it('offers Add a book and Bookshop as the quick actions', () => {
+    const page = mountPage();
 
-    expect(page.get('[data-test="session-local"]').text()).toContain('Local development');
-    expect(page.find('[data-test="session-failed"]').exists()).toBe(false);
+    const add = page.get('[data-test="action-add"]');
+    const bookshop = page.get('[data-test="action-bookshop"]');
+    expect(add.text()).toBe('Add a book');
+    expect(bookshop.text()).toBe('Bookshop');
+    const tos = page.findAllComponents({ name: 'VBtn' }).map((button) => button.props('to'));
+    expect(tos).toEqual([{ name: 'add' }, { name: 'bookshop' }]);
   });
 
-  it('shows the error when the user could not be read', () => {
-    const page = mountWith({ status: 'failed', message: '/.auth/me answered 500.' });
+  it('draws the library illustration as a labelled image', () => {
+    const page = mountPage();
 
-    expect(page.get('[data-test="session-failed"]').text()).toContain('/.auth/me answered 500.');
+    expect(page.get('svg[role="img"]').attributes('aria-label')).toContain('library');
   });
 
-  it('links to the Vue pages by route name', () => {
-    const page = mountWith({ status: 'ready', user: { kind: 'local-development' } });
+  it('no longer shows the session card or the grid of pages', () => {
+    const page = mountPage();
 
-    const tos = page.findAllComponents(RouterLinkStub).map((link) => link.props('to'));
-
-    expect(tos).toEqual([{ name: 'library' }, { name: 'add' }, { name: 'bulk-add' }, { name: 'bookshop' }, { name: 'series' }, { name: 'authors' }, { name: 'loans' }, { name: 'wishlist' }]);
-  });
-
-  it('no longer has the back-to-bookcase button', () => {
-    const page = mountWith({ status: 'ready', user: { kind: 'local-development' } });
-
-    expect(page.find('[data-test="back-to-bookcase"]').exists()).toBe(false);
+    expect(page.find('[data-test="session-user"]').exists()).toBe(false);
+    expect(page.find('[data-test="session-loading"]').exists()).toBe(false);
+    expect(page.find('.home__pages').exists()).toBe(false);
+    expect(page.text()).not.toContain('Signed in as');
   });
 });

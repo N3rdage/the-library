@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
-import { barPercent } from './homeDashboard';
+import { barPercent, dueBack } from './homeDashboard';
+import { dueLabel, type OpenLoan } from './openLoans';
 
 type Dashboard = components['schemas']['HomeDashboard'];
 
@@ -15,15 +16,29 @@ type LoadState =
   | { status: 'failed'; message: string };
 
 const state = ref<LoadState>({ status: 'loading' });
+// Empty when there are no open loans or the request failed: the card is only a bonus.
+const loans = ref<OpenLoan[]>([]);
+
+const due = computed(() => dueBack(loans.value));
 
 const authorMax = computed(() =>
   state.value.status === 'ready' ? Math.max(0, ...state.value.dashboard.topAuthors.map((a) => Number(a.count))) : 0);
 const genreMax = computed(() =>
   state.value.status === 'ready' ? Math.max(0, ...state.value.dashboard.topGenres.map((g) => Number(g.count))) : 0);
 
-async function load() {
+async function loadLoans(client: ApiClient) {
   try {
-    const { data, response } = await (props.client ?? getApiClient()).GET('/api/home/dashboard');
+    const { data } = await client.GET('/api/loans');
+    loans.value = data ?? [];
+  } catch {
+    loans.value = [];
+  }
+}
+
+async function load() {
+  const client = props.client ?? getApiClient();
+  try {
+    const [{ data, response }] = await Promise.all([client.GET('/api/home/dashboard'), loadLoans(client)]);
     state.value = data
       ? { status: 'ready', dashboard: data }
       : { status: 'failed', message: `The server answered ${response.status}.` };
@@ -78,6 +93,63 @@ onMounted(load);
           <span class="dash__total-value">{{ state.dashboard.totalAuthors }}</span>
         </router-link>
       </div>
+
+      <v-card
+        v-if="loans.length > 0"
+        class="dash__due"
+        aria-labelledby="due-back-heading"
+        data-test="due-back"
+      >
+        <v-card-title class="dash__due-title">
+          <h2
+            id="due-back-heading"
+            class="dash__heading"
+          >
+            Due back
+          </h2>
+          <router-link
+            :to="{ name: 'loans' }"
+            data-test="due-back-all"
+          >
+            See all
+          </router-link>
+        </v-card-title>
+        <v-card-text>
+          <ul
+            v-if="due.shown.length > 0"
+            class="dash__rows"
+          >
+            <li
+              v-for="loan in due.shown"
+              :key="Number(loan.loanId)"
+              class="dash__due-row"
+            >
+              <router-link
+                class="dash__row"
+                :to="{ name: 'book-detail', params: { id: String(loan.bookId) } }"
+                data-test="due-loan"
+              >
+                {{ loan.title }} · {{ loan.borrowerName }} · {{ dueLabel(loan.dueOn) }}
+              </router-link>
+              <v-chip
+                v-if="loan.isOverdue"
+                color="error"
+                size="small"
+                data-test="due-overdue"
+              >
+                Overdue
+              </v-chip>
+            </li>
+          </ul>
+          <p
+            v-if="due.openEnded > 0"
+            class="dash__due-more"
+            data-test="due-open-ended"
+          >
+            {{ due.openEnded }} {{ due.shown.length > 0 ? 'more out' : 'out' }}, no return date
+          </p>
+        </v-card-text>
+      </v-card>
 
       <div class="dash__lists">
         <v-card aria-labelledby="top-authors-heading">
@@ -189,7 +261,9 @@ onMounted(load);
   flex-direction: column;
   padding: var(--bc-space-16);
   border: 1px solid var(--bc-color-faded-ink);
+  border-left: 6px solid var(--bc-color-brass);
   border-radius: var(--bc-radius);
+  background: var(--bc-color-parchment);
   color: inherit;
   text-decoration: none;
 }
@@ -203,6 +277,29 @@ onMounted(load);
 .dash__total-value {
   font-size: 2.5rem;
   line-height: 1.2;
+  color: var(--bc-color-leather);
+}
+
+.dash__due {
+  margin-bottom: var(--bc-space-12);
+}
+
+.dash__due-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.dash__due-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--bc-space-8);
+}
+
+.dash__due-more {
+  margin-top: var(--bc-space-8);
+  color: var(--bc-color-faded-ink);
 }
 
 .dash__heading {

@@ -1,87 +1,53 @@
 <script setup lang="ts">
 import type { ApiClient } from '../api/client';
-import { useSessionStore } from '../stores/session';
 import HomeDashboard from './HomeDashboard.vue';
+import HomeHeroArt from './HomeHeroArt.vue';
 
 // `client` lets tests stand in for the server.
 defineProps<{ client?: ApiClient }>();
-
-const session = useSessionStore();
-
-const appPages = [
-  { name: 'library', label: 'Library', description: 'Search, filter and group the books you own.' },
-  { name: 'add', label: 'Add a book', description: 'Scan or type an ISBN, or photograph a cover, and save it to the library.' },
-  { name: 'bulk-add', label: 'Bulk add', description: 'Scan or type a pile of ISBNs and save the found books in one go.' },
-  { name: 'bookshop', label: 'Bookshop', description: 'Check what you own while you are in a shop.' },
-  { name: 'series', label: 'Series', description: 'Series and collections, with the books in each and their order.' },
-  { name: 'authors', label: 'Authors', description: 'Every author and pen name, with their works, books and series; delete unused ones.' },
-  { name: 'loans', label: 'On loan', description: 'Who has borrowed which book, and lend a book to someone.' },
-  { name: 'wishlist', label: 'Wishlist', description: 'Keep a list of books to buy, and fill the gaps in a series.' },
-];
 </script>
 
 <template>
   <v-container class="home">
-    <h1 class="bc-page-title">
-      Bookcase
-    </h1>
-
-    <v-card class="home__card">
-      <v-card-text>
-        <p
-          v-if="session.state.status === 'loading'"
-          data-test="session-loading"
+    <section
+      class="home__hero"
+      aria-labelledby="home-title"
+    >
+      <div class="home__hero-text">
+        <h1
+          id="home-title"
+          class="bc-page-title home__title"
         >
-          <v-progress-circular
-            indeterminate
-            size="18"
-            width="2"
+          Welcome to your library
+        </h1>
+        <p class="home__lede">
+          A cozy corner for every book you own, every story you've loved, and every one still waiting on the shelf.
+        </p>
+        <div class="home__actions">
+          <v-btn
             color="primary"
-          />
-          Checking who is signed in…
-        </p>
-        <p
-          v-else-if="session.state.status === 'ready' && session.state.user.kind === 'signed-in'"
-          data-test="session-user"
-        >
-          Signed in as <strong>{{ session.state.user.name }}</strong>
-        </p>
-        <p
-          v-else-if="session.state.status === 'ready' && session.state.user.kind === 'local-development'"
-          data-test="session-local"
-        >
-          Local development: no sign-in in front of this app.
-        </p>
-        <v-alert
-          v-else-if="session.state.status === 'failed'"
-          type="error"
-          data-test="session-failed"
-        >
-          {{ session.state.message }}
-        </v-alert>
-      </v-card-text>
-    </v-card>
+            variant="flat"
+            :to="{ name: 'add' }"
+            data-test="action-add"
+          >
+            Add a book
+          </v-btn>
+          <v-btn
+            color="primary"
+            variant="outlined"
+            :to="{ name: 'bookshop' }"
+            data-test="action-bookshop"
+          >
+            Bookshop
+          </v-btn>
+        </div>
+      </div>
+      <div class="home__hero-art">
+        <home-hero-art />
+      </div>
+    </section>
 
     <home-dashboard :client="client" />
-
-    <ul
-      class="home__pages"
-      aria-label="Pages in this app"
-    >
-      <li
-        v-for="page in appPages"
-        :key="page.name"
-      >
-        <router-link
-          class="home__page"
-          :to="{ name: page.name }"
-          :data-test="`page-${page.name}`"
-        >
-          <span class="home__page-title">{{ page.label }}</span>
-          <span class="home__page-text">{{ page.description }}</span>
-        </router-link>
-      </li>
-    </ul>
   </v-container>
 </template>
 
@@ -91,33 +57,53 @@ const appPages = [
   padding: var(--bc-space-20);
 }
 
-.home__card {
-  margin-bottom: var(--bc-space-16);
-}
-
-.home__pages {
-  list-style: none;
-  padding: 0;
+.home__hero {
   display: grid;
-  gap: var(--bc-space-12);
-  margin-bottom: var(--bc-space-20);
-}
-
-.home__page {
-  display: block;
+  gap: var(--bc-space-8);
+  margin-bottom: var(--bc-space-16);
   padding: var(--bc-space-16);
-  border: 1px solid var(--bc-color-faded-ink);
+  background: var(--bc-color-aged-parchment);
   border-radius: var(--bc-radius);
-  color: inherit;
-  text-decoration: none;
+  border-bottom: 3px solid var(--bc-color-brass);
 }
 
-.home__page-title {
-  display: block;
-  font-weight: 500;
+.home__title {
+  font-size: 1.75rem;
+  margin-bottom: var(--bc-space-6);
 }
 
-.home__page-text {
-  display: block;
+.home__lede {
+  margin-bottom: var(--bc-space-12);
+  color: var(--bc-color-faded-ink);
+}
+
+.home__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-8);
+}
+
+/* A short band on a phone so the numbers below stay above the fold. */
+.home__hero-art {
+  height: 110px;
+  order: -1;
+}
+
+@media (min-width: 768px) {
+  .home__hero {
+    grid-template-columns: 1.2fr 1fr;
+    align-items: center;
+    gap: var(--bc-space-24);
+    padding: var(--bc-space-24);
+  }
+
+  .home__title {
+    font-size: 2.125rem;
+  }
+
+  .home__hero-art {
+    height: auto;
+    order: 0;
+  }
 }
 </style>
