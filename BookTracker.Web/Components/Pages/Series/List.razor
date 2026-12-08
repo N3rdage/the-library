@@ -6,7 +6,7 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="mb-0">Series &amp; Collections</h1>
-    <a href="/series/new" class="btn btn-primary btn-sm">New series</a>
+    <a href="series/new" class="btn btn-primary btn-sm">New series</a>
 </div>
 
 <div class="card mb-4">
@@ -45,7 +45,7 @@ else if (VM.AllSeries.Count == 0)
 {
     <div class="text-center py-5 text-muted">
         <p class="mb-2">No series or collections found.</p>
-        <a href="/series/new" class="btn btn-primary btn-sm">Create your first series</a>
+        <a href="series/new" class="btn btn-primary btn-sm">Create your first series</a>
     </div>
 }
 else
@@ -102,5 +102,5 @@ else
             await VM.ApplyFiltersAsync();
     }
 
-    private void NavigateToEdit(int seriesId) => Nav.NavigateTo($"/series/{seriesId}");
+    private void NavigateToEdit(int seriesId) => Nav.NavigateTo($"series/{seriesId}");
 }
