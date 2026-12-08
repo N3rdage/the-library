@@ -243,7 +243,7 @@ async function save() {
         </div>
         <p
           v-if="lookupMessage"
-          class="text-caption mb-4"
+          class="text-body-small mb-4"
           data-test="lookup-message"
         >
           {{ lookupMessage }}
@@ -306,7 +306,7 @@ async function save() {
           </v-btn>
           <span
             v-if="photo"
-            class="text-caption"
+            class="text-body-small"
             data-test="edition-photo-note"
           >
             A photo is chosen and is uploaded when you save; it replaces the address above.

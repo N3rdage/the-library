@@ -200,7 +200,7 @@ onMounted(load);
                 </div>
                 <div
                   v-if="card.book"
-                  class="text-body-2"
+                  class="text-body-medium"
                 >
                   On book:
                   <router-link
@@ -213,14 +213,14 @@ onMounted(load);
                 <div
                   v-for="line in card.lines"
                   :key="line"
-                  class="text-body-2 text-medium-emphasis"
+                  class="text-body-medium text-medium-emphasis"
                   data-test="line"
                 >
                   {{ line }}
                 </div>
                 <div
                   v-if="card.sample"
-                  class="text-body-2 mt-2"
+                  class="text-body-medium mt-2"
                 >
                   <div class="text-medium-emphasis">
                     {{ card.sample.label }}
@@ -263,12 +263,12 @@ onMounted(load);
         data-test="summary"
       >
         <div><strong>Winner:</strong> {{ summary.winner }}</div>
-        <div class="text-body-2">
+        <div class="text-body-medium">
           {{ summary.text }}
         </div>
         <div
           v-if="summary.hints.length"
-          class="text-body-2 mt-2"
+          class="text-body-medium mt-2"
           data-test="hints"
         >
           <strong>Will auto-fill from loser:</strong>

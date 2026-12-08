@@ -71,7 +71,7 @@ function clear() {
         </v-btn>
       </div>
       <p
-        class="text-caption text-medium-emphasis mt-1"
+        class="text-body-small text-medium-emphasis mt-1"
         data-test="advisor-hint"
       >
         Ask about a book or author — the AI will assess how well it fits your reading taste. Uses Claude Opus for deeper analysis.
@@ -96,7 +96,7 @@ function clear() {
       >
         <div class="d-flex justify-space-between align-center mb-2">
           <span
-            class="text-h6"
+            class="text-title-large"
             data-test="verdict"
           >{{ result.verdict }}</span>
           <v-chip
@@ -118,8 +118,8 @@ function clear() {
           class="mb-2"
           data-test="pros"
         >
-          <span class="text-body-2 font-weight-medium text-success">Pros:</span>
-          <ul class="text-body-2 ml-6">
+          <span class="text-body-medium font-weight-medium text-success">Pros:</span>
+          <ul class="text-body-medium ml-6">
             <li
               v-for="pro in result.pros"
               :key="pro"
@@ -133,8 +133,8 @@ function clear() {
           class="mb-2"
           data-test="cons"
         >
-          <span class="text-body-2 font-weight-medium text-error">Cons:</span>
-          <ul class="text-body-2 ml-6">
+          <span class="text-body-medium font-weight-medium text-error">Cons:</span>
+          <ul class="text-body-medium ml-6">
             <li
               v-for="con in result.cons"
               :key="con"
@@ -148,7 +148,7 @@ function clear() {
           class="mb-2"
           data-test="similar"
         >
-          <span class="text-body-2 font-weight-medium">Similar in your library:</span>
+          <span class="text-body-medium font-weight-medium">Similar in your library:</span>
           <div class="d-flex flex-wrap ga-1 mt-1">
             <v-chip
               v-for="title in result.similarInLibrary"

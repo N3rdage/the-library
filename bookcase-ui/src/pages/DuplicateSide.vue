@@ -29,12 +29,12 @@ const edition = computed(() => props.view as Schemas['DuplicateEditionView']);
     </div>
     <div
       v-if="author.canonicalAuthorId !== null"
-      class="text-caption text-medium-emphasis mb-1"
+      class="text-body-small text-medium-emphasis mb-1"
       data-test="alias"
     >
       alias of {{ author.canonicalName }}
     </div>
-    <div class="text-caption text-medium-emphasis">
+    <div class="text-body-small text-medium-emphasis">
       {{ plural(Number(author.workCount), 'work', 'works') }} · id {{ author.id }}
     </div>
   </div>
@@ -48,14 +48,14 @@ const edition = computed(() => props.view as Schemas['DuplicateEditionView']);
     </div>
     <div
       v-if="work.subtitle?.trim()"
-      class="text-caption text-medium-emphasis font-italic mb-1"
+      class="text-body-small text-medium-emphasis font-italic mb-1"
     >
       {{ work.subtitle }}
     </div>
-    <div class="text-body-2 mb-1">
+    <div class="text-body-medium mb-1">
       by {{ work.authorName }}
     </div>
-    <div class="text-caption text-medium-emphasis">
+    <div class="text-body-small text-medium-emphasis">
       {{ plural(Number(work.bookCount), 'book', 'books') }}
       {{ work.firstPublishedYear !== null ? `· first pub. ${work.firstPublishedYear}` : '' }}
       · id {{ work.id }}
@@ -76,18 +76,18 @@ const edition = computed(() => props.view as Schemas['DuplicateEditionView']);
     </div>
     <div
       v-if="book.authorName?.trim()"
-      class="text-body-2 mb-1"
+      class="text-body-medium mb-1"
     >
       by {{ book.authorName }}
     </div>
-    <div class="text-caption text-medium-emphasis">
+    <div class="text-body-small text-medium-emphasis">
       {{ plural(Number(book.editionCount), 'edition', 'editions') }} ·
       {{ plural(Number(book.copyCount), 'copy', 'copies') }} ·
       added {{ formatDay(book.dateAdded) }} · id {{ book.id }}
     </div>
     <ul
       v-if="book.editions.length"
-      class="text-caption mt-2 bc-edition-list"
+      class="text-body-small mt-2 bc-edition-list"
     >
       <li
         v-for="e in book.editions"
@@ -118,10 +118,10 @@ const edition = computed(() => props.view as Schemas['DuplicateEditionView']);
         {{ edition.bookTitle }}
       </router-link>
     </div>
-    <div class="text-body-2 mb-1">
+    <div class="text-body-medium mb-1">
       {{ splitWords(edition.format) }} · {{ edition.isbn?.trim() ? `ISBN ${edition.isbn}` : 'no ISBN' }}
     </div>
-    <div class="text-caption text-medium-emphasis">
+    <div class="text-body-small text-medium-emphasis">
       {{ edition.publisherName ?? 'unknown publisher' }}
       {{ edition.datePrinted ? `· printed ${formatDay(edition.datePrinted)}` : '' }}
       · {{ plural(Number(edition.copyCount), 'copy', 'copies') }} · id {{ edition.id }}

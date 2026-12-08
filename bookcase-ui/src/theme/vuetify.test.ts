@@ -87,3 +87,41 @@ describe('component registrations', () => {
   });
 });
 
+// A typography class the stylesheets do not define does nothing, so the text
+// silently takes its parent's size (Vuetify 4 dropped the Vuetify 3 names such
+// as text-body-2 and text-caption). This checks every typography-shaped text-*
+// class in the .vue sources, responsive infixes included, against the CSS the
+// app loads: Vuetify's styles and the theme's own base.css.
+// 'vuetify/styles' resolves to this file.
+const stylesheetFiles = {
+  ...import.meta.glob<string>('/node_modules/vuetify/lib/styles/main.css', { query: '?raw', import: 'default', eager: true }),
+  ...import.meta.glob<string>('./base.css', { query: '?raw', import: 'default', eager: true }),
+};
+const stylesheets = Object.values(stylesheetFiles).join('\n');
+const typography =
+  /\btext-(?:(?:sm|md|lg|xl|xxl)-)?(?:h[1-6]|body-[a-z0-9]+|caption|overline|button|subtitle-[a-z0-9]+|display-[a-z]+|headline-[a-z]+|title-[a-z]+|label-[a-z]+)(?![\w-])/g;
+
+describe('typography classes', () => {
+  it('recognise a Vuetify 3 name the stylesheets lack', () => {
+    // Both stylesheets were read, or the check below would pass vacuously.
+    expect(Object.keys(stylesheetFiles)).toHaveLength(2);
+    expect(Object.values(stylesheetFiles).every((css) => css.length > 0)).toBe(true);
+    expect(stylesheets).toContain('.text-body-medium');
+    expect(stylesheets).not.toContain('.text-body-2');
+  });
+
+  it('are all defined by the stylesheets the app loads', () => {
+    const missing: string[] = [];
+    for (const [path, source] of Object.entries(sources)) {
+      for (const match of source.matchAll(typography)) {
+        const entry = `${match[0]} in ${path.replace(/^\.\.\//, 'src/')}`;
+        if (!stylesheets.includes(`.${match[0]} `) && !stylesheets.includes(`.${match[0]},`) && !missing.includes(entry)) {
+          missing.push(entry);
+        }
+      }
+    }
+
+    expect(missing, `Use a Vuetify 4 typography class (text-body-medium, text-title-large, ...):\n${missing.join('\n')}`).toEqual([]);
+  });
+});
+

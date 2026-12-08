@@ -13,7 +13,7 @@ defineEmits<{ accept: []; reject: [] }>();
   >
     <v-card-text>
       <div class="d-flex align-center flex-wrap ga-2 mb-1">
-        <h2 class="text-h6 flex-grow-1">
+        <h2 class="text-title-large flex-grow-1">
           {{ row.subjectLabel }}
         </h2>
         <v-chip
@@ -43,7 +43,7 @@ defineEmits<{ accept: []; reject: [] }>();
           cols="12"
           md="6"
         >
-          <div class="text-caption text-medium-emphasis">
+          <div class="text-body-small text-medium-emphasis">
             Current
           </div>
           <div data-test="current">
@@ -54,7 +54,7 @@ defineEmits<{ accept: []; reject: [] }>();
           cols="12"
           md="6"
         >
-          <div class="text-caption text-medium-emphasis">
+          <div class="text-body-small text-medium-emphasis">
             Proposed
           </div>
           <div data-test="proposed">
@@ -63,7 +63,7 @@ defineEmits<{ accept: []; reject: [] }>();
         </v-col>
       </v-row>
       <p
-        class="text-body-2 text-medium-emphasis mt-2"
+        class="text-body-medium text-medium-emphasis mt-2"
         data-test="reason"
       >
         {{ row.reason }}

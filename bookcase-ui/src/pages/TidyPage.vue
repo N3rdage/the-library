@@ -234,7 +234,7 @@ onBeforeUnmount(() => clearInterval(timer));
       class="pa-3 mb-3"
       data-test="tidy-start"
     >
-      <h2 class="text-h6 mb-2">
+      <h2 class="text-title-large mb-2">
         Start a run
       </h2>
       <p
@@ -286,7 +286,7 @@ onBeforeUnmount(() => clearInterval(timer));
             Start
           </v-btn>
         </div>
-        <p class="text-caption text-medium-emphasis">
+        <p class="text-body-small text-medium-emphasis">
           {{ limitCaption }}
         </p>
       </template>

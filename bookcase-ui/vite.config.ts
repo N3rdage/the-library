@@ -63,6 +63,9 @@ export default defineConfig(({ mode }) => ({
   ],
   test: {
     environment: 'jsdom',
+    // Vitest blanks CSS imports. A `?raw` import is let through so a test can
+    // read a stylesheet's text; plain imports stay blank, so no styles reach jsdom.
+    css: { include: [/\.css\?raw$/] },
     server: {
       deps: {
         inline: ['vuetify'],
