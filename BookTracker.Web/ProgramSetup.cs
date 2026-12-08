@@ -322,14 +322,14 @@ public static class ProgramSetup
 
         app.UseSecurityHeaders();
 
-        app.UseLegacyRootRedirect();
+        app.UseLegacyAddresses();
+
+        // The Vue front end owns the root outside the server's own paths (see VueAppHosting).
+        app.UseVueApp();
 
         app.UseRateLimiter();
 
         app.UseAntiforgery();
-
-        // The Vue front end under /app/, with its own CSP header (see VueAppHosting).
-        app.MapVueApp();
 
         // MapStaticAssets resolves a manifest file named after the
         // application (BookTracker.Web.staticwebassets.endpoints.json). Test

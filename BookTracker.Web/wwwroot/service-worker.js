@@ -27,8 +27,8 @@
 //     catalog cache, and vice versa.
 
 // Signed-in responses (session tokens, the wishlist, online lookups,
-// loan calendars) must not outlive the session in Cache Storage, and the
-// Vue app under /app/ has its own worker. These paths go straight to the
+// loan calendars) must not outlive the session in Cache Storage, and /app/
+// redirects to the Vue app at the root. These paths go straight to the
 // network.
 const PASS_THROUGH_PREFIXES = ['/.auth/', '/app/', '/api/'];
 
@@ -48,10 +48,12 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
+        // Every worker on the origin shares Cache Storage: only this worker's
+        // own old caches go, never the Vue app's (workbox-) caches.
         const keys = await caches.keys();
         await Promise.all(
             keys
-                .filter(k => k !== CACHE_VERSION && k !== CATALOG_CACHE)
+                .filter(k => k.startsWith('booktracker-') && k !== CACHE_VERSION && k !== CATALOG_CACHE)
                 .map(k => caches.delete(k))
         );
         await self.clients.claim();

@@ -51,16 +51,36 @@ public class ServiceWorkerCacheScopeTests
     }
 
     [Fact]
-    public void TheRetiredRootWorker_keepsTheCatalogCache_unregisters_andReloadsItsWindows()
+    public void TheRetiredRootWorker_keepsTheLegacyCatalogAndVueCaches_unregisters_andReloadsItsWindows()
     {
         var script = File.ReadAllText(WebRootFile("retired-service-worker.js"));
 
         Assert.Contains("self.skipWaiting()", script);
+        Assert.Contains("const LEGACY_CACHE = 'booktracker-v4';", script);
         Assert.Contains("const CATALOG_CACHE = 'booktracker-catalog-v1';", script);
-        Assert.Contains("keys.filter(k => k !== CATALOG_CACHE).map(k => caches.delete(k))", script);
+        Assert.Contains(".filter(k => k.startsWith('booktracker-') && k !== LEGACY_CACHE && k !== CATALOG_CACHE)", script);
         Assert.Contains("self.registration.unregister()", script);
         Assert.Contains("client.navigate(client.url)", script);
+        Assert.Contains("const CACHE_VERSION = 'booktracker-v4';", Script());
         Assert.Contains("const CATALOG_CACHE = 'booktracker-catalog-v1';", Script());
+    }
+
+    [Fact]
+    public void TheLegacyWorker_deletesOnlyItsOwnOldCaches_neverTheVueAppsCaches()
+    {
+        Assert.Contains(".filter(k => k.startsWith('booktracker-') && k !== CACHE_VERSION && k !== CATALOG_CACHE)", Script());
+    }
+
+    [Fact]
+    public void TheRetiredAppWorker_deletesOnlyCachesScopedToTheOldAppScope_unregisters_andReloadsItsWindows()
+    {
+        var script = File.ReadAllText(WebRootFile("retired-app-service-worker.js"));
+
+        Assert.Contains("self.skipWaiting()", script);
+        Assert.Contains("const scope = self.registration.scope;", script);
+        Assert.Contains(".filter(k => k.startsWith('workbox-') && k.endsWith(scope))", script);
+        Assert.Contains("self.registration.unregister()", script);
+        Assert.Contains("client.navigate(client.url)", script);
     }
 
     private static string Script() => File.ReadAllText(WebRootFile("service-worker.js"));

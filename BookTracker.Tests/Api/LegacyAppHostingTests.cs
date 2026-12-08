@@ -1,6 +1,7 @@
 using System.Net;
 using BookTracker.Tests.E2E;
 using BookTracker.Web;
+using BookTracker.Web.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -55,27 +56,35 @@ public sealed class LegacyAppHostingTests(LegacyAppHostFixture host) : IClassFix
             ? values.FirstOrDefault(v => v.StartsWith("default-src", StringComparison.Ordinal))
             : null;
 
+    // Whether these are index.html or a 404 depends on whether bookcase-ui has
+    // been built into wwwroot/app/ (VueAppHostingTests covers both over a fake
+    // build); either way the Vue app answers them, never the Blazor app.
     [Theory]
-    [InlineData("/", "/legacy/")]
-    [InlineData("/books?x=1", "/legacy/books?x=1")]
-    [InlineData("/series/7", "/legacy/series/7")]
+    [InlineData("/")]
+    [InlineData("/books?x=1")]
+    [InlineData("/series/7")]
+    [InlineData("/legacyfoo")]
+    [InlineData("/_framework/blazor.web.js")]
+    public async Task ARootAddress_isTheVueApps_withItsPolicy(string url)
+    {
+        var response = await Client.GetAsync(url);
+
+        Assert.Contains(response.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.NotFound });
+        Assert.Null(response.Headers.Location);
+        Assert.Equal(VueAppHosting.ContentSecurityPolicy, Csp(response));
+        Assert.DoesNotContain("blazor", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
     [InlineData("/legacy", "/legacy/")]
-    [InlineData("/legacyfoo", "/legacy/legacyfoo")]
-    [InlineData("/_framework/blazor.web.js", "/legacy/_framework/blazor.web.js")]
-    public async Task AnAddressTheRootDoesNotKeep_is302dUnderLegacy(string url, string location)
+    [InlineData("/app", "/")]
+    [InlineData("/app/books?x=1", "/books?x=1")]
+    public async Task AnOldOrBareAddress_is302d(string url, string location)
     {
         var response = await Client.GetAsync(url);
 
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
         Assert.Equal(location, response.Headers.Location?.OriginalString);
-    }
-
-    [Fact]
-    public async Task TheRootRedirect_carriesTheNonceCsp()
-    {
-        var response = await Client.GetAsync("/books");
-
-        Assert.Matches(@"script-src 'self' 'nonce-[A-Za-z0-9+/]{22}=='", Csp(response));
     }
 
     [Theory]
@@ -97,16 +106,47 @@ public sealed class LegacyAppHostingTests(LegacyAppHostFixture host) : IClassFix
     public async Task AMissingApiAddress_isABare404_notRedirectedOrRendered()
     {
         var response = await Client.GetAsync("/api/nope");
+        var body = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Null(response.Headers.Location);
-        Assert.DoesNotContain("wandered off the shelf", await response.Content.ReadAsStringAsync());
+        Assert.DoesNotContain("wandered off the shelf", body);
+        Assert.DoesNotContain("<!doctype html>", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("/legacy/api/app-info")]
+    [InlineData("/legacy/warmup")]
+    [InlineData("/legacy/openapi/v1.json")]
+    public async Task TheServerPathsUnderLegacy_areA404_notTheApi(string url)
+    {
+        var rootResponse = await Client.GetAsync(url["/legacy".Length..]);
+        var response = await Client.GetAsync(url);
+
+        Assert.NotEqual(HttpStatusCode.NotFound, rootResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Matches(@"script-src 'self' 'nonce-[A-Za-z0-9+/]{22}=='", Csp(response));
+    }
+
+    [Fact]
+    public async Task TheOldAppServiceWorker_isTheRetiredOne_clearingOnlyTheOldAppCaches()
+    {
+        var response = await Client.GetAsync("/app/sw.js");
+        var script = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/javascript", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoCache);
+        Assert.Contains("self.skipWaiting()", script);
+        Assert.Contains(".filter(k => k.startsWith('workbox-') && k.endsWith(scope))", script);
+        Assert.Contains("self.registration.unregister()", script);
+        Assert.Contains("client.navigate(client.url)", script);
+        Assert.DoesNotContain("addEventListener('fetch'", script);
     }
 
     [Theory]
     [InlineData("/warmup")]
     [InlineData("/openapi/v1.json")]
-    [InlineData("/app/")]
     [InlineData("/.auth/me")]
     public async Task ThePathsTheRootKeeps_areNotRedirected(string url)
     {
@@ -116,7 +156,6 @@ public sealed class LegacyAppHostingTests(LegacyAppHostFixture host) : IClassFix
     }
 
     [Theory]
-    [InlineData("/icons/icon.svg")]
     [InlineData("/legacy/icons/icon.svg")]
     [InlineData("/legacy/_framework/blazor.web.js")]
     public async Task StaticAssets_areServed(string url)
@@ -127,7 +166,6 @@ public sealed class LegacyAppHostingTests(LegacyAppHostFixture host) : IClassFix
     }
 
     [Theory]
-    [InlineData("/manifest.webmanifest")]
     [InlineData("/legacy/manifest.webmanifest")]
     public async Task TheManifest_startsAndIsScopedUnderLegacy(string url)
     {
