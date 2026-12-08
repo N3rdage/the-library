@@ -121,6 +121,12 @@ describe('GenresPage', () => {
     expect(server.POST).not.toHaveBeenCalled();
   });
 
+  it('keeps the merge field wide enough for a name, so Delete wraps on a phone', async () => {
+    const page = await mountPage(serve().client);
+
+    expect(rowOf(page, 'Space opera').getComponent(VAutocomplete).classes()).toContain('bc-merge-into');
+  });
+
   it('offers Delete only for a genre with no works and no sub-genres, and deletes it', async () => {
     const server = serve({ DELETE: done('Deleted "Space opera".') });
     const page = await mountPage(server.client);

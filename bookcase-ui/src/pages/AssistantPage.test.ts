@@ -56,6 +56,14 @@ describe('AssistantPage', () => {
     expect(page.find('[data-test="provider"]').exists()).toBe(true);
   });
 
+  it('lets every card header with a button wrap, so the button drops under its title on a phone', async () => {
+    const page = await mountPage(serve().client);
+
+    const headers = page.findAll('.v-card-title').filter((title) => title.find('button').exists());
+    expect(headers.length).toBeGreaterThanOrEqual(3);
+    for (const header of headers) expect(header.classes()).toContain('flex-wrap');
+  });
+
   it('says no provider is configured, with no picker or calls chip, without providers', async () => {
     const page = await mountPage(serve(undefined, []).client);
 
