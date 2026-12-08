@@ -82,7 +82,9 @@ public static class VueAppHosting
 
                 if (request.Path.StartsWithSegments(OldBasePath, StringComparison.OrdinalIgnoreCase, out var rest))
                 {
-                    context.Response.Redirect($"{(rest.HasValue ? rest.Value : "/")}{request.QueryString}");
+                    // Always one leading slash: "//host" or "/\host" would leave the site.
+                    var local = "/" + (rest.Value ?? "").TrimStart('/', '\\');
+                    context.Response.Redirect($"{new PathString(local).ToUriComponent()}{request.QueryString}");
                     return;
                 }
 

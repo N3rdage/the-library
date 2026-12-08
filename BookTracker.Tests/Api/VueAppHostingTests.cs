@@ -142,6 +142,11 @@ public sealed class VueAppHostingTests : IDisposable
     [InlineData("/app/books?x=1", "/books?x=1")]
     [InlineData("/app/books/7?tab=copies", "/books/7?tab=copies")]
     [InlineData("/app/assets/index-abc123.js", "/assets/index-abc123.js")]
+    [InlineData("/app//evil.example/x", "/evil.example/x")]
+    [InlineData("/app///evil.example/x?y=1", "/evil.example/x?y=1")]
+    [InlineData("/app/%5Cevil.example", "/evil.example")]
+    [InlineData("/app/%5C%5Cevil.example", "/evil.example")]
+    [InlineData("/app/%2F%2Fevil.example", "/%2F%2Fevil.example")]
     public async Task AnOldAppAddress_is302dToTheRoot(string url, string location)
     {
         WriteBuiltApp();
