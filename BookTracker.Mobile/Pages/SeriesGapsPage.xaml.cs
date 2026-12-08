@@ -19,13 +19,17 @@ public partial class SeriesGapsPage : ContentPage
         InitializeComponent();
         _cache = cache;
         _sync = sync;
+        // Subscribed for the page's lifetime (a singleton, like Find and
+        // Wishlist), not per appearance: the status sheet opens as a modal,
+        // which fires OnDisappearing here, and the chip must keep following
+        // the sync that sheet starts.
+        _sync.StateChanged += (_, _) => MainThread.BeginInvokeOnMainThread(OnSyncStateChanged);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        _sync.StateChanged += OnSyncStateChanged;
-        _ =((VisualElement)Content).InAsync(rise: 6); // tab cross-fade
+        _ = ((VisualElement)Content).InAsync(rise: 6); // tab cross-fade
         // Reload on every appearance. Under Shell this page is app-lifetime
         // (the singleton AppShell holds it), so a one-shot guard would leave
         // the gaps list stale after the catalog is refreshed on the Find tab.
@@ -34,18 +38,9 @@ public partial class SeriesGapsPage : ContentPage
         await LoadGapsAsync();
     }
 
-    protected override void OnDisappearing()
-    {
-        base.OnDisappearing();
-        _sync.StateChanged -= OnSyncStateChanged;
-    }
-
-    private void OnSyncStateChanged(object? sender, EventArgs e) =>
-        MainThread.BeginInvokeOnMainThread(HandleSyncStateChanged);
-
     // A finished sync refreshes the cached series; reload when one landed
     // since the last load, not on every connectivity flip.
-    private async void HandleSyncStateChanged()
+    private async void OnSyncStateChanged()
     {
         RefreshSyncChip();
         if (_sync.IsSyncing || _sync.Meta?.SyncedAt == _loadedSyncedAt) return;
