@@ -78,7 +78,7 @@ describe('component registrations', () => {
       for (const match of template.matchAll(/<(v-[a-z0-9-]+)/g)) {
         const tag = match[1] ?? '';
         const name = tag.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
-        const entry = `${name} (<${tag}>) in ${path.replace('../', 'src/')}`;
+        const entry = `${name} (<${tag}>) in ${path.replace(/^\.\.\//, 'src/')}`;
         if (!app.component(name) && !missing.includes(entry)) missing.push(entry);
       }
     }
