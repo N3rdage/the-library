@@ -56,7 +56,7 @@ Deliberately muted so they sit inside the palette rather than shouting over it. 
 | Warning | `#896414` | Soft warnings — staleness banners, "consider re-syncing" prompts; text on it is Parchment `#FAF6EC` (`WarningContrastText`) |
 | Error | `#9B3B2E` | Validation errors, exception messages |
 
-Mobile takes its status colours from the redesign brief's token table (`docs/BOOKSHELF-UI-REDESIGN.md` §2.1), not from the values above: the `WarnBgL/D` and `WarnTxL/D` pair (`#8A6510` text on light, `#D6A93F` on dark), and the `OwnedBg`/`OwnedTx`, `MissTagBg`/`MissTagTx` and `FoundBg` pairs. Mobile has no Info token.
+Mobile takes its status colours from the redesign brief's token table (`docs/BOOKSHELF-UI-REDESIGN.md` §2.1), not from the values above: the `WarnBgL/D` and `WarnTxL/D` pair (`#8A6510` text on light, `#D6A93F` on dark), and the `OwnedBg`/`OwnedTx`, `MissTagBg`/`MissTagTx` and `FoundBg`/`FoundBorder` pairs. Mobile has no Info token.
 
 ### Brand-mark colours (icon-only)
 
