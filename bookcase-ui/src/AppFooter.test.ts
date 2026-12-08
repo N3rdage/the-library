@@ -2,18 +2,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import AppFooter from './AppFooter.vue';
 import type { ApiClient } from './api/client';
+import { createPinia, setActivePinia } from 'pinia';
+import { useSessionStore, type SessionState } from './stores/session';
 import { createBookcaseRouter } from './router';
 import { createBookcaseVuetify } from './theme/vuetify';
 import { createMemoryHistory } from 'vue-router';
 
 enableAutoUnmount(afterEach);
 
-async function mountWith(get: ReturnType<typeof vi.fn>) {
+async function mountWith(get: ReturnType<typeof vi.fn>, state: SessionState = { status: 'loading' }) {
   const router = createBookcaseRouter(createMemoryHistory('/app/'));
   await router.push('/');
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useSessionStore().state = state;
   const footer = mount(AppFooter, {
     props: { client: { GET: get } as unknown as ApiClient },
-    global: { plugins: [router, createBookcaseVuetify()] },
+    global: { plugins: [pinia, router, createBookcaseVuetify()] },
   });
   await flushPromises();
   return { footer, router };
@@ -44,6 +49,35 @@ describe('AppFooter', () => {
 
     expect(footer.find('[data-test="footer-version"]').exists()).toBe(false);
     expect(footer.find('[data-test="footer-help"]').exists()).toBe(true);
+  });
+
+  it('says who is signed in', async () => {
+    const { footer } = await mountWith(vi.fn().mockRejectedValue(new Error('offline')), { status: 'ready', user: { kind: 'signed-in', name: 'Drew' } });
+
+    expect(footer.get('[data-test="footer-user"]').text()).toBe('- Signed in as Drew');
+  });
+
+  it('says local development when there is no sign-in in front of the app', async () => {
+    const { footer } = await mountWith(vi.fn().mockRejectedValue(new Error('offline')), { status: 'ready', user: { kind: 'local-development' } });
+
+    expect(footer.get('[data-test="footer-local"]').text()).toBe('- Local development');
+    expect(footer.find('[data-test="footer-user"]').exists()).toBe(false);
+  });
+
+  it('shows no sign-in segment while the user is loading', async () => {
+    const { footer } = await mountWith(vi.fn().mockRejectedValue(new Error('offline')));
+
+    expect(footer.find('[data-test="footer-user"]').exists()).toBe(false);
+    expect(footer.find('[data-test="footer-local"]').exists()).toBe(false);
+    expect(footer.find('[data-test="footer-session-failed"]').exists()).toBe(false);
+  });
+
+  it('flags a failed sign-in check and keeps the reason in the title', async () => {
+    const { footer } = await mountWith(vi.fn().mockRejectedValue(new Error('offline')), { status: 'failed', message: '/.auth/me answered 500.' });
+
+    const failed = footer.get('[data-test="footer-session-failed"]');
+    expect(failed.text()).toBe('- Sign-in check failed');
+    expect(failed.attributes('title')).toBe('/.auth/me answered 500.');
   });
 
   it('keeps Privacy and Help when the build cannot be read', async () => {
