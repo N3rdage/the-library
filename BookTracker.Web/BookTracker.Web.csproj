@@ -4,6 +4,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Lets the net10.0 build run on the .NET 11 App Service stack while the stack moves;
+         remove when Web targets net11.0. -->
+    <RollForward>Major</RollForward>
   </PropertyGroup>
 
   <ItemGroup>
