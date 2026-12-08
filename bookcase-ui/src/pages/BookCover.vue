@@ -76,7 +76,10 @@ function loaded(event: Event) {
 </template>
 
 <style scoped>
+/* A flex child stretches to its row's height by default, which cropped a cover
+   beside a tall text column; keep the cover's own height instead. */
 .book-cover {
+  align-self: flex-start;
   border-radius: var(--bc-radius);
   display: block;
   flex: 0 0 auto;

@@ -125,6 +125,9 @@ describe('BookDetailPage', () => {
     expect(page.get('[data-test="edition"]').text()).toContain('2nd ed.');
     expect(page.get('[data-test="edition"]').text()).toContain('9780552131063');
     expect(page.get('[data-test="editions-summary"]').text()).toBe('1 edition · 1 copy · 1 removed');
+    expect(page.get('[data-test="editions-summary"]').classes()).toContain('card-count');
+    expect(comp(page, '[data-test="status"]').props('column')).toBe(true);
+    expect(page.get('[data-test="title"]').classes()).toContain('book-title');
 
     // Copies start folded under a toggle that counts them, as in Blazor.
     const toggle = page.get('[data-test="copies-toggle"]');

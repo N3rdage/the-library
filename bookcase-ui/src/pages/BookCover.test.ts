@@ -1,3 +1,4 @@
+import coverSource from './BookCover.vue?raw';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import BookCover from './BookCover.vue';
@@ -77,6 +78,17 @@ describe('BookCover', () => {
     await load(page, 300, 450);
 
     expect(page.find('[data-test="cover"]').exists()).toBe(true);
+  });
+
+  // jsdom does no layout, so check what keeps the cover from stretching beside a tall text column:
+  // both the image and the placeholder carry the class whose rule sets align-self.
+  it('keeps its own height inside a flex row instead of stretching', () => {
+    const image = mountCover({ src: 'https://covers.example/mort.jpg', width: 120 });
+    const none = mountCover({ src: null, width: 120 });
+
+    expect(image.get('[data-test="cover"]').classes()).toContain('book-cover');
+    expect(none.get('[data-test="no-cover"]').classes()).toContain('book-cover');
+    expect(coverSource).toMatch(/\.book-cover\s*\{[^}]*align-self:\s*flex-start/);
   });
 
   it('tries again when the cover changes after a failure', async () => {
