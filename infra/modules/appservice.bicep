@@ -40,7 +40,7 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
     virtualNetworkSubnetId: appIntegrationSubnetId
     vnetRouteAllEnabled: true
     siteConfig: {
-      linuxFxVersion: 'DOTNETCORE|10.0'
+      linuxFxVersion: 'DOTNETCORE|11.0'
       alwaysOn: true
       http20Enabled: true
       webSocketsEnabled: true
@@ -89,7 +89,7 @@ resource stagingSlot 'Microsoft.Web/sites/slots@2023-12-01' = {
     virtualNetworkSubnetId: appIntegrationSubnetId
     vnetRouteAllEnabled: true
     siteConfig: {
-      linuxFxVersion: 'DOTNETCORE|10.0'
+      linuxFxVersion: 'DOTNETCORE|11.0'
       alwaysOn: true
       http20Enabled: true
       webSocketsEnabled: true
