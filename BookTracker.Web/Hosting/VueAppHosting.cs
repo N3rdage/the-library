@@ -22,9 +22,9 @@ namespace BookTracker.Web.Hosting;
 /// So a file Vite has built is always served and a file it has deleted never is.
 /// With no index.html (no npm run build), every Vue address is a 404.
 ///
-/// Addresses under /app/ are where the Vue app lived before it moved to the
-/// root: they answer with a 302 to the same path and query at the root. The
-/// redirect is temporary so a browser never caches it past a change of mind.
+/// Addresses under /app/ (old bookmarks and installs) answer with a 302 to the
+/// same path and query at the root; a temporary redirect, so no browser keeps
+/// it cached for good.
 /// /app/sw.js is the exception: it serves a worker that clears the old /app/
 /// worker's caches and unregisters it (wwwroot/retired-app-service-worker.js).
 /// </summary>

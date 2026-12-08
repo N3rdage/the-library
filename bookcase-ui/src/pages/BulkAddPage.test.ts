@@ -331,7 +331,7 @@ describe('BulkAddPage', () => {
   });
 
   it('shows a series suggestion on a pending row, accepts an existing series and undoes it', async () => {
-    // Vitest runs with base '/'; the built app's base is '/app/' (vite.config.ts).
+    // Vitest runs with base '/'; a base other than the root shows the links follow it.
     vi.stubEnv('BASE_URL', '/app/');
     const suggestion = { seriesId: 5, seriesName: 'Dune Chronicles', seriesType: 'Series', reason: 'ApiMatchExisting', message: 'Part of Dune Chronicles', suggestedOrder: 1 };
     const post = vi.fn().mockResolvedValue(answer(404, {}));

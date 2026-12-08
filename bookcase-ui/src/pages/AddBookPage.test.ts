@@ -106,7 +106,7 @@ beforeEach(() => {
 });
 
 beforeEach(() => {
-  // Vitest runs with base '/'; the built app's base is '/app/' (vite.config.ts).
+  // Vitest runs with base '/'; a base other than the root shows the links follow it.
   vi.stubEnv('BASE_URL', '/app/');
 });
 
