@@ -23,7 +23,7 @@
 else if (VM.Lower is null || VM.Higher is null)
 {
     <ActionError Message="@VM.Error" />
-    <a href="/duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
+    <a href="duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
 }
 else if (!string.IsNullOrEmpty(VM.IncompatibilityReason))
 {
@@ -31,7 +31,7 @@ else if (!string.IsNullOrEmpty(VM.IncompatibilityReason))
         <strong>Can't merge these two directly.</strong>
         <p class="mb-0">@VM.IncompatibilityReason</p>
     </div>
-    <a href="/duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
+    <a href="duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
 }
 else
 {
@@ -97,7 +97,7 @@ else
                 @onclick="OnMergeClickAsync">
             @(VM.Merging ? "Merging..." : "Merge")
         </button>
-        <a href="/duplicates" class="btn btn-outline-secondary">Cancel</a>
+        <a href="duplicates" class="btn btn-outline-secondary">Cancel</a>
     </div>
 }
 
@@ -114,7 +114,7 @@ else
         {
             var winner = Uri.EscapeDataString(result.WinnerTitle ?? "winner");
             var loser = Uri.EscapeDataString(result.LoserTitle ?? "loser");
-            Nav.NavigateTo($"/duplicates?mergedWorkWinner={winner}&mergedWorkLoser={loser}&booksReassigned={result.BooksReassigned}&booksAlreadyShared={result.BooksAlreadyShared}&fieldsAutoFilled={result.FieldsAutoFilled}");
+            Nav.NavigateTo($"duplicates?mergedWorkWinner={winner}&mergedWorkLoser={loser}&booksReassigned={result.BooksReassigned}&booksAlreadyShared={result.BooksAlreadyShared}&fieldsAutoFilled={result.FieldsAutoFilled}");
         }
     }
 

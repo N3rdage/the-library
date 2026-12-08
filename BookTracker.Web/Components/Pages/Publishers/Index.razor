@@ -43,7 +43,7 @@
     {
         <MudStack AlignItems="AlignItems.Center" Class="py-5">
             <MudText Class="mb-2 mud-text-secondary">No publishers yet — add a book with a publisher to seed the list.</MudText>
-            <MudButton Href="/books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
+            <MudButton Href="books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
                 Add a book
             </MudButton>
         </MudStack>
@@ -144,7 +144,7 @@
                                 <MudList T="int" Dense="true" Class="pa-0">
                                     @foreach (var e in detail.Editions)
                                     {
-                                        <MudListItem T="int" OnClick="@(() => Nav.NavigateTo($"/books/{e.BookId}"))" Class="px-2">
+                                        <MudListItem T="int" OnClick="@(() => Nav.NavigateTo($"books/{e.BookId}"))" Class="px-2">
                                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.NoWrap">
                                                 @if (!string.IsNullOrEmpty(e.CoverUrl))
                                                 {

@@ -10,8 +10,13 @@
 // download.
 
 (function () {
+    // Page links resolve against the document base, so the app works under a path base.
+    function pageUrl(path) {
+        return new URL(path, document.baseURI).pathname;
+    }
+
     function isBookshopPage() {
-        return window.location.pathname.toLowerCase().startsWith('/bookshop');
+        return window.location.pathname.toLowerCase().startsWith(pageUrl('bookshop').toLowerCase());
     }
 
     function $(id) { return document.getElementById(id); }
@@ -220,8 +225,8 @@
                         <span class="badge bg-secondary fs-6 mb-2">Not in your library</span>
                         <p class="text-muted small mb-2">ISBN <span class="font-monospace">${esc(result.isbn)}</span> isn't in your collection.</p>
                         <div class="d-flex gap-2 justify-content-center flex-wrap">
-                            <a href="/books/add" class="btn btn-primary btn-sm">Add to library</a>
-                            <a href="/shopping" class="btn btn-outline-secondary btn-sm">Add to wishlist</a>
+                            <a href="${pageUrl('books/add')}" class="btn btn-primary btn-sm">Add to library</a>
+                            <a href="${pageUrl('shopping')}" class="btn btn-outline-secondary btn-sm">Add to wishlist</a>
                         </div>
                         <p class="text-muted small mt-2 mb-0">(both require an online connection)</p>
                     </div>
@@ -248,7 +253,7 @@
                     <div class="mt-1">${ratingHtml}${statusBadge}</div>
                     <div class="text-muted small mt-2">ISBN: <span class="font-monospace">${esc(result.isbn)}</span></div>
                     <div class="mt-3">
-                        <a href="/books/${encodeURIComponent(b.id)}" class="btn btn-outline-primary btn-sm"
+                        <a href="${pageUrl('books/' + encodeURIComponent(b.id))}" class="btn btn-outline-primary btn-sm"
                            aria-label="Open in app: ${esc(b.title || '(untitled)')}">Open in app <span aria-hidden="true">→</span></a>
                     </div>
                 </div>
@@ -339,7 +344,7 @@
                     <div class="card-body py-2">
                         <div class="fw-semibold">${esc(b.title || '(untitled)')}</div>
                         <div class="small mt-1">${ratingHtml}${statusBadge}</div>
-                        <a href="/books/${encodeURIComponent(b.id)}"
+                        <a href="${pageUrl('books/' + encodeURIComponent(b.id))}"
                            class="btn btn-outline-primary btn-sm mt-2"
                            aria-label="Open in app: ${esc(b.title || '(untitled)')}">Open in app <span aria-hidden="true">→</span></a>
                     </div>

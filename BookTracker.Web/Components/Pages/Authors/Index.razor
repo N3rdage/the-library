@@ -69,7 +69,7 @@
     {
         <MudStack AlignItems="AlignItems.Center" Class="py-5">
             <MudText Class="mb-2 mud-text-secondary">No authors yet — add a book to seed the list.</MudText>
-            <MudButton Href="/books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
+            <MudButton Href="books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
                 Add a book
             </MudButton>
         </MudStack>
@@ -107,7 +107,7 @@
                                   Wrap="Wrap.NoWrap"
                                   Class="pa-3"
                                   Style="cursor: pointer; border-bottom: 1px solid var(--mud-palette-divider);"
-                                  @onclick="@(() => Nav.NavigateTo($"/authors/{author.Id}"))">
+                                  @onclick="@(() => Nav.NavigateTo($"authors/{author.Id}"))">
                             <MudText Typo="Typo.body1" Class="flex-grow-1" Style="font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@author.Name</MudText>
 
                             @if (author.CanonicalAuthorId.HasValue)
