@@ -1388,12 +1388,8 @@ describe('AddBookPage chrome', () => {
     await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
     const viewSeries = page.get('[data-test="view-series"]');
-    expect(viewSeries.attributes()).toMatchObject({
-      href: '/series/4',
-      target: '_blank',
-      'aria-label': 'View series in Bookcase (legacy), leaves this app',
-    });
-    expect(viewSeries.find('.v-icon').exists()).toBe(true);
+    expect(viewSeries.attributes('href')).toBe('/series/4');
+    expect(viewSeries.attributes('target')).toBeUndefined();
 
     await page.get('[data-test="dismiss-series"]').trigger('click');
 

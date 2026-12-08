@@ -11,7 +11,7 @@ export const requestedWithHeader = 'X-Requested-With';
 export const requestedWithValue = 'XMLHttpRequest';
 export const refreshPath = '/.auth/refresh';
 export const loginPath = '/.auth/login/aad';
-export const fallbackReturnPath = '/app/';
+export const fallbackReturnPath = import.meta.env.BASE_URL;
 
 export interface BrowserLocation {
   origin: string;
@@ -62,7 +62,7 @@ export function sameOriginUrl(path: string, origin: string): URL | null {
 // The sign-in return target is the parsed URL's path, query and hash, so no
 // character the parser strips can reach the redirect. Dot segments resolve
 // during the parse ("/.//host/" becomes "//host/"), so the rebuilt target is
-// checked again and falls back to /app/ unless it too stays on this origin.
+// checked again and falls back to the app's base unless it too stays on this origin.
 export function loginUrl(
   location: Pick<BrowserLocation, 'origin' | 'pathname' | 'search' | 'hash'>,
 ): string {

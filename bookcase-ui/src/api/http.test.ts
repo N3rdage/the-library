@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   apiFetch,
+  fallbackReturnPath,
   loginUrl,
   refreshPath,
   sameOriginUrl,
@@ -170,10 +171,14 @@ describe('loginUrl', () => {
     '/./\\evil.example/',
     '/a/..//evil.example/',
     '/%2e//evil.example/',
-  ])('returns to /app/ instead of %j, which leaves the origin', (pathname) => {
+  ])('returns to the app base instead of %j, which leaves the origin', (pathname) => {
     expect(loginUrl({ origin, pathname, search: '', hash: '' })).toBe(
-      '/.auth/login/aad?post_login_redirect_uri=%2Fapp%2F',
+      `/.auth/login/aad?post_login_redirect_uri=${encodeURIComponent(import.meta.env.BASE_URL)}`,
     );
+  });
+
+  it('takes the fallback return path from the build base', () => {
+    expect(fallbackReturnPath).toBe(import.meta.env.BASE_URL);
   });
 });
 

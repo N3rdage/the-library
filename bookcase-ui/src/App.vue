@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import AppFooter from './AppFooter.vue';
+import { legacyHref } from './pages/appLinks';
 import { mdiOpenInNew } from './theme/icons';
 
 const links = [
@@ -23,7 +24,7 @@ const links = [
 ];
 
 // The one way out: a full-page link to the legacy (Blazor) app.
-const classic = { label: 'Bookcase (legacy)', href: '/', ariaLabel: 'Bookcase (legacy), leaves this app' };
+const classic = { label: 'Bookcase (legacy)', href: legacyHref('/'), ariaLabel: 'Bookcase (legacy), leaves this app' };
 
 const drawer = ref(false);
 const main = ref<{ $el: HTMLElement } | null>(null);

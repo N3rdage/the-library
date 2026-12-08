@@ -211,11 +211,11 @@ async function addNext(open: OpenSeries) {
           >
             <div class="d-flex justify-space-between align-start">
               <div>
-                <a
-                  :href="`/series/${gap.seriesId}`"
+                <router-link
+                  :to="`/series/${gap.seriesId}`"
                   class="font-weight-medium"
                   data-test="gap-series"
-                >{{ gap.seriesName }}</a>
+                >{{ gap.seriesName }}</router-link>
                 <span
                   v-if="gap.author"
                   class="text-body-medium ml-1"
@@ -320,11 +320,11 @@ async function addNext(open: OpenSeries) {
           data-test="open-series"
         >
           <div>
-            <a
-              :href="`/series/${open.seriesId}`"
+            <router-link
+              :to="`/series/${open.seriesId}`"
               class="font-weight-medium"
               data-test="open-series-link"
-            >{{ open.seriesName }}</a>
+            >{{ open.seriesName }}</router-link>
             <span
               v-if="open.author"
               class="text-body-medium ml-1"

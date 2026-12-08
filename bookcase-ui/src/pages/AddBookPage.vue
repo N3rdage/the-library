@@ -47,7 +47,6 @@ import DialogTitle from './DialogTitle.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
 import { appHref } from './appLinks';
-import { mdiOpenInNew } from '../theme/icons';
 import { formPageDefaults } from '../theme/vuetify';
 import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 
@@ -724,10 +723,7 @@ async function addCopy(match: ExistingBookMatch) {
           <v-btn
             v-if="seriesSuggestion.seriesId != null"
             variant="text"
-            :href="`/series/${seriesSuggestion.seriesId}`"
-            target="_blank"
-            :append-icon="mdiOpenInNew"
-            aria-label="View series in Bookcase (legacy), leaves this app"
+            :to="`/series/${seriesSuggestion.seriesId}`"
             data-test="view-series"
           >
             View series

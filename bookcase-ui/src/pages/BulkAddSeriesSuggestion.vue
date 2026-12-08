@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { mdiOpenInNew } from '../theme/icons';
 import { canAcceptSeries, type BulkRow } from './bulkAdd';
 
 defineProps<{ row: BulkRow }>();
@@ -34,10 +33,7 @@ defineEmits<{ accept: []; undo: [] }>();
         v-if="row.seriesSuggestion.seriesId != null"
         size="small"
         variant="text"
-        :href="`/series/${row.seriesSuggestion.seriesId}`"
-        target="_blank"
-        :append-icon="mdiOpenInNew"
-        aria-label="View series in Bookcase (legacy), leaves this app"
+        :to="`/series/${row.seriesSuggestion.seriesId}`"
         data-test="view-series"
       >
         View
