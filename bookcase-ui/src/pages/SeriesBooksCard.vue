@@ -358,7 +358,7 @@ function onOrderChange(book: SeriesBook, event: Event) {
 }
 
 .series-books__input {
-  border: 1px solid currentcolor;
+  border: 1px solid rgba(var(--v-border-color), 0.38);
   border-radius: 4px;
   padding: 2px 6px;
   width: 70px;
