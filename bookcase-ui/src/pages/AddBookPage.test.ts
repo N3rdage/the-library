@@ -1391,7 +1391,7 @@ describe('AddBookPage chrome', () => {
     expect(viewSeries.attributes()).toMatchObject({
       href: '/series/4',
       target: '_blank',
-      'aria-label': 'View series (classic, leaves this app)',
+      'aria-label': 'View series in Bookcase (legacy), leaves this app',
     });
     expect(viewSeries.find('.v-icon').exists()).toBe(true);
 
