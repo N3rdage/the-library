@@ -1,26 +1,33 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import AppFooter from './AppFooter.vue';
-import { mdiOpenInNew } from './theme/icons';
+import { mdiChevronDown, mdiOpenInNew } from './theme/icons';
 
 const links = [
-  { label: 'Home', to: { name: 'home' } },
-  { label: 'Library', to: { name: 'library' } },
-  { label: 'Add book', to: { name: 'add' } },
+  { label: 'Home', to: { name: 'home' }, primary: true },
+  { label: 'Library', to: { name: 'library' }, primary: true },
+  { label: 'Add book', to: { name: 'add' }, primary: true },
   { label: 'Bulk add', to: { name: 'bulk-add' } },
   { label: 'AI assistant', to: { name: 'assistant' } },
   { label: 'Bookshop', to: { name: 'bookshop' } },
-  { label: 'Series', to: { name: 'series' } },
+  { label: 'Series', to: { name: 'series' }, primary: true },
   { label: 'Shelf order', to: { name: 'shelf-order' } },
-  { label: 'Authors', to: { name: 'authors' } },
+  { label: 'Authors', to: { name: 'authors' }, primary: true },
   { label: 'Publishers', to: { name: 'publishers' } },
   { label: 'Genres', to: { name: 'genres' } },
   { label: 'On loan', to: { name: 'loans' } },
-  { label: 'Wishlist', to: { name: 'wishlist' } },
+  { label: 'Wishlist', to: { name: 'wishlist' }, primary: true },
   { label: 'Duplicates', to: { name: 'duplicates' } },
   { label: 'Tidy-up', to: { name: 'tidy' } },
   { label: 'Help', to: { name: 'help' } },
 ];
+
+const primaryLinks = links.filter((link) => link.primary);
+const moreLinks = links.filter((link) => !link.primary);
+
+const route = useRoute();
+const moreActive = computed(() => moreLinks.some((link) => link.to.name === route.name));
 
 // The one way out: a full-page link to the classic (Blazor) app.
 const classic = { label: 'Classic Bookcase', href: '/', ariaLabel: 'Classic Bookcase (leaves this app)' };
@@ -59,7 +66,7 @@ function skipToMain() {
         aria-label="Main"
       >
         <v-btn
-          v-for="link in links"
+          v-for="link in primaryLinks"
           :key="link.label"
           :to="link.to"
           exact
@@ -69,16 +76,38 @@ function skipToMain() {
         >
           {{ link.label }}
         </v-btn>
-        <v-btn
-          :href="classic.href"
-          :append-icon="mdiOpenInNew"
-          :aria-label="classic.ariaLabel"
-          variant="text"
-          class="app__link"
-          data-test="classic-link"
-        >
-          {{ classic.label }}
-        </v-btn>
+        <v-menu>
+          <template #activator="{ props: menuProps }">
+            <v-btn
+              v-bind="menuProps"
+              :append-icon="mdiChevronDown"
+              variant="text"
+              class="app__link"
+              :class="{ 'app__link--active': moreActive }"
+              data-test="nav-more"
+            >
+              More
+            </v-btn>
+          </template>
+          <v-list>
+            <v-list-item
+              v-for="link in moreLinks"
+              :key="link.label"
+              :to="link.to"
+              :title="link.label"
+              exact
+              data-test="nav-more-link"
+            />
+            <v-divider />
+            <v-list-item
+              :href="classic.href"
+              :title="classic.label"
+              :append-icon="mdiOpenInNew"
+              :aria-label="classic.ariaLabel"
+              data-test="classic-link"
+            />
+          </v-list>
+        </v-menu>
       </nav>
       <v-app-bar-nav-icon
         class="app__menu"
@@ -138,15 +167,18 @@ function skipToMain() {
   color: rgba(242, 234, 219, 0.85);
   letter-spacing: normal;
   text-transform: none;
+  white-space: nowrap;
 }
 
-.app__link.v-btn--active {
+.app__link.v-btn--active,
+.app__link--active {
   color: var(--bc-color-brass);
 }
 
 @media (min-width: 992px) {
   .app__links {
     display: flex;
+    flex-wrap: nowrap;
   }
 
   .app__menu {
