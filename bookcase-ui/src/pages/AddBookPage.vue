@@ -724,10 +724,10 @@ async function addCopy(match: ExistingBookMatch) {
           <v-btn
             v-if="seriesSuggestion.seriesId != null"
             variant="text"
-            :href="`/series/${seriesSuggestion.seriesId}`"
+            :href="appHref(`series/${seriesSuggestion.seriesId}`)"
             target="_blank"
             :append-icon="mdiOpenInNew"
-            aria-label="View series in Bookcase (legacy), leaves this app"
+            aria-label="View series, opens in a new tab"
             data-test="view-series"
           >
             View series

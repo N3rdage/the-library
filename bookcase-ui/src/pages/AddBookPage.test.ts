@@ -1388,10 +1388,11 @@ describe('AddBookPage chrome', () => {
     await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
     const viewSeries = page.get('[data-test="view-series"]');
+    // A new tab, so the half-filled form survives.
     expect(viewSeries.attributes()).toMatchObject({
-      href: '/series/4',
+      href: '/app/series/4',
       target: '_blank',
-      'aria-label': 'View series in Bookcase (legacy), leaves this app',
+      'aria-label': 'View series, opens in a new tab',
     });
     expect(viewSeries.find('.v-icon').exists()).toBe(true);
 
