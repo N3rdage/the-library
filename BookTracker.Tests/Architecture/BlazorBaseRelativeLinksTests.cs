@@ -12,7 +12,7 @@ namespace BookTracker.Tests.Architecture;
 public class BlazorBaseRelativeLinksTests
 {
     private static readonly Regex RootRelative = new(
-        "(?:[Hh]ref=\"(?:@\\(\\$\")?|NavigateTo\\(\\$?\")/(?!\\.auth/|api/)",
+        "(?:[Hh]ref=[\"'](?:@\\(\\$?\")?|NavigateTo\\(\\$?\")/(?!\\.auth/|api/)",
         RegexOptions.Compiled);
 
     [Fact]

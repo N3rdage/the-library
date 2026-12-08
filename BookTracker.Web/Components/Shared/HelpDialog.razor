@@ -1,6 +1,6 @@
 @* Short in-page help note opened from the ? button beside a page title. Pure
    static text: no ViewModel, no dispatch. The closing link goes to the manual
-   section; the app has <base href="./">, so the href is "manual#id", never a bare
+   section; links resolve against the app's <base> element, so the href is "manual#id", never a bare
    "#id". *@
 
 <MudDialog>

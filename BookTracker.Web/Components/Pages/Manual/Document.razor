@@ -19,7 +19,7 @@ else
             <ul class="mb-0">
                 @foreach (var heading in document.Headings)
                 {
-                    @* Relative to <base href="./">, so the route goes in front of the anchor. *@
+                    @* Relative to the app's <base> element, so the route goes in front of the anchor. *@
                     <li><a href="@($"{route}#{heading.Id}")">@heading.Text</a></li>
                 }
             </ul>
