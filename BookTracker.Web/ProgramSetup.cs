@@ -307,21 +307,22 @@ public static class ProgramSetup
 
     private static void ConfigureMiddleware(WebApplication app)
     {
+        // The Blazor app is served under /legacy/; routing runs after the path
+        // base is stripped, and the error pages apply under /legacy/ only
+        // (see LegacyAppHosting).
+        app.UseLegacyPathBase();
+        app.UseLegacyErrorPages();
+
         if (!app.Environment.IsDevelopment())
         {
-            app.UseExceptionHandler("/Error", createScopeForErrors: true);
             app.UseHsts();
         }
-
-        // 404s re-execute through /NotFound so the user lands on the friendly
-        // "page wandered off the shelf" view rather than the framework default.
-        // Outside the if-block so dev gets the friendly page too — the dev
-        // exception page only handles thrown exceptions, not 404s.
-        app.UseStatusCodePagesWithReExecute("/NotFound");
 
         app.UseHttpsRedirection();
 
         app.UseSecurityHeaders();
+
+        app.UseLegacyRootRedirect();
 
         app.UseRateLimiter();
 
