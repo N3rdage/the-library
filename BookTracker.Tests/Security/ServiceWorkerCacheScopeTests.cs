@@ -2,8 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace BookTracker.Tests.Security;
 
-// The root service worker caches same-origin GETs, so signed-in paths must
-// pass through it untouched or their responses outlive the session.
+// The Blazor app's service worker (scope /legacy/) caches same-origin GETs,
+// so signed-in paths must pass through it untouched or their responses
+// outlive the session. The root /service-worker.js is the retired worker.
 [Trait("Category", TestCategories.Unit)]
 public class ServiceWorkerCacheScopeTests
 {
@@ -37,7 +38,34 @@ public class ServiceWorkerCacheScopeTests
         Assert.DoesNotContain("const CACHE_VERSION = 'booktracker-v3';", Script());
     }
 
-    private static string Script() => File.ReadAllText(Path.Combine(RepoRoot(), "BookTracker.Web", "wwwroot", "service-worker.js"));
+    [Fact]
+    public void TheAppPathsResolveAgainstTheWorkersScope()
+    {
+        var script = Script();
+
+        Assert.Contains("const SCOPE_PATH = new URL(self.registration.scope).pathname;", script);
+        Assert.Contains("url.pathname.startsWith(BLAZOR_HUB_PATH)", script);
+        Assert.Contains("url.pathname.startsWith(BOOKSHOP_PATH)", script);
+        Assert.DoesNotContain("'/_blazor'", script);
+        Assert.DoesNotContain("'/bookshop'", script);
+    }
+
+    [Fact]
+    public void TheRetiredRootWorker_keepsTheCatalogCache_unregisters_andReloadsItsWindows()
+    {
+        var script = File.ReadAllText(WebRootFile("retired-service-worker.js"));
+
+        Assert.Contains("self.skipWaiting()", script);
+        Assert.Contains("const CATALOG_CACHE = 'booktracker-catalog-v1';", script);
+        Assert.Contains("keys.filter(k => k !== CATALOG_CACHE).map(k => caches.delete(k))", script);
+        Assert.Contains("self.registration.unregister()", script);
+        Assert.Contains("client.navigate(client.url)", script);
+        Assert.Contains("const CATALOG_CACHE = 'booktracker-catalog-v1';", Script());
+    }
+
+    private static string Script() => File.ReadAllText(WebRootFile("service-worker.js"));
+
+    private static string WebRootFile(string name) => Path.Combine(RepoRoot(), "BookTracker.Web", "wwwroot", name);
 
     private static string RepoRoot()
     {

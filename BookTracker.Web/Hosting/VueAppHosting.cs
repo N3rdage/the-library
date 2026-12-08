@@ -5,7 +5,7 @@ namespace BookTracker.Web.Hosting;
 
 /// <summary>
 /// Serves the Vue front end (bookcase-ui/, built by Vite into wwwroot/app/)
-/// under /app/, beside the Blazor app at /. See docs/ADR-vue-front-end.md §3.
+/// under /app/, beside the Blazor app at /legacy/. See docs/ADR-vue-front-end.md §3.
 ///
 /// The files are read from disk on each request, not through MapStaticAssets:
 /// the csproj keeps wwwroot/app/ out of the static web assets manifest, because
@@ -38,11 +38,18 @@ public static class VueAppHosting
     // file has a new name and the old one may be cached for good.
     private const string Immutable = "public, max-age=31536000, immutable";
 
+    /// <summary>
+    /// A request for the Vue app: under /app/ at the root. /legacy/app/ is the
+    /// Blazor app's path base in front of it, not the Vue app.
+    /// </summary>
+    public static bool IsVueAppRequest(HttpRequest request) =>
+        !request.PathBase.HasValue && request.Path.StartsWithSegments(BasePath);
+
     public static WebApplication MapVueApp(this WebApplication app)
     {
         var contentTypes = new FileExtensionContentTypeProvider();
 
-        app.UseWhen(context => context.Request.Path.StartsWithSegments(BasePath), branch =>
+        app.UseWhen(context => IsVueAppRequest(context.Request), branch =>
         {
             branch.Use((context, next) =>
             {
@@ -79,7 +86,7 @@ public static class VueAppHosting
     {
         var environment = context.RequestServices.GetRequiredService<IWebHostEnvironment>();
         var index = environment.WebRootFileProvider.GetFileInfo(IndexFile);
-        if (!index.Exists || index.IsDirectory)
+        if (!IsVueAppRequest(context.Request) || !index.Exists || index.IsDirectory)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             return;

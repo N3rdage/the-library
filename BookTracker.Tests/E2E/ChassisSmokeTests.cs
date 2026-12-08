@@ -52,7 +52,7 @@ public class ChassisSmokeTests : IClassFixture<PlaywrightFixture>, IAsyncLifetim
     [Fact]
     public async Task HomePage_Renders()
     {
-        await _page!.GotoAsync("/");
+        await _page!.GotoAsync("/legacy/");
 
         // Home renders with the BookTracker brand in the navbar — proves
         // server bound to Kestrel, browser fetched the page, HTML
@@ -65,7 +65,7 @@ public class ChassisSmokeTests : IClassFixture<PlaywrightFixture>, IAsyncLifetim
     [Fact]
     public async Task SeriesListPage_RendersHeading()
     {
-        await _page!.GotoAsync("/series");
+        await _page!.GotoAsync("/legacy/series");
 
         // One-hop navigation off the home page, asserting against the
         // route component's specific content. Catches routing and

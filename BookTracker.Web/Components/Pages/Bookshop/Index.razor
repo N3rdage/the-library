@@ -17,6 +17,7 @@
    case (direct URL, SW-served offline HTML). *@
 @page "/bookshop"
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 <PageTitle>Bookshop - Bookcase (legacy)</PageTitle>
 
@@ -123,7 +124,7 @@
            to /bookshop. *@
         <div id="bookshop-auth-prompt" class="alert alert-info mt-2 mb-0 py-2 small d-none" role="alert">
             Your sign-in expired.
-            <a href="/.auth/login/aad?post_login_redirect_uri=/bookshop">Sign in again</a>
+            <a href="/.auth/login/aad?post_login_redirect_uri=@SignInReturnPath">Sign in again</a>
             to refresh.
         </div>
     </div>
@@ -139,6 +140,9 @@
      aria-live="polite"></div>
 
 @code {
+    // This page's own address under the app's path base (/legacy/bookshop).
+    private string SignInReturnPath => new Uri(Navigation.BaseUri).AbsolutePath + "bookshop";
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)

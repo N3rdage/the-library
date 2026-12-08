@@ -30,6 +30,8 @@ public sealed class SecurityHeadersTests : IDisposable
         builder.WebHost.UseTestServer();
 
         var app = builder.Build();
+        app.UsePathBase(LegacyAppHosting.BasePath);
+        app.UseRouting();
         app.UseSecurityHeaders();
         app.MapVueApp();
         app.MapGet("/", () => "blazor");
@@ -105,8 +107,21 @@ public sealed class SecurityHeadersTests : IDisposable
     }
 
     [Theory]
+    [InlineData("/legacy/")]
+    [InlineData("/legacy/app/")]
+    public async Task UnderTheLegacyPathBase_theNonceCspApplies_evenWhereThePathLooksLikeTheVueApp(string url)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync(url);
+
+        Assert.Matches(@"^script-src 'self' 'nonce-[A-Za-z0-9+/]{22}=='$", Directive(Csp(response), "script-src"));
+    }
+
+    [Theory]
     [InlineData("/")]
     [InlineData("/app/")]
+    [InlineData("/legacy/")]
     public async Task TheOtherSecurityHeaders_applyEverywhere(string url)
     {
         await using var app = await StartAsync();

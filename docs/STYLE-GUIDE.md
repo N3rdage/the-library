@@ -64,7 +64,7 @@ Each app's launcher icon is its own brand mark, deliberately distinct from the i
 
 | Name | Hex | Where |
 |---|---|---|
-| Brand purple | `#6750A4` | `BookTracker.Web/wwwroot/icons/icon.svg:2`, `wwwroot/manifest.webmanifest:10`, `Components/App.razor:15` (theme-color meta) |
+| Brand purple | `#6750A4` | `BookTracker.Web/wwwroot/icons/icon.svg:2`, `wwwroot/manifest.webmanifest:10`, `Components/App.razor:20` (theme-color meta) |
 | Brand purple dark | `#4F378B` | Same SVG, used for the book spine block |
 
 **Bookshelf MAUI** uses the in-app palette (espresso background + brass spine + parchment text lines) so the launcher icon and running app read as one product. Distinct from the Bookcase brand purple so installing both apps doesn't put two identical purple icons in the launcher.
@@ -196,7 +196,7 @@ A step up from primary — used sparingly for the action that defines the page. 
 
 **Mobile**: no style defines this treatment. The Find tab's Scan button (`Pages/FindPage.xaml`) carries the brass fill and ink glyph inline as a 40 dp `ti-barcode` square beside the search field.
 
-**Web equivalent** doesn't yet exist as a distinct treatment — the `/bookshop` scan action uses the same primary-button shape. When `/bookshop` next gets touched, consider whether the Scan button there should pop the same way.
+**Web equivalent** doesn't yet exist as a distinct treatment — the `/legacy/bookshop` scan action uses the same primary-button shape. When `/legacy/bookshop` next gets touched, consider whether the Scan button there should pop the same way.
 
 ### Card / panel (passive info)
 
@@ -416,6 +416,6 @@ Long-term resolution options:
 
 Some Web pages are still Bootstrap-shaped; some are MudBlazor; some are hybrids. The "convert as we touch" rule means this state persists indefinitely. The Bootstrap-era CSS in `site.css` (`.hero` gradient, stat cards, mobile card classes, scanner container) is the canary — each block migrates when its host page next gets a substantive edit.
 
-### Web's `/bookshop` scan UX vs Mobile's
+### Web's `/legacy/bookshop` scan UX vs Mobile's
 
-The Web `/bookshop` scan page uses html5-qrcode's default qrbox styling, drawn entirely by the library (the repo's CSS only sizes `.scanner-container` and its video, and sets no colours). Mobile's scanner hand-rolls an overlay in XAML with the same 3.5:1 target shape but its own look: a green `ScanReticle` stroke and no dimming around it. The two differ in styling and are independently maintained — a styling change to one won't automatically apply to the other. Likely acceptable: the two implementations are short and the visual contract is documented above.
+The Web `/legacy/bookshop` scan page uses html5-qrcode's default qrbox styling, drawn entirely by the library (the repo's CSS only sizes `.scanner-container` and its video, and sets no colours). Mobile's scanner hand-rolls an overlay in XAML with the same 3.5:1 target shape but its own look: a green `ScanReticle` stroke and no dimming around it. The two differ in styling and are independently maintained — a styling change to one won't automatically apply to the other. Likely acceptable: the two implementations are short and the visual contract is documented above.

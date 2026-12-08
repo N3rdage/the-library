@@ -75,7 +75,7 @@ public class AddBookPhotoConnectionTests : IClassFixture<PhotoPickersFixture>, I
     public async Task ChoosingAPhoto_keepsTheCircuitConnected_andTheServerHandlesTheFile(PageState state)
     {
         var page = _page!;
-        await page.GotoAsync("/books/add");
+        await page.GotoAsync("/legacy/books/add");
 
         // The circuit is the page's websocket to the server; wait for it, then for the page to settle.
         await _socketOpened.Task.WaitAsync(TimeSpan.FromSeconds(30));
