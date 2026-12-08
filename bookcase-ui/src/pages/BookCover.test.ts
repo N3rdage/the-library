@@ -1,3 +1,4 @@
+import coverSource from './BookCover.vue?raw';
 import { afterEach, describe, expect, it } from 'vitest';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import BookCover from './BookCover.vue';
@@ -77,6 +78,23 @@ describe('BookCover', () => {
     await load(page, 300, 450);
 
     expect(page.find('[data-test="cover"]').exists()).toBe(true);
+  });
+
+  // jsdom does no layout, so check what keeps a cover with no fixed height from stretching beside a
+  // tall text column: the class whose rule sets align-self. A cover with a fixed height does not
+  // carry it, so it keeps its row's alignment (Wishlist and Author rows centre their covers).
+  it('keeps its own height inside a flex row only when no height is given', () => {
+    const image = mountCover({ src: 'https://covers.example/mort.jpg', width: 120 });
+    const none = mountCover({ src: null, width: 120 });
+    const fixed = mountCover({ src: 'https://covers.example/mort.jpg', width: 40, height: 56 });
+    const fixedNone = mountCover({ src: null, width: 40, height: 56 });
+
+    expect(image.get('[data-test="cover"]').classes()).toContain('book-cover--natural');
+    expect(none.get('[data-test="no-cover"]').classes()).toContain('book-cover--natural');
+    expect(fixed.get('[data-test="cover"]').classes()).not.toContain('book-cover--natural');
+    expect(fixedNone.get('[data-test="no-cover"]').classes()).not.toContain('book-cover--natural');
+    expect(coverSource).toMatch(/\.book-cover--natural\s*\{[^}]*align-self:\s*flex-start/);
+    expect(coverSource).not.toMatch(/\.book-cover\s*\{[^}]*align-self/);
   });
 
   it('tries again when the cover changes after a failure', async () => {

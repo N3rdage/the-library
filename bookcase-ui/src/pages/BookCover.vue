@@ -38,6 +38,8 @@ const imageStyle = computed(() => ({
   width: `${props.width}px`,
   height: props.height === undefined ? 'auto' : `${props.height}px`,
 }));
+// With no height given the cover keeps its own aspect ratio (see .book-cover--natural).
+const naturalHeight = computed(() => props.height === undefined);
 const iconSize = computed(() => Math.max(16, Math.min(40, Math.round(props.width / 2.4))));
 
 function loaded(event: Event) {
@@ -55,6 +57,7 @@ function loaded(event: Event) {
     loading="lazy"
     decoding="async"
     class="book-cover"
+    :class="{ 'book-cover--natural': naturalHeight }"
     data-test="cover"
     @load="loaded"
     @error="unusable = true"
@@ -62,6 +65,7 @@ function loaded(event: Event) {
   <span
     v-else
     class="book-cover book-cover--none"
+    :class="{ 'book-cover--natural': naturalHeight }"
     :style="boxStyle"
     role="img"
     aria-label="No cover"
@@ -81,6 +85,13 @@ function loaded(event: Event) {
   display: block;
   flex: 0 0 auto;
   object-fit: cover;
+}
+
+/* A cover with no fixed height is a flex child that would stretch to its row's
+   height by default, cropping it beside a tall text column; it keeps its own
+   height instead. Covers with a fixed height keep their row's alignment. */
+.book-cover--natural {
+  align-self: flex-start;
 }
 
 .book-cover--none {
