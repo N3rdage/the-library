@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { defineComponent, nextTick } from 'vue';
+import { createApp, defineComponent, nextTick } from 'vue';
 import { createBookcaseVuetify, formPageDefaults } from './vuetify';
 
 enableAutoUnmount(afterEach);
@@ -59,3 +59,29 @@ describe('card defaults', () => {
     expect(card('dialog')).toContain('bg-surface');
   });
 });
+
+// Vuetify components are registered one by one, so a page using a v-* tag the
+// theme lacks renders a raw unknown element (Vue only warns). This reads every
+// .vue source and checks each opening v-* tag (directives such as v-if are
+// attributes, not tags, so they do not match).
+const sources = import.meta.glob<string>('../**/*.vue', { query: '?raw', import: 'default', eager: true });
+
+describe('component registrations', () => {
+  it('cover every v-* tag the pages use', () => {
+    const app = createApp(() => null);
+    app.use(createBookcaseVuetify());
+    const missing: string[] = [];
+    for (const [path, source] of Object.entries(sources)) {
+      const template = /<template[^>]*>[\s\S]*<\/template>/.exec(source)?.[0] ?? '';
+      for (const match of template.matchAll(/<(v-[a-z0-9-]+)/g)) {
+        const tag = match[1] ?? '';
+        const name = tag.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+        const entry = `${name} (<${tag}>) in ${path.replace('../', 'src/')}`;
+        if (!app.component(name) && !missing.includes(entry)) missing.push(entry);
+      }
+    }
+
+    expect(missing, `Register these in src/theme/vuetify.ts:\n${missing.join('\n')}`).toEqual([]);
+  });
+});
+
