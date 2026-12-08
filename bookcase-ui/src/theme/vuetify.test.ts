@@ -68,6 +68,8 @@ const sources = import.meta.glob<string>('../**/*.vue', { query: '?raw', import:
 
 describe('component registrations', () => {
   it('cover every v-* tag the pages use', () => {
+    // A glob that matched nothing would pass vacuously.
+    expect(Object.keys(sources)).toContain('../pages/SeriesBooksCard.vue');
     const app = createApp(() => null);
     app.use(createBookcaseVuetify());
     const missing: string[] = [];
