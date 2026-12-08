@@ -336,7 +336,11 @@ function spines(shelf: { y: number; widths: number[] }, row: number) {
       />
     </g>
 
-    <g data-part="teacup">
+    <!-- Scaled into the gap between the shelf and the chair, on the floor. -->
+    <g
+      data-part="teacup"
+      transform="translate(77.6 36.8) scale(0.8)"
+    >
       <path
         d="M118 170h22v6a8 8 0 0 1 -8 8h-6a8 8 0 0 1 -8 -8z"
         :fill="palette.parchment"
