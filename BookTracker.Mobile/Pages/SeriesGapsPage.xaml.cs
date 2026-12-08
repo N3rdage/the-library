@@ -1,6 +1,7 @@
 using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
 using BookTracker.Mobile.Components;
+using BookTracker.Mobile.Services;
 using BookTracker.Mobile.Theming;
 using Microsoft.Maui.Layouts;
 
@@ -9,48 +10,57 @@ namespace BookTracker.Mobile.Pages;
 public partial class SeriesGapsPage : ContentPage
 {
     private readonly ICatalogCache _cache;
+    private readonly ISyncService _sync;
 
-    public SeriesGapsPage(ICatalogCache cache)
+    private DateTime? _loadedSyncedAt;
+
+    public SeriesGapsPage(ICatalogCache cache, ISyncService sync)
     {
         InitializeComponent();
         _cache = cache;
+        _sync = sync;
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        _ = ((VisualElement)Content).InAsync(rise: 6); // tab cross-fade
+        _sync.StateChanged += OnSyncStateChanged;
+        _ =((VisualElement)Content).InAsync(rise: 6); // tab cross-fade
         // Reload on every appearance. Under Shell this page is app-lifetime
         // (the singleton AppShell holds it), so a one-shot guard would leave
         // the gaps list stale after the catalog is refreshed on the Find tab.
         // GetSeriesGapsAsync is a single cached-table scan — cheap to re-run.
-        await RefreshSyncChipAsync();
+        RefreshSyncChip();
+        await LoadGapsAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        _sync.StateChanged -= OnSyncStateChanged;
+    }
+
+    private void OnSyncStateChanged(object? sender, EventArgs e) =>
+        MainThread.BeginInvokeOnMainThread(HandleSyncStateChanged);
+
+    // A finished sync refreshes the cached series; reload when one landed
+    // since the last load, not on every connectivity flip.
+    private async void HandleSyncStateChanged()
+    {
+        RefreshSyncChip();
+        if (_sync.IsSyncing || _sync.Meta?.SyncedAt == _loadedSyncedAt) return;
         await LoadGapsAsync();
     }
 
     private async void OnSyncChipTapped(object? sender, EventArgs e) =>
         await StatusSheetPage.OpenAsync(Navigation);
 
-    // The chip reads the cache's own sync stamp and the platform's
-    // connectivity, so this page needs nothing beyond ICatalogCache.
-    private async Task RefreshSyncChipAsync()
-    {
-        try
-        {
-            var meta = await _cache.GetMetaAsync();
-            Chip.Update(
-                Connectivity.Current.NetworkAccess == NetworkAccess.Internet,
-                isSyncing: false,
-                SyncAgeFormatter.FormatAge(meta?.SyncedAt));
-        }
-        catch
-        {
-            // The chip keeps its last state; the status sheet shows the detail.
-        }
-    }
+    private void RefreshSyncChip() =>
+        Chip.Update(_sync.IsOnline, _sync.IsSyncing, SyncService.FormatAge(_sync.Meta?.SyncedAt));
 
     private async Task LoadGapsAsync()
     {
+        _loadedSyncedAt = _sync.Meta?.SyncedAt;
         GapsLayout.Children.Clear();
         var spinner = new ActivityIndicator
         {
