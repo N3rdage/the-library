@@ -22,8 +22,8 @@ const links = [
   { label: 'Help', to: { name: 'help' } },
 ];
 
-// The one way out: a full-page link to the classic (Blazor) app.
-const classic = { label: 'Classic Bookcase', href: '/', ariaLabel: 'Classic Bookcase (leaves this app)' };
+// The one way out: a full-page link to the legacy (Blazor) app.
+const classic = { label: 'Bookcase (legacy)', href: '/', ariaLabel: 'Bookcase (legacy), leaves this app' };
 
 const drawer = ref(false);
 const main = ref<{ $el: HTMLElement } | null>(null);

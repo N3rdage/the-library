@@ -37,7 +37,7 @@ defineEmits<{ accept: []; undo: [] }>();
         :href="`/series/${row.seriesSuggestion.seriesId}`"
         target="_blank"
         :append-icon="mdiOpenInNew"
-        aria-label="View series (classic, leaves this app)"
+        aria-label="View series in Bookcase (legacy), leaves this app"
         data-test="view-series"
       >
         View

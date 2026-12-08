@@ -39,10 +39,10 @@ export default defineConfig(({ mode }) => ({
             },
             manifest: {
               id: '/app/',
-              // The name differs from the Blazor app's "Bookcase" so the two
-              // installs can be told apart side by side on a home screen.
-              name: 'Bookcase (new)',
-              short_name: 'Bookcase new',
+              // The name differs from the Blazor app's "Bookcase (legacy)" so the
+              // two installs can be told apart side by side on a home screen.
+              name: 'Bookcase',
+              short_name: 'Bookcase',
               description: 'Your library, on your phone and in the shop.',
               start_url: '/app/',
               scope: '/app/',

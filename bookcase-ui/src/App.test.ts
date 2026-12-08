@@ -48,14 +48,14 @@ describe('App', () => {
     app.unmount();
   });
 
-  it('has one plain link out to the classic Bookcase, marked as leaving the app', async () => {
+  it('has one plain link out to Bookcase (legacy), marked as leaving the app', async () => {
     const { app } = await mountApp();
 
     const link = app.get('[data-test="classic-link"]');
 
-    expect(link.text()).toBe('Classic Bookcase');
+    expect(link.text()).toBe('Bookcase (legacy)');
     expect(link.attributes('href')).toBe('/');
-    expect(link.attributes('aria-label')).toBe('Classic Bookcase (leaves this app)');
+    expect(link.attributes('aria-label')).toBe('Bookcase (legacy), leaves this app');
     expect(link.find('.v-icon').exists()).toBe(true);
     app.unmount();
   });

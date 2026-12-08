@@ -1,6 +1,6 @@
 {
-  "name": "Bookcase",
-  "short_name": "Bookcase",
+  "name": "Bookcase (legacy)",
+  "short_name": "Bookcase legacy",
   "description": "Personal library tracker and shopping companion.",
   "start_url": "/",
   "scope": "/",
