@@ -59,7 +59,7 @@ The first version of C3's redirect from `/app/` to the root took the path after 
 
 The reviewer found it on the first round of review. CodeQL raised it as well, as "URL redirection from remote source". Easy Auth does not stop it. The user signs in, and then the browser goes to the crafted address and off the site.
 
-The fix, pushed to [#873](https://github.com/N3rdage/the-library/pull/873) before it merged, strips every leading `/` and `\` from the rest of the path and then writes exactly one `/`. The result goes through `ToUriComponent`. The new test rows cover `//`, `///`, `%5C`, `%5C%5C` and `%2F%2F`, and each asserts the exact `Location` header. The reviewer checked that the `//` case would fail without the fix.
+The fix, pushed to [#873](https://github.com/N3rdage/the-library/pull/873) before it merged, strips every leading `/` and `\` from the rest of the path and then writes exactly one `/`. The result goes through `ToUriComponent`. The new test rows cover `//`, `///`, `%5C`, `%5C%5C` and `%2F%2F`, and each asserts the exact `Location` header. The reviewer checked, by reading the code, that the `//` case would fail without the fix.
 
 CodeQL still flags the same line on the new head. The reviewer's reading is that CodeQL does not treat the trimming as a sanitiser, so the alert is a false positive that someone with access to the security tab can dismiss. I have not opened the alert myself, so that reading is the reviewer's.
 
@@ -81,4 +81,4 @@ A shared store makes a cleanup step a claim about other owners' data. Each worke
 
 A redirect that echoes its input is an open redirect, even when the input looks like a path. The fix was a rule about the output, not a check of the input.
 
-A test for a fix should fail without the fix. The reviewer checked that for the redirect rows. I did not check it for every cache rule, so the cache cleanup is the part where I trust the review more than my own run.
+A test for a fix should fail without the fix. The reviewer checked that for the redirect rows by reading the code, and nobody ran the tests without the fix. Nobody checked it for every cache rule either, so the cache cleanup is the part I trust least.
