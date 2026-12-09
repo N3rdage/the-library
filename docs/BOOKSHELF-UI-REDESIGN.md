@@ -1,7 +1,7 @@
 # Bookshelf (Mobile) — UI Design
 
 **Audience:** Claude Code, working on Bookshelf's UI.
-**Scope:** .NET MAUI, `net10.0-android` (Android only; layouts stay platform-agnostic). Offline-first against the local SQLite cache. Read-only app; mutations deep-link to Bookcase (one local-write exception is parked, see §10).
+**Scope:** .NET MAUI, `net11.0-android` (Android only; layouts stay platform-agnostic). Offline-first against the local SQLite cache. Read-only app; mutations deep-link to Bookcase (one local-write exception is parked, see §10).
 
 > **How to read this.** This is the design for Bookshelf's UI. Parts of it are built and parts are not; each section says plainly what the app does today (**Built today:**), and the code in `BookTracker.Mobile/` is the ground truth. §1 is the IA decision and its justification. §2 is the token set. §3 is the component kit. §4–§8 are per-surface specs with states and data sources. §9 is motion. §10 is open/parked items.
 

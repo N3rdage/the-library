@@ -4,11 +4,11 @@
 	  BookTracker.Mobile — .NET MAUI companion app, Android-only for v1.
 	  See docs/mobile-app-design.md. iOS deferred until / unless an Apple
 	  developer account materialises; the design is platform-agnostic
-	  enough to add net10.0-ios later without restructuring.
+	  enough to add net11.0-ios later without restructuring.
 	-->
 
 	<PropertyGroup>
-		<TargetFrameworks>net10.0-android</TargetFrameworks>
+		<TargetFrameworks>net11.0-android</TargetFrameworks>
 
 		<OutputType>Exe</OutputType>
 		<RootNamespace>BookTracker.Mobile</RootNamespace>
@@ -29,9 +29,10 @@
 		<ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
 
-		<!-- Android API 21 (Lollipop, 2014) is the floor for current MAUI;
-		     covers virtually every active Android device in 2026. -->
-		<SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
+		<!-- Android API 24 (Nougat, 2016) is the lowest deployment target
+		     .NET for Android 11 accepts (error XA4216 below it); covers
+		     virtually every active Android device. -->
+		<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -44,8 +45,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
-		<PackageReference Include="Microsoft.Extensions.Http" Version="10.0.10" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.10" />
+		<PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
+		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.1" />
 		<!-- MSAL.NET — AAD interactive sign-in via Chrome Custom Tabs. Tokens
 		     live in MSAL.NET's own built-in mobile cache in app-private storage
 		     (no SecureStorage, no custom serializer; see Services/AuthService.cs). -->
