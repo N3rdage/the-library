@@ -26,7 +26,7 @@ export const helpSurfaces: readonly HelpSurface[] = [
   { name: 'On loan', route: 'loans', summary: 'Shows what you have lent out, grouped by borrower, and lets you lend a book or mark it returned.', manualId: 'on-loan' },
   { name: 'Bookshop', route: 'bookshop', summary: 'A phone-sized page for checking your library in a shop, even without a connection.', manualId: 'bookshop' },
   { name: 'AI Assistant', route: 'assistant', summary: 'Uses an AI provider to advise on books, clean up genres and suggest groupings and purchases.', manualId: 'ai-assistant' },
-  { name: 'Tidy-up', route: 'tidy', summary: 'Lists the changes the AI has suggested to your library. Accept or reject each one, or accept every waiting suggestion shown.', manualId: 'tidy-up' },
+  { name: 'Tidy-up', route: 'tidy', summary: 'Lists the changes the AI has suggested to your library. Accept or reject each one, or accept every waiting suggestion shown. A suggestion about a book shows the book as it stands now.', manualId: 'tidy-up' },
   { name: 'Duplicates', route: 'duplicates', summary: 'Finds pairs that may be the same author, work, book or edition. Merge or dismiss them, or for two books choose what happened: captured twice, two copies of one book, different editions, or not the same book.', manualId: 'duplicates' },
   { name: 'Privacy', route: 'privacy', summary: 'A placeholder page that holds no settings.', manualId: 'privacy' },
   { name: 'Manual', route: 'manual', summary: 'The full user guide, with a contents list.', manualId: 'navigation' },

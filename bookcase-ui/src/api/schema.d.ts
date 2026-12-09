@@ -1456,6 +1456,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tidy/proposals/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetTidyProposalBooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tidy/proposals/accept": {
         parameters: {
             query?: never;
@@ -3151,6 +3167,19 @@ export interface components {
             id: number | string;
             succeeded: boolean;
             error: null | string;
+        };
+        TidyProposalBook: {
+            /** Format: int32 */
+            bookId: number | string;
+            title: string;
+            coverUrl: null | string;
+            authors: string[];
+            works: components["schemas"]["TidyProposalBookWork"][];
+            proposalIds: (number | string)[];
+        };
+        TidyProposalBookWork: {
+            title: string;
+            authors: string[];
         };
         /** @enum {unknown} */
         TidyProposalKind: "BookGenres" | "GenreMerge" | "GenreRename" | "MissingWorks" | "Cover" | "WorkSynopsisLookup" | "WorkSynopsisTidy" | "WorkSynopsisSuggest" | "BookSynopsisSuggest";
@@ -6773,6 +6802,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TidyProposalRow"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTidyProposalBooks: {
+        parameters: {
+            query?: {
+                kind?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TidyProposalBook"][];
                 };
             };
             /** @description Bad Request */

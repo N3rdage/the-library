@@ -56,14 +56,34 @@ const runsResponse = (runs: unknown[] = [], availableKinds: string[] = ['BookGen
 });
 
 // `get` sees the proposal loads only; the runs have their own mock.
-function serve(rows: unknown[] = [proposal(1), proposal(2)], post = vi.fn(), runs = vi.fn().mockResolvedValue(answer(200, runsResponse()))) {
+function serve(
+  rows: unknown[] = [proposal(1), proposal(2)],
+  post = vi.fn(),
+  runs = vi.fn().mockResolvedValue(answer(200, runsResponse())),
+  bookRows: unknown[] = [],
+) {
   const get = vi.fn().mockResolvedValue(answer(200, rows));
-  const GET = (path: string, options: unknown) => (path === '/api/tidy/runs' ? runs() : get(path, options));
+  const books = vi.fn().mockResolvedValue(answer(200, bookRows));
+  const GET = (path: string, options: unknown) => {
+    if (path === '/api/tidy/runs') return runs();
+    if (path === '/api/tidy/proposals/books') return books(path, options);
+    return get(path, options);
+  };
   const client = { GET, POST: post } as unknown as ApiClient;
-  return { get, post, runs, client };
+  return { get, post, runs, books, client };
 }
 
-async function mountPage(client: ApiClient) {
+const bookSummary = (bookId: number, proposalIds: number[]) => ({
+  bookId,
+  title: `Invented Book ${bookId}`,
+  coverUrl: null,
+  authors: ['Ada Fenwick'],
+  works: [{ title: `Work of ${bookId}`, authors: ['Ada Fenwick'] }],
+  proposalIds,
+});
+
+async function mountPage(client: ApiClient, width = 1200) {
+  window.innerWidth = width;
   const page = mount(TidyPage, {
     props: { client },
     global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: Inline, VSnackbar: Inline } },
@@ -364,5 +384,44 @@ describe('TidyPage runs', () => {
     await vi.advanceTimersByTimeAsync(9000);
 
     expect(runs).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the book summary beside a suggestion about a book on a wide screen', async () => {
+    const { books, client } = serve([proposal(1), proposal(2, { kind: 'GenreMerge' })], vi.fn(), undefined, [bookSummary(5, [1])]);
+    const page = await mountPage(client, 1200);
+
+    expect(books).toHaveBeenCalledWith('/api/tidy/proposals/books', query({ state: 'Waiting' }));
+    const summaries = page.findAll('[data-test="tidy-book"]');
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]!.get('[data-test="book-title"]').text()).toBe('Invented Book 5');
+    expect(summaries[0]!.get('[data-test="book-authors"]').text()).toBe('Ada Fenwick');
+    expect(summaries[0]!.get('[data-test="book-work"]').text()).toContain('Work of 5');
+    expect(page.findAll('[data-test="tidy-row"]')).toHaveLength(2);
+    expect(page.findAll('[data-test="tidy-group"]')).toHaveLength(0);
+  });
+
+  it('groups suggestions under one title card per book on a phone, the rest after', async () => {
+    const rows = [proposal(1), proposal(2, { kind: 'GenreMerge' }), proposal(3), proposal(4)];
+    const { client } = serve(rows, vi.fn(), undefined, [bookSummary(5, [1, 3]), bookSummary(6, [4])]);
+    const page = await mountPage(client, 400);
+
+    const groups = page.findAll('[data-test="tidy-group"]');
+    expect(groups).toHaveLength(3);
+    expect(page.findAll('[data-test="tidy-book"]')).toHaveLength(2);
+    expect(groups[0]!.findAll('[data-test="tidy-row"]')).toHaveLength(2);
+    expect(groups[0]!.get('[data-test="book-title"]').text()).toBe('Invented Book 5');
+    expect(groups[1]!.get('[data-test="book-title"]').text()).toBe('Invented Book 6');
+    expect(groups[2]!.find('[data-test="tidy-book"]').exists()).toBe(false);
+    expect(groups[2]!.get('h2').text()).toBe('Subject 2');
+  });
+
+  it('still lists the suggestions when the books call fails', async () => {
+    const { books, client } = serve();
+    books.mockRejectedValue(new Error('offline'));
+    const page = await mountPage(client);
+
+    expect(page.findAll('[data-test="tidy-row"]')).toHaveLength(2);
+    expect(page.find('[data-test="tidy-book"]').exists()).toBe(false);
+    expect(page.find('[data-test="error"]').exists()).toBe(false);
   });
 });

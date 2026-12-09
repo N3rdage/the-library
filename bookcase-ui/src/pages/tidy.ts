@@ -130,6 +130,47 @@ export function usageLabel(run: TidyRunRow): string {
   return unpriced ? `${withCost} (not priced: ${unpriced})` : withCost;
 }
 
+export type TidyProposalBook = Schemas['TidyProposalBook'];
+export type TidyProposalBookWork = Schemas['TidyProposalBookWork'];
+
+// Proposal id -> the book it is about; proposals about no book (the genre kinds) are not in the map.
+export function bookByProposal(books: readonly TidyProposalBook[]): Map<number, TidyProposalBook> {
+  const map = new Map<number, TidyProposalBook>();
+  for (const book of books) {
+    for (const id of book.proposalIds) map.set(Number(id), book);
+  }
+  return map;
+}
+
+export interface TidyGroup {
+  book: TidyProposalBook | null;
+  rows: TidyProposalRow[];
+}
+
+// The phone view: one group per book, in the order its first proposal appears in the rows, holding that
+// book's proposals in row order; the rows about no book follow as one group with no book, in their order.
+export function groupByBook(rows: readonly TidyProposalRow[], books: readonly TidyProposalBook[]): TidyGroup[] {
+  const byId = bookByProposal(books);
+  const groups = new Map<number, TidyGroup>();
+  const loose: TidyProposalRow[] = [];
+  for (const row of rows) {
+    const book = byId.get(Number(row.id));
+    if (!book) {
+      loose.push(row);
+      continue;
+    }
+    const key = Number(book.bookId);
+    const group = groups.get(key) ?? { book, rows: [] };
+    group.rows.push(row);
+    groups.set(key, group);
+  }
+  return [...groups.values(), ...(loose.length ? [{ book: null, rows: loose }] : [])];
+}
+
+export function namesLabel(names: readonly string[]): string {
+  return names.join(', ');
+}
+
 export function acceptedMessage(accepted: number, total: number): { text: string; color: 'success' | 'warning' } {
   return { text: `${accepted} of ${total} accepted.`, color: accepted === total ? 'success' : 'warning' };
 }
