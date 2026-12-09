@@ -52,15 +52,15 @@ describe('App', () => {
     app.unmount();
   });
 
-  it('has one plain link out to the classic Bookcase under More, marked as leaving the app', async () => {
+  it('has one plain link out to Bookcase (legacy) under More, marked as leaving the app', async () => {
     const { app } = await mountApp();
 
     await openMore(app);
 
     const link = document.querySelector('[data-test="classic-link"]')!;
-    expect(link.textContent).toContain('Classic Bookcase');
-    expect(link.getAttribute('href')).toBe('/');
-    expect(link.getAttribute('aria-label')).toBe('Classic Bookcase (leaves this app)');
+    expect(link.textContent?.trim()).toBe('Bookcase (legacy)');
+    expect(link.getAttribute('href')).toBe('/legacy/');
+    expect(link.getAttribute('aria-label')).toBe('Bookcase (legacy), leaves this app');
     expect(link.querySelector('.v-icon')).not.toBeNull();
     app.unmount();
   });
@@ -84,7 +84,7 @@ describe('App', () => {
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
     expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(16);
-    expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/');
+    expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/legacy/');
     app.unmount();
   });
 

@@ -307,28 +307,29 @@ public static class ProgramSetup
 
     private static void ConfigureMiddleware(WebApplication app)
     {
+        // The Blazor app is served under /legacy/; routing runs after the path
+        // base is stripped, and the error pages apply under /legacy/ only
+        // (see LegacyAppHosting).
+        app.UseLegacyPathBase();
+        app.UseLegacyErrorPages();
+
         if (!app.Environment.IsDevelopment())
         {
-            app.UseExceptionHandler("/Error", createScopeForErrors: true);
             app.UseHsts();
         }
-
-        // 404s re-execute through /NotFound so the user lands on the friendly
-        // "page wandered off the shelf" view rather than the framework default.
-        // Outside the if-block so dev gets the friendly page too — the dev
-        // exception page only handles thrown exceptions, not 404s.
-        app.UseStatusCodePagesWithReExecute("/NotFound");
 
         app.UseHttpsRedirection();
 
         app.UseSecurityHeaders();
 
+        app.UseLegacyAddresses();
+
+        // The Vue front end owns the root outside the server's own paths (see VueAppHosting).
+        app.UseVueApp();
+
         app.UseRateLimiter();
 
         app.UseAntiforgery();
-
-        // The Vue front end under /app/, with its own CSP header (see VueAppHosting).
-        app.MapVueApp();
 
         // MapStaticAssets resolves a manifest file named after the
         // application (BookTracker.Web.staticwebassets.endpoints.json). Test

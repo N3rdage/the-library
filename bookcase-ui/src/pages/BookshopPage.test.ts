@@ -38,7 +38,7 @@ function setOnline(online: boolean) {
 }
 
 async function mountPage() {
-  // The built app's base is '/app/' (vite.config.ts); the links render under it.
+  // A router base other than the root shows the links render under it.
   const router = createRouter({
     history: createMemoryHistory('/app/'),
     routes: [

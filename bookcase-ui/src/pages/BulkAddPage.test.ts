@@ -331,13 +331,16 @@ describe('BulkAddPage', () => {
   });
 
   it('shows a series suggestion on a pending row, accepts an existing series and undoes it', async () => {
+    // Vitest runs with base '/'; a base other than the root shows the links follow it.
+    vi.stubEnv('BASE_URL', '/app/');
     const suggestion = { seriesId: 5, seriesName: 'Dune Chronicles', seriesType: 'Series', reason: 'ApiMatchExisting', message: 'Part of Dune Chronicles', suggestedOrder: 1 };
     const post = vi.fn().mockResolvedValue(answer(404, {}));
     const page = await mountPage(serve({ '9780441172719': answer(200, { existing: null, match, seriesSuggestion: suggestion, matchedGenreIds: [], aiGenreIds: [] }) }, post).client);
     await add(page, '9780441172719');
 
     expect(page.get('[data-test="series-suggestion"]').text()).toContain('Part of Dune Chronicles');
-    expect(page.get('[data-test="view-series"]').attributes('href')).toBe('/series/5');
+    // The Vue series page under the built app's base, in a new tab so the scanned rows (held only in page memory) survive.
+    expect(page.get('[data-test="view-series"]').attributes()).toMatchObject({ href: '/app/series/5', target: '_blank' });
 
     await page.get('[data-test="accept-series"]').trigger('click');
     await flushPromises();
@@ -347,6 +350,7 @@ describe('BulkAddPage', () => {
 
     await page.get('[data-test="undo-series"]').trigger('click');
     expect(page.find('[data-test="accept-series"]').exists()).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   it('creates a new series on accept and sends it with the book', async () => {

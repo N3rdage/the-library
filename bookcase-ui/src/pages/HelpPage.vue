@@ -15,7 +15,7 @@ import { helpConcepts, helpSurfaces } from './help';
       >manual</router-link>.
     </p>
 
-    <h2 class="text-h5 mb-2">
+    <h2 class="text-headline-small mb-2">
       Where things are
     </h2>
     <v-table
@@ -49,7 +49,7 @@ import { helpConcepts, helpSurfaces } from './help';
       </tbody>
     </v-table>
 
-    <h2 class="text-h5 mb-2">
+    <h2 class="text-headline-small mb-2">
       Key concepts
     </h2>
     <p class="mb-2">

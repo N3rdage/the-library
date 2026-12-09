@@ -131,7 +131,7 @@ onMounted(load);
       Publishers
     </h1>
     <p
-      class="text-body-2 text-medium-emphasis mb-3"
+      class="text-body-medium text-medium-emphasis mb-3"
       data-test="help"
     >
       Every publisher that currently attaches to an edition. Rename in place to fix typos, delete when
@@ -205,7 +205,7 @@ onMounted(load);
           />
           <span class="flex-grow-1 font-weight-medium">{{ publisher.name }}</span>
           <span
-            class="text-body-2 text-medium-emphasis"
+            class="text-body-medium text-medium-emphasis"
             data-test="edition-count"
           >{{ editionsText(publisher.editionCount) }}</span>
         </div>
@@ -314,7 +314,7 @@ onMounted(load);
           </div>
           <p
             v-else-if="!editions[Number(publisher.id)]!.length"
-            class="text-body-2 text-medium-emphasis"
+            class="text-body-medium text-medium-emphasis"
             data-test="no-editions"
           >
             No editions reference this publisher.
@@ -334,7 +334,7 @@ onMounted(load);
             />
             <div style="min-width: 0">
               <div>{{ edition.bookTitle }}</div>
-              <div class="text-caption text-medium-emphasis d-flex flex-wrap ga-3">
+              <div class="text-body-small text-medium-emphasis d-flex flex-wrap ga-3">
                 <span>{{ splitWords(edition.format) }}</span>
                 <span v-if="edition.datePrinted">{{ edition.datePrinted.slice(0, 4) }}</span>
                 <span v-if="edition.isbn">ISBN {{ edition.isbn }}</span>

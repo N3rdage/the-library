@@ -165,7 +165,7 @@ async function addNext(open: OpenSeries) {
       class="mb-4"
       data-test="gaps-card"
     >
-      <v-card-title class="d-flex justify-space-between align-center text-h6">
+      <v-card-title class="d-flex justify-space-between align-center text-title-large">
         Series gaps
         <v-btn
           v-if="!loaded"
@@ -190,14 +190,14 @@ async function addNext(open: OpenSeries) {
         </v-alert>
         <p
           v-if="!loaded"
-          class="text-body-2"
+          class="text-body-medium"
           data-test="gaps-hint"
         >
           Tap "Check gaps" to see which numbered series you're missing books from.
         </p>
         <p
           v-else-if="!gaps.length"
-          class="text-body-2"
+          class="text-body-medium"
           data-test="gaps-empty"
         >
           No gaps found — all your numbered series are complete!
@@ -211,14 +211,14 @@ async function addNext(open: OpenSeries) {
           >
             <div class="d-flex justify-space-between align-start">
               <div>
-                <a
-                  :href="`/series/${gap.seriesId}`"
+                <router-link
+                  :to="`/series/${gap.seriesId}`"
                   class="font-weight-medium"
                   data-test="gap-series"
-                >{{ gap.seriesName }}</a>
+                >{{ gap.seriesName }}</router-link>
                 <span
                   v-if="gap.author"
-                  class="text-body-2 ml-1"
+                  class="text-body-medium ml-1"
                   data-test="gap-author"
                 >by {{ gap.author }}</span>
               </div>
@@ -234,7 +234,7 @@ async function addNext(open: OpenSeries) {
               v-if="gap.missingPositions.length"
               class="d-flex flex-wrap ga-1 align-center mt-1"
             >
-              <span class="text-body-2 mr-1">Missing — tap to select:</span>
+              <span class="text-body-medium mr-1">Missing — tap to select:</span>
               <v-chip
                 v-for="slot in gap.missingPositions"
                 :key="slot"
@@ -278,12 +278,12 @@ async function addNext(open: OpenSeries) {
             </div>
             <details class="mt-1">
               <summary
-                class="text-body-2"
+                class="text-body-medium"
                 data-test="owned-summary"
               >
                 You have {{ gap.ownedBooks.length }} books
               </summary>
-              <ul class="text-body-2 ml-4">
+              <ul class="text-body-medium ml-4">
                 <li
                   v-for="book in gap.ownedBooks"
                   :key="book.id"
@@ -306,11 +306,11 @@ async function addNext(open: OpenSeries) {
       class="mb-4"
       data-test="open-card"
     >
-      <v-card-title class="text-h6">
+      <v-card-title class="text-title-large">
         Open-ended series
       </v-card-title>
       <v-card-text>
-        <p class="text-body-2 mb-3">
+        <p class="text-body-medium mb-3">
           Numbered series with no expected total. Pick how many forward slots to add to your wishlist as stubs — search-and-add later to fill in real titles + covers.
         </p>
         <div
@@ -320,26 +320,26 @@ async function addNext(open: OpenSeries) {
           data-test="open-series"
         >
           <div>
-            <a
-              :href="`/series/${open.seriesId}`"
+            <router-link
+              :to="`/series/${open.seriesId}`"
               class="font-weight-medium"
               data-test="open-series-link"
-            >{{ open.seriesName }}</a>
+            >{{ open.seriesName }}</router-link>
             <span
               v-if="open.author"
-              class="text-body-2 ml-1"
+              class="text-body-medium ml-1"
             >by {{ open.author }}</span>
             <span
-              class="text-body-2 ml-1"
+              class="text-body-medium ml-1"
               data-test="open-owned"
             >— you own {{ open.ownedCount }}</span>
             <span
               v-if="open.highestOwnedOrder > 0"
-              class="text-body-2 ml-1"
+              class="text-body-medium ml-1"
               data-test="open-highest"
             >(highest #{{ open.highestOwnedOrder }})</span>
           </div>
-          <div class="d-flex flex-wrap ga-2 align-center text-body-2">
+          <div class="d-flex flex-wrap ga-2 align-center text-body-medium">
             <span>Add the next</span>
             <v-text-field
               :model-value="openCounts[open.seriesId] ?? defaultOpenCount"

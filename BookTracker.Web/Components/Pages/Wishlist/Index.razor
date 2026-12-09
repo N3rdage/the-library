@@ -14,7 +14,7 @@
    Trove lookup feeds the wishlist with title + author + cover +
    known ISBNs. *@
 
-<PageTitle>Wishlist - Bookcase</PageTitle>
+<PageTitle>Wishlist - Bookcase (legacy)</PageTitle>
 
 <h1 class="mb-3">Wishlist</h1>
 
@@ -160,7 +160,7 @@
                                 <span class="badge bg-light text-dark border">@c.Source</span>
                                 @if (c.AlreadyOwnedBookId is int ownedId)
                                 {
-                                    <a href="@($"/books/{ownedId}")" class="badge bg-warning text-dark text-decoration-none">
+                                    <a href="@($"books/{ownedId}")" class="badge bg-warning text-dark text-decoration-none">
                                         Already in your library — View
                                     </a>
                                 }
@@ -208,7 +208,7 @@
                 <div class="mb-3 @(gap != VM.SeriesGaps.Last() ? "pb-3 border-bottom" : "")">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <a href="@($"/series/{gap.SeriesId}")" class="fw-semibold text-decoration-none">@gap.SeriesName</a>
+                            <a href="@($"series/{gap.SeriesId}")" class="fw-semibold text-decoration-none">@gap.SeriesName</a>
                             @if (gap.Author is not null)
                             {
                                 <span class="text-muted small ms-1">by @gap.Author</span>
@@ -262,7 +262,7 @@
                                     {
                                         <span class="text-muted">#@book.SeriesOrderLabel</span>
                                     }
-                                    <a href="@($"/books/{book.Id}")" class="text-decoration-none">@book.Title</a>
+                                    <a href="@($"books/{book.Id}")" class="text-decoration-none">@book.Title</a>
                                 </li>
                             }
                         </ul>
@@ -293,7 +293,7 @@
                 <div class="mb-3 @(open != VM.OpenSeriesList.Last() ? "pb-3 border-bottom" : "")">
                     <div class="d-flex justify-content-between align-items-start mb-1 flex-wrap gap-1">
                         <div>
-                            <a href="@($"/series/{open.SeriesId}")" class="fw-semibold text-decoration-none">@open.SeriesName</a>
+                            <a href="@($"series/{open.SeriesId}")" class="fw-semibold text-decoration-none">@open.SeriesName</a>
                             @if (open.Author is not null)
                             {
                                 <span class="text-muted small ms-1">by @open.Author</span>
@@ -581,7 +581,7 @@
         var bookId = await VM.MarkAsBoughtAsync(item);
         if (bookId.HasValue)
         {
-            Nav.NavigateTo($"/books/{bookId}");
+            Nav.NavigateTo($"books/{bookId}");
         }
     }
 }

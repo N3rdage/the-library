@@ -724,10 +724,10 @@ async function addCopy(match: ExistingBookMatch) {
           <v-btn
             v-if="seriesSuggestion.seriesId != null"
             variant="text"
-            :href="`/series/${seriesSuggestion.seriesId}`"
+            :href="appHref(`series/${seriesSuggestion.seriesId}`)"
             target="_blank"
             :append-icon="mdiOpenInNew"
-            aria-label="View series (classic, leaves this app)"
+            aria-label="View series, opens in a new tab"
             data-test="view-series"
           >
             View series
@@ -1179,7 +1179,7 @@ async function addCopy(match: ExistingBookMatch) {
             v-if="subjectGenres.length > 0"
             data-test="lookup-subjects"
           >
-            <p class="text-caption">
+            <p class="text-body-small">
               Lookup returned (fuzzy-matched against the preset list):
             </p>
             <v-chip

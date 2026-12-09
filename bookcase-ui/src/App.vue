@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AppFooter from './AppFooter.vue';
+import { legacyHref } from './pages/appLinks';
 import { mdiChevronDown, mdiOpenInNew } from './theme/icons';
 
 const links = [
@@ -29,8 +30,8 @@ const moreLinks = links.filter((link) => !link.primary);
 const route = useRoute();
 const moreActive = computed(() => moreLinks.some((link) => link.to.name === route.name));
 
-// The one way out: a full-page link to the classic (Blazor) app.
-const classic = { label: 'Classic Bookcase', href: '/', ariaLabel: 'Classic Bookcase (leaves this app)' };
+// The one way out: a full-page link to the legacy (Blazor) app.
+const classic = { label: 'Bookcase (legacy)', href: legacyHref('/'), ariaLabel: 'Bookcase (legacy), leaves this app' };
 
 const drawer = ref(false);
 const main = ref<{ $el: HTMLElement } | null>(null);

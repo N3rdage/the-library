@@ -41,6 +41,7 @@ async function mountCard(result: unknown, post: Mock = vi.fn(() => ok({ added: 0
     routes: [
       { path: '/', component: { render: () => null } },
       { path: '/books/:id', name: 'book-detail', component: { render: () => null } },
+      { path: '/series/:id', component: { render: () => null } },
     ],
   });
   await router.push('/');
@@ -69,7 +70,7 @@ describe('WishlistGapsCard', () => {
     await check(card);
     expect(get).toHaveBeenCalledWith('/api/wishlist/gaps');
     expect(card.find('[data-test="check-gaps"]').exists()).toBe(false);
-    expect(card.get('[data-test="gap-series"]').attributes('href')).toBe('/series/3');
+    expect(card.get('[data-test="gap-series"]').attributes('href')).toBe('/app/series/3');
     expect(card.get('[data-test="gap-author"]').text()).toBe('by Isaac Asimov');
     expect(card.get('[data-test="gap-count"]').text()).toBe('2 / 5');
     expect(card.findAll('[data-test="slot"]').map((s) => s.text())).toEqual(['#2', '#4', '#5']);

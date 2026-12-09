@@ -2,7 +2,7 @@
 @using BookTracker.Application.Shelf
 @inject ShelfOrderViewModel VM
 
-<PageTitle>Shelf order - Bookcase</PageTitle>
+<PageTitle>Shelf order - Bookcase (legacy)</PageTitle>
 
 @* A plain list to read at the bookcase or print: one heading per top-level
    genre, rows in shelving order. No virtualisation so the whole list prints. *@
@@ -41,7 +41,7 @@
                             {
                                 <span>@book.ShelvedAs — </span>
                             }
-                            <a href="@($"/books/{book.BookId}")" class="fw-semibold">@book.Title</a>
+                            <a href="@($"books/{book.BookId}")" class="fw-semibold">@book.Title</a>
                             <span class="text-muted"> @ShelfOrderViewModel.Detail(book)</span>
                             @if (book.AlsoIn.Count > 0)
                             {

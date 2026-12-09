@@ -6,7 +6,7 @@
 @inject AIProviderFactory AIFactory
 @inject IDialogService DialogService
 
-<PageTitle>Bulk add books - Bookcase</PageTitle>
+<PageTitle>Bulk add books - Bookcase (legacy)</PageTitle>
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
     <MudText Typo="Typo.h4" HtmlTag="h1">Bulk add books</MudText>
@@ -297,7 +297,7 @@
    the natural "OK, I'm done capturing" destination after a bulk-add session.
    Outside the rows-conditional so it's reachable even on a fresh page load. *@
 <div class="mt-3">
-    <MudButton Variant="Variant.Outlined" Href="/">Back to home</MudButton>
+    <MudButton Variant="Variant.Outlined" Href="./">Back to home</MudButton>
 </div>
 
 @code {
@@ -600,7 +600,7 @@
                     <strong>Series:</strong> @row.SeriesSuggestion.Message
                     @if (row.SeriesSuggestion.SeriesId.HasValue)
                     {
-                        <MudLink Href="@($"/series/{row.SeriesSuggestion.SeriesId}")" Class="ms-1" Target="_blank">View</MudLink>
+                        <MudLink Href="@($"series/{row.SeriesSuggestion.SeriesId}")" Class="ms-1" Target="_blank">View</MudLink>
                     }
                 </span>
                 @if (row.SeriesSuggestion.Reason is MatchReason.ApiMatchExisting or MatchReason.ApiMatchNewSeries)

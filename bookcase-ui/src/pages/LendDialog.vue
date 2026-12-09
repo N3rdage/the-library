@@ -217,12 +217,12 @@ onBeforeUnmount(() => {
           clearable
           data-test="lend-due"
         />
-        <div class="text-subtitle-2 mb-1">
+        <div class="text-title-small mb-1">
           {{ chosen.length }} {{ chosen.length === 1 ? 'copy' : 'copies' }}
         </div>
         <div
           v-if="chosen.length === 0"
-          class="text-body-2 mb-2"
+          class="text-body-medium mb-2"
         >
           {{ searchable ? 'Add at least one book to lend.' : 'Add at least one copy to lend.' }}
         </div>
@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
           class="d-flex align-center"
           data-test="lend-entry"
         >
-          <span class="flex-grow-1 text-body-2">{{ copy.label }}</span>
+          <span class="flex-grow-1 text-body-medium">{{ copy.label }}</span>
           <row-action
             :icon="mdiClose"
             :disabled="saving"

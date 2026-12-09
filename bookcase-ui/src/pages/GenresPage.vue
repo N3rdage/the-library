@@ -100,7 +100,7 @@ onMounted(load);
     <h1 class="bc-page-title">
       Genres
     </h1>
-    <p class="text-body-2 text-medium-emphasis mb-3">
+    <p class="text-body-medium text-medium-emphasis mb-3">
       Every genre, with sub-genres beneath their parent and the number of works that carry each one.
       Add a genre, rename it, merge it into another to collapse duplicates, or delete one nothing uses.
     </p>
@@ -186,7 +186,7 @@ onMounted(load);
           <div class="d-flex align-center ga-2 mb-2">
             <span class="flex-grow-1 font-weight-medium">{{ genre.name }}</span>
             <span
-              class="text-body-2 text-medium-emphasis"
+              class="text-body-medium text-medium-emphasis"
               data-test="work-count"
             >{{ workCountText(genre.workCount) }}</span>
           </div>
@@ -261,6 +261,7 @@ onMounted(load);
               density="compact"
               hide-details
               clearable
+              class="bc-merge-into"
               data-test="merge-into"
               @update:model-value="startMerge(Number(genre.id), $event)"
             />
@@ -280,3 +281,12 @@ onMounted(load);
     </template>
   </v-container>
 </template>
+
+<style scoped>
+/* The merge field keeps room for a genre's name: on a phone, Delete wraps onto
+   its own line rather than squeezing the field. */
+.bc-merge-into {
+  flex: 1 1 12rem;
+  min-width: 12rem;
+}
+</style>

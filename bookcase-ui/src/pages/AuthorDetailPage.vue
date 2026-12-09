@@ -293,7 +293,7 @@ watch(() => props.id, enter, { immediate: true });
 
         <p
           v-if="result.detail.aliasNames.length"
-          class="text-caption text-medium-emphasis"
+          class="text-body-small text-medium-emphasis"
           data-test="aliases"
         >
           Including {{ result.detail.aliasNames.length }} {{ result.detail.aliasNames.length === 1 ? 'alias' : 'aliases' }}:
@@ -325,7 +325,7 @@ watch(() => props.id, enter, { immediate: true });
       <template v-if="viewMode === 'works'">
         <p
           v-if="!result.detail.works.length"
-          class="text-body-2 text-medium-emphasis"
+          class="text-body-medium text-medium-emphasis"
           data-test="no-works"
         >
           No works recorded for this author.
@@ -343,7 +343,7 @@ watch(() => props.id, enter, { immediate: true });
             <div class="d-flex flex-wrap align-center ga-2">
               <span
                 v-if="work.seriesOrderLabel"
-                class="text-body-2 text-medium-emphasis"
+                class="text-body-medium text-medium-emphasis"
                 data-test="work-order"
               >#{{ work.seriesOrderLabel }}</span>
               <span
@@ -362,12 +362,12 @@ watch(() => props.id, enter, { immediate: true });
             </div>
             <div
               v-if="work.subtitle"
-              class="text-caption text-medium-emphasis font-italic"
+              class="text-body-small text-medium-emphasis font-italic"
               data-test="work-subtitle"
             >
               {{ work.subtitle }}
             </div>
-            <div class="d-flex flex-wrap ga-3 text-caption text-medium-emphasis">
+            <div class="d-flex flex-wrap ga-3 text-body-small text-medium-emphasis">
               <span
                 v-if="work.firstPublishedDisplay"
                 data-test="work-published"
@@ -379,7 +379,7 @@ watch(() => props.id, enter, { immediate: true });
             </div>
             <div
               v-if="work.inBooks.length"
-              class="d-flex flex-wrap ga-2 text-caption"
+              class="d-flex flex-wrap ga-2 text-body-small"
               data-test="work-books"
             >
               <span class="text-medium-emphasis">In:</span>
@@ -398,7 +398,7 @@ watch(() => props.id, enter, { immediate: true });
       <template v-else>
         <p
           v-if="!result.detail.books.length"
-          class="text-body-2 text-medium-emphasis"
+          class="text-body-medium text-medium-emphasis"
           data-test="no-books"
         >
           No books recorded for this author.
@@ -425,7 +425,7 @@ watch(() => props.id, enter, { immediate: true });
                 data-test="book-title"
               >{{ book.title }}</span>
               <span
-                class="d-block text-caption text-medium-emphasis"
+                class="d-block text-body-small text-medium-emphasis"
                 data-test="book-counts"
               >{{ plural(Number(book.editionCount), 'edition') }} · {{ Number(book.copyCount) === 1 ? '1 copy' : `${Number(book.copyCount)} copies` }}</span>
             </span>

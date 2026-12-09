@@ -61,14 +61,14 @@ onMounted(load);
     </div>
     <template v-else>
       <p
-        class="text-body-2 mb-1"
+        class="text-body-medium mb-1"
         data-test="help-groups"
       >
         Books sit under the top-level genre of their first work; a book with several top-level genres sits under the
         alphabetically first ({{ view.booksWithSeveralGenres }} of {{ view.totalBooks }} books, marked "also").
       </p>
       <p
-        class="text-body-2 mb-4"
+        class="text-body-medium mb-4"
         data-test="help-order"
       >
         Within a genre: author surname, then series and number, then year first published, then title.
@@ -87,7 +87,7 @@ onMounted(load);
         class="mb-4"
         data-test="group"
       >
-        <h2 class="text-h6 mb-1">
+        <h2 class="text-title-large mb-1">
           {{ group.genre }} ({{ group.books.length }})
         </h2>
         <ol class="pl-6">
@@ -110,7 +110,7 @@ onMounted(load);
             >{{ ' ' + shelfDetail(book) }}</span>
             <span
               v-if="book.alsoIn.length"
-              class="text-medium-emphasis text-caption"
+              class="text-medium-emphasis text-body-small"
               data-test="also"
             > also {{ book.alsoIn.join(', ') }}</span>
           </li>

@@ -60,7 +60,7 @@ function dismiss() {
 
 <template>
   <v-card class="mb-4">
-    <v-card-title class="d-flex justify-space-between align-center">
+    <v-card-title class="d-flex flex-wrap justify-space-between align-center ga-2">
       <h2 class="bc-section-title">
         Shopping suggestions
       </h2>
@@ -86,7 +86,7 @@ function dismiss() {
           size="20"
           color="primary"
         />
-        <span class="ml-2 text-body-2 text-medium-emphasis">Analysing your reading patterns...</span>
+        <span class="ml-2 text-body-medium text-medium-emphasis">Analysing your reading patterns...</span>
       </div>
       <v-alert
         v-else-if="error"
@@ -99,14 +99,14 @@ function dismiss() {
       <template v-else-if="suggestion">
         <p
           v-if="suggestion.summary"
-          class="text-body-2 text-medium-emphasis mb-3"
+          class="text-body-medium text-medium-emphasis mb-3"
           data-test="summary"
         >
           {{ suggestion.summary }}
         </p>
         <p
           v-if="suggestion.recommendations.length === 0"
-          class="text-body-2 text-medium-emphasis"
+          class="text-body-medium text-medium-emphasis"
           data-test="none"
         >
           No suggestions at this time.
@@ -122,10 +122,10 @@ function dismiss() {
               <div class="font-weight-medium">
                 {{ rec.title }}
               </div>
-              <div class="text-body-2 text-medium-emphasis">
+              <div class="text-body-medium text-medium-emphasis">
                 {{ rec.author }}
               </div>
-              <div class="text-body-2 text-medium-emphasis mt-1">
+              <div class="text-body-medium text-medium-emphasis mt-1">
                 {{ rec.reasoning }}
               </div>
               <v-chip
@@ -181,7 +181,7 @@ function dismiss() {
       </template>
       <p
         v-else
-        class="text-body-2 text-medium-emphasis"
+        class="text-body-medium text-medium-emphasis"
       >
         Tap "What should I look for?" to get book recommendations based on your library and reading patterns.
       </p>

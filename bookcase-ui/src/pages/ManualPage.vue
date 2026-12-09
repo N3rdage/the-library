@@ -86,7 +86,7 @@ watch(() => props.document, load);
         variant="outlined"
         class="pa-3 mb-3"
       >
-        <div class="text-subtitle-1">
+        <div class="text-body-large">
           Contents
         </div>
         <ul>

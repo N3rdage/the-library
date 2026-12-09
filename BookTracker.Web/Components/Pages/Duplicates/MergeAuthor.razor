@@ -3,14 +3,14 @@
 @inject AuthorMergeViewModel VM
 @inject NavigationManager Nav
 
-<PageTitle>Merge authors - Bookcase</PageTitle>
+<PageTitle>Merge authors - Bookcase (legacy)</PageTitle>
 
 <h1 class="mb-3">Merge authors</h1>
 <p class="text-muted">
     Pick a winner. The other author will be deleted, and its works and aliases
     will be reassigned to the winner. This cannot be undone — if you need to
     keep any fields from the loser (notes, specific spellings), copy them into
-    the winner on the <a href="/authors" target="_blank" rel="noopener">Authors</a>
+    the winner on the <a href="authors" target="_blank" rel="noopener">Authors</a>
     page first.
 </p>
 
@@ -23,7 +23,7 @@
 else if (VM.Lower is null || VM.Higher is null)
 {
     <ActionError Message="@VM.Error" />
-    <a href="/duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
+    <a href="duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
 }
 else if (!string.IsNullOrEmpty(VM.IncompatibilityReason))
 {
@@ -31,7 +31,7 @@ else if (!string.IsNullOrEmpty(VM.IncompatibilityReason))
         <strong>Can't merge these two directly.</strong>
         <p class="mb-0">@VM.IncompatibilityReason</p>
     </div>
-    <a href="/duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
+    <a href="duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
 }
 else
 {
@@ -62,7 +62,7 @@ else
                 @onclick="OnMergeClickAsync">
             @(VM.Merging ? "Merging..." : "Merge")
         </button>
-        <a href="/duplicates" class="btn btn-outline-secondary">Cancel</a>
+        <a href="duplicates" class="btn btn-outline-secondary">Cancel</a>
     </div>
 }
 
@@ -80,7 +80,7 @@ else
             var winner = Uri.EscapeDataString(result.WinnerName ?? "winner");
             var loser = Uri.EscapeDataString(result.LoserName ?? "loser");
             var promoted = result.WinnerPromotedToCanonical ? "1" : "0";
-            Nav.NavigateTo($"/duplicates?mergedAuthorWinner={winner}&mergedAuthorLoser={loser}&worksReassigned={result.WorksReassigned}&aliasesReassigned={result.AliasesReassigned}&promoted={promoted}");
+            Nav.NavigateTo($"duplicates?mergedAuthorWinner={winner}&mergedAuthorLoser={loser}&worksReassigned={result.WorksReassigned}&aliasesReassigned={result.AliasesReassigned}&promoted={promoted}");
         }
     }
 

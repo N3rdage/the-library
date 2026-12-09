@@ -4,7 +4,7 @@
 @inject NavigationManager Nav
 @inject IDialogService DialogService
 
-<PageTitle>@(VM.IsNew ? "New series" : "Edit series") - Bookcase</PageTitle>
+<PageTitle>@(VM.IsNew ? "New series" : "Edit series") - Bookcase (legacy)</PageTitle>
 
 <div class="d-flex align-items-center gap-2 mb-3">
     <h1 class="mb-0">@(VM.NotFound ? "Series not found" : VM.IsNew ? "New series" : "Edit series")</h1>
@@ -21,7 +21,7 @@
 @if (VM.NotFound)
 {
     <p>No series with ID @SeriesId exists.</p>
-    <a href="/series" class="btn btn-outline-secondary">Back to series</a>
+    <a href="series" class="btn btn-outline-secondary">Back to series</a>
 }
 else if (VM.Input is null)
 {
@@ -155,7 +155,7 @@ else
                                                                title="Whole number, or '4.5' for an interquel"
                                                                @onchange="e => UpdateOrderAsync(book.Id, e)" />
                                                     </td>
-                                                    <td><a href="@($"/books/{book.Id}")" class="text-decoration-none">@book.Title</a></td>
+                                                    <td><a href="@($"books/{book.Id}")" class="text-decoration-none">@book.Title</a></td>
                                                     <td>@book.Author</td>
                                                     <td>
                                                         <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => VM.RemoveBookFromSeriesAsync(book.Id)">
@@ -185,7 +185,7 @@ else
                     }
                     @(VM.IsNew ? "Create series" : "Save changes")
                 </button>
-                <a class="btn btn-outline-secondary" href="/series">Back to series</a>
+                <a class="btn btn-outline-secondary" href="series">Back to series</a>
                 @if (!VM.IsNew)
                 {
                     <div class="ms-auto">
@@ -240,7 +240,7 @@ else
         // and "create a series" is rare enough that the cost is nil.
         if (SeriesId is null && resultId.HasValue)
         {
-            Nav.NavigateTo($"/series/{resultId.Value}", forceLoad: true);
+            Nav.NavigateTo($"series/{resultId.Value}", forceLoad: true);
         }
     }
 
@@ -248,7 +248,7 @@ else
     {
         if (SeriesId.HasValue && await VM.DeleteSeriesAsync(SeriesId.Value))
         {
-            Nav.NavigateTo("/series");
+            Nav.NavigateTo("series");
         }
     }
 

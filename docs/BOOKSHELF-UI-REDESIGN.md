@@ -44,7 +44,7 @@ The status sheet is modal: `StatusSheetPage.OpenAsync` resolves it from DI and c
 
 ## 2. Design tokens
 
-Pages use these tokens, not inline hex. All colour pairs resolve via `AppThemeBinding` (in XAML) or `ThemeColors.SetThemeColor` (in code-behind). Spacing rungs (4/6/8/12/14/16/20/24/32), 8 dp corner radius, and touch-target rungs (44/56/64 dp).
+Pages use these tokens, not inline hex. All colour pairs resolve via `AppThemeBinding` (in XAML) or `ThemeColors.SetThemeColor` (in code-behind). Spacing rungs (4/6/8/12/14/16/20/24/32), 8 dp corner radius, and touch-target rungs (40/44/56 dp).
 
 ### 2.1 `Colors.xaml`
 
@@ -56,7 +56,7 @@ The design token set. `Resources/Styles/Colors.xaml` defines every token below e
                     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
 
   <!-- Mode-stable constants -->
-  <Color x:Key="Brass">#A67B3A</Color>        <!-- killer CTA fill, accent borders -->
+  <Color x:Key="Brass">#A67B3A</Color>        <!-- scan button fill, accent borders -->
   <Color x:Key="InkOnBrass">#2C2416</Color>
   <Color x:Key="OnLeather">#FAF6EC</Color>
   <Color x:Key="ScanReticle">#4CAF50</Color>  <!-- do NOT brand-ify -->
@@ -153,7 +153,7 @@ The design token set. `Resources/Styles/Colors.xaml` defines every token below e
 
 ### 2.3 Type rungs (explicit `FontSize` per control)
 
-24 page title · 18 killer CTA · 16 standard button / card title (bold) · 15 panel / wishlist title · 14 body / outlined · 13 secondary · 12 microcopy / ISBN (Courier New) · 11 footnotes. Two weights only (Bold for titles & CTAs, Regular otherwise). Fonts are **OpenSans-Regular / OpenSans-Semibold** (registered in `MauiProgram.cs`, alongside the `Tabler` icon font).
+24 page title · 18 result title · 16 standard button / card title (bold) · 15 panel / wishlist title · 14 body / outlined · 13 secondary · 12 microcopy / ISBN (Courier New) · 11 footnotes. Two weights only (Bold for titles & CTAs, Regular otherwise). Fonts are **OpenSans-Regular / OpenSans-Semibold** (registered in `MauiProgram.cs`, alongside the `Tabler` icon font).
 
 ### 2.4 Contrast caveats to verify on-device
 
@@ -237,11 +237,11 @@ The screen that answers "what does this author have, and do I own it?" — one o
 - **Header:** "Wishlist" + `SyncChip`.
 - **Controls:** count + a sort control (`ti-arrows-sort`). Default sort **Priority** with light group headers (High / Medium / Low); **Author** and **Series order** are the alternate sorts.
 - **Rows (`BookRow`):** cover 36×52 + title 14 bold + author 12 + `Badge`s (priority pill + optional series `#N`) + **Bought** button (brass, 40 dp).
-- **Bought** sets the **local** flag — hides the row, survives cache refresh, reconciles on sync. Animate the collapse (§9).
+- **Bought** sets the **local** flag — hides the row and survives a wishlist refresh; an item that is gone from the server snapshot no longer shows. Animate the collapse (§9).
 - **Empty:** `EmptyState`.
 - **Data:** wishlist snapshot read + local bought flag. Refresh pulls `/api/wishlist-snapshot`.
 
-**Built today:** an espresso header titled "Wishlist" with a `SyncChip` that opens the status sheet (the Shell nav bar is hidden); a leather `PrimaryButton` "Refresh wishlist" (44 dp) that pulls `/api/wishlist-snapshot` into the cache; a count line; a three-button sort segment (Priority / Author / Series, default Priority with High / Medium / Low headers). Rows are `BookRow`s: cover 56×84, title 15 bold, author 13, priority and series `Badge`s, and a brass "Bought" button (40 dp, corner radius 8). Bought fades the row out and animates its height to 0, sets the local bought flag, then reloads. A refresh keeps the bought flag of every item still in the snapshot and deletes the flag of every item the server no longer lists, in the same transaction as the rewrite. The page reads the cache when it appears and refreshes it only from its own button. Empty: an `EmptyState` with the `ti-books` glyph.
+**Built today:** an espresso header titled "Wishlist" with a `SyncChip` that opens the status sheet (the Shell nav bar is hidden); a leather `PrimaryButton` "Refresh wishlist" (44 dp) that pulls `/api/wishlist-snapshot` into the cache; a count line; a three-button sort segment (Priority / Author / Series, default Priority with High / Medium / Low headers). Rows are `BookRow`s: cover 56×84, title 15 bold, author 13, priority and series `Badge`s, and a brass "Bought" button (40 dp, corner radius 8). Bought fades the row out and animates its height to 0, sets the local bought flag, then reloads. A refresh keeps the bought flag of every item still in the snapshot and deletes the flag of every item the server no longer lists, in the same transaction as the rewrite. The page reads the cache when it appears and reloads it after a catalog sync finishes (which also refreshes the wishlist); the button refreshes the wishlist alone. Empty: an `EmptyState` with the `ti-books` glyph.
 
 ---
 
@@ -252,7 +252,7 @@ The screen that answers "what does this author have, and do I own it?" — one o
 - **Header:** "Gaps" + `SyncChip`. Summary "N series with gaps".
 - **One card per series:** name (16 bold) + progress "X of Y owned" + **`ProgressBar`** + missing volumes:
   - Numbered as leather `vol` pills: `#3`, `#7`.
-  - Runs collapse: `#5–#6`.
+  - Runs of three or more collapse: `#5–#8`.
   - **Interquels render with their display label in muted ink**, never a numbered pill: `Dawnshard (#4.5)` — must not appear to claim a numbered slot.
 - **Empty:** `EmptyState` ("No gaps — you're complete").
 - **Data:** `GetSeriesGaps`.
@@ -267,18 +267,18 @@ The home for sync detail; **not a tab**. Presented modally.
 
 - **Connectivity row:** Online (Online pair, `ti-wifi`) / Offline (MissTag pair, `ti-wifi-off`) + sub-label.
 - **Stats card:** Last synced (age) · Books cached · Authors · Editions · Wishlist count. **No pre-counted "pending updates"** — the count is reported *after* a refresh as a result ("synced · 12 new items"), not polled ahead of time.
-- **`PrimaryButton` "Refresh now"** (56 dp) — fires the `?since` watermark delta-sync.
+- **`PrimaryButton` "Refresh now"** (56 dp) — fires the `?since` watermark delta-sync of the catalog, then refreshes the wishlist (a wishlist failure leaves the catalog result standing).
 - **`OutlinedButton` "Reset local cache"** — confirms ("Reset local cache?"), then `WipeAsync` clears the catalog, wishlist, meta and cover files; stays signed in; the next refresh is a full load. Disabled while a sync runs.
 - **Footer:** build/version (11 px).
 - **Data:** `GetMeta` (counts + last-synced), `Connectivity` (state).
 
-**Built today:** `StatusSheetPage` has a "Sync & account" title with a Close button; a connectivity row holding a `Badge`, "Online" (Online pair, `ti-wifi`) or "Offline" (MissTag pair, `ti-wifi-off`), with a muted line under the offline badge reading "Showing your cached library. Refresh needs a connection."; a "Cached catalog" card showing "{books} books · {authors} authors · {editions} editions · {wishlist} on wishlist" (the wishlist figure counts items not marked Bought on this phone, the number the Wishlist tab lists) and "Last synced {age}"; "Refresh now" (enabled when signed in and online), which runs `SyncService.SyncCatalogAsync` and shows its result line (full, or delta with updated and removed counts); a Sign in / Sign out button; "Reset local cache" behind a confirm (disabled while a sync runs); and the build footer. The sheet subscribes to `SyncService.StateChanged` while it is on screen and re-renders on each change.
+**Built today:** `StatusSheetPage` has a "Sync & account" title with a Close button; a connectivity row holding a `Badge`, "Online" (Online pair, `ti-wifi`) or "Offline" (MissTag pair, `ti-wifi-off`), with a muted line under the offline badge reading "Showing your cached library. Refresh needs a connection."; a "Cached catalog" card showing "{books} books · {authors} authors · {editions} editions · {wishlist} on wishlist" (the wishlist figure counts items not marked Bought on this phone, the number the Wishlist tab lists) and "Last synced {age}"; "Refresh now" (enabled when signed in and online), which runs `SyncService.SyncCatalogAsync` (catalog, then wishlist) and shows its result line (full, or delta with updated and removed counts); a Sign in / Sign out button; "Reset local cache" behind a confirm (disabled while a sync runs); and the build footer. The sheet subscribes to `SyncService.StateChanged` while it is on screen and re-renders on each change.
 
 ### 8.1 Sync behaviour
 - **On start:** `Connectivity.Current.NetworkAccess == Internet` → fire the delta sync silently in the background. No prompt.
 - **While open:** subscribe to `ConnectivityChanged` → flip `SyncChip` between "synced Xh ago" and "offline".
 
-**Built today:** `AppShell.OnAppearing` runs once per launch: it opens the cache, refreshes sign-in state and meta, and when the user is signed in and online calls `SyncCatalogAsync`, swallowing any failure. `SyncService` subscribes to `Connectivity.ConnectivityChanged`, updates `IsOnline` and raises `StateChanged`, which the Find chip and the open status sheet listen to.
+**Built today:** `AppShell.OnAppearing` runs once per launch: it opens the cache, refreshes sign-in state and meta, and when the user is signed in and online calls `SyncCatalogAsync` (catalog, then wishlist), swallowing any failure. `SyncService` subscribes to `Connectivity.ConnectivityChanged`, updates `IsOnline` and raises `StateChanged`, which the Find chip and the open status sheet listen to.
 
 ---
 

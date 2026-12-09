@@ -3,7 +3,7 @@
 @using BookTracker.Application.Duplicates
 @inject DuplicatesViewModel VM
 
-<PageTitle>Duplicates - Bookcase</PageTitle>
+<PageTitle>Duplicates - Bookcase (legacy)</PageTitle>
 
 <h1 class="mb-3">Duplicates</h1>
 <CollapsibleSubtitle>
@@ -62,7 +62,7 @@ else
             {
                 <PairCard MatchReason="@pair.MatchReason"
                           OnDismiss="() => VM.DismissAsync(DuplicateEntityType.Author, pair.Lower.Id, pair.Higher.Id)"
-                          MergeHref="@($"/duplicates/merge/author/{pair.Lower.Id}/{pair.Higher.Id}")">
+                          MergeHref="@($"duplicates/merge/author/{pair.Lower.Id}/{pair.Higher.Id}")">
                     <Left><AuthorSide Snap="pair.Lower" /></Left>
                     <Right><AuthorSide Snap="pair.Higher" /></Right>
                 </PairCard>
@@ -98,7 +98,7 @@ else
             {
                 <PairCard MatchReason="@pair.MatchReason"
                           OnDismiss="() => VM.DismissAsync(DuplicateEntityType.Work, pair.Lower.Id, pair.Higher.Id)"
-                          MergeHref="@($"/duplicates/merge/work/{pair.Lower.Id}/{pair.Higher.Id}")">
+                          MergeHref="@($"duplicates/merge/work/{pair.Lower.Id}/{pair.Higher.Id}")">
                     <Left><WorkSide Snap="pair.Lower" /></Left>
                     <Right><WorkSide Snap="pair.Higher" /></Right>
                 </PairCard>
@@ -169,7 +169,7 @@ else
             {
                 <PairCard MatchReason="@pair.MatchReason"
                           OnDismiss="() => VM.DismissAsync(DuplicateEntityType.Edition, pair.Lower.Id, pair.Higher.Id)"
-                          MergeHref="@($"/duplicates/merge/edition/{pair.Lower.Id}/{pair.Higher.Id}")">
+                          MergeHref="@($"duplicates/merge/edition/{pair.Lower.Id}/{pair.Higher.Id}")">
                     <Left><EditionSide Snap="pair.Lower" /></Left>
                     <Right><EditionSide Snap="pair.Higher" /></Right>
                 </PairCard>

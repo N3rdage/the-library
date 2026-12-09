@@ -87,7 +87,7 @@ onMounted(() => Promise.all([loadProviders(), loadUsage()]));
       </div>
       <span
         v-else
-        class="text-body-2 text-medium-emphasis"
+        class="text-body-medium text-medium-emphasis"
         data-test="no-provider"
       >
         No AI provider configured
@@ -96,7 +96,7 @@ onMounted(() => Promise.all([loadProviders(), loadUsage()]));
 
     <p
       v-if="usageLine"
-      class="text-body-2 text-medium-emphasis mb-3"
+      class="text-body-medium text-medium-emphasis mb-3"
       data-test="usage"
     >
       {{ usageLine }}

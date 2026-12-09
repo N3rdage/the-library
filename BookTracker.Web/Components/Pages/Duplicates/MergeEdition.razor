@@ -3,7 +3,7 @@
 @inject EditionMergeViewModel VM
 @inject NavigationManager Nav
 
-<PageTitle>Merge editions - Bookcase</PageTitle>
+<PageTitle>Merge editions - Bookcase (legacy)</PageTitle>
 
 <h1 class="mb-3">Merge editions</h1>
 <p class="text-muted">
@@ -23,7 +23,7 @@
 else if (VM.Lower is null || VM.Higher is null)
 {
     <ActionError Message="@VM.Error" />
-    <a href="/duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
+    <a href="duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
 }
 else if (!string.IsNullOrEmpty(VM.IncompatibilityReason))
 {
@@ -31,7 +31,7 @@ else if (!string.IsNullOrEmpty(VM.IncompatibilityReason))
         <strong>Can't merge these two directly.</strong>
         <p class="mb-0">@VM.IncompatibilityReason</p>
     </div>
-    <a href="/duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
+    <a href="duplicates" class="btn btn-outline-secondary">Back to duplicates</a>
 }
 else
 {
@@ -83,7 +83,7 @@ else
                 @onclick="OnMergeClickAsync">
             @(VM.Merging ? "Merging..." : "Merge")
         </button>
-        <a href="/duplicates" class="btn btn-outline-secondary">Cancel</a>
+        <a href="duplicates" class="btn btn-outline-secondary">Cancel</a>
     </div>
 }
 
@@ -100,7 +100,7 @@ else
         {
             var winner = Uri.EscapeDataString(result.WinnerLabel ?? "winner");
             var loser = Uri.EscapeDataString(result.LoserLabel ?? "loser");
-            Nav.NavigateTo($"/duplicates?mergedEditionWinner={winner}&mergedEditionLoser={loser}&copiesReassigned={result.CopiesReassigned}&editionFieldsAutoFilled={result.FieldsAutoFilled}");
+            Nav.NavigateTo($"duplicates?mergedEditionWinner={winner}&mergedEditionLoser={loser}&copiesReassigned={result.CopiesReassigned}&editionFieldsAutoFilled={result.FieldsAutoFilled}");
         }
     }
 
@@ -125,7 +125,7 @@ else
                     </div>
                 }
                 <div class="small mb-1">
-                    On book: <a href="@($"/books/{detail.BookId}")" target="_blank" rel="noopener">@detail.BookTitle</a>
+                    On book: <a href="@($"books/{detail.BookId}")" target="_blank" rel="noopener">@detail.BookTitle</a>
                 </div>
                 <div class="small mb-1">
                     @detail.Format

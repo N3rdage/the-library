@@ -632,20 +632,20 @@ onMounted(() => load());
             </h1>
             <p
               v-if="singleSubtitle(state.book)"
-              class="text-subtitle-2"
+              class="text-title-small"
             >
               {{ singleSubtitle(state.book) }}
             </p>
             <p
               v-if="authorLine(state.book)"
-              class="text-subtitle-1"
+              class="text-body-large"
               data-test="author-line"
             >
               {{ authorLine(state.book) }}
             </p>
             <p
               v-if="state.book.series"
-              class="text-subtitle-1"
+              class="text-body-large"
               data-test="series"
             >
               {{ seriesLabel(state.book) }}
@@ -734,14 +734,14 @@ onMounted(() => load());
           >
             <div
               v-if="state.book.works.some((w) => w.synopsis)"
-              class="text-caption text-primary"
+              class="text-body-small text-primary"
             >
               About this book
             </div>
             <p class="text-pre-wrap">
               {{ state.book.synopsis.text }}
             </p>
-            <div class="text-caption">
+            <div class="text-body-small">
               {{ synopsisSource(state.book.synopsis) }}
             </div>
           </div>
@@ -770,7 +770,7 @@ onMounted(() => load());
             data-test="notes"
           >
             <div
-              class="text-caption mb-1"
+              class="text-body-small mb-1"
               data-test="notes-state"
             >
               <span class="text-primary">Notes</span> — {{ notesState }}
@@ -787,7 +787,7 @@ onMounted(() => load());
             />
           </div>
           <div data-test="tags">
-            <div class="text-caption text-primary">
+            <div class="text-body-small text-primary">
               Tags
             </div>
             <div class="d-flex flex-wrap ga-1 mt-1">
@@ -888,7 +888,7 @@ onMounted(() => load());
           />
           <p
             v-if="!filteredWorks(state.book.works, workFilter).length && state.book.works.length"
-            class="text-body-2"
+            class="text-body-medium"
             data-test="no-works-match"
           >
             No works match "{{ workFilter }}".
@@ -912,24 +912,24 @@ onMounted(() => load());
             >
               <v-icon :icon="expandedWorks.has(Number(work.id)) ? mdiChevronUp : mdiChevronDown" />
               <span class="work-row-text">
-                <span class="d-block text-subtitle-1">{{ work.title }}</span>
-                <span class="d-block text-caption text-medium-emphasis">{{ work.authorName }}</span>
+                <span class="d-block text-body-large">{{ work.title }}</span>
+                <span class="d-block text-body-small text-medium-emphasis">{{ work.authorName }}</span>
               </span>
             </button>
             <div
               v-else
-              class="text-subtitle-1"
+              class="text-body-large"
             >
               {{ work.title }}
             </div>
             <div v-if="state.book.works.length === 1 || expandedWorks.has(Number(work.id))">
               <div
                 v-if="work.subtitle && state.book.works.length > 1"
-                class="text-body-2"
+                class="text-body-medium"
               >
                 {{ work.subtitle }}
               </div>
-              <div class="text-body-2">
+              <div class="text-body-medium">
                 <router-link
                   v-if="work.leadAuthorId"
                   :to="`/authors/${work.leadAuthorId}`"
@@ -943,7 +943,7 @@ onMounted(() => load());
               </div>
               <div
                 v-if="work.firstPublishedDisplay"
-                class="text-body-2"
+                class="text-body-medium"
               >
                 First published: {{ work.firstPublishedDisplay }}
               </div>
@@ -986,7 +986,7 @@ onMounted(() => load());
                 <p class="text-pre-wrap">
                   {{ work.synopsis.text }}
                 </p>
-                <div class="text-caption">
+                <div class="text-body-small">
                   {{ synopsisSource(work.synopsis) }}
                 </div>
               </div>
@@ -1007,7 +1007,7 @@ onMounted(() => load());
         <v-card-text>
           <p
             v-if="!state.book.editions.length"
-            class="text-body-2"
+            class="text-body-medium"
           >
             No editions recorded yet.
           </p>
@@ -1029,9 +1029,9 @@ onMounted(() => load());
               </v-chip>
               <span
                 v-if="edition.editionNumber"
-                class="text-body-2"
+                class="text-body-medium"
               >{{ ordinalEdition(Number(edition.editionNumber)) }}</span>
-              <span class="text-body-2">{{ edition.isbn ?? 'no ISBN' }}</span>
+              <span class="text-body-medium">{{ edition.isbn ?? 'no ISBN' }}</span>
               <row-action
                 :icon="mdiPencil"
                 data-test="edit-edition"
@@ -1056,13 +1056,13 @@ onMounted(() => load());
               <div>
                 <div
                   v-if="edition.publisher"
-                  class="text-body-2"
+                  class="text-body-medium"
                 >
                   Publisher: {{ edition.publisher }}
                 </div>
                 <div
                   v-if="edition.datePrintedDisplay"
-                  class="text-body-2"
+                  class="text-body-medium"
                 >
                   Printed: {{ edition.datePrintedDisplay }}
                 </div>
@@ -1103,7 +1103,7 @@ onMounted(() => load());
                     class="mb-2"
                     data-test="copy"
                   >
-                    <div class="text-body-2">
+                    <div class="text-body-medium">
                       <strong>Copy {{ ownedNumber(edition.copies, copy) }}</strong>
                       <v-chip
                         v-if="copy.label"
@@ -1114,7 +1114,7 @@ onMounted(() => load());
                         {{ copy.label }}
                       </v-chip>
                     </div>
-                    <div class="text-body-2">
+                    <div class="text-body-medium">
                       {{ splitWords(copy.condition) }}
                     </div>
                     <div class="d-flex flex-wrap ga-1">
@@ -1146,13 +1146,13 @@ onMounted(() => load());
                     </div>
                     <div
                       v-if="copy.dateAcquired"
-                      class="text-caption text-pre-wrap"
+                      class="text-body-small text-pre-wrap"
                     >
                       Acquired {{ formatDay(copy.dateAcquired) }}
                     </div>
                     <div
                       v-if="copy.notes"
-                      class="text-caption text-pre-wrap"
+                      class="text-body-small text-pre-wrap"
                     >
                       {{ copy.notes }}
                     </div>
@@ -1160,18 +1160,18 @@ onMounted(() => load());
                       v-if="copy.openLoan"
                       data-test="loan"
                     >
-                      <div class="text-body-2">
+                      <div class="text-body-medium">
                         Lent to <strong>{{ copy.openLoan.borrowerName }}</strong> since {{ formatDay(copy.openLoan.lentOn) }}
                       </div>
                       <div
                         v-if="isOverdue(copy.openLoan.dueOn, today)"
-                        class="text-caption text-error"
+                        class="text-body-small text-error"
                       >
                         overdue, due {{ formatDay(copy.openLoan.dueOn!) }}
                       </div>
                       <div
                         v-else
-                        class="text-caption text-pre-wrap"
+                        class="text-body-small text-pre-wrap"
                       >
                         {{ copy.openLoan.dueOn ? `due ${formatDay(copy.openLoan.dueOn)}` : 'no return date' }}
                       </div>
@@ -1194,7 +1194,7 @@ onMounted(() => load());
                 class="mt-2"
                 data-test="removed-copies"
               >
-                <div class="text-caption text-primary">
+                <div class="text-body-small text-primary">
                   Removed copies
                 </div>
                 <template
@@ -1206,17 +1206,17 @@ onMounted(() => load());
                     class="mb-2"
                     data-test="removed-copy"
                   >
-                    <div class="text-body-2">
+                    <div class="text-body-medium">
                       {{ splitWords(copy.condition) }}<template v-if="copy.label">
                         ({{ copy.label }})
                       </template>
                     </div>
-                    <div class="text-body-2 text-warning">
+                    <div class="text-body-medium text-warning">
                       Removed: {{ removalLabel(copy.disposition ?? 'Owned', copy.removedOn) }}
                     </div>
                     <div
                       v-if="copy.removalNote"
-                      class="text-caption text-pre-wrap"
+                      class="text-body-small text-pre-wrap"
                     >
                       {{ copy.removalNote }}
                     </div>
@@ -1529,7 +1529,7 @@ onMounted(() => load());
   line-height: 1.334;
 }
 
-/* Vuetify 4 has no text-body-2 class, so the count beside a card title sets its
+/* Vuetify 4 has no text-body-medium class, so the count beside a card title sets its
    own small size; it sits grey at the right. */
 .card-count {
   font-size: 0.875rem;

@@ -8,7 +8,7 @@
       data-test="not-found-text"
     >
       We couldn't find the page you were looking for. It might have moved, or never existed.
-      Some pages are still in the classic Bookcase.
+      Some pages are still in Bookcase (legacy).
     </p>
     <div class="not-found__actions">
       <v-btn

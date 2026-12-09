@@ -15,7 +15,7 @@ All tagged with `Client = Drew` and `Environment = Production`.
 | Secondary VNet | `booktracker-vnet-eastus2` (`10.1.0.0/16`) | `eastus2` | `private-endpoints` (`10.1.2.0/24`); hosts the OpenAI PE |
 | VNet peering | `to-…` (both directions) | — | bidirectional pair so the App Service can reach the OpenAI PE |
 | App Service plan | `booktracker-plan` | `australiaeast` | Linux, S1 |
-| App Service | `booktracker-<hash>` | `australiaeast` | Linux, DOTNETCORE\|10.0; VNet integration with `vnetRouteAllEnabled` |
+| App Service | `booktracker-<hash>` | `australiaeast` | Linux, DOTNETCORE\|11.0; VNet integration with `vnetRouteAllEnabled` |
 | Staging slot | `staging` on the App Service | `australiaeast` | own system-assigned identity; CI deploys here, `swap.yml` promotes |
 | System-assigned managed identities | on prod + staging slots | — | granted SQL DB roles + Key Vault Secrets User + Cognitive Services User on OpenAI |
 | Azure SQL logical server | `booktracker-sql-<hash>` | `australiaeast` | **AAD-only auth**; `publicNetworkAccess = Disabled` by default |

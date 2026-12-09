@@ -260,12 +260,12 @@ onMounted(load);
             </v-chip>
             <div
               v-if="loan.author"
-              class="text-body-2 text-medium-emphasis"
+              class="text-body-medium text-medium-emphasis"
               data-test="author"
             >
               {{ loan.author }}
             </div>
-            <div class="d-flex align-center flex-wrap ga-1 mt-1 text-caption text-medium-emphasis">
+            <div class="d-flex align-center flex-wrap ga-1 mt-1 text-body-small text-medium-emphasis">
               <span data-test="since">since {{ formatDay(loan.lentOn) }}</span>
               <span>·</span>
               <span data-test="due">{{ dueLabel(loan.dueOn) }}</span>
@@ -358,10 +358,10 @@ onMounted(load);
               >
                 {{ row.title }}
               </router-link>
-              <div class="text-body-2 text-medium-emphasis">
+              <div class="text-body-medium text-medium-emphasis">
                 {{ row.borrowerName }}
               </div>
-              <div class="text-caption text-medium-emphasis">
+              <div class="text-body-small text-medium-emphasis">
                 lent {{ formatDay(row.lentOn) }} · returned {{ formatDay(row.returnedOn) }}
               </div>
             </div>

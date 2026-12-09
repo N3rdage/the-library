@@ -6,7 +6,7 @@
 @inject ISnackbar Snackbar
 @inject IBrowserViewportService Viewport
 
-<PageTitle>On loan - Bookcase</PageTitle>
+<PageTitle>On loan - Bookcase (legacy)</PageTitle>
 
 @* Books currently lent out, grouped by borrower, with the returned-loan
    history below. One card-row layout at every width (the Library's mobile
@@ -66,7 +66,7 @@
                 @foreach (var loan in group.Loans)
                 {
                     <div class="book-card-mobile d-flex gap-3 align-items-start">
-                        <a href="@($"/books/{loan.BookId}")" class="flex-shrink-0">
+                        <a href="@($"books/{loan.BookId}")" class="flex-shrink-0">
                             @if (!string.IsNullOrWhiteSpace(loan.CoverUrl))
                             {
                                 <img src="@loan.CoverUrl" alt="" loading="lazy" decoding="async" class="rounded" style="width: 48px; height: 68px; object-fit: cover;" />
@@ -79,7 +79,7 @@
                             }
                         </a>
                         <div class="flex-grow-1 min-width-0">
-                            <MudLink Href="@($"/books/{loan.BookId}")" Underline="Underline.Hover" Color="Color.Inherit"
+                            <MudLink Href="@($"books/{loan.BookId}")" Underline="Underline.Hover" Color="Color.Inherit"
                                      Style="font-weight: 500;">@loan.Title</MudLink>
                             <CopyLabelChip Label="@loan.CopyLabel" />
                             @if (!string.IsNullOrWhiteSpace(loan.Author))
@@ -138,7 +138,7 @@
                     @foreach (var row in VM.History)
                     {
                         <div class="book-card-mobile">
-                            <MudLink Href="@($"/books/{row.BookId}")" Underline="Underline.Hover" Color="Color.Inherit"
+                            <MudLink Href="@($"books/{row.BookId}")" Underline="Underline.Hover" Color="Color.Inherit"
                                      Style="font-weight: 500;">@row.Title</MudLink>
                             <MudText Typo="Typo.body2" Class="mud-text-secondary">@row.BorrowerName</MudText>
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">

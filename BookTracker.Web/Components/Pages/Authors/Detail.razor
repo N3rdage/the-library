@@ -2,7 +2,7 @@
 @inject AuthorDetailViewModel VM
 @inject NavigationManager Nav
 
-<PageTitle>@(VM.Header?.Name ?? "Author") - Bookcase</PageTitle>
+<PageTitle>@(VM.Header?.Name ?? "Author") - Bookcase (legacy)</PageTitle>
 
 @* Per-author detail. Owns rename, alias-management (mark-as-alias / promote-
    to-canonical), and the works/books drill-down. List page (/authors) lost
@@ -11,7 +11,7 @@
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="py-3">
 
-    <MudLink Href="/authors" Underline="Underline.Hover" Class="d-inline-flex align-items-center mb-3">
+    <MudLink Href="authors" Underline="Underline.Hover" Class="d-inline-flex align-items-center mb-3">
         <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Class="mr-1" />
         Authors
     </MudLink>
@@ -44,7 +44,7 @@
                 @if (header.CanonicalAuthorId.HasValue)
                 {
                     <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">
-                        alias of <MudLink Href="@($"/authors/{header.CanonicalAuthorId}")" Class="ml-1">@header.CanonicalName</MudLink>
+                        alias of <MudLink Href="@($"authors/{header.CanonicalAuthorId}")" Class="ml-1">@header.CanonicalName</MudLink>
                     </MudChip>
                 }
                 else
@@ -171,7 +171,7 @@
                                             <MudText Typo="Typo.caption" Class="align-self-center mud-text-secondary">In:</MudText>
                                             @foreach (var b in w.InBooks)
                                             {
-                                                <MudLink Href="@($"/books/{b.Id}")" Typo="Typo.caption">@b.Title</MudLink>
+                                                <MudLink Href="@($"books/{b.Id}")" Typo="Typo.caption">@b.Title</MudLink>
                                             }
                                         </MudStack>
                                     }
@@ -194,7 +194,7 @@
                     <MudList T="int" Dense="true" Class="pa-0">
                         @foreach (var b in VM.Detail.Books)
                         {
-                            <MudListItem T="int" OnClick="@(() => Nav.NavigateTo($"/books/{b.Id}"))" Class="px-2">
+                            <MudListItem T="int" OnClick="@(() => Nav.NavigateTo($"books/{b.Id}"))" Class="px-2">
                                 <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.NoWrap">
                                     @if (!string.IsNullOrEmpty(b.CoverUrl))
                                     {

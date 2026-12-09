@@ -78,7 +78,7 @@ function clear() {
     class="mb-4"
     data-test="search-card"
   >
-    <v-card-title class="text-h6">
+    <v-card-title class="text-title-large">
       Find a book to add
     </v-card-title>
     <v-card-text>
@@ -173,7 +173,7 @@ function clear() {
             Clear
           </v-btn>
         </div>
-        <p class="text-body-2 mt-2">
+        <p class="text-body-medium mt-2">
           ISBN wins if filled. Otherwise the typed Title + Author go to Open Library as separate fields — useful when an author's name is also common title words.
         </p>
       </form>
@@ -181,7 +181,7 @@ function clear() {
       <div class="mt-2">
         <p
           v-if="!advanced"
-          class="text-body-2"
+          class="text-body-medium"
         >
           Type a 10- or 13-digit ISBN for a precise hit, or words from a title / author for up to ten candidates.
         </p>
@@ -213,7 +213,7 @@ function clear() {
       </v-alert>
       <p
         v-else-if="searched && !candidates.length"
-        class="text-body-2 mt-2"
+        class="text-body-medium mt-2"
         data-test="no-matches"
       >
         No matches found. Try a different query, or use Quick add below.

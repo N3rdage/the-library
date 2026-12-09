@@ -56,6 +56,8 @@ Deliberately muted so they sit inside the palette rather than shouting over it. 
 | Warning | `#896414` | Soft warnings — staleness banners, "consider re-syncing" prompts; text on it is Parchment `#FAF6EC` (`WarningContrastText`) |
 | Error | `#9B3B2E` | Validation errors, exception messages |
 
+Mobile takes its status colours from the redesign brief's token table (`docs/BOOKSHELF-UI-REDESIGN.md` §2.1), not from the values above: the `WarnBgL/D` and `WarnTxL/D` pair (`#8A6510` text on light, `#D6A93F` on dark), and the `OwnedBg`/`OwnedTx`, `MissTagBg`/`MissTagTx` and `FoundBg`/`FoundBorder` pairs. Mobile has no Info token.
+
 ### Brand-mark colours (icon-only)
 
 Each app's launcher icon is its own brand mark, deliberately distinct from the in-app palette so a phone with both apps installed reads them as different things at a glance.
@@ -64,7 +66,7 @@ Each app's launcher icon is its own brand mark, deliberately distinct from the i
 
 | Name | Hex | Where |
 |---|---|---|
-| Brand purple | `#6750A4` | `BookTracker.Web/wwwroot/icons/icon.svg:2`, `wwwroot/manifest.webmanifest:10`, `Components/App.razor:15` (theme-color meta) |
+| Brand purple | `#6750A4` | `BookTracker.Web/wwwroot/icons/icon.svg:2`, `wwwroot/manifest.webmanifest:10`, `Components/App.razor:20` (theme-color meta) |
 | Brand purple dark | `#4F378B` | Same SVG, used for the book spine block |
 
 **Bookshelf MAUI** uses the in-app palette (espresso background + brass spine + parchment text lines) so the launcher icon and running app read as one product. Distinct from the Bookcase brand purple so installing both apps doesn't put two identical purple icons in the launcher.
@@ -159,6 +161,7 @@ Recurring values across both surfaces. Use these rungs unless there's a specific
 
 | Size | Use |
 |---|---|
+| 40 dp | `HeightRequest` of the compact buttons inside a row or segment (the implicit `Button` style also sets a 44 dp `MinimumHeightRequest`): the Wishlist sort buttons (Priority / Author / Series) and each row's Bought button, the Author-works scope buttons (All / Missing only), and the Find tab's brass `ti-barcode` Scan button (a 40×40 square inside a 44 dp touch target). The 40 dp initials avatar on an author row (`Components/AuthorRow`) is decoration, not a target |
 | 44 dp | Low-emphasis outlined buttons (`OutlinedButton` style; Close, Sign in / Sign out on the status sheet) — sits at Material's minimum; also the touch target around the Find tab's 40 dp brass Scan button, the sync chip and the scope segments |
 | 56 dp | Standard primary action buttons (`PrimaryButton` style) |
 
@@ -196,7 +199,7 @@ A step up from primary — used sparingly for the action that defines the page. 
 
 **Mobile**: no style defines this treatment. The Find tab's Scan button (`Pages/FindPage.xaml`) carries the brass fill and ink glyph inline as a 40 dp `ti-barcode` square beside the search field.
 
-**Web equivalent** doesn't yet exist as a distinct treatment — the `/bookshop` scan action uses the same primary-button shape. When `/bookshop` next gets touched, consider whether the Scan button there should pop the same way.
+**Web equivalent** doesn't yet exist as a distinct treatment — the `/legacy/bookshop` scan action uses the same primary-button shape. When `/legacy/bookshop` next gets touched, consider whether the Scan button there should pop the same way.
 
 ### Card / panel (passive info)
 
@@ -336,7 +339,7 @@ Mobile's target is the Tabler outline icon font (registered in `MauiProgram.cs`,
 
 ### Touch targets
 
-- Mobile: 44 dp minimum per Material guidelines; 56 dp for standard primary actions.
+- Mobile: 44 dp minimum per Material guidelines for standalone targets (the Find tab's 40 dp Scan button sits inside a 44 dp target); 40 dp for the compact buttons set in a row or segment (the Wishlist sort and Bought buttons, the Author-works scope buttons); 56 dp for standard primary actions.
 - Web: MudBlazor's `Size="Size.Large"` ≈ 48 px height; matches the touch-target floor when the page is used on a phone.
 
 ### Contrast (light theme)
@@ -381,7 +384,7 @@ Web inherits Bootstrap / MudBlazor semantics by default. The `.clickable-tile` c
 ### Mobile (MAUI Android)
 
 - **Android-only.** iOS deferred until / unless an Apple developer account materialises; the design is platform-agnostic enough to add `net10.0-ios` later without restructuring. See `BookTracker.Mobile.csproj:1–8`.
-- **Design tokens, not a theme provider.** MAUI has no equivalent of `MudThemeProvider`. Bookshelf uses a token set (listed in `docs/BOOKSHELF-UI-REDESIGN.md` §2) whose light/dark pairs resolve via `AppThemeBinding`; `Theming/ThemeColors` bridges them into code. Values are mirrored manually from `BookTrackerTheme.cs` — see [Known inconsistencies](#known-inconsistencies).
+- **Design tokens, not a theme provider.** MAUI has no equivalent of `MudThemeProvider`. Bookshelf uses a token set (listed in `docs/BOOKSHELF-UI-REDESIGN.md` §2) whose light/dark pairs resolve via `AppThemeBinding`; `Theming/ThemeColors` bridges them into code. Most values are mirrored by hand from `BookTrackerTheme.cs`; where they differ (the brass and warning values) `Colors.xaml` is what the app uses — see [Known inconsistencies](#known-inconsistencies).
 - **Shell + bottom TabBar.** Find / Wishlist / Gaps tabs; drill-downs push within the active tab's stack. See `docs/BOOKSHELF-UI-REDESIGN.md` §1.
 - **Adaptive icon safe zone.** Foreground SVG design must live in the inner 66% (≈ 300×300 of a 456×456 canvas) to survive launcher masks. See [Iconography](#iconography).
 
@@ -416,6 +419,6 @@ Long-term resolution options:
 
 Some Web pages are still Bootstrap-shaped; some are MudBlazor; some are hybrids. The "convert as we touch" rule means this state persists indefinitely. The Bootstrap-era CSS in `site.css` (`.hero` gradient, stat cards, mobile card classes, scanner container) is the canary — each block migrates when its host page next gets a substantive edit.
 
-### Web's `/bookshop` scan UX vs Mobile's
+### Web's `/legacy/bookshop` scan UX vs Mobile's
 
-The Web `/bookshop` scan page uses html5-qrcode's default qrbox styling, drawn entirely by the library (the repo's CSS only sizes `.scanner-container` and its video, and sets no colours). Mobile's scanner hand-rolls an overlay in XAML with the same 3.5:1 target shape but its own look: a green `ScanReticle` stroke and no dimming around it. The two differ in styling and are independently maintained — a styling change to one won't automatically apply to the other. Likely acceptable: the two implementations are short and the visual contract is documented above.
+The Web `/legacy/bookshop` scan page uses html5-qrcode's default qrbox styling, drawn entirely by the library (the repo's CSS only sizes `.scanner-container` and its video, and sets no colours). Mobile's scanner hand-rolls an overlay in XAML with the same 3.5:1 target shape but its own look: a green `ScanReticle` stroke and no dimming around it. The two differ in styling and are independently maintained — a styling change to one won't automatically apply to the other. Likely acceptable: the two implementations are short and the visual contract is documented above.

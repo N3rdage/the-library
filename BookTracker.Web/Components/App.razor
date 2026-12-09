@@ -5,21 +5,25 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <base href="/" />
+    @* The app is served under the path base /legacy/ (see LegacyAppHosting),
+       and every relative link resolves against it. *@
+    <base href="@BaseHref" />
 
     @* PWA — manifest + theme colour + iOS standalone-mode hints. The
-       manifest, service-worker, and /icons assets are served from wwwroot
-       at stable URLs (not routed through @Assets[]) because install + SW
-       registration require unversioned paths the browser can find on every
-       deploy. *@
-    <link rel="manifest" href="/manifest.webmanifest" />
+       manifest, service-worker, and icons assets are served from wwwroot
+       at stable URLs under the base (not routed through @Assets[]) because
+       install + SW registration require unversioned paths the browser can
+       find on every deploy. The manifest needs credentials: outside the
+       sign-in's public paths, a request without the cookie is redirected
+       to sign-in. *@
+    <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />
     <meta name="theme-color" content="#6750A4" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Bookcase" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <meta name="apple-mobile-web-app-title" content="Bookcase legacy" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
 
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="@Assets["css/site.css"]" />
@@ -74,4 +78,6 @@
     [CascadingParameter] private HttpContext? Request { get; set; }
 
     private string? Nonce => Request?.GetCspNonce();
+
+    private string BaseHref => $"{Request?.Request.PathBase}/";
 }

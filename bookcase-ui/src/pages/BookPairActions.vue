@@ -135,7 +135,7 @@ async function confirm() {
         />
       </v-radio-group>
       <p
-        class="text-body-2 my-2"
+        class="text-body-medium my-2"
         data-test="description"
       >
         {{ description }}

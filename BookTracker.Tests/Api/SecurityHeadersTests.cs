@@ -30,10 +30,13 @@ public sealed class SecurityHeadersTests : IDisposable
         builder.WebHost.UseTestServer();
 
         var app = builder.Build();
+        app.UsePathBase(LegacyAppHosting.BasePath);
+        app.UseRouting();
         app.UseSecurityHeaders();
-        app.MapVueApp();
+        app.UseVueApp();
         app.MapGet("/", () => "blazor");
         app.MapGet("/nonce", (HttpContext context) => context.GetCspNonce());
+        app.MapGet("/api/ping", () => "api");
         await app.StartAsync();
         return app;
     }
@@ -49,7 +52,7 @@ public sealed class SecurityHeadersTests : IDisposable
     {
         await using var app = await StartAsync();
 
-        var response = await app.GetTestClient().GetAsync("/");
+        var response = await app.GetTestClient().GetAsync("/legacy/");
 
         var policy = Csp(response);
         Assert.Contains("default-src 'self'", policy);
@@ -62,7 +65,7 @@ public sealed class SecurityHeadersTests : IDisposable
     {
         await using var app = await StartAsync();
 
-        var response = await app.GetTestClient().GetAsync("/");
+        var response = await app.GetTestClient().GetAsync("/legacy/");
 
         var scriptSrc = Directive(Csp(response), "script-src");
         Assert.Matches(@"^script-src 'self' 'nonce-[A-Za-z0-9+/]{22}=='$", scriptSrc);
@@ -76,8 +79,8 @@ public sealed class SecurityHeadersTests : IDisposable
         await using var app = await StartAsync();
         var client = app.GetTestClient();
 
-        var first = Directive(Csp(await client.GetAsync("/")), "script-src");
-        var second = Directive(Csp(await client.GetAsync("/")), "script-src");
+        var first = Directive(Csp(await client.GetAsync("/legacy/")), "script-src");
+        var second = Directive(Csp(await client.GetAsync("/legacy/")), "script-src");
 
         Assert.NotEqual(first, second);
     }
@@ -87,26 +90,57 @@ public sealed class SecurityHeadersTests : IDisposable
     {
         await using var app = await StartAsync();
 
-        var response = await app.GetTestClient().GetAsync("/nonce");
+        var response = await app.GetTestClient().GetAsync("/legacy/nonce");
 
         var nonce = await response.Content.ReadAsStringAsync();
         Assert.Contains($"'nonce-{nonce}'", Directive(Csp(response), "script-src"));
     }
 
-    [Fact]
-    public async Task TheVueApp_keepsExactlyItsOwnPolicy()
+    [Theory]
+    [InlineData("/", HttpStatusCode.OK)]
+    [InlineData("/books/7", HttpStatusCode.OK)]
+    [InlineData("/assets/index-gone.js", HttpStatusCode.NotFound)]
+    [InlineData("/api/ping", HttpStatusCode.OK)]
+    [InlineData("/api/nope", HttpStatusCode.NotFound)]
+    public async Task OutsideLegacy_theVueAppsPolicyApplies_exactly(string url, HttpStatusCode status)
     {
         await using var app = await StartAsync();
 
-        var response = await app.GetTestClient().GetAsync("/app/");
+        var response = await app.GetTestClient().GetAsync(url);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(status, response.StatusCode);
         Assert.Equal(VueAppHosting.ContentSecurityPolicy, Csp(response));
+    }
+
+    [Fact]
+    public void TheVueAppsPolicy_hasNoUnsafeScriptSources_andForbidsFramingAndOtherOrigins()
+    {
+        var policy = VueAppHosting.ContentSecurityPolicy;
+
+        Assert.Equal("script-src 'self'", Directive(policy, "script-src"));
+        Assert.Contains("default-src 'self'", policy);
+        Assert.Contains("connect-src 'self'", policy);
+        Assert.Contains("frame-ancestors 'none'", policy);
+        Assert.Contains("object-src 'none'", policy);
+        Assert.DoesNotContain("unsafe-eval", policy);
+    }
+
+    [Theory]
+    [InlineData("/legacy/")]
+    [InlineData("/legacy/app/")]
+    public async Task UnderTheLegacyPathBase_theNonceCspApplies_evenWhereThePathLooksLikeTheVueApp(string url)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync(url);
+
+        Assert.Matches(@"^script-src 'self' 'nonce-[A-Za-z0-9+/]{22}=='$", Directive(Csp(response), "script-src"));
     }
 
     [Theory]
     [InlineData("/")]
-    [InlineData("/app/")]
+    [InlineData("/api/ping")]
+    [InlineData("/legacy/")]
     public async Task TheOtherSecurityHeaders_applyEverywhere(string url)
     {
         await using var app = await StartAsync();

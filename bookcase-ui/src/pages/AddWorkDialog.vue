@@ -187,7 +187,7 @@ async function save() {
         >
           {{ error }}
         </v-alert>
-        <div class="text-body-2 mb-2">
+        <div class="text-body-medium mb-2">
           Start typing a title. If it is already in the library, pick it to attach it. Otherwise fill in the rest and save it as new.
         </div>
         <v-text-field
@@ -229,7 +229,7 @@ async function save() {
           class="mb-4"
           data-test="work-authors"
         />
-        <div class="text-caption mb-1">
+        <div class="text-body-small mb-1">
           Other contributors: editor, translator, illustrator, etc.
         </div>
         <div

@@ -15,7 +15,7 @@
    edits (Work, Edition, Copy) land in modal dialogs in PR 3+.
    Mobile-first single column, capped at MaxWidth.Medium on desktop. *@
 
-<PageTitle>@(VM.Book?.Title ?? "Book") - Bookcase</PageTitle>
+<PageTitle>@(VM.Book?.Title ?? "Book") - Bookcase (legacy)</PageTitle>
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="py-3">
 
@@ -24,7 +24,7 @@
         <MudAlert Severity="Severity.Warning" Class="mb-3">
             No book with ID @BookId exists.
         </MudAlert>
-        <MudButton Href="/books" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack">
+        <MudButton Href="books" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack">
             Back to library
         </MudButton>
     }
@@ -663,7 +663,7 @@
         </MudCard>
 
         <MudStack Row="true" Spacing="2" Class="mt-3">
-            <MudButton Href="/books" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">
+            <MudButton Href="books" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">
                 Back to library
             </MudButton>
         </MudStack>
@@ -935,7 +935,7 @@
         if (await VM.DeleteBookAsync())
         {
             Snackbar.Add("Book deleted.", Severity.Success);
-            Nav.NavigateTo("/books");
+            Nav.NavigateTo("books");
         }
     });
 

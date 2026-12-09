@@ -5,7 +5,7 @@
 @inject NavigationManager Nav
 @inject IDialogService DialogService
 
-<PageTitle>Library - Bookcase</PageTitle>
+<PageTitle>Library - Bookcase (legacy)</PageTitle>
 
 @* MudBlazor migration. Filter card stays inline-visible on desktop (most-used
    page; filters are core); on mobile the secondary filters collapse behind a
@@ -412,7 +412,7 @@
 
     private static string BookCountLabel(int count) => $"{count} book{(count == 1 ? "" : "s")}";
 
-    private void NavigateToBook(int bookId) => Nav.NavigateTo($"/books/{bookId}");
+    private void NavigateToBook(int bookId) => Nav.NavigateTo($"books/{bookId}");
 
     private static readonly BookStatus[] StatusOptions =
         [BookStatus.Unread, BookStatus.Reading, BookStatus.Read, BookStatus.Reference];
@@ -456,7 +456,7 @@
     @<text>
         <MudStack AlignItems="AlignItems.Center" Class="py-5">
             <MudText Class="mb-2 mud-text-secondary">No books found.</MudText>
-            <MudButton Href="/books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
+            <MudButton Href="books/add" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small">
                 Add your first book
             </MudButton>
         </MudStack>

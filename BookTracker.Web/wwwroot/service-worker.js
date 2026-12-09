@@ -1,4 +1,5 @@
-// Service worker for the BookTracker PWA.
+// Service worker for the Blazor app (Bookcase legacy), served at
+// /legacy/service-worker.js with scope /legacy/.
 //
 // Strategy: network-first with cache fallback for same-origin GETs by
 // default. Two route-specific overrides that need offline-first
@@ -8,14 +9,15 @@
 //     The bookshop offline cache must read this from disk when offline;
 //     network-first would fail and break the killer use cases.
 //
-//   - /bookshop* navigations — cache-first. The /bookshop page is
+//   - bookshop* navigations under the scope — cache-first. The page is
 //     Static SSR (no SignalR / Interactive Server) and must work
 //     offline. This is the ONE navigation path the SW intercepts;
 //     everything else still passes through (Blazor Server pages
 //     need a live request to render).
 //
 // Requests under PASS_THROUGH_PREFIXES are never handled or stored, and
-// neither is the Blazor SignalR hub at /_blazor. The catalog snapshot is
+// neither is the Blazor SignalR hub (_blazor under the scope). The
+// catalog snapshot, at the root outside the scope, is
 // the one /api/ path the worker handles.
 //
 // Cache layout: two named caches.
@@ -25,10 +27,16 @@
 //     catalog cache, and vice versa.
 
 // Signed-in responses (session tokens, the wishlist, online lookups,
-// loan calendars) must not outlive the session in Cache Storage, and the
-// Vue app under /app/ has its own worker. These paths go straight to the
+// loan calendars) must not outlive the session in Cache Storage, and /app/
+// redirects to the Vue app at the root. These paths go straight to the
 // network.
 const PASS_THROUGH_PREFIXES = ['/.auth/', '/app/', '/api/'];
+
+// The Blazor app's own paths resolve against the worker's scope (the app's
+// path base); the paths above and the catalog snapshot are at the root.
+const SCOPE_PATH = new URL(self.registration.scope).pathname;
+const BLAZOR_HUB_PATH = SCOPE_PATH + '_blazor';
+const BOOKSHOP_PATH = SCOPE_PATH + 'bookshop';
 
 const CACHE_VERSION = 'booktracker-v4';
 const CATALOG_CACHE = 'booktracker-catalog-v1';
@@ -40,10 +48,12 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
     event.waitUntil((async () => {
+        // Every worker on the origin shares Cache Storage: only this worker's
+        // own old caches go, never the Vue app's (workbox-) caches.
         const keys = await caches.keys();
         await Promise.all(
             keys
-                .filter(k => k !== CACHE_VERSION && k !== CATALOG_CACHE)
+                .filter(k => k.startsWith('booktracker-') && k !== CACHE_VERSION && k !== CATALOG_CACHE)
                 .map(k => caches.delete(k))
         );
         await self.clients.claim();
@@ -55,7 +65,7 @@ self.addEventListener('fetch', event => {
     const url = new URL(request.url);
 
     // Pass-through SignalR hub traffic entirely.
-    if (url.pathname.startsWith('/_blazor')) {
+    if (url.pathname.startsWith(BLAZOR_HUB_PATH)) {
         return;
     }
 
@@ -87,12 +97,12 @@ self.addEventListener('fetch', event => {
         return;
     }
 
-    // /bookshop* navigations — cache-first. The page itself is
+    // Bookshop navigations — cache-first. The page itself is
     // Static SSR + JS-only; doesn't need a live SignalR circuit.
     // First visit fetches + caches; subsequent visits serve from
     // cache instantly even offline.
     if ((request.mode === 'navigate' || request.destination === 'document')
-        && url.pathname.startsWith('/bookshop')) {
+        && url.pathname.startsWith(BOOKSHOP_PATH)) {
         event.respondWith(cacheFirstWithStaleWhileRevalidate(request, CACHE_VERSION));
         return;
     }

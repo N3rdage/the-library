@@ -7,7 +7,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 const kestrel = 'http://localhost:5030';
 
 export default defineConfig(({ mode }) => ({
-  base: '/app/',
+  base: '/',
   build: {
     outDir: '../BookTracker.Web/wwwroot/app',
     emptyOutDir: true,
@@ -30,27 +30,28 @@ export default defineConfig(({ mode }) => ({
             registerType: 'autoUpdate',
             // The manifest sits behind Easy Auth: the link must send the cookie.
             useCredentials: true,
-            scope: '/app/',
-            base: '/app/',
+            scope: '/',
+            base: '/',
             workbox: {
               globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-              navigateFallback: '/app/index.html',
-              navigateFallbackAllowlist: [/^\/app\//],
+              navigateFallback: '/index.html',
+              // The server's own paths and the Blazor app under /legacy/ are never Vue pages.
+              navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/\.auth(\/|$)/, /^\/legacy(\/|$)/, /^\/openapi(\/|$)/, /^\/warmup(\/|$)/],
             },
             manifest: {
-              id: '/app/',
-              // The name differs from the Blazor app's "Bookcase" so the two
-              // installs can be told apart side by side on a home screen.
-              name: 'Bookcase (new)',
-              short_name: 'Bookcase new',
+              id: '/',
+              // The name differs from the Blazor app's "Bookcase (legacy)" so the
+              // two installs can be told apart side by side on a home screen.
+              name: 'Bookcase',
+              short_name: 'Bookcase',
               description: 'Your library, on your phone and in the shop.',
-              start_url: '/app/',
-              scope: '/app/',
+              start_url: '/',
+              scope: '/',
               display: 'standalone',
               background_color: '#FAF6EC',
               // Brand purple: the PWA's brand mark colour (docs/STYLE-GUIDE.md).
               theme_color: '#6750A4',
-              // The same icons as the Blazor manifest.
+              // public/icons/, copied into the build and served at /icons/.
               icons: [
                 { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
                 { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
@@ -63,6 +64,9 @@ export default defineConfig(({ mode }) => ({
   ],
   test: {
     environment: 'jsdom',
+    // Vitest blanks CSS imports. A `?raw` import is let through so a test can
+    // read a stylesheet's text; plain imports stay blank, so no styles reach jsdom.
+    css: { include: [/\.css\?raw$/] },
     server: {
       deps: {
         inline: ['vuetify'],

@@ -8,7 +8,7 @@
 @using BookTracker.Web.Services.Covers
 @using Microsoft.AspNetCore.Components.Forms
 
-<PageTitle>Add a book - Bookcase</PageTitle>
+<PageTitle>Add a book - Bookcase (legacy)</PageTitle>
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
     <MudText Typo="Typo.h4" HtmlTag="h1">Add a book</MudText>
@@ -143,7 +143,7 @@
                                 <MudButton Size="Size.Small"
                                            Variant="Variant.Outlined"
                                            Color="Color.Primary"
-                                           Href="@($"/books/{VM.ExistingBook.BookId}")">
+                                           Href="@($"books/{VM.ExistingBook.BookId}")">
                                     View existing book
                                 </MudButton>
                             </MudStack>
@@ -180,7 +180,7 @@
                                         <span>@VM.SeriesSuggestion.Message</span>
                                         @if (VM.SeriesSuggestion.SeriesId.HasValue)
                                         {
-                                            <span> &mdash; <MudLink Href="@($"/series/{VM.SeriesSuggestion.SeriesId}")" Target="_blank">View series</MudLink></span>
+                                            <span> &mdash; <MudLink Href="@($"series/{VM.SeriesSuggestion.SeriesId}")" Target="_blank">View series</MudLink></span>
                                         }
                                     </div>
                                     @if (VM.SeriesSuggestion.Reason is MatchReason.ApiMatchExisting or MatchReason.ApiMatchNewSeries)
@@ -521,7 +521,7 @@
                     }
                     Save book
                 </MudButton>
-                <MudButton Variant="Variant.Outlined" Href="/">Cancel</MudButton>
+                <MudButton Variant="Variant.Outlined" Href="./">Cancel</MudButton>
                 <MudCheckBox T="bool" @bind-Value="addAnother" Color="Color.Primary" Label="Add another?" />
             </MudStack>
         </MudItem>
@@ -808,7 +808,7 @@
         }
         else
         {
-            Nav.NavigateTo("/");
+            Nav.NavigateTo("./");
         }
     }
 
@@ -823,7 +823,7 @@
         }
         else
         {
-            Nav.NavigateTo($"/books/{bookId}");
+            Nav.NavigateTo($"books/{bookId}");
         }
     }
 

@@ -182,8 +182,7 @@ onMounted(() => {
     <template v-else>
       <v-tabs
         v-model="activeTab"
-        show-arrows
-        class="mb-3"
+        class="bc-wrapping-tabs mb-3"
       >
         <v-tab
           v-for="tab in tabs"
@@ -250,6 +249,18 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* On a phone the four tabs wrap onto a second row, as Blazor's do, instead of
+   hiding Books and Editions behind a scroll arrow. */
+.bc-wrapping-tabs {
+  height: auto;
+}
+
+.bc-wrapping-tabs :deep(.v-slide-group__content) {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
 .bc-dismissed {
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
