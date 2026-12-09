@@ -13,9 +13,7 @@ public sealed class BookGenresApplier(IDispatcher dispatcher) : ITidyProposalApp
 
     public async Task ApplyAsync(TidyProposalToApply proposal, CancellationToken ct)
     {
-        const string prefix = "book:";
-        if (!proposal.SubjectKey.StartsWith(prefix, StringComparison.Ordinal)
-            || !int.TryParse(proposal.SubjectKey.AsSpan(prefix.Length), out var bookId))
+        if (!BookGenresSubject.TryParseBookId(proposal.SubjectKey, out var bookId))
             throw new DomainRuleException("This proposal does not name a book.");
 
         var payload = BookGenresPayload.Parse(proposal.Payload)

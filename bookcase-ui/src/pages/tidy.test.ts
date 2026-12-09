@@ -3,6 +3,10 @@ import {
   acceptAllBody,
   acceptAllTitle,
   acceptedMessage,
+  bookByProposal,
+  groupByBook,
+  namesLabel,
+  type TidyProposalBook,
   booksLabel,
   canAcceptAll,
   confidenceLabel,
@@ -118,5 +122,40 @@ describe('tidy', () => {
   it('knows when a run is running', () => {
     expect(runInProgress([{ state: 'Finished' }, { state: 'Running' }] as TidyRunRow[])).toBe(true);
     expect(runInProgress([{ state: 'Failed' }] as TidyRunRow[])).toBe(false);
+  });
+});
+
+describe('book summaries', () => {
+  const bare = (id: number) => ({ id }) as unknown as TidyProposalRow;
+  const book = (bookId: number, proposalIds: number[]) =>
+    ({ bookId, title: `Book ${bookId}`, coverUrl: null, authors: [], works: [], proposalIds }) as TidyProposalBook;
+
+  it('maps each proposal id to its book', () => {
+    const map = bookByProposal([book(1, [10, 12]), book(2, [11])]);
+    expect(map.get(10)?.bookId).toBe(1);
+    expect(map.get(12)?.bookId).toBe(1);
+    expect(map.get(11)?.bookId).toBe(2);
+    expect(map.get(13)).toBeUndefined();
+  });
+
+  it('groups by book in first-appearance order and puts rows with no book last', () => {
+    const groups = groupByBook(
+      [bare(10), bare(20), bare(11), bare(21), bare(12)],
+      [book(1, [10, 12]), book(2, [11])],
+    );
+    expect(groups.map((g) => g.book?.bookId ?? null)).toEqual([1, 2, null]);
+    expect(groups[0]!.rows.map((r) => r.id)).toEqual([10, 12]);
+    expect(groups[1]!.rows.map((r) => r.id)).toEqual([11]);
+    expect(groups[2]!.rows.map((r) => r.id)).toEqual([20, 21]);
+  });
+
+  it('has no loose group when every row has a book, and one group with no books', () => {
+    expect(groupByBook([bare(10)], [book(1, [10])])).toHaveLength(1);
+    expect(groupByBook([bare(10)], [])).toEqual([{ book: null, rows: [bare(10)] }]);
+    expect(groupByBook([], [])).toEqual([]);
+  });
+
+  it('joins names with a comma and a space', () => {
+    expect(namesLabel(['A One', 'B Two'])).toBe('A One, B Two');
   });
 });

@@ -89,7 +89,7 @@ public sealed class BookGenresTidyStrategy(IDispatcher dispatcher, IAIAssistantS
         [
             new NewTidyProposal(
                 TidyProposalKind.BookGenres,
-                $"book:{bookId}",
+                BookGenresSubject.Key(bookId),
                 book.Title,
                 currentNames.Count == 0 ? null : Display(currentNames, TidyProposal.ValueMaxLength),
                 proposedNames.Count == 0 ? "No genres" : Display(proposedNames, TidyProposal.ValueMaxLength),

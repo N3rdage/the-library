@@ -2,9 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
+import { useDisplay } from 'vuetify';
 import DialogTitle from './DialogTitle.vue';
+import TidyBookSummary from './TidyBookSummary.vue';
 import TidyProposalCard from './TidyProposalCard.vue';
 import {
+  bookByProposal,
+  groupByBook,
+  type TidyProposalBook,
   acceptAllBody,
   acceptAllTitle,
   acceptedMessage,
@@ -60,6 +65,10 @@ const runs = computed(() => runInfo.value?.runs ?? []);
 const running = computed(() => runInProgress(runs.value));
 const startItems = computed(() => (runInfo.value?.availableKinds ?? []).map((kind) => ({ title: kindLabels[kind], value: kind })));
 const canStart = computed(() => startKind.value !== null && !running.value && !changingRun.value);
+const books = ref<TidyProposalBook[]>([]);
+const { mdAndUp } = useDisplay();
+const bookOf = computed(() => bookByProposal(books.value));
+const groups = computed(() => groupByBook(rows.value, books.value));
 const shown = computed(() => waitingShown(rows.value));
 const acceptAllEnabled = computed(() => canAcceptAll(rows.value, acceptingAll.value, deciding.size));
 
@@ -67,9 +76,23 @@ function api(): ApiClient {
   return props.client ?? getApiClient();
 }
 
+// The books are a nicety: a failed call leaves the summaries out and never blocks the list.
+async function loadBooks() {
+  try {
+    const { data } = await api().GET('/api/tidy/proposals/books', { params: { query: filterQuery(filters) } });
+    return data ?? [];
+  } catch {
+    return [];
+  }
+}
+
 async function load() {
   try {
-    const { data, response } = await api().GET('/api/tidy/proposals', { params: { query: filterQuery(filters) } });
+    const [{ data, response }, bookData] = await Promise.all([
+      api().GET('/api/tidy/proposals', { params: { query: filterQuery(filters) } }),
+      loadBooks(),
+    ]);
+    books.value = bookData;
     if (data) {
       rows.value = data;
       error.value = '';
@@ -380,16 +403,57 @@ onBeforeUnmount(() => clearInterval(timer));
     >
       {{ emptyText }}
     </p>
-    <template v-else>
-      <TidyProposalCard
+    <template v-else-if="mdAndUp">
+      <v-row
         v-for="row in rows"
         :key="Number(row.id)"
-        :row="row"
-        :error="rowErrors.get(Number(row.id))"
-        :disabled="deciding.has(Number(row.id)) || acceptingAll"
-        @accept="decide(Number(row.id), 'accept')"
-        @reject="decide(Number(row.id), 'reject')"
-      />
+        no-gutters
+        class="ga-3 flex-nowrap"
+      >
+        <v-col
+          cols="4"
+          class="flex-grow-0 pt-1"
+          style="min-width: 240px"
+        >
+          <TidyBookSummary
+            v-if="bookOf.get(Number(row.id))"
+            :book="bookOf.get(Number(row.id))!"
+          />
+        </v-col>
+        <v-col>
+          <TidyProposalCard
+            :row="row"
+            :error="rowErrors.get(Number(row.id))"
+            :disabled="deciding.has(Number(row.id)) || acceptingAll"
+            @accept="decide(Number(row.id), 'accept')"
+            @reject="decide(Number(row.id), 'reject')"
+          />
+        </v-col>
+      </v-row>
+    </template>
+    <template v-else>
+      <div
+        v-for="(group, index) in groups"
+        :key="group.book ? Number(group.book.bookId) : `loose-${index}`"
+        data-test="tidy-group"
+      >
+        <v-card
+          v-if="group.book"
+          variant="tonal"
+          class="pa-3 mb-2"
+        >
+          <TidyBookSummary :book="group.book" />
+        </v-card>
+        <TidyProposalCard
+          v-for="row in group.rows"
+          :key="Number(row.id)"
+          :row="row"
+          :error="rowErrors.get(Number(row.id))"
+          :disabled="deciding.has(Number(row.id)) || acceptingAll"
+          @accept="decide(Number(row.id), 'accept')"
+          @reject="decide(Number(row.id), 'reject')"
+        />
+      </div>
     </template>
 
     <v-dialog

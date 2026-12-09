@@ -14,6 +14,8 @@ namespace BookTracker.Web.Api;
 // the group's exception filter. Accepting or rejecting a proposal answers 200
 // with its TidyDecisionResult even when the decision failed, since the page
 // shows that error on the row; accepting several answers one result per id.
+// A suggestion about a book shows the book as it stands now: GET
+// /tidy/proposals/books answers one summary per such book for the same filter.
 // Kinds and states are their names (any case), never a number or a list.
 public static class TidyEndpoints
 {
@@ -36,6 +38,10 @@ public static class TidyEndpoints
         app.MapGet("/tidy/proposals", GetProposalsAsync)
             .WithName("GetTidyProposals")
             .Produces<IReadOnlyList<TidyProposalRow>>()
+            .ProducesValidationProblem();
+        app.MapGet("/tidy/proposals/books", GetProposalBooksAsync)
+            .WithName("GetTidyProposalBooks")
+            .Produces<IReadOnlyList<TidyProposalBook>>()
             .ProducesValidationProblem();
         app.MapPost("/tidy/proposals/accept", AcceptManyAsync)
             .Accepts<AcceptTidyProposalsRequest>("application/json")
@@ -112,11 +118,29 @@ public static class TidyEndpoints
     internal static async Task<IResult> GetProposalsAsync(
         string? kind, string? state, IDispatcher dispatcher, CancellationToken ct)
     {
+        var (filter, problem) = ParseProposalFilter(kind, state);
+        if (problem is not null) return problem;
+        return Results.Ok(await dispatcher.Query(new GetTidyProposals(filter.Kind, filter.State), ct));
+    }
+
+    internal static async Task<IResult> GetProposalBooksAsync(
+        string? kind, string? state, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (filter, problem) = ParseProposalFilter(kind, state);
+        if (problem is not null) return problem;
+        return Results.Ok(await dispatcher.Query(new GetTidyProposalBooks(filter.Kind, filter.State), ct));
+    }
+
+    // The optional kind and state query parameters both proposal reads take;
+    // a given one must be a defined name.
+    private static ((TidyProposalKind? Kind, TidyProposalState? State) Filter, IResult? Problem) ParseProposalFilter(
+        string? kind, string? state)
+    {
         TidyProposalKind? kindFilter = null;
         if (!string.IsNullOrWhiteSpace(kind))
         {
             if (!TryParseName<TidyProposalKind>(kind, out var parsed))
-                return ApiProblemDetails.Invalid("kind", "Use the name of a tidy-up kind.");
+                return (default, ApiProblemDetails.Invalid("kind", "Use the name of a tidy-up kind."));
             kindFilter = parsed;
         }
 
@@ -124,11 +148,11 @@ public static class TidyEndpoints
         if (!string.IsNullOrWhiteSpace(state))
         {
             if (!TryParseName<TidyProposalState>(state, out var parsed))
-                return ApiProblemDetails.Invalid("state", "Use the name of a proposal state.");
+                return (default, ApiProblemDetails.Invalid("state", "Use the name of a proposal state."));
             stateFilter = parsed;
         }
 
-        return Results.Ok(await dispatcher.Query(new GetTidyProposals(kindFilter, stateFilter), ct));
+        return ((kindFilter, stateFilter), null);
     }
 
     internal static async Task<IResult> AcceptAsync(int id, IDispatcher dispatcher, CancellationToken ct) =>
