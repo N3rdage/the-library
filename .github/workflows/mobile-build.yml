@@ -1,6 +1,6 @@
 name: Mobile build
 
-# Compiles Bookshelf (BookTracker.Mobile, net10.0-android), which is deliberately
+# Compiles Bookshelf (BookTracker.Mobile, Android), which is deliberately
 # outside BookTracker.slnx so the main CI job stays workload-free. Until this
 # workflow existed nothing in CI compiled the MAUI project at all: a Bookshelf
 # change was only ever built on Drew's laptop over USB. Now it is a required
@@ -69,19 +69,30 @@ jobs:
         if: steps.filter.outputs.mobile != 'false'
         run: dotnet workload install maui-android
 
+      - name: Read Bookshelf's target framework from its project file
+        # The project has one Android target; reading it here keeps this workflow right
+        # across a .NET upgrade. Only a plain netN.N-android value is accepted.
+        if: steps.filter.outputs.mobile != 'false'
+        run: |
+          tfm=$(grep -oE '<TargetFrameworks?>[^<;]+' BookTracker.Mobile/BookTracker.Mobile.csproj | head -n 1 | sed 's/.*>//')
+          if ! printf '%s' "$tfm" | grep -qE '^net[0-9]+\.[0-9]+-android$'; then
+            echo "Unexpected target framework: '$tfm'"; exit 1
+          fi
+          echo "BOOKSHELF_TFM=$tfm" >> "$GITHUB_ENV"
+
       - name: Install the Android SDK components the workload wants
         # The hosted runner ships an Android SDK; this target adds whatever
         # platform / build-tools level the installed MAUI version targets.
         if: steps.filter.outputs.mobile != 'false'
         run: >
           dotnet build BookTracker.Mobile/BookTracker.Mobile.csproj
-          -f net10.0-android -t:InstallAndroidDependencies
+          -f "$BOOKSHELF_TFM" -t:InstallAndroidDependencies
           -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
 
       - name: Build Bookshelf (Release, warnings as errors)
         if: steps.filter.outputs.mobile != 'false'
         run: >
           dotnet build BookTracker.Mobile/BookTracker.Mobile.csproj
-          --configuration Release -f net10.0-android
+          --configuration Release -f "$BOOKSHELF_TFM"
           -p:AndroidSdkDirectory="$ANDROID_HOME"
           /p:SourceRevisionId=${{ github.sha }}
