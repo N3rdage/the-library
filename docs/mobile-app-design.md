@@ -109,7 +109,7 @@ The wishlist page is not folded into `/legacy/bookshop`: with `/legacy/bookshop`
 
 - **Repo shape: same repo.** `BookTracker.Mobile` lives alongside `BookTracker.Web`, `BookTracker.Data`, `BookTracker.Tests`. Coupled lifecycle with API changes, single source of truth for issues, shared CI surface. Splitting into a sibling repo later is easy if coupling becomes painful; merging later is harder.
 - **Platform: Android only for v1.** No Apple Developer account, no Mac in the build path, no App Store / TestFlight overhead. iOS becomes a follow-on if and when the use case warrants it; the design above is platform-agnostic enough that adding iOS later doesn't require restructuring.
-- **`BookTracker.Shared` scope: API DTOs only.** No shared business logic between Web and Mobile. The DTOs are the contract; everything else is allowed to diverge. Resist the urge to share rendering or service code — a desktop Razor card and a mobile XAML screen don't share view logic, and pretending they do creates friction without saving anything.
+- **`BookTracker.Shared` scope: DTOs plus wire-coupled pure helpers.** The DTOs are the contract. The only logic Shared holds is a pure helper whose rule is tied to the wire format and must not drift between Web and Mobile (`SeriesSlots`, the series gap rule; `OrdinalFormatter`); everything else is allowed to diverge. Resist the urge to share rendering or service code — a desktop Razor card and a mobile XAML screen don't share view logic, and pretending they do creates friction without saving anything.
 - **Target framework: .NET 10.** Same as `BookTracker.Web`. Toolchain uniform, no version-gap papercuts. `net10.0-android` for the MAUI project.
 
 ## What this is explicitly NOT
