@@ -130,7 +130,7 @@ public class GetTidyProposalBooksHandlerTests
     public async Task A_deleted_book_has_no_summary()
     {
         var run = await SeedRunAsync();
-        var (bookId, _, _) = await SeedBookAsync("Gone Girl Not", "Gone Girl Not", "Fay Orchard");
+        var (bookId, _, _) = await SeedBookAsync("Faded Ledger", "Faded Ledger", "Fay Orchard");
         await SeedProposalAsync(run, TidyProposalKind.BookGenres, $"book:{bookId}");
         await using (var db = _factory.CreateDbContext())
         {
@@ -148,8 +148,11 @@ public class GetTidyProposalBooksHandlerTests
         await using (var db = _factory.CreateDbContext())
         {
             var book = Book.Create("Twin Tales", BookCategory.Fiction, BookStatus.Unread, 0, null, null);
-            Work.Create(book, "Second Voice", null, null, DatePrecision.Day, [Author.Create("Gus Pell"), Author.Create("Hana Quince")]);
-            Work.Create(book, "Third Voice", null, null, DatePrecision.Day, [Author.Create("Gus Pell")]);
+            // One Author row shared by both works (names are unique), so the
+            // book's author list must not repeat it.
+            var gus = Author.Create("Gus Pell");
+            Work.Create(book, "Second Voice", null, null, DatePrecision.Day, [gus, Author.Create("Hana Quince")]);
+            Work.Create(book, "Third Voice", null, null, DatePrecision.Day, [gus]);
             db.Books.Add(book);
             await db.SaveChangesAsync();
             bookId = book.Id;
