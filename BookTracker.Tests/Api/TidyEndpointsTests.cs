@@ -324,6 +324,58 @@ public class TidyEndpointsTests
         await _dispatcher.DidNotReceiveWithAnyArgs().Query(default(GetTidyProposals)!, default);
     }
 
+    [Fact]
+    public async Task Get_proposal_books_without_filters_asks_for_all_and_returns_the_summaries()
+    {
+        _dispatcher.Query(Arg.Any<GetTidyProposalBooks>(), Arg.Any<CancellationToken>())
+            .Returns(new List<TidyProposalBook>
+            {
+                new(7, "Invented Tale", null, ["A. Writer"],
+                    [new TidyProposalBookWork("Invented Tale", ["A. Writer"])], [2, 3]),
+            });
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/tidy/proposals/books");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetTidyProposalBooks>(q => q.Kind == null && q.State == null), Arg.Any<CancellationToken>());
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(7, json[0].GetProperty("bookId").GetInt32());
+        Assert.Equal([2, 3], json[0].GetProperty("proposalIds").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.Equal("Invented Tale", json[0].GetProperty("works")[0].GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Get_proposal_books_passes_the_parsed_filters()
+    {
+        _dispatcher.Query(Arg.Any<GetTidyProposalBooks>(), Arg.Any<CancellationToken>())
+            .Returns(new List<TidyProposalBook>());
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/tidy/proposals/books?kind=cover&state=Accepted");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await _dispatcher.Received(1).Query(
+            Arg.Is<GetTidyProposalBooks>(q => q.Kind == TidyProposalKind.Cover && q.State == TidyProposalState.Accepted),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("kind=Nonsense", "kind")]
+    [InlineData("kind=1", "kind")]
+    [InlineData("state=Maybe", "state")]
+    [InlineData("state=0,1", "state")]
+    public async Task Get_proposal_books_refuses_an_unparseable_filter(string query, string field)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync($"/api/tidy/proposals/books?{query}");
+
+        await AssertInvalidAsync(response, field);
+        await _dispatcher.DidNotReceiveWithAnyArgs().Query(default(GetTidyProposalBooks)!, default);
+    }
+
     [Theory]
     [InlineData("accept")]
     [InlineData("reject")]
