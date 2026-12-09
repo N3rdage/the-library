@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import App from './App.vue';
 import { createBookcaseRouter } from './router';
 import { createBookcaseVuetify } from './theme/vuetify';
+
+// jsdom has no visualViewport or ResizeObserver, which the menu overlay reads when it opens.
+vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
 async function mountApp() {
   const router = createBookcaseRouter();
@@ -15,48 +20,59 @@ async function mountApp() {
   return { app, router };
 }
 
+async function openMore(app: Awaited<ReturnType<typeof mountApp>>['app']) {
+  await app.get('[data-test="nav-more"]').trigger('click');
+  await flushPromises();
+  await nextTick();
+}
+
 describe('App', () => {
-  it('lists only the Vue pages in the nav', async () => {
+  it('keeps the main pages inline in the bar', async () => {
     const { app, router } = await mountApp();
 
     const links = app.findAll('[data-test="nav-link"]');
 
-    expect(links.map((link) => link.text())).toEqual(['Home', 'Library', 'Add book', 'Bulk add', 'AI assistant', 'Bookshop', 'Series', 'Shelf order', 'Authors', 'Publishers', 'Genres', 'On loan', 'Wishlist', 'Duplicates', 'Tidy-up', 'Help']);
-    expect(links[15]!.attributes('href')).toBe(router.resolve({ name: 'help' }).href);
-    expect(router.resolve({ name: 'library' }).path).toBe('/library');
-    expect(links[1]!.attributes('href')).toBe(router.resolve({ name: 'library' }).href);
-    expect(router.resolve({ name: 'bulk-add' }).path).toBe('/books/bulk-add');
-    expect(links[3]!.attributes('href')).toBe(router.resolve({ name: 'bulk-add' }).href);
-    expect(router.resolve({ name: 'assistant' }).path).toBe('/assistant');
-    expect(links[4]!.attributes('href')).toBe(router.resolve({ name: 'assistant' }).href);
-    expect(router.resolve({ name: 'series' }).path).toBe('/series');
-    expect(links[6]!.attributes('href')).toBe(router.resolve({ name: 'series' }).href);
-    expect(router.resolve({ name: 'shelf-order' }).path).toBe('/shelf-order');
-    expect(links[7]!.attributes('href')).toBe(router.resolve({ name: 'shelf-order' }).href);
-    expect(router.resolve({ name: 'authors' }).path).toBe('/authors');
-    expect(links[8]!.attributes('href')).toBe(router.resolve({ name: 'authors' }).href);
-    expect(router.resolve({ name: 'publishers' }).path).toBe('/publishers');
-    expect(links[9]!.attributes('href')).toBe(router.resolve({ name: 'publishers' }).href);
-    expect(router.resolve({ name: 'genres' }).path).toBe('/genres');
-    expect(links[10]!.attributes('href')).toBe(router.resolve({ name: 'genres' }).href);
-    expect(router.resolve({ name: 'loans' }).path).toBe('/loans');
-    expect(links[11]!.attributes('href')).toBe(router.resolve({ name: 'loans' }).href);
-    expect(router.resolve({ name: 'wishlist' }).path).toBe('/wishlist');
-    expect(links[12]!.attributes('href')).toBe(router.resolve({ name: 'wishlist' }).href);
-    expect(router.resolve({ name: 'duplicates' }).path).toBe('/duplicates');
-    expect(links[13]!.attributes('href')).toBe(router.resolve({ name: 'duplicates' }).href);
+    expect(links.map((link) => link.text())).toEqual(['Home', 'Library', 'Add book', 'Series', 'Authors', 'Wishlist']);
+    ['home', 'library', 'add', 'series', 'authors', 'wishlist'].forEach((name, i) => {
+      expect(links[i]!.attributes('href')).toBe(router.resolve({ name }).href);
+    });
     app.unmount();
   });
 
-  it('has one plain link out to Bookcase (legacy), marked as leaving the app', async () => {
+  it('lists the other pages under More', async () => {
+    const { app, router } = await mountApp();
+
+    await openMore(app);
+
+    const items = [...document.querySelectorAll('[data-test="nav-more-link"]')];
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['Bulk add', 'AI assistant', 'Bookshop', 'Shelf order', 'Publishers', 'Genres', 'On loan', 'Duplicates', 'Tidy-up', 'Help']);
+    ['bulk-add', 'assistant', 'bookshop', 'shelf-order', 'publishers', 'genres', 'loans', 'duplicates', 'tidy', 'help'].forEach((name, i) => {
+      expect(items[i]!.getAttribute('href')).toBe(router.resolve({ name }).href);
+    });
+    app.unmount();
+  });
+
+  it('has one plain link out to Bookcase (legacy) under More, marked as leaving the app', async () => {
     const { app } = await mountApp();
 
-    const link = app.get('[data-test="classic-link"]');
+    await openMore(app);
 
-    expect(link.text()).toBe('Bookcase (legacy)');
-    expect(link.attributes('href')).toBe('/legacy/');
-    expect(link.attributes('aria-label')).toBe('Bookcase (legacy), leaves this app');
-    expect(link.find('.v-icon').exists()).toBe(true);
+    const link = document.querySelector('[data-test="classic-link"]')!;
+    expect(link.textContent?.trim()).toBe('Bookcase (legacy)');
+    expect(link.getAttribute('href')).toBe('/legacy/');
+    expect(link.getAttribute('aria-label')).toBe('Bookcase (legacy), leaves this app');
+    expect(link.querySelector('.v-icon')).not.toBeNull();
+    app.unmount();
+  });
+
+  it('marks More active only on one of its pages', async () => {
+    const { app, router } = await mountApp();
+    expect(app.get('[data-test="nav-more"]').classes()).not.toContain('app__link--active');
+
+    await router.push('/genres');
+    await flushPromises();
+
+    expect(app.get('[data-test="nav-more"]').classes()).toContain('app__link--active');
     app.unmount();
   });
 

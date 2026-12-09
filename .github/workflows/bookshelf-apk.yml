@@ -135,10 +135,20 @@ jobs:
       - name: Install the MAUI Android workload
         run: dotnet workload install maui-android
 
+      - name: Read Bookshelf's target framework from its project file
+        # The project has one Android target; reading it here keeps this workflow right
+        # across a .NET upgrade. Only a plain netN.N-android value is accepted.
+        run: |
+          tfm=$(grep -oE '<TargetFrameworks?>[^<;]+' BookTracker.Mobile/BookTracker.Mobile.csproj | head -n 1 | sed 's/.*>//')
+          if ! printf '%s' "$tfm" | grep -qE '^net[0-9]+\.[0-9]+-android$'; then
+            echo "Unexpected target framework: '$tfm'"; exit 1
+          fi
+          echo "BOOKSHELF_TFM=$tfm" >> "$GITHUB_ENV"
+
       - name: Install the Android SDK components the workload wants
         run: >
           dotnet build BookTracker.Mobile/BookTracker.Mobile.csproj
-          -f net10.0-android -t:InstallAndroidDependencies
+          -f "$BOOKSHELF_TFM" -t:InstallAndroidDependencies
           -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
 
       - name: Build the Release APK (no real key on disk yet)
@@ -146,7 +156,7 @@ jobs:
         # generates; the next steps replace that signature. Release so the app is not debuggable.
         run: >
           dotnet build BookTracker.Mobile/BookTracker.Mobile.csproj
-          --configuration Release -f net10.0-android
+          --configuration Release -f "$BOOKSHELF_TFM"
           -p:AndroidSdkDirectory="$ANDROID_HOME"
           -p:AndroidPackageFormat=apk
           -p:UseSharedCompilation=false
@@ -178,7 +188,7 @@ jobs:
         id: apk
         run: |
           set -euo pipefail
-          apk=$(find BookTracker.Mobile/bin/Release/net10.0-android -name '*-Signed.apk' | head -n 1)
+          apk=$(find "BookTracker.Mobile/bin/Release/$BOOKSHELF_TFM" -name '*-Signed.apk' | head -n 1)
           if [ -z "$apk" ]; then echo "::error::No *-Signed.apk produced"; exit 1; fi
           branch="${GITHUB_REF_NAME//\//-}"
           name="bookshelf-${branch}-${GITHUB_SHA::7}.apk"
