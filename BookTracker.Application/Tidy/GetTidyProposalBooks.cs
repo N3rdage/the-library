@@ -1,3 +1,7 @@
+using BookTracker.Application.Tidy.Covers;
+using BookTracker.Application.Tidy.Genres;
+using BookTracker.Application.Tidy.Synopsis;
+using BookTracker.Application.Tidy.Works;
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +16,8 @@ namespace BookTracker.Application.Tidy;
 /// the kinds whose subject is one book or sits in one: book genres, missing
 /// works and book synopsis (the book itself), cover (the edition's book) and
 /// the three work synopsis kinds (the lowest-id live book holding the work).
-/// The genre kinds get none: a genre spans many books, so no one book is the
+/// Each kind's subject key is read with that kind's own key helper. The genre
+/// kinds get none: a genre spans many books, so no one book is the
 /// context for a merge or a rename. A subject whose book is gone or deleted
 /// has no summary. Books come in the order their first proposal appears in
 /// the <see cref="GetTidyProposals"/> ordering (kind, subject label, id), and
@@ -44,13 +49,13 @@ public sealed class GetTidyProposalBooksHandler(IDbContextFactory<BookTrackerDbC
 
         var subjects = await proposals
             .OrderBy(p => p.Kind).ThenBy(p => p.SubjectLabel).ThenBy(p => p.Id)
-            .Select(p => new { p.Id, p.SubjectKey })
+            .Select(p => new { p.Id, p.Kind, p.SubjectKey })
             .ToListAsync(ct);
 
         var parsed = new List<(int Id, string Type, int Subject)>();
         foreach (var s in subjects)
         {
-            if (Parse(s.SubjectKey) is { } key) parsed.Add((s.Id, key.Type, key.Id));
+            if (Subject(s.Kind, s.SubjectKey) is { } key) parsed.Add((s.Id, key.Type, key.Id));
         }
 
         var editionIds = parsed.Where(p => p.Type == "edition").Select(p => p.Subject).Distinct().ToList();
@@ -127,10 +132,21 @@ public sealed class GetTidyProposalBooksHandler(IDbContextFactory<BookTrackerDbC
         return result;
     }
 
-    private static (string Type, int Id)? Parse(string key)
+    // Each kind's subject read back by that kind's own key helper, as its
+    // applier reads it: a missing-works key carries the work's title hash
+    // after the book id ("book:12:work:<hash>"), so no one shared parse fits.
+    private static (string Type, int Id)? Subject(TidyProposalKind kind, string key)
     {
-        var colon = key.IndexOf(':');
-        if (colon <= 0 || !int.TryParse(key.AsSpan(colon + 1), out var id)) return null;
-        return (key[..colon], id);
+        int id;
+        return kind switch
+        {
+            TidyProposalKind.BookGenres when BookGenresSubject.TryParseBookId(key, out id) => ("book", id),
+            TidyProposalKind.MissingWorks when MissingWorksSubject.TryParseBookId(key, out id) => ("book", id),
+            TidyProposalKind.BookSynopsisSuggest when BookSynopsisSubject.TryParseBookId(key, out id) => ("book", id),
+            TidyProposalKind.Cover when CoverSubject.TryParseEditionId(key, out id) => ("edition", id),
+            TidyProposalKind.WorkSynopsisLookup or TidyProposalKind.WorkSynopsisTidy or TidyProposalKind.WorkSynopsisSuggest
+                when SynopsisLookupSubject.TryParseWorkId(key, out id) => ("work", id),
+            _ => null,
+        };
     }
 }

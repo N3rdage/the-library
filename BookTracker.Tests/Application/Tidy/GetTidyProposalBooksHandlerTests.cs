@@ -1,4 +1,8 @@
 using BookTracker.Application.Tidy;
+using BookTracker.Application.Tidy.Covers;
+using BookTracker.Application.Tidy.Genres;
+using BookTracker.Application.Tidy.Synopsis;
+using BookTracker.Application.Tidy.Works;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -57,7 +61,7 @@ public class GetTidyProposalBooksHandlerTests
     {
         var run = await SeedRunAsync();
         var (bookId, _, _) = await SeedBookAsync("Quill Harbour", "Quill Harbour", "Ada Fenwick");
-        var proposalId = await SeedProposalAsync(run, TidyProposalKind.BookGenres, $"book:{bookId}");
+        var proposalId = await SeedProposalAsync(run, TidyProposalKind.BookGenres, BookGenresSubject.Key(bookId));
 
         var books = await QueryAsync();
 
@@ -70,11 +74,25 @@ public class GetTidyProposalBooksHandlerTests
     }
 
     [Fact]
+    public async Task Missing_works_keys_give_their_books_summary()
+    {
+        var run = await SeedRunAsync();
+        var (bookId, _, _) = await SeedBookAsync("Reed Anthology", "Reed Anthology", "Lu Marsh");
+        var first = await SeedProposalAsync(run, TidyProposalKind.MissingWorks, MissingWorksSubject.Key(bookId, "Story One"), "Reed Anthology");
+        var second = await SeedProposalAsync(run, TidyProposalKind.MissingWorks, MissingWorksSubject.Key(bookId, "Story Two"), "Reed Anthology");
+
+        var summary = Assert.Single(await QueryAsync());
+
+        Assert.Equal(bookId, summary.BookId);
+        Assert.Equal([first, second], summary.ProposalIds);
+    }
+
+    [Fact]
     public async Task An_edition_key_gives_its_books_summary()
     {
         var run = await SeedRunAsync();
         var (bookId, _, editionId) = await SeedBookAsync("Lantern Row", "Lantern Row", "Bo Marlow");
-        await SeedProposalAsync(run, TidyProposalKind.Cover, $"edition:{editionId}");
+        await SeedProposalAsync(run, TidyProposalKind.Cover, CoverSubject.Key(editionId));
 
         var summary = Assert.Single(await QueryAsync());
 
@@ -94,7 +112,7 @@ public class GetTidyProposalBooksHandlerTests
             db.Books.Add(second);
             await db.SaveChangesAsync();
         }
-        await SeedProposalAsync(run, TidyProposalKind.WorkSynopsisTidy, $"work:{workId}");
+        await SeedProposalAsync(run, TidyProposalKind.WorkSynopsisTidy, SynopsisLookupSubject.Key(workId));
 
         var summary = Assert.Single(await QueryAsync());
 
@@ -108,7 +126,7 @@ public class GetTidyProposalBooksHandlerTests
     {
         var run = await SeedRunAsync();
         await SeedBookAsync("Marsh Light", "Marsh Light", "Di Alder");
-        await SeedProposalAsync(run, kind, "genre:1");
+        await SeedProposalAsync(run, kind, GenreSubject.Key(1));
 
         Assert.Empty(await QueryAsync());
     }
@@ -118,8 +136,8 @@ public class GetTidyProposalBooksHandlerTests
     {
         var run = await SeedRunAsync();
         var (bookId, _, _) = await SeedBookAsync("Ember Court", "Ember Court", "Eli Voss");
-        var first = await SeedProposalAsync(run, TidyProposalKind.BookGenres, $"book:{bookId}", "Ember Court");
-        var second = await SeedProposalAsync(run, TidyProposalKind.BookSynopsisSuggest, $"book:{bookId}", "Ember Court");
+        var first = await SeedProposalAsync(run, TidyProposalKind.BookGenres, BookGenresSubject.Key(bookId), "Ember Court");
+        var second = await SeedProposalAsync(run, TidyProposalKind.BookSynopsisSuggest, BookSynopsisSubject.Key(bookId), "Ember Court");
 
         var summary = Assert.Single(await QueryAsync());
 
@@ -131,7 +149,7 @@ public class GetTidyProposalBooksHandlerTests
     {
         var run = await SeedRunAsync();
         var (bookId, _, _) = await SeedBookAsync("Faded Ledger", "Faded Ledger", "Fay Orchard");
-        await SeedProposalAsync(run, TidyProposalKind.BookGenres, $"book:{bookId}");
+        await SeedProposalAsync(run, TidyProposalKind.BookGenres, BookGenresSubject.Key(bookId));
         await using (var db = _factory.CreateDbContext())
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE Books SET DeletedAt = SYSUTCDATETIME() WHERE Id = {bookId}");
@@ -157,7 +175,7 @@ public class GetTidyProposalBooksHandlerTests
             await db.SaveChangesAsync();
             bookId = book.Id;
         }
-        await SeedProposalAsync(run, TidyProposalKind.MissingWorks, $"book:{bookId}");
+        await SeedProposalAsync(run, TidyProposalKind.MissingWorks, MissingWorksSubject.Key(bookId, "Fourth Voice"));
 
         var summary = Assert.Single(await QueryAsync());
 
@@ -173,8 +191,8 @@ public class GetTidyProposalBooksHandlerTests
         var (firstId, _, _) = await SeedBookAsync("Alpha Book", "Alpha Book", "Ira Cole");
         var (secondId, _, _) = await SeedBookAsync("Beta Book", "Beta Book", "Jo Dunmore");
         // Label order decides: "A" before "B", though the second book was seeded first here.
-        await SeedProposalAsync(run, TidyProposalKind.BookGenres, $"book:{secondId}", "B label");
-        await SeedProposalAsync(run, TidyProposalKind.BookGenres, $"book:{firstId}", "A label");
+        await SeedProposalAsync(run, TidyProposalKind.BookGenres, BookGenresSubject.Key(secondId), "B label");
+        await SeedProposalAsync(run, TidyProposalKind.BookGenres, BookGenresSubject.Key(firstId), "A label");
 
         var books = await QueryAsync();
 
@@ -186,8 +204,8 @@ public class GetTidyProposalBooksHandlerTests
     {
         var run = await SeedRunAsync();
         var (bookId, _, editionId) = await SeedBookAsync("Filter Fable", "Filter Fable", "Kai Lorne");
-        var genres = await SeedProposalAsync(run, TidyProposalKind.BookGenres, $"book:{bookId}");
-        var cover = await SeedProposalAsync(run, TidyProposalKind.Cover, $"edition:{editionId}", state: TidyProposalState.Accepted);
+        var genres = await SeedProposalAsync(run, TidyProposalKind.BookGenres, BookGenresSubject.Key(bookId));
+        var cover = await SeedProposalAsync(run, TidyProposalKind.Cover, CoverSubject.Key(editionId), state: TidyProposalState.Accepted);
 
         var byKind = Assert.Single(await QueryAsync(kind: TidyProposalKind.Cover));
         var byState = Assert.Single(await QueryAsync(state: TidyProposalState.Waiting));

@@ -38,3 +38,19 @@ public sealed record BookGenresPayload(IReadOnlyList<BookGenresWorkPayload> Work
         }
     }
 }
+
+/// <summary>The subject key of a <c>BookGenres</c> proposal:
+/// <c>book:{id}</c>.</summary>
+public static class BookGenresSubject
+{
+    private const string Prefix = "book:";
+
+    public static string Key(int bookId) => $"{Prefix}{bookId}";
+
+    public static bool TryParseBookId(string subjectKey, out int bookId)
+    {
+        bookId = 0;
+        return subjectKey.StartsWith(Prefix, StringComparison.Ordinal)
+            && int.TryParse(subjectKey.AsSpan(Prefix.Length), out bookId);
+    }
+}
