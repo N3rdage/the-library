@@ -5,7 +5,7 @@
     require installing the maui-android workload on every CI run
     (~1-2min/build) for a project the Web CI doesn't depend on.
     Build Mobile locally via:
-      dotnet build .\BookTracker.Mobile\BookTracker.Mobile.csproj -f net10.0-android
+      dotnet build .\BookTracker.Mobile\BookTracker.Mobile.csproj -f net11.0-android
     A future PR can wire a separate mobile-build workflow once the
     project warrants its own CI surface (e.g. APK artifacts).
 

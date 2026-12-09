@@ -40,7 +40,7 @@ Acknowledged costs: Apple Developer account ($99/yr) + a Mac in the build path f
 ┌─────────────────────────────────────┐    ┌──────────────────────────────┐
 │  BookTracker.Mobile (MAUI)          │    │  BookTracker.Web             │
 │  Android only (iOS deferred)        │    │  Blazor Server, Azure        │
-│  net10.0-android target             │    │  net10.0                     │
+│  net11.0-android target             │    │  net10.0                     │
 │                                     │    │                              │
 │  • MSAL (AAD interactive sign-in)   │───▶│  • /api/catalog-snapshot     │
 │  • HttpClient + bearer token        │    │  • /api/wishlist-snapshot    │
@@ -110,7 +110,7 @@ The wishlist page is not folded into `/legacy/bookshop`: with `/legacy/bookshop`
 - **Repo shape: same repo.** `BookTracker.Mobile` lives alongside `BookTracker.Web`, `BookTracker.Data`, `BookTracker.Tests`. Coupled lifecycle with API changes, single source of truth for issues, shared CI surface. Splitting into a sibling repo later is easy if coupling becomes painful; merging later is harder.
 - **Platform: Android only for v1.** No Apple Developer account, no Mac in the build path, no App Store / TestFlight overhead. iOS becomes a follow-on if and when the use case warrants it; the design above is platform-agnostic enough that adding iOS later doesn't require restructuring.
 - **`BookTracker.Shared` scope: API DTOs only.** No shared business logic between Web and Mobile. The DTOs are the contract; everything else is allowed to diverge. Resist the urge to share rendering or service code — a desktop Razor card and a mobile XAML screen don't share view logic, and pretending they do creates friction without saving anything.
-- **Target framework: .NET 10.** Same as `BookTracker.Web`. Toolchain uniform, no version-gap papercuts. `net10.0-android` for the MAUI project.
+- **Target framework: `net11.0-android` for the MAUI project**, with a minimum Android API level of 24, the lowest .NET for Android 11 accepts. It references the `net10.0` libraries `BookTracker.Shared` and `BookTracker.Mobile.Cache`, which an Android app on .NET 11 can do. The reverse does not work, so Bookshelf moves to a new .NET major before the libraries do.
 
 ## What this is explicitly NOT
 
