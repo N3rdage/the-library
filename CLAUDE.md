@@ -19,7 +19,7 @@ AI features (Anthropic / Azure OpenAI / Microsoft Foundry) live in Bookcase.
 
 ## Architecture
 
-Nine-project solution (`BookTracker.slnx`, the new XML solution format):
+Nine projects: eight in the solution (`BookTracker.slnx`, the new XML solution format) plus `BookTracker.Mobile`, which sits outside it on purpose:
 
 - **`BookTracker.Web\`** — Blazor Web App host (Bookcase). Owns `Program.cs`, `ProgramSetup.cs`, `appsettings*.json`, Razor components under `Components\` (`App.razor`, `Routes.razor`, `Layout\MainLayout.razor`, pages under `Components\Pages\`), services under `Services\`, and Minimal API endpoints under `Api\`. The whole app is rendered with `@rendermode="InteractiveServer"` set globally via `<Routes>` in `App.razor` — no per-page render-mode attributes. Uses net9+ `MapStaticAssets()` pipeline.
 - **`BookTracker.Data\`** — Class library holding `BookTrackerDbContext`, entities in `Models\` (rich aggregates — invariants live on the entity), EF migrations in `Migrations\`, and the `BookUpdatedAtInterceptor` under `Interceptors\`. EF tooling (`Microsoft.EntityFrameworkCore.Tools`) lives here, so migrations run against this project with `BookTracker.Web` as the startup project (so config + connection string resolve).
