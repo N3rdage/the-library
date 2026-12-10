@@ -137,7 +137,8 @@
             // _pageRef is the parent page'\''s ref — passing null is fine here;
             // the listener tolerates absence (it'\''ll still preventDefault Enter
             // and stopImmediatePropagation, just won'\''t invoke OnCollectionTitleEnter).
-            await JS.InvokeVoidAsync("bookFormKeys.bindEnterSuppression", (object?)null);
+            try { await JS.InvokeVoidAsync("bookFormKeys.bindEnterSuppression", (object?)null); }
+            catch (JSDisconnectedException) { /* circuit tearing down — nothing to bind */ }
         }
     }
 

@@ -3,11 +3,11 @@
   <!--
     xUnit tests for BookTracker.Mobile.Cache. Runs against in-memory
     SQLite (":memory:") so each test gets a clean database with no
-    file-system side effects. Lives at net10.0 (not net10.0-android)
+    file-system side effects. Lives at net11.0 (not net11.0-android)
     so it runs in standard CI without the MAUI workload.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -30,7 +30,7 @@
     <!-- SkiaSharp 3.x+'s meta-package no longer ships cross-platform
          native assets transitively (it relies on the consuming TFM
          for Android / iOS / etc.). The test project runs on plain
-         net10.0, so platform-specific natives have to be pulled in
+         net11.0, so platform-specific natives have to be pulled in
          explicitly — Linux for CI ubuntu runners, Win32 for local
          Windows dev, macOS for completeness. The runtime picks the
          one matching its RID and ignores the others. -->

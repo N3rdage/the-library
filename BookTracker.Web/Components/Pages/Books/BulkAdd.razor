@@ -328,7 +328,6 @@
     private async Task AddIsbnAsync()
     {
         await VM.AddIsbnAsync();
-        StateHasChanged();
     }
 
     private async Task TogglePhotoCaptureAsync()
@@ -344,7 +343,7 @@
             // Stop barcode scanner if active
             if (scannerActive)
             {
-                await JS.InvokeVoidAsync("BarcodeScanner.stop");
+                try { await JS.InvokeVoidAsync("BarcodeScanner.stop"); } catch (JSException) { }
                 scannerActive = false;
             }
 
@@ -413,7 +412,7 @@
         scannerError = null;
         if (scannerActive)
         {
-            await JS.InvokeVoidAsync("BarcodeScanner.stop");
+            try { await JS.InvokeVoidAsync("BarcodeScanner.stop"); } catch (JSException) { }
             scannerActive = false;
         }
         else
@@ -421,7 +420,7 @@
             // Stop photo capture if active
             if (photoActive)
             {
-                await JS.InvokeVoidAsync("PhotoCapture.stop");
+                try { await JS.InvokeVoidAsync("PhotoCapture.stop"); } catch (JSException) { }
                 photoActive = false;
             }
 
@@ -429,7 +428,15 @@
             dotNetRef ??= DotNetObjectReference.Create(this);
             StateHasChanged();
             await Task.Delay(100);
-            await JS.InvokeVoidAsync("BarcodeScanner.start", "barcode-reader", dotNetRef);
+            try
+            {
+                await JS.InvokeVoidAsync("BarcodeScanner.start", "barcode-reader", dotNetRef);
+            }
+            catch (JSException ex)
+            {
+                scannerError = $"Scanner error: {ex.Message}";
+                scannerActive = false;
+            }
         }
     }
 

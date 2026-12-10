@@ -120,7 +120,8 @@
 
         if (firstRender)
         {
-            await JS.InvokeVoidAsync("CoverPhotoCrop.attach", root);
+            try { await JS.InvokeVoidAsync("CoverPhotoCrop.attach", root); }
+            catch (JSDisconnectedException) { return; }
             attached = true;
         }
 

@@ -319,7 +319,7 @@ public class CreateBookHandlerTests
         // model a deleted book that still holds its edition (and so its ISBN).
         await using (var db = _factory.CreateDbContext())
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE Books SET DeletedAt = SYSUTCDATETIME() WHERE Id = {bookId}");
+            await db.Database.ExecuteSqlAsync($"UPDATE Books SET DeletedAt = SYSUTCDATETIME() WHERE Id = {bookId}");
         }
 
         var ex = await Assert.ThrowsAsync<DomainRuleException>(() =>

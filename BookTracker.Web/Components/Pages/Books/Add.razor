@@ -558,13 +558,14 @@
         if (firstRender)
         {
             _pageRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("bookFormKeys.bindEnterSuppression", _pageRef);
+            try { await JS.InvokeVoidAsync("bookFormKeys.bindEnterSuppression", _pageRef); }
+            catch (JSDisconnectedException) { /* circuit tearing down — nothing to bind */ }
         }
 
         if (_pendingCollectionFocusIndex is int idx)
         {
             _pendingCollectionFocusIndex = null;
-            await JS.InvokeVoidAsync("bookFormKeys.focusTitle", idx);
+            await FocusCollectionTitleAsync(idx);
         }
     }
 
@@ -598,8 +599,16 @@
         }
         else
         {
-            await JS.InvokeVoidAsync("bookFormKeys.focusTitle", index + 1);
+            await FocusCollectionTitleAsync(index + 1);
         }
+    }
+
+    /// <summary>Moves focus to a collection row's title input. Focus is a
+    /// nicety: if the circuit is going away there is nothing to focus.</summary>
+    private async Task FocusCollectionTitleAsync(int index)
+    {
+        try { await JS.InvokeVoidAsync("bookFormKeys.focusTitle", index); }
+        catch (JSDisconnectedException) { }
     }
 
     /// <summary>Fired when the user picks a suggestion from the row's

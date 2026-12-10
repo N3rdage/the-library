@@ -10,7 +10,7 @@
     project warrants its own CI surface (e.g. APK artifacts).
 
     BookTracker.Mobile.Cache (the pure-.NET SQLite layer) and its
-    test project DO sit in the solution — they target plain net10.0,
+    test project DO sit in the solution — they target plain net11.0,
     no MAUI workload required, so they build + test on standard CI
     runners.
   -->

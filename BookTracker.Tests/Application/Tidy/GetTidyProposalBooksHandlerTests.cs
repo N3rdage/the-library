@@ -152,7 +152,7 @@ public class GetTidyProposalBooksHandlerTests
         await SeedProposalAsync(run, TidyProposalKind.BookGenres, BookGenresSubject.Key(bookId));
         await using (var db = _factory.CreateDbContext())
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE Books SET DeletedAt = SYSUTCDATETIME() WHERE Id = {bookId}");
+            await db.Database.ExecuteSqlAsync($"UPDATE Books SET DeletedAt = SYSUTCDATETIME() WHERE Id = {bookId}");
         }
 
         Assert.Empty(await QueryAsync());

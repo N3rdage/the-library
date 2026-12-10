@@ -124,7 +124,8 @@
             // [JSInvokable] OnCollectionTitleEnter below is the row-add
             // entry point.
             _selfRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("bookFormKeys.bindEnterSuppression", _selfRef);
+            try { await JS.InvokeVoidAsync("bookFormKeys.bindEnterSuppression", _selfRef); }
+            catch (JSDisconnectedException) { /* circuit tearing down — nothing to bind */ }
         }
     }
 

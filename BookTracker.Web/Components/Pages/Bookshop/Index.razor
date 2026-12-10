@@ -152,7 +152,8 @@
             // DOMContentLoaded path may have already fired in some
             // load cases, and re-calling init() is a no-op in that
             // event.
-            await JS.InvokeVoidAsync("BookshopPage.init");
+            try { await JS.InvokeVoidAsync("BookshopPage.init"); }
+            catch (JSDisconnectedException) { /* circuit tearing down — nothing to wire */ }
         }
     }
 }
