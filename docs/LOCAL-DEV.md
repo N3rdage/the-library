@@ -6,7 +6,7 @@ End-to-end setup for running BookTracker on a fresh machine. Windows is the supp
 
 | Tool | Why | Install |
 |---|---|---|
-| .NET 10 SDK | Build + run the app and EF migrations | `winget install Microsoft.DotNet.SDK.10` |
+| .NET 11 SDK | Build + run the app and EF migrations | `winget install Microsoft.DotNet.SDK.11` |
 | Docker Desktop | Hosts the SQL Server + Azurite containers | https://www.docker.com/products/docker-desktop |
 | PowerShell 7+ | Default shell for repo commands | `winget install Microsoft.PowerShell` |
 | `mkcert` | Generates a locally-trusted TLS cert for Azurite so dev parity matches prod (HTTPS both ends) | `winget install FiloSottile.mkcert` |
