@@ -14,7 +14,7 @@ This one is about a decision made in June on the Blazor app, and how it paid off
 
 ## Back lost everything
 
-The Library page lives at `/books`. Its list has a lot of ways to narrow it: search, grouping (by author by default, by genre, or none for a flat list), category, genre, tag, series, status, author, a "removed" switch, and paging. All of that was state on the page's view model.
+In June the Library page was the Blazor app's `/books` (it lives at `/legacy/books` now). Its list has a lot of ways to narrow it: search, grouping (by author by default, by genre, or none for a flat list), category, genre, tag, series, status, author, a "removed" switch, and paging. All of that was state on the page's view model.
 
 The view model was registered as Transient. Every time you opened a book and pressed Back, the page was built again with a fresh view model, and every filter went back to its default. Narrow the list to one genre and one status, open a book, press Back, and you were looking at the whole library again, grouped by author.
 
