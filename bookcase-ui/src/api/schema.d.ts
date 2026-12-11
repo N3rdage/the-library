@@ -2300,7 +2300,7 @@ export interface components {
             /** @default Open Library */
             source: string;
             isEdition?: boolean;
-            normalizedFormat?: components["schemas"]["BookFormat"];
+            normalizedFormat?: null | components["schemas"]["BookFormat"];
         };
         BookSnapshot: {
             /** Format: int32 */

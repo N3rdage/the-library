@@ -4,14 +4,14 @@
     Pure-.NET data layer for BookTracker.Mobile's offline lookup
     cache. Mirrors the IndexedDB schema in
     BookTracker.Web/wwwroot/js/catalog-cache.js (which the /bookshop
-    PWA uses today). Deliberately net10.0, NOT net10.0-android — keeps
+    PWA uses today). Deliberately net11.0, NOT net11.0-android — keeps
     the cache testable from a plain xUnit project against in-memory
     SQLite, and free of MAUI runtime coupling.
     See docs/mobile-app-design.md > Architecture for the bigger
     picture.
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- NETSDK1206 fires on alpine-* RIDs that sqlite-net-pcl's
@@ -24,11 +24,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- ILogger surface for structured cache logging (cover fetch
-         diagnostics). Abstractions-only — concrete provider is wired
-         up on the Bookshelf side (MauiProgram.AddDebug + platform
-         logcat sink); tests use NullLogger. -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <!-- sqlite-net-pcl: ORM-lite over SQLite. Bundles a managed +
          native SQLite via SQLitePCLRaw; works on Android, iOS, and
          desktop with no manual native-library hookup. -->

@@ -5,7 +5,7 @@ A personal library system with two apps under one codebase:
 - **Bookcase** — the web app (installable as a PWA on mobile). Catalog books, scan ISBNs, track reading status, spot duplicates, ask an AI assistant for recommendations. Deployed at [books.silly.ninja](https://books.silly.ninja).
 - **Bookshelf** — the .NET MAUI Android companion. Offline-capable in-bookshop tool for "do I already own this?" and quick library lookups.
 
-Web is ASP.NET Core Blazor Server (.NET 10) backed by EF Core + Azure SQL, hosted on Azure App Service behind Easy Auth. Mobile is .NET MAUI sharing catalog snapshot DTOs from the same codebase. "BookTracker" remains the codebase / namespace umbrella.
+Web is ASP.NET Core Blazor Server (.NET 11) backed by EF Core + Azure SQL, hosted on Azure App Service behind Easy Auth. Mobile is .NET MAUI sharing catalog snapshot DTOs from the same codebase. "BookTracker" remains the codebase / namespace umbrella.
 
 ## What this repo actually is
 
@@ -36,7 +36,7 @@ If you're curious about the AI-collaboration angle specifically, the retros are 
 
 ## Stack + notable choices
 
-- **ASP.NET Core Blazor Web App** (.NET 10, Interactive Server render mode).
+- **ASP.NET Core Blazor Web App** (.NET 11, Interactive Server render mode).
 - **MudBlazor** for UI components (convert-as-we-touch rollout from an earlier Bootstrap baseline).
 - **EF Core + Azure SQL** for persistence; **`IDbContextFactory`** rather than scoped DbContext to handle Blazor Server's long-lived circuits.
 - **Bicep + PowerShell** for infrastructure (`infra/`), with scheduled secret rotation via GitHub Actions + OIDC federation.

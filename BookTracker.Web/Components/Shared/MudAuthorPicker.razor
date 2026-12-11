@@ -83,7 +83,8 @@
         if (firstRender && !keysSuppressed)
         {
             selfRef = DotNetObjectReference.Create(this);
-            await JS.InvokeVoidAsync("chipPicker.suppressEnterAndComma", containerRef, selfRef);
+            try { await JS.InvokeVoidAsync("chipPicker.suppressEnterAndComma", containerRef, selfRef); }
+            catch (JSDisconnectedException) { return; }
             keysSuppressed = true;
         }
     }

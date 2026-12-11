@@ -383,7 +383,7 @@ Web inherits Bootstrap / MudBlazor semantics by default. The `.clickable-tile` c
 
 ### Mobile (MAUI Android)
 
-- **Android-only.** iOS deferred until / unless an Apple developer account materialises; the design is platform-agnostic enough to add `net10.0-ios` later without restructuring. See `BookTracker.Mobile.csproj:1–8`.
+- **Android-only.** iOS deferred until / unless an Apple developer account materialises; the design is platform-agnostic enough to add `net11.0-ios` later without restructuring. See `BookTracker.Mobile.csproj:1–8`.
 - **Design tokens, not a theme provider.** MAUI has no equivalent of `MudThemeProvider`. Bookshelf uses a token set (listed in `docs/BOOKSHELF-UI-REDESIGN.md` §2) whose light/dark pairs resolve via `AppThemeBinding`; `Theming/ThemeColors` bridges them into code. Most values are mirrored by hand from `BookTrackerTheme.cs`; where they differ (the brass and warning values) `Colors.xaml` is what the app uses — see [Known inconsistencies](#known-inconsistencies).
 - **Shell + bottom TabBar.** Find / Wishlist / Gaps tabs; drill-downs push within the active tab's stack. See `docs/BOOKSHELF-UI-REDESIGN.md` §1.
 - **Adaptive icon safe zone.** Foreground SVG design must live in the inner 66% (≈ 300×300 of a 456×456 canvas) to survive launcher masks. See [Iconography](#iconography).
