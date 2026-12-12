@@ -21,7 +21,7 @@ namespace BookTracker.Tests.Api;
 [Trait("Category", TestCategories.Unit)]
 public class OnlineRateLimitTests
 {
-    private static async Task<WebApplication> StartAsync()
+    internal static async Task<WebApplication> StartAsync()
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();

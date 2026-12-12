@@ -59,9 +59,10 @@ public static class ProgramSetup
     }
 
     /// <summary>
-    /// One fixed window shared by every /api/online/* call and by the
-    /// provider-calling /api/lookups routes (see OnlineEndpoints): beyond it
-    /// the answer is 429, with no queueing.
+    /// Two fixed windows, each answering 429 beyond its limit with no queueing:
+    /// one shared by every /api/online/* call and by the provider-calling
+    /// /api/lookups routes (see OnlineEndpoints), and one shared by the routes
+    /// that call an AI provider (see AiEndpoints).
     /// A request the /api group's filter refuses on these routes (cross-site
     /// or same-site, see ApiGroup) takes no permit: the limiter runs before
     /// the filter, so counting it would let another site use up the window.
@@ -76,6 +77,15 @@ public static class ProgramSetup
                 {
                     PermitLimit = OnlineEndpoints.PermitLimit,
                     Window = OnlineEndpoints.RateLimitWindow,
+                    QueueLimit = 0,
+                }));
+        options.AddPolicy(AiEndpoints.RateLimitPolicy, context =>
+            ApiGroup.IsRefusedOnRateLimitedRoute(context.Request)
+                ? RateLimitPartition.GetNoLimiter("refused")
+                : RateLimitPartition.GetFixedWindowLimiter("ai-calls", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = AiEndpoints.PermitLimit,
+                    Window = AiEndpoints.RateLimitWindow,
                     QueueLimit = 0,
                 }));
     }
