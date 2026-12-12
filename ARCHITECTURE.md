@@ -279,7 +279,7 @@ Lightweight JSON surface consumed by Bookshelf (MAUI) and `/bookshop` (PWA). Eac
 | `GET /api/app-info` | The running build for the Vue footer: `{ shortSha, commitUrl }` from `BuildInfo`, both null on a build with no commit SHA. |
 | `GET /warmup` | Anonymous slot-swap warmup probe — wired via `WEBSITE_SWAP_WARMUP_PING_PATH` in Bicep. Does a trivial `Books.Take(1)` to warm the SQL connection pool + managed-identity AAD token before the slot promotes. One of the two paths excluded from Easy Auth (alongside PWA static assets). |
 
-`/api/lookups/isbn/{isbn}`, `/api/lookups/search` and `/api/lookups/photo` call the providers, so they share the `online-lookups` fixed-window limit with the `/api/online/*` routes (60 requests a minute, then `429`).
+`/api/lookups/isbn/{isbn}`, `/api/lookups/search` and `/api/lookups/photo` call the providers, so they share the `online-lookups` fixed-window limit with the `/api/online/*` routes (60 requests a minute, then `429`). The four routes that call an AI provider (`POST /api/ai/advice`, `/api/ai/shopping-suggestions`, `/api/ai/collection-suggestions` and `/api/ai/genre-cleanup/{bookId}/suggestion`) share an `ai-calls` fixed-window limit of their own (20 requests a minute, then `429`), so an AI loop cannot use up the lookup window. On every rate-limited route a same-site request is refused like a cross-site one, and a refused request takes no permit.
 
 ## Shared components
 

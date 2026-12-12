@@ -5,8 +5,8 @@ namespace BookTracker.Web.Api;
 // The one route group every /api endpoint is mapped on, so a new endpoint
 // cannot miss the cross-site guard. Browsers label each request with
 // Sec-Fetch-Site; a cross-site one is refused whatever the method, and so is a
-// same-site one (a sibling origin) on a route under the shared online-lookup
-// rate limit, which it could otherwise use up. A write must also carry
+// same-site one (a sibling origin) on a rate-limited route (the online-lookup
+// window or the AI window), which it could otherwise use up. A write must also carry
 // X-Requested-With, which another site cannot add without a CORS preflight
 // (Bookcase grants none). Bookshelf sends neither browser header and only
 // reads, so it passes. A write carrying a token header is refused too: the
@@ -92,7 +92,7 @@ public static class ApiGroup
 
     private static bool IsRateLimited(HttpContext context) =>
         context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName
-            == OnlineEndpoints.RateLimitPolicy;
+            is OnlineEndpoints.RateLimitPolicy or AiEndpoints.RateLimitPolicy;
 
     private static ValueTask<object?> Refuse(string title) =>
         ValueTask.FromResult<object?>(Results.Problem(statusCode: 403, title: title));

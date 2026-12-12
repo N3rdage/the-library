@@ -24,6 +24,15 @@ public static class AiEndpoints
     internal const int MaxReasoningLength = 4000;
     internal const int MaxBookTitles = 200;
 
+    // The four routes that call an AI provider share one window of their own, so
+    // a stuck page or a repeated click cannot run up the provider bill, and an AI
+    // loop cannot use up the online-lookup window that ISBN lookups need. Like
+    // that one, it guards against a client loop, not an attacker: Bookcase has a
+    // single owner, and AiUsage records what each call cost.
+    public const string RateLimitPolicy = "ai-calls";
+    public const int PermitLimit = 20;
+    public static readonly TimeSpan RateLimitWindow = TimeSpan.FromMinutes(1);
+
     public static IEndpointRouteBuilder MapAiEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/ai/providers", ListProviders)
@@ -33,6 +42,7 @@ public static class AiEndpoints
             .WithName("GetAiUsage")
             .Produces<AiUsageResponse>();
         app.MapPost("/ai/advice", AssessBookAsync)
+            .RequireRateLimiting(RateLimitPolicy)
             .Accepts<BookAdviceRequest>("application/json")
             .WithName("AssessBookWithAi")
             .Produces<BookAdvisorResult>()
@@ -40,6 +50,7 @@ public static class AiEndpoints
             .ProducesProblem(StatusCodes.Status502BadGateway)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         app.MapPost("/ai/shopping-suggestions", SuggestShoppingListAsync)
+            .RequireRateLimiting(RateLimitPolicy)
             .WithName("SuggestShoppingList")
             .Produces<ShoppingSuggestionResult>()
             .ProducesValidationProblem()
@@ -54,6 +65,7 @@ public static class AiEndpoints
             .WithName("ListBooksNeedingGenres")
             .Produces<GenreCleanupResponse>();
         app.MapPost("/ai/genre-cleanup/{bookId:int}/suggestion", SuggestGenresAsync)
+            .RequireRateLimiting(RateLimitPolicy)
             .WithName("SuggestGenresForBook")
             .Produces<GenreSuggestionResult>()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -67,6 +79,7 @@ public static class AiEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesValidationProblem();
         app.MapPost("/ai/collection-suggestions", SuggestCollectionsAsync)
+            .RequireRateLimiting(RateLimitPolicy)
             .WithName("SuggestCollections")
             .Produces<CollectionSuggestionResult>()
             .ProducesValidationProblem()
