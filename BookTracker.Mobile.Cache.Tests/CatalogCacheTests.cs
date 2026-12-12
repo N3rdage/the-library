@@ -1510,7 +1510,7 @@ public class CatalogCacheTests
     // ---- helpers ----
 
     /// <summary>CRC-32 as PNG chunks use it (over chunk type + data).</summary>
-    private static uint PngCrc32(ReadOnlySpan<byte> data)
+    internal static uint PngCrc32(ReadOnlySpan<byte> data)
     {
         var crc = 0xFFFFFFFFu;
         foreach (var b in data)
@@ -1522,7 +1522,7 @@ public class CatalogCacheTests
         return ~crc;
     }
 
-    private static byte[] MakePngBytes(int width, int height)
+    internal static byte[] MakePngBytes(int width, int height)
     {
         // Solid-colour bitmap encoded as PNG. SkiaSharp's decoder
         // handles PNG + JPEG so test inputs don't need to match the

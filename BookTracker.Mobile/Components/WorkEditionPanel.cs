@@ -1,3 +1,4 @@
+using BookTracker.Mobile.Cache;
 using BookTracker.Mobile.Cache.Presentation;
 using BookTracker.Mobile.Theming;
 using BookTracker.Shared.Catalog;
@@ -105,14 +106,16 @@ public sealed class WorkEditionPanel : ContentView
         return slot;
     }
 
-    /// <summary>Downloads a cover URL into an image; the placeholder stays on any failure.</summary>
+    /// <summary>Downloads a cover URL into an image; the placeholder stays on any failure.
+    /// Makes the same URL and pixel-cap checks as <see cref="Covers.LoadUrlIntoAsync"/>.</summary>
     public static async Task LoadCoverAsync(IHttpClientFactory httpFactory, string? coverUrl, Image target, Label placeholder)
     {
-        if (string.IsNullOrWhiteSpace(coverUrl)) return;
+        if (!CoverImageGuard.IsAllowedUrl(coverUrl)) return;
         try
         {
             var http = httpFactory.CreateClient("covers");
             var bytes = await http.GetByteArrayAsync(coverUrl);
+            if (!CoverImageGuard.IsDecodableWithinPixelCap(bytes)) return;
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 target.Source = ImageSource.FromStream(() => new MemoryStream(bytes));
