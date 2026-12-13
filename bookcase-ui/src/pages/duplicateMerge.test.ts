@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LocationQuery } from 'vue-router';
-import { authorPreview, editionHints, editionPreview, mergeNotice, workHints, workPreview } from './duplicateMerge';
+import { authorPreview, editionHints, editionPreview, kindIntros, mergeNotice, workHints, workPreview } from './duplicateMerge';
 
 const work = (id: number, extra: Record<string, unknown> = {}) => ({
   id, title: `Work ${id}`, subtitle: null, authorName: 'A', firstPublishedYear: null, genreNames: [],
@@ -107,5 +107,14 @@ describe('mergeNotice', () => {
 
   it('is null without a merge in the query', () => {
     expect(notice({})).toBeNull();
+  });
+});
+
+describe('kindIntros', () => {
+  it('names the fields a work merge fills (subtitle, year, synopsis), the genre union, and not series', () => {
+    const intro = kindIntros.work;
+    expect(intro).toContain('subtitle, first-published year, synopsis');
+    expect(intro).toContain('genres will be unioned');
+    expect(intro).not.toMatch(/series/i);
   });
 });

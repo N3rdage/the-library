@@ -26,7 +26,7 @@ export const kindIntros: Record<MergeKind, string> = {
     + 'copy them into the winner on the Authors page first.',
   work:
     'Pick a winner. The other Work will be deleted, and any Books containing the loser will be reassigned to the winner. '
-    + 'Empty fields on the winner (subtitle, first-published year, series) will be auto-filled from the loser; '
+    + 'Empty fields on the winner (subtitle, first-published year, synopsis) will be auto-filled from the loser; '
     + 'genres will be unioned. Anything the winner already has stays. The preview below lists exactly what will be copied across.',
   edition:
     'Pick a winner. All copies on the loser will be reassigned to the winner, and the loser will be deleted. '
