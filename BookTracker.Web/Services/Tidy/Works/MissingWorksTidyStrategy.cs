@@ -61,10 +61,15 @@ public sealed class MissingWorksTidyStrategy(IDispatcher dispatcher, IAIAssistan
                 && NearTitleMatch.IsNear(entry.Title, author, w.Title, w.Authors.FirstOrDefault()));
             if (misspelt is not null) claimed.Add(misspelt.WorkId);
 
+            // An add beside a near title whose work another entry has already
+            // claimed is a different work, and says so for the applier.
+            bool? distinct = misspelt is null && book.Works.Any(w =>
+                NearTitleMatch.IsNear(entry.Title, author, w.Title, w.Authors.FirstOrDefault())) ? true : null;
+
             var proposed = misspelt is null
                 ? Proposed(entry.Title, authors, entry.Year)
                 : $"Correct the title: \"{misspelt.Title.Trim()}\" to \"{entry.Title.Trim()}\"";
-            var payload = new MissingWorkPayload(entry.Title, authors, entry.Year, misspelt?.WorkId, misspelt?.Title);
+            var payload = new MissingWorkPayload(entry.Title, authors, entry.Year, misspelt?.WorkId, misspelt?.Title, distinct);
 
             proposals.Add(new NewTidyProposal(
                 TidyProposalKind.MissingWorks,

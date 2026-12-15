@@ -12,7 +12,11 @@ namespace BookTracker.Application.Tidy.Works;
 /// (<c>title</c>, <c>authors</c>, <c>year</c>). A correction of a misspelt
 /// title on the book adds <c>correctsWorkId</c> and <c>correctsTitle</c> (the
 /// work and the title it had when proposed), written only when set, so an add
-/// is written exactly as it always is. The proposal's fingerprint hashes the
+/// is written exactly as it always is. An add that the examining pass judged
+/// to be a different work from a near title on the book (that work is matched
+/// exactly by another entry, or corrected by an earlier one) carries
+/// <c>distinctFromNear: true</c>, again only when set, so the applier's
+/// near-title refusal does not apply to it. The proposal's fingerprint hashes the
 /// payload as written, so the same suggestion must always be written the same
 /// way.
 /// </summary>
@@ -21,7 +25,8 @@ public sealed record MissingWorkPayload(
     IReadOnlyList<string> Authors,
     int? Year,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CorrectsWorkId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CorrectsTitle = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CorrectsTitle = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? DistinctFromNear = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -32,7 +37,8 @@ public sealed record MissingWorkPayload(
                 payload.Authors.Select(a => a.Trim()).Where(a => a.Length > 0).Distinct().ToList(),
                 payload.Year,
                 payload.CorrectsWorkId,
-                payload.CorrectsTitle?.Trim()),
+                payload.CorrectsTitle?.Trim(),
+                payload.DistinctFromNear == true ? true : null),
             Options);
 
     /// <summary>Reads a payload, or null when it is not one or names no title.</summary>

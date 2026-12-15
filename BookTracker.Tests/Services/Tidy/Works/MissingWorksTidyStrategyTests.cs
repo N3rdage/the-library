@@ -1,5 +1,7 @@
 using BookTracker.Application;
+using BookTracker.Application.Tidy;
 using BookTracker.Application.Tidy.Works;
+using BookTracker.Application.Works;
 using BookTracker.Data.Models;
 using BookTracker.Web.Services;
 using BookTracker.Web.Services.Tidy.Works;
@@ -121,6 +123,59 @@ public class MissingWorksTidyStrategyTests
         var proposals = await _strategy.ExamineAsync(8, CancellationToken.None);
 
         Assert.Equal([(int?)4, null], proposals.Select(p => MissingWorkPayload.Parse(p.Payload)!.CorrectsWorkId));
+    }
+
+    // The strategy's adds beside a claimed near title must be ones the applier
+    // carries out, or an accept would be refused on every run.
+    private async Task ApplyEachAsync(IEnumerable<NewTidyProposal> proposals)
+    {
+        _dispatcher.Query(Arg.Any<FindLibraryWork>(), Arg.Any<CancellationToken>()).Returns((int?)null);
+        _dispatcher.Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>()).Returns((int?)99);
+        var applier = new MissingWorkApplier(_dispatcher);
+        foreach (var p in proposals)
+            await applier.ApplyAsync(new TidyProposalToApply(1, p.Kind, p.SubjectKey, p.Payload), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Examine_anAddBesideAWorkClaimedExactly_isAcceptedByTheApplier()
+    {
+        StubBook(new BookContentsWork(4, "The Island of Doctor Deth", ["Gene Wolfe"]));
+        StubAi("Overall.",
+            new ContentsEntry("The Island of Doctor Deth", "Gene Wolfe", null, 50, null),
+            new ContentsEntry("The Island of Doctor Death", "Gene Wolfe", null, 50, null));
+
+        var proposals = await _strategy.ExamineAsync(8, CancellationToken.None);
+
+        Assert.True(MissingWorkPayload.Parse(Assert.Single(proposals).Payload)!.DistinctFromNear);
+        await ApplyEachAsync(proposals);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<CreateWorkOnBook>(c => c.Title == "The Island of Doctor Death"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Examine_anAddBesideAWorkAnEarlierEntryCorrects_isAcceptedByTheApplier()
+    {
+        StubBook(new BookContentsWork(4, "The Island of Doctor Deth", ["Gene Wolfe"]));
+        StubAi("Overall.",
+            new ContentsEntry("The Island of Doctor Death", "Gene Wolfe", null, 50, null),
+            new ContentsEntry("The Island of Doctor Deathe", "Gene Wolfe", null, 50, null));
+
+        var proposals = await _strategy.ExamineAsync(8, CancellationToken.None);
+
+        await ApplyEachAsync(proposals.Skip(1));
+        await _dispatcher.Received(1).Send(
+            Arg.Is<CreateWorkOnBook>(c => c.Title == "The Island of Doctor Deathe"), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Examine_aPlainAdd_carriesNoDistinctFlag()
+    {
+        StubBook(new BookContentsWork(4, "The Fifth Head of Cerberus", ["Gene Wolfe"]));
+        StubAi("Overall.", new ContentsEntry("The Island of Doctor Death", "Gene Wolfe", null, 50, null));
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(8, CancellationToken.None));
+
+        Assert.DoesNotContain("distinctFromNear", proposal.Payload);
     }
 
     [Fact]

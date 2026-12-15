@@ -8,7 +8,8 @@ namespace BookTracker.Application.Tidy.Works;
 /// the payload's work on the book: a work on the book with the same normalised
 /// title makes it a no-op, so applying twice adds once; a work on the book whose
 /// title is near it (<see cref="NearTitleMatch"/>) is refused, since adding would
-/// list the work twice; otherwise a work elsewhere in the library with the same
+/// list the work twice, unless the payload says the examining pass judged it a
+/// different work (<c>DistinctFromNear</c>); otherwise a work elsewhere in the library with the same
 /// title and first author is attached with <see cref="AttachWorkToBook"/>;
 /// otherwise a new one is made with <see cref="CreateWorkOnBook"/>, credited to
 /// the payload's authors (the book's first work's when it has none), dated to the
@@ -45,7 +46,7 @@ public sealed class MissingWorkApplier(IDispatcher dispatcher) : ITidyProposalAp
         if (book.Works.Any(w => MissingWorksSubject.NormalizeTitle(w.Title) == wanted)) return;
 
         var payloadAuthor = payload.Authors.FirstOrDefault();
-        var near = book.Works.FirstOrDefault(w =>
+        var near = payload.DistinctFromNear == true ? null : book.Works.FirstOrDefault(w =>
             NearTitleMatch.IsNear(payload.Title, payloadAuthor, w.Title, w.Authors.FirstOrDefault()));
         if (near is not null)
             throw new DomainRuleException(
