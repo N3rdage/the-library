@@ -187,6 +187,63 @@ public class BookCandidateRankerTests
     public void EditionStatementParser_ReadsOrdinals(string? statement, int? expected) =>
         Assert.Equal(expected, EditionStatementParser.ParseNumber(statement));
 
+    // Drew's title page: "Tennyson", "Selected Poems", chosen and edited by Michael
+    // Millgate, Oxford University Press, 1963. No author is printed.
+    private static readonly BookCandidateHints Tennyson = new(
+        "Tennyson", "Michael Millgate", "Oxford University Press", 1963, null,
+        Subtitle: "Selected Poems", Contributors: ["Michael Millgate"]);
+
+    [Fact]
+    public void Rank_PutsTheEditedSelectionFirstAmongUndatedTennysonRows()
+    {
+        var poems = Candidate("poems", title: "Poems", author: "Alfred Tennyson");
+        var plain = Candidate("plain", title: "Tennyson", author: "Alfred Lord Tennyson");
+        var selected = Candidate("selected", title: "Tennyson: Selected Poems", author: "Alfred Tennyson");
+        var millgate = new BookSearchCandidate("millgate", "Tennyson", "Alfred Tennyson", null, null, null, null,
+            Subtitle: "selected poems; chosen and edited by Michael Millgate");
+
+        var ranked = BookCandidateRanker.Rank([poems, plain, selected, millgate], Tennyson);
+
+        Assert.Equal("millgate", ranked[0].WorkKey);
+    }
+
+    [Theory]
+    [InlineData("Tennyson: Selected Poems", null)]
+    [InlineData("Tennyson", "Selected Poems")]
+    [InlineData("Selected Poems of Tennyson", null)]
+    public void Rank_ATitleHoldingTheTitleAndSubtitleFitsExactly(string title, string? subtitle)
+    {
+        // The editor gives no author point here, so only the title tier tells the rows apart.
+        var hints = Tennyson with { Author = null, Contributors = null };
+        var partial = Candidate("partial", title: "Tennyson and His Friends", author: "Someone");
+        var full = new BookSearchCandidate("full", title, "Someone", null, null, null, null, Subtitle: subtitle);
+
+        Assert.Equal(["full", "partial"], Keys(BookCandidateRanker.Rank([partial, full], hints)));
+    }
+
+    [Theory]
+    [InlineData("Tennyson: Selected Poems Chosen and Edited by Michael Millgate", "Alfred Tennyson")]
+    [InlineData("Tennyson: Selected Poems", "Alfred Tennyson, Michael Millgate")]
+    [InlineData("Tennyson: Selected Poems", "Millgate, Michael")]
+    public void Rank_AnyCreditedSurnameInTheTitleOrAuthorScoresTheAuthorFit(string title, string author)
+    {
+        var hints = Tennyson with { Author = null };
+        var other = Candidate("other", title: "Tennyson: Selected Poems", author: "Alfred Tennyson");
+        var named = Candidate("named", title: title, author: author);
+
+        Assert.Equal(["named", "other"], Keys(BookCandidateRanker.Rank([other, named], hints)));
+    }
+
+    [Fact]
+    public void Rank_ACreditedSurnameMatchesOnlyWholeWords()
+    {
+        var hints = new BookCandidateHints("Poems", null, null, null, null, Contributors: ["Ann Gate"]);
+        var partWord = Candidate("part", title: "Poems", author: "Michael Millgate");
+        var whole = Candidate("whole", title: "Poems", author: "Ann Gate");
+
+        Assert.Equal(["whole", "part"], Keys(BookCandidateRanker.Rank([partWord, whole], hints)));
+    }
+
     [Fact]
     public void Rank_OfNothing_IsEmpty() =>
         Assert.Empty(BookCandidateRanker.Rank([], Hints("Gollancz", 1963)));

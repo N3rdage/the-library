@@ -81,14 +81,21 @@ public class BookPhotoMatcher(
         }
 
         var title = Text(reading.Title);
-        var author = reading.Contributors
-            .FirstOrDefault(c => c.Role == AuthorRole.Author && c.Confidence >= MinConfidence)?.Name;
+        // A title page with no author, such as an edited selection, names the editor,
+        // who is then the best name to search on.
+        var credited = reading.Contributors
+            .Where(c => c.Confidence >= MinConfidence && !string.IsNullOrWhiteSpace(c.Name))
+            .ToList();
+        var author = (credited.FirstOrDefault(c => c.Role == AuthorRole.Author)
+            ?? credited.FirstOrDefault(c => c.Role == AuthorRole.Editor))?.Name.Trim();
         if (title is null && author is null) return new BookPhotoMatch(reading, null, null, [], null);
 
         try
         {
             var hints = new BookCandidateHints(
-                title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber));
+                title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber),
+                Subtitle: Text(reading.Subtitle),
+                Contributors: credited.Select(c => c.Name.Trim()).Distinct().ToList());
             var search = await lookup.SearchEditionsAsync(title, author, hints, ct);
             return new BookPhotoMatch(reading, null, null, search.Candidates, hints, search.AnsweredCatalogues, search.FailedCatalogues);
         }

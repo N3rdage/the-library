@@ -6999,6 +6999,21 @@
                 "$ref": "#/components/schemas/BookFormat"
               }
             ]
+          },
+          "subtitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contributors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
