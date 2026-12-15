@@ -330,6 +330,48 @@ public class PhotoLookupEndpointsTests
     }
 
     [Fact]
+    public async Task SubtitleAndCreditedNames_reachTheHints()
+    {
+        await using var app = await StartAsync(reading: Reading());
+        _lookup.SearchEditionsAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([Candidate("/works/OL1W", 1987)], [BookSearchCandidate.OpenLibrarySource], []));
+
+        await app.GetTestClient().SendAsync(PhotoRequest());
+
+        // The low-confidence editor is left out, as every other field below MinConfidence is.
+        await _lookup.Received(1).SearchEditionsAsync("Mort", "Terry Pratchett",
+            Arg.Is<BookCandidateHints?>(h => h != null && h.Subtitle == "A Discworld Novel"
+                && h.Contributors != null && h.Contributors.SequenceEqual(new[] { "Terry Pratchett", "Paul Kidby" })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task NoAuthorRead_searchesOnTheEditor()
+    {
+        var reading = Reading() with
+        {
+            Title = Sure("Tennyson"),
+            Subtitle = Sure("Selected Poems"),
+            Contributors =
+            [
+                new PhotoContributor("Somebody Unsure", AuthorRole.Editor, 0.3),
+                new PhotoContributor("Michael Millgate", AuthorRole.Editor, 0.9),
+            ],
+            Publisher = Sure("Oxford University Press"),
+            Year = Sure(1963),
+        };
+        await using var app = await StartAsync(reading: reading);
+        _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([], [BookSearchCandidate.OpenLibrarySource], []));
+
+        await app.GetTestClient().SendAsync(PhotoRequest());
+
+        await _lookup.Received(1).SearchEditionsAsync("Tennyson", "Michael Millgate",
+            Arg.Is<BookCandidateHints?>(h => h != null && h.Author == "Michael Millgate"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task NoCandidates_asksNothing()
     {
         await using var app = await StartAsync(reading: Reading());

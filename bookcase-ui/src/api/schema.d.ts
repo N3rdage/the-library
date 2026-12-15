@@ -2159,6 +2159,8 @@ export interface components {
             /** Format: int32 */
             editionNumber: null | number | string;
             format?: null | components["schemas"]["BookFormat"];
+            subtitle?: null | string;
+            contributors?: null | string[];
         };
         /** @enum {unknown} */
         BookCategory: "Fiction" | "NonFiction";

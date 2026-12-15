@@ -3,9 +3,14 @@ using BookTracker.Data.Models;
 
 namespace BookTracker.Web.Services;
 
-/// <summary>What a photo of a book said, reduced to the fields that help order search candidates.</summary>
+/// <summary>
+/// What a photo of a book said, reduced to the fields that help order search candidates.
+/// <see cref="Contributors"/> names every person the photo credited, editors included; each
+/// earns a candidate the author fit when their surname is in its title or author.
+/// </summary>
 public sealed record BookCandidateHints(
-    string? Title, string? Author, string? Publisher, int? Year, int? EditionNumber, BookFormat? Format = null);
+    string? Title, string? Author, string? Publisher, int? Year, int? EditionNumber, BookFormat? Format = null,
+    string? Subtitle = null, IReadOnlyList<string>? Contributors = null);
 
 /// <summary>
 /// Orders title/author search candidates by how well each fits what a photo said.
@@ -30,12 +35,19 @@ public static class BookCandidateRanker
     {
         var title = Normalise(hints.Title);
         var author = Normalise(AuthorForMatching(hints.Author));
+        var subtitle = Normalise(hints.Subtitle);
+        var surnames = (hints.Contributors ?? [])
+            .Select(name => Normalise(AuthorForMatching(name)))
+            .Where(name => name.Length > 0)
+            .Select(name => name.Split(' ')[^1])
+            .Distinct()
+            .ToList();
         var publisher = PublisherTokens(hints.Publisher);
 
         return candidates
             .Select(c => (
                 Candidate: c,
-                Fit: Fit(c, title, author),
+                Fit: Fit(c, title, subtitle, author, surnames),
                 Publisher: PublisherMatches(c, publisher),
                 Year: YearFit(c, hints.Year),
                 Number: hints.EditionNumber is { } n && c.EditionNumber == n ? 1 : 0,
@@ -50,18 +62,32 @@ public static class BookCandidateRanker
             .ToList();
     }
 
-    private static int Fit(BookSearchCandidate c, string title, string author)
+    // A title page may split "Tennyson: Selected Poems" into a title and a subtitle, and a
+    // catalogue may hold the two in its title or split them the same way, so a candidate
+    // whose title and subtitle together hold both runs of words fits exactly.
+    private static int Fit(BookSearchCandidate c, string title, string subtitle, string author, List<string> surnames)
     {
         var score = 0;
         var candidateTitle = Normalise(c.Title);
+        var fullTitle = Normalise($"{c.Title} {c.Subtitle}");
         if (title.Length > 0 && candidateTitle.Length > 0)
         {
-            if (candidateTitle == title) score += 2;
+            if (candidateTitle == title
+                || (subtitle.Length > 0 && ContainsWords(fullTitle, title) && ContainsWords(fullTitle, subtitle))) score += 2;
             else if (ContainsWords(candidateTitle, title) || ContainsWords(title, candidateTitle)) score += 1;
         }
 
-        if (author.Length > 0 && AuthorMatches(c.Author, author)) score += 1;
+        if ((author.Length > 0 && AuthorMatches(c.Author, author)) || NamesAnyContributor(c, fullTitle, surnames)) score += 1;
         return score;
+    }
+
+    // True when the surname of anyone the photo credited is a whole word of the candidate's
+    // title, subtitle or authors, as in "chosen and edited by Michael Millgate".
+    private static bool NamesAnyContributor(BookSearchCandidate c, string fullTitle, List<string> surnames)
+    {
+        if (surnames.Count == 0) return false;
+        var authors = Normalise(c.Author);
+        return surnames.Any(s => ContainsWords(fullTitle, s) || ContainsWords(authors, s));
     }
 
     // A name written "Surname, Firstname" is matched as "Firstname Surname".
