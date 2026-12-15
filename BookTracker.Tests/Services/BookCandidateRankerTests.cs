@@ -49,7 +49,38 @@ public class BookCandidateRankerTests
         var exact = Candidate("exact", 1963);
         var unknown = Candidate("unknown");
 
-        Assert.Equal(["exact", "near", "far", "unknown"], Keys(BookCandidateRanker.Rank([unknown, far, near, exact], Hints(year: 1963))));
+        Assert.Equal(["exact", "near", "unknown", "far"], Keys(BookCandidateRanker.Rank([unknown, far, near, exact], Hints(year: 1963))));
+    }
+
+    [Fact]
+    public void Rank_PutsAnUndatedCandidateAheadOfOneFarFromThePhotosYear()
+    {
+        var farOff = Candidate("far", 1924);
+        var unknown = Candidate("unknown");
+        var exact = Candidate("exact", 1963);
+
+        Assert.Equal(["exact", "unknown", "far"], Keys(BookCandidateRanker.Rank([farOff, unknown, exact], Hints(year: 1963))));
+    }
+
+    [Theory]
+    [InlineData(1963 - BookCandidateRanker.UndatedYearWindow, new[] { "dated", "unknown" })]
+    [InlineData(1963 + BookCandidateRanker.UndatedYearWindow, new[] { "dated", "unknown" })]
+    [InlineData(1963 + BookCandidateRanker.UndatedYearWindow + 1, new[] { "unknown", "dated" })]
+    public void Rank_PlacesAnUndatedCandidateAtTheWindowsEdge(int datedYear, string[] expected)
+    {
+        var unknown = Candidate("unknown");
+        var dated = Candidate("dated", datedYear);
+
+        Assert.Equal(expected, Keys(BookCandidateRanker.Rank([unknown, dated], Hints(year: 1963))));
+    }
+
+    [Fact]
+    public void Rank_WithoutAYearHint_LeavesAnUndatedCandidateWhereItWas()
+    {
+        var unknown = Candidate("unknown");
+        var dated = Candidate("dated", 1990);
+
+        Assert.Equal(["unknown", "dated"], Keys(BookCandidateRanker.Rank([unknown, dated], Hints())));
     }
 
     [Fact]
