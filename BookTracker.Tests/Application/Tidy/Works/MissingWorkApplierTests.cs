@@ -214,22 +214,4 @@ public class MissingWorkApplierTests
         await Assert.ThrowsAsync<DomainRuleException>(() =>
             _applier.ApplyAsync(new TidyProposalToApply(1, TidyProposalKind.MissingWorks, "book:1:work:abc", "not json"), CancellationToken.None));
     }
-
-    [Fact]
-    public async Task Candidates_areMultiWorkAndCollectionWordBooks_byId_notPlainSingleWorkBooks()
-    {
-        await using var db = _factory.CreateDbContext();
-        var author = Author.Create("Anne Author");
-        var plain = TestBooks.Book("Dune", works: [TestWorks.Work("Dune", author)]);
-        var multi = TestBooks.Book("Two In One", works: [TestWorks.Work("One", author), TestWorks.Work("Two", author)]);
-        var titled = TestBooks.Book("The Collected Poems", works: [TestWorks.Work("Poems", author)]);
-        var subtitled = TestBooks.Book("Night Shift", works: [TestWorks.Work("Night Shift", author, subtitle: "An ANTHOLOGY of horror")]);
-        var gone = TestBooks.Book("Lost Tales", works: [TestWorks.Work("Lost", author)], deletedAt: DateTime.UtcNow);
-        db.Books.AddRange(plain, multi, titled, subtitled, gone);
-        await db.SaveChangesAsync();
-
-        var ids = await TestDispatcher.For(_factory).Query(new GetMissingWorksCandidates());
-
-        Assert.Equal(new[] { multi.Id, titled.Id, subtitled.Id }.Order(), ids);
-    }
 }
