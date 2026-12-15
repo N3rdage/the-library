@@ -55,10 +55,14 @@ async function startDetector(host: HTMLElement, onCode: (code: string) => void):
   return stop;
 }
 
+// Wide and short, the shape of a book's barcode: a box to aim at, and a camera
+// frame that suits the short camera view.
+export const fallbackScanConfig = { fps: 10, qrbox: { width: 280, height: 80 }, aspectRatio: 2.0 };
+
 async function startFallback(host: HTMLElement, onCode: (code: string) => void): Promise<StopScan> {
   const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
   const scanner = new Html5Qrcode(host.id, { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13] });
-  await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 80 } }, onCode, () => undefined);
+  await scanner.start({ facingMode: 'environment' }, fallbackScanConfig, onCode, () => undefined);
   return async () => {
     await scanner.stop();
     scanner.clear();

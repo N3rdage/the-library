@@ -100,3 +100,32 @@ html {
 .v-app-bar :focus-visible {
   outline-color: var(--bc-color-aged-parchment);
 }
+
+/* A live camera view (barcode scan, ISBN photo) is short and wide, so the
+   buttons, the instruction and the first result stay on screen while it runs.
+   The video keeps its full frame for reading and capture; only the view is
+   cropped. */
+.bc-camera {
+  max-width: 600px;
+  max-height: 250px;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+.bc-camera video {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+}
+
+@media (max-width: 767.98px) {
+  .bc-camera {
+    max-width: 100%;
+    max-height: 200px;
+  }
+
+  .bc-camera video {
+    max-height: 170px;
+  }
+}

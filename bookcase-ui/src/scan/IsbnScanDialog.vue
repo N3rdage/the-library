@@ -60,6 +60,7 @@ onBeforeUnmount(() => {
         <div
           id="isbn-scan-host"
           ref="host"
+          class="bc-camera"
         />
       </v-card-text>
       <v-card-actions>

@@ -35,7 +35,10 @@ async function capture() {
 
 <template>
   <div>
-    <div ref="host" />
+    <div
+      ref="host"
+      class="bc-camera"
+    />
     <v-btn
       color="primary"
       variant="flat"

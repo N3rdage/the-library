@@ -297,6 +297,7 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
           <div
             id="bulk-scan-host"
             ref="scanHost"
+            class="bc-camera"
           />
           <p class="bulk__hint">
             Point your camera at the ISBN barcode on the back of the book.
