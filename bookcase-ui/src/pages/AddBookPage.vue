@@ -44,6 +44,7 @@ import {
   photosLostMessage,
   rankCandidates,
   readPhotos,
+  readingSummary,
   restorePhotos,
   uploadCoverAfterSave,
   type PhotoLookup,
@@ -835,6 +836,14 @@ async function addCopy(match: ExistingBookMatch) {
         {{ message }}
       </v-alert>
 
+      <p
+        v-if="photoFound"
+        class="add__alert add__reading"
+        data-test="photo-reading"
+      >
+        {{ readingSummary(photoFound.reading) }}
+      </p>
+
       <v-alert
         v-if="cataloguesDown"
         type="warning"
@@ -1540,5 +1549,9 @@ async function addCopy(match: ExistingBookMatch) {
 
 .add__alert {
   margin-bottom: var(--bc-space-16);
+}
+
+.add__reading {
+  overflow-wrap: anywhere;
 }
 </style>

@@ -6,6 +6,7 @@ import {
   formFromReading,
   rankCandidates,
   readPhotos,
+  readingSummary,
   restorePhotos,
   uploadCoverAfterSave,
   uploadEditionCover,
@@ -94,6 +95,38 @@ describe('photo candidates', () => {
       datePrinted: '1965',
       format: 'Hardcover',
     });
+  });
+});
+
+describe('readingSummary', () => {
+  const reading = (changes: Partial<PhotoLookup['reading']>) => ({ authors: [], contributors: [], ...changes }) as PhotoLookup['reading'];
+
+  it('gives the title, subtitle, credits with their roles, publisher and year', () => {
+    const full = reading({
+      title: 'Poems',
+      subtitle: 'Chiefly lyrical',
+      publisher: 'Effingham Wilson',
+      year: 1830,
+      isbn: '9780000000002',
+      editionNumber: 2,
+      authors: ['Alfred Tennyson', 'Charles Tennyson'],
+      contributors: [{ name: 'Ed Itor', role: 'Editor' }, { name: 'Ill Ustrator', role: 'Illustrator' }],
+    });
+
+    expect(readingSummary(full)).toBe(
+      'Read from the photo: Poems: Chiefly lyrical; by Alfred Tennyson, Charles Tennyson; Ed Itor (Editor), Ill Ustrator (Illustrator); Effingham Wilson, 1830',
+    );
+  });
+
+  it('leaves out the empty fields', () => {
+    expect(readingSummary(reading({ subtitle: 'A novel', year: 1965 }))).toBe('Read from the photo: A novel; 1965');
+    expect(readingSummary(reading({ title: 'Poems', contributors: [{ name: 'Ed Itor', role: 'Editor' }] }))).toBe(
+      'Read from the photo: Poems; Ed Itor (Editor)',
+    );
+  });
+
+  it('says so when nothing was read with confidence', () => {
+    expect(readingSummary(reading({}))).toBe('Nothing was read from the photo with confidence.');
   });
 });
 

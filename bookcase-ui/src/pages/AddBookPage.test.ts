@@ -872,6 +872,21 @@ describe('AddBookPage photo lookup', () => {
     expect(body.work).toMatchObject({ authors: ['Ann', 'Bo'], contributors: [{ name: 'Ed Itor', role: 'Editor' }] });
   });
 
+  it('shows what was read from the photo above the candidates', async () => {
+    const reading = { ...noReading, title: 'Dune', subtitle: 'A novel', publisher: 'Ace', year: 1990, authors: ['Frank Herbert'] };
+    const { page } = await photoPage(() => answer(200, [candidate('Dune')]), reading);
+
+    expect(page.get('[data-test="photo-reading"]').text()).toBe('Read from the photo: Dune: A novel; by Frank Herbert; Ace, 1990');
+    expect(page.html().indexOf('data-test="photo-reading"')).toBeLessThan(page.html().indexOf('data-test="candidates"'));
+  });
+
+  it('shows what was read from the photo when there are no candidates', async () => {
+    const { page } = await photoPage(() => answer(200, []), { ...noReading, title: 'Dune' }, {}, { found: { candidates: [] } });
+
+    expect(page.find('[data-test="candidates"]').exists()).toBe(false);
+    expect(page.get('[data-test="photo-reading"]').text()).toBe('Read from the photo: Dune');
+  });
+
   it('keeps the authors already typed through "None of these"', async () => {
     const { page } = await photoPage(() => answer(200, []), { ...noReading, authors: ['Ann'] }, { authors: ['Typed'] });
     await noneOfThese(page);
