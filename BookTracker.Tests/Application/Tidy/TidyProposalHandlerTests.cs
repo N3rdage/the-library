@@ -373,6 +373,31 @@ public class TidyProposalHandlerTests
         Assert.Equal(TidyProposalState.Accepted, (await LoadAsync(last)).State);
     }
 
+    // ─── RejectTidyProposals ──────────────────────────────────────────
+
+    [Fact]
+    public async Task RejectMany_returnsOneResultPerIdInOrder_andAFailureDoesNotStopTheRest()
+    {
+        var runId = await SeedRunAsync();
+        var first = await SeedProposalAsync(runId, subjectKey: "book:1");
+        var decided = await SeedProposalAsync(runId, subjectKey: "book:2", state: TidyProposalState.Accepted);
+        var last = await SeedProposalAsync(runId, subjectKey: "book:3");
+
+        var results = await new RejectTidyProposalsHandler(_factory)
+            .HandleAsync(new RejectTidyProposals([first, 404, decided, last]));
+
+        Assert.Equal([first, 404, decided, last], results.Select(r => r.Id));
+        Assert.Equal([true, false, false, true], results.Select(r => r.Succeeded));
+        Assert.Equal("Tidy-up proposal 404 not found.", results[1].Error);
+        Assert.Equal("This proposal has already been accepted.", results[2].Error);
+
+        var rejected = await LoadAsync(first);
+        Assert.Equal(TidyProposalState.Rejected, rejected.State);
+        Assert.NotNull(rejected.DecidedAt);
+        Assert.Equal(TidyProposalState.Accepted, (await LoadAsync(decided)).State);
+        Assert.Equal(TidyProposalState.Rejected, (await LoadAsync(last)).State);
+    }
+
     // ─── RejectTidyProposal ───────────────────────────────────────────
 
     [Fact]

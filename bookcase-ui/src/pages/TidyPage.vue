@@ -4,6 +4,7 @@ import { getApiClient, type ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import { useDisplay } from 'vuetify';
 import DialogTitle from './DialogTitle.vue';
+import TidyBookActions from './TidyBookActions.vue';
 import TidyBookSummary from './TidyBookSummary.vue';
 import TidyProposalCard from './TidyProposalCard.vue';
 import {
@@ -12,9 +13,20 @@ import {
   type TidyProposalBook,
   acceptAllBody,
   acceptAllTitle,
-  acceptedMessage,
   acceptFailure,
+  rejectFailure,
+  bookDecisionButton,
+  bookDecisionTitle,
   canAcceptAll,
+  confidenceLabel,
+  decideAllFailure,
+  decidedMessage,
+  firstRowOfEachBook,
+  initiallyTicked,
+  lowConfidenceNote,
+  shortText,
+  waitingForBook,
+  type TidyDecision,
   dollarLimitHint,
   dollarLimitValue,
   decideFailure,
@@ -48,7 +60,7 @@ const loaded = ref(false);
 const error = ref('');
 const rowErrors = reactive(new Map<number, string>());
 const deciding = reactive(new Set<number>());
-const acceptingAll = ref(false);
+const bulkBusy = ref(false);
 const confirmOpen = ref(false);
 const snackbar = reactive({ open: false, text: '', color: 'success' });
 
@@ -70,7 +82,7 @@ const { mdAndUp } = useDisplay();
 const bookOf = computed(() => bookByProposal(books.value));
 const groups = computed(() => groupByBook(rows.value, books.value));
 const shown = computed(() => waitingShown(rows.value));
-const acceptAllEnabled = computed(() => canAcceptAll(rows.value, acceptingAll.value, deciding.size));
+const acceptAllEnabled = computed(() => canAcceptAll(rows.value, bulkBusy.value, deciding.size));
 
 function api(): ApiClient {
   return props.client ?? getApiClient();
@@ -174,7 +186,7 @@ function refilter() {
 }
 
 async function decide(id: number, verb: 'accept' | 'reject') {
-  if (acceptingAll.value || deciding.has(id)) return;
+  if (bulkBusy.value || deciding.has(id)) return;
   deciding.add(id);
   try {
     const path = verb === 'accept' ? '/api/tidy/proposals/{id}/accept' : '/api/tidy/proposals/{id}/reject';
@@ -194,35 +206,75 @@ async function decide(id: number, verb: 'accept' | 'reject') {
   }
 }
 
-async function acceptAll() {
-  confirmOpen.value = false;
-  const ids = shown.value.map((row) => Number(row.id));
-  if (!acceptAllEnabled.value) return;
-  acceptingAll.value = true;
+// Accepts or rejects the ids in one call; a failed result shows on its row, and the list reloads.
+async function decideMany(ids: number[], decision: TidyDecision) {
+  bulkBusy.value = true;
   try {
-    const { data, error: problem, response } = await api().POST('/api/tidy/proposals/accept', { body: { ids } });
+    const body = { body: { ids } };
+    const { data, error: problem, response } = decision === 'accept'
+      ? await api().POST('/api/tidy/proposals/accept', body)
+      : await api().POST('/api/tidy/proposals/reject', body);
     if (!data) {
-      error.value = problemText(problem) || `Could not accept the suggestions. The server answered ${response.status}.`;
+      error.value = problemText(problem) || `${decideAllFailure(decision)} The server answered ${response.status}.`;
       return;
     }
-    let accepted = 0;
+    let decided = 0;
     for (const result of data) {
       const id = Number(result.id);
       if (result.succeeded) {
         rowErrors.delete(id);
-        accepted++;
+        decided++;
       } else {
-        rowErrors.set(id, result.error ?? acceptFailure);
+        rowErrors.set(id, result.error ?? (decision === 'accept' ? acceptFailure : rejectFailure));
       }
     }
     await load();
-    const message = acceptedMessage(accepted, ids.length);
+    const message = decidedMessage(decided, ids.length, decision);
     Object.assign(snackbar, { open: true, text: message.text, color: message.color });
   } catch {
-    error.value = 'Could not accept the suggestions. Check your connection and try again.';
+    error.value = `${decideAllFailure(decision)} Check your connection and try again.`;
   } finally {
-    acceptingAll.value = false;
+    bulkBusy.value = false;
   }
+}
+
+async function acceptAll() {
+  confirmOpen.value = false;
+  const ids = shown.value.map((row) => Number(row.id));
+  if (!acceptAllEnabled.value) return;
+  await decideMany(ids, 'accept');
+}
+
+const bookDialog = reactive<{
+  open: boolean;
+  decision: TidyDecision;
+  book: TidyProposalBook | null;
+  rows: TidyProposalRow[];
+  ticked: Set<number>;
+}>({ open: false, decision: 'accept', book: null, rows: [], ticked: new Set() });
+const firstRows = computed(() => firstRowOfEachBook(rows.value, books.value));
+const bookActionsDisabled = computed(() => bulkBusy.value || deciding.size > 0);
+const tickedCount = computed(() => bookDialog.rows.filter((row) => bookDialog.ticked.has(Number(row.id))).length);
+
+function hasWaiting(book: TidyProposalBook) {
+  return waitingForBook(rows.value, book).length > 0;
+}
+
+function openBookDialog(book: TidyProposalBook, decision: TidyDecision) {
+  const waiting = waitingForBook(rows.value, book);
+  Object.assign(bookDialog, { open: true, decision, book, rows: waiting, ticked: new Set(initiallyTicked(waiting, decision)) });
+}
+
+function toggleTicked(id: number, on: boolean | null) {
+  if (on) bookDialog.ticked.add(id);
+  else bookDialog.ticked.delete(id);
+}
+
+async function decideBook() {
+  bookDialog.open = false;
+  const ids = bookDialog.rows.map((row) => Number(row.id)).filter((id) => bookDialog.ticked.has(id));
+  if (!ids.length || bookActionsDisabled.value) return;
+  await decideMany(ids, bookDialog.decision);
 }
 
 onMounted(async () => {
@@ -419,12 +471,18 @@ onBeforeUnmount(() => clearInterval(timer));
             v-if="bookOf.get(Number(row.id))"
             :book="bookOf.get(Number(row.id))!"
           />
+          <TidyBookActions
+            v-if="bookOf.get(Number(row.id)) && firstRows.has(Number(row.id)) && hasWaiting(bookOf.get(Number(row.id))!)"
+            :disabled="bookActionsDisabled"
+            @accept="openBookDialog(bookOf.get(Number(row.id))!, 'accept')"
+            @reject="openBookDialog(bookOf.get(Number(row.id))!, 'reject')"
+          />
         </v-col>
         <v-col>
           <TidyProposalCard
             :row="row"
             :error="rowErrors.get(Number(row.id))"
-            :disabled="deciding.has(Number(row.id)) || acceptingAll"
+            :disabled="deciding.has(Number(row.id)) || bulkBusy"
             @accept="decide(Number(row.id), 'accept')"
             @reject="decide(Number(row.id), 'reject')"
           />
@@ -443,13 +501,19 @@ onBeforeUnmount(() => clearInterval(timer));
           class="pa-3 mb-2"
         >
           <TidyBookSummary :book="group.book" />
+          <TidyBookActions
+            v-if="hasWaiting(group.book)"
+            :disabled="bookActionsDisabled"
+            @accept="openBookDialog(group.book, 'accept')"
+            @reject="openBookDialog(group.book, 'reject')"
+          />
         </v-card>
         <TidyProposalCard
           v-for="row in group.rows"
           :key="Number(row.id)"
           :row="row"
           :error="rowErrors.get(Number(row.id))"
-          :disabled="deciding.has(Number(row.id)) || acceptingAll"
+          :disabled="deciding.has(Number(row.id)) || bulkBusy"
           @accept="decide(Number(row.id), 'accept')"
           @reject="decide(Number(row.id), 'reject')"
         />
@@ -481,6 +545,72 @@ onBeforeUnmount(() => clearInterval(timer));
             @click="acceptAll"
           >
             Accept all
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog
+      v-model="bookDialog.open"
+      max-width="560"
+    >
+      <v-card data-test="book-confirm-dialog">
+        <DialogTitle @close="bookDialog.open = false">
+          {{ bookDecisionTitle(bookDialog.decision, bookDialog.book?.title ?? '') }}
+        </DialogTitle>
+        <v-card-text>
+          <p
+            v-if="bookDialog.decision === 'accept'"
+            class="text-body-medium mb-2"
+            data-test="book-confirm-note"
+          >
+            {{ lowConfidenceNote }}
+          </p>
+          <div
+            v-for="row in bookDialog.rows"
+            :key="Number(row.id)"
+            class="d-flex align-center ga-2"
+            data-test="book-confirm-item"
+          >
+            <v-checkbox
+              :model-value="bookDialog.ticked.has(Number(row.id))"
+              density="compact"
+              hide-details
+              data-test="book-confirm-tick"
+              @update:model-value="toggleTicked(Number(row.id), $event)"
+            />
+            <div class="flex-grow-1">
+              <div class="text-body-small text-medium-emphasis">
+                {{ kindLabels[row.kind] }}
+              </div>
+              <div data-test="book-confirm-text">
+                {{ shortText(row.subjectLabel) }}: {{ shortText(row.proposedValue) }}
+              </div>
+            </div>
+            <v-chip
+              size="small"
+              variant="outlined"
+              data-test="book-confirm-confidence"
+            >
+              {{ confidenceLabel(row.confidence) }}
+            </v-chip>
+          </div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn
+            data-test="book-confirm-cancel"
+            @click="bookDialog.open = false"
+          >
+            Cancel
+          </v-btn>
+          <v-btn
+            color="primary"
+            :disabled="tickedCount === 0"
+            data-test="book-confirm-submit"
+            @click="decideBook"
+          >
+            {{ bookDecisionButton(bookDialog.decision, tickedCount) }}
           </v-btn>
         </v-card-actions>
       </v-card>

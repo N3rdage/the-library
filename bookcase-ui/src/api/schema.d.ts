@@ -1488,6 +1488,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tidy/proposals/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RejectTidyProposals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tidy/proposals/{id}/accept": {
         parameters: {
             query?: never;
@@ -2943,6 +2959,9 @@ export interface components {
         RankPhotoCandidatesRequest: {
             candidates: null | components["schemas"]["BookSearchCandidate"][];
             hints: null | components["schemas"]["BookCandidateHints"];
+        };
+        RejectTidyProposalsRequest: {
+            ids: null | (number | string)[];
         };
         RemoveCopyRequest: {
             reason: components["schemas"]["CopyDisposition"];
@@ -6866,6 +6885,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AcceptTidyProposalsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TidyDecisionResult"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    RejectTidyProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectTidyProposalsRequest"];
             };
         };
         responses: {

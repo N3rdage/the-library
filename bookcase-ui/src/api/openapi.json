@@ -4770,6 +4770,49 @@
         }
       }
     },
+    "/api/tidy/proposals/reject": {
+      "post": {
+        "tags": [
+          "TidyEndpoints"
+        ],
+        "operationId": "RejectTidyProposals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectTidyProposalsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TidyDecisionResult"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tidy/proposals/{id}/accept": {
       "post": {
         "tags": [
@@ -10865,6 +10908,28 @@
                 "$ref": "#/components/schemas/BookCandidateHints"
               }
             ]
+          }
+        }
+      },
+      "RejectTidyProposalsRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
           }
         }
       },

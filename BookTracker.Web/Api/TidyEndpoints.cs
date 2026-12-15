@@ -13,7 +13,7 @@ namespace BookTracker.Web.Api;
 // or already ended is a 409 and an unknown run or proposal a 404, both through
 // the group's exception filter. Accepting or rejecting a proposal answers 200
 // with its TidyDecisionResult even when the decision failed, since the page
-// shows that error on the row; accepting several answers one result per id.
+// shows that error on the row; accepting or rejecting several answers one result per id.
 // A suggestion about a book shows the book as it stands now: GET
 // /tidy/proposals/books answers one summary per such book for the same filter.
 // Kinds and states are their names (any case), never a number or a list.
@@ -46,6 +46,11 @@ public static class TidyEndpoints
         app.MapPost("/tidy/proposals/accept", AcceptManyAsync)
             .Accepts<AcceptTidyProposalsRequest>("application/json")
             .WithName("AcceptTidyProposals")
+            .Produces<IReadOnlyList<TidyDecisionResult>>()
+            .ProducesValidationProblem();
+        app.MapPost("/tidy/proposals/reject", RejectManyAsync)
+            .Accepts<RejectTidyProposalsRequest>("application/json")
+            .WithName("RejectTidyProposals")
             .Produces<IReadOnlyList<TidyDecisionResult>>()
             .ProducesValidationProblem();
         app.MapPost("/tidy/proposals/{id:int}/accept", AcceptAsync)
@@ -165,12 +170,27 @@ public static class TidyEndpoints
     {
         var (request, problem) = await ApiProblemDetails.ReadBodyAsync<AcceptTidyProposalsRequest>(context, ct);
         if (problem is not null) return problem;
-        if (request?.Ids is not { Count: > 0 } ids)
+        if (ValidateIds(request?.Ids) is { } invalid) return invalid;
+
+        return Results.Ok(await dispatcher.Send(new AcceptTidyProposals(request!.Ids!), ct));
+    }
+
+    internal static async Task<IResult> RejectManyAsync(HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<RejectTidyProposalsRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (ValidateIds(request?.Ids) is { } invalid) return invalid;
+
+        return Results.Ok(await dispatcher.Send(new RejectTidyProposals(request!.Ids!), ct));
+    }
+
+    private static IResult? ValidateIds(List<int>? ids)
+    {
+        if (ids is not { Count: > 0 })
             return ApiProblemDetails.Invalid("ids", "At least one id is required.");
         if (ids.Any(id => id <= 0))
             return ApiProblemDetails.Invalid("ids", "Every id must be above zero.");
-
-        return Results.Ok(await dispatcher.Send(new AcceptTidyProposals(ids), ct));
+        return null;
     }
 
     // A defined name in any case; a number or a comma list is not accepted.
@@ -199,3 +219,5 @@ public sealed record StartTidyRunRequest(string? Kind, int BookLimit, decimal? D
 public sealed record StartTidyRunResponse(int Id);
 
 public sealed record AcceptTidyProposalsRequest(List<int>? Ids);
+
+public sealed record RejectTidyProposalsRequest(List<int>? Ids);

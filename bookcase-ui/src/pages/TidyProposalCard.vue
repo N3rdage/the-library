@@ -44,7 +44,7 @@ defineEmits<{ accept: []; reject: [] }>();
           md="6"
         >
           <div class="text-body-small text-medium-emphasis">
-            Current
+            When suggested
           </div>
           <div data-test="current">
             {{ row.currentValue }}

@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptAllBody,
   acceptAllTitle,
-  acceptedMessage,
+  bookDecisionButton,
+  bookDecisionTitle,
+  decideAllFailure,
+  decidedMessage,
+  firstRowOfEachBook,
+  initiallyTicked,
+  lowConfidenceBelow,
+  lowConfidenceNote,
+  shortText,
+  waitingForBook,
   bookByProposal,
   groupByBook,
   namesLabel,
@@ -66,8 +75,48 @@ describe('tidy', () => {
   });
 
   it('chooses success only when all were accepted', () => {
-    expect(acceptedMessage(3, 3)).toEqual({ text: '3 of 3 accepted.', color: 'success' });
-    expect(acceptedMessage(2, 3)).toEqual({ text: '2 of 3 accepted.', color: 'warning' });
+    expect(decidedMessage(3, 3, 'accept')).toEqual({ text: '3 of 3 accepted.', color: 'success' });
+    expect(decidedMessage(2, 3, 'accept')).toEqual({ text: '2 of 3 accepted.', color: 'warning' });
+    expect(decidedMessage(11, 11, 'reject')).toEqual({ text: '11 of 11 rejected.', color: 'success' });
+  });
+
+  describe('one book', () => {
+    const rowOf = (id: number, state: TidyProposalRow['state'], confidence: number) =>
+      ({ id, state, confidence }) as TidyProposalRow;
+    const bookOf = (bookId: number, proposalIds: number[]) => ({ bookId, proposalIds }) as TidyProposalBook;
+
+    it('lists the waiting suggestions of the book in row order', () => {
+      const rows = [rowOf(1, 'Waiting', 90), rowOf(2, 'Accepted', 90), rowOf(3, 'Waiting', 90), rowOf(4, 'Waiting', 90)];
+      expect(waitingForBook(rows, bookOf(7, [4, 3, 2])).map((r) => r.id)).toEqual([3, 4]);
+    });
+
+    it('finds the first row of each book', () => {
+      const rows = [rowOf(1, 'Waiting', 90), rowOf(2, 'Waiting', 90), rowOf(3, 'Waiting', 90), rowOf(4, 'Waiting', 90)];
+      const books = [bookOf(7, [3, 1]), bookOf(8, [4])];
+      expect([...firstRowOfEachBook(rows, books)]).toEqual([1, 4]);
+    });
+
+    it('unticks low confidence to accept and ticks everything to reject', () => {
+      const rows = [rowOf(1, 'Waiting', lowConfidenceBelow), rowOf(2, 'Waiting', lowConfidenceBelow - 1), rowOf(3, 'Waiting', 99)];
+      expect(initiallyTicked(rows, 'accept')).toEqual([1, 3]);
+      expect(initiallyTicked(rows, 'reject')).toEqual([1, 2, 3]);
+    });
+
+    it('words the dialog', () => {
+      expect(lowConfidenceBelow).toBe(50);
+      expect(lowConfidenceNote).toBe('Suggestions under 50% confidence are left unticked; tick any you want included.');
+      expect(bookDecisionTitle('accept', 'Mutants')).toBe('Accept suggestions for Mutants?');
+      expect(bookDecisionTitle('reject', 'Mutants')).toBe('Reject suggestions for Mutants?');
+      expect(bookDecisionButton('accept', 3)).toBe('Accept 3');
+      expect(bookDecisionButton('reject', 11)).toBe('Reject 11');
+      expect(decideAllFailure('reject')).toBe('Could not reject the suggestions.');
+    });
+
+    it('shortens long text', () => {
+      expect(shortText('short')).toBe('short');
+      expect(shortText('x'.repeat(100))).toHaveLength(80);
+      expect(shortText('x'.repeat(100)).endsWith('…')).toBe(true);
+    });
   });
 
   it('formats a run as Blazor does', () => {
