@@ -151,6 +151,20 @@ public class BookGenresTidyStrategyTests
     }
 
     [Fact]
+    public async Task Examine_crimeAuthorsBookWithNoSynopsis_aiReturnsNothing_addsNoGenreOnTheAuthorsName()
+    {
+        _dispatcher.Query(Arg.Is<GetBookGenres>(q => q.BookId == 12), Arg.Any<CancellationToken>())
+            .Returns(new BookGenreDetail(12, "The Children of Men", false, null, "P. D. James", null, null, null, null,
+                [new WorkGenres(100, [])]));
+        StubAi("I do not know this particular book, and no synopsis is given.");
+
+        Assert.Empty(await _strategy.ExamineAsync(12, CancellationToken.None));
+        await _ai.Received(1).SuggestBookGenresAsync(
+            Arg.Is<BookGenresSuggestBook>(b => b.Author == "P. D. James" && b.Synopsis == null && b.FirstPublishedYear == null && b.SeriesName == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Examine_dropsNamesNotInTheTaxonomy_andRepeats()
     {
         StubBook(false, new WorkGenres(100, []));
