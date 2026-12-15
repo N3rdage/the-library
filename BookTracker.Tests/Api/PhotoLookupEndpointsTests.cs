@@ -313,7 +313,7 @@ public class PhotoLookupEndpointsTests
     {
         await using var app = await StartAsync(reading: Reading());
         _lookup.SearchEditionsAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns(new EditionSearchResult([Candidate("/works/OL1W", 1987)], []));
+            .Returns(new EditionSearchResult([Candidate("/works/OL1W", 1987)], [BookSearchCandidate.OpenLibrarySource], []));
 
         var response = await app.GetTestClient().SendAsync(PhotoRequest());
 
@@ -334,7 +334,7 @@ public class PhotoLookupEndpointsTests
     {
         await using var app = await StartAsync(reading: Reading());
         _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns(new EditionSearchResult([], []));
+            .Returns(new EditionSearchResult([], [BookSearchCandidate.OpenLibrarySource], []));
 
         var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
 
@@ -347,7 +347,7 @@ public class PhotoLookupEndpointsTests
     {
         await using var app = await StartAsync(reading: Reading());
         _lookup.SearchEditionsAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns(new EditionSearchResult([Candidate("/works/OL1W", 1987)], [BookSearchCandidate.TroveSource]));
+            .Returns(new EditionSearchResult([Candidate("/works/OL1W", 1987)], [BookSearchCandidate.OpenLibrarySource], [BookSearchCandidate.TroveSource]));
 
         var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
 
@@ -361,7 +361,7 @@ public class PhotoLookupEndpointsTests
         var all = new[] { BookSearchCandidate.OpenLibrarySource, BookSearchCandidate.GoogleBooksSource, BookSearchCandidate.TroveSource };
         await using var app = await StartAsync(reading: Reading());
         _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns(new EditionSearchResult([], all));
+            .Returns(new EditionSearchResult([], [], all));
 
         var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
 

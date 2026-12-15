@@ -194,7 +194,7 @@ public class LookupEndpointsTests
     {
         var candidate = new BookSearchCandidate("/works/OL1W", "Mort", "Terry Pratchett", 1987, 12, null, null);
         _lookup.SearchEditionsAsync("Mort", null, null, Arg.Any<CancellationToken>())
-            .Returns(new EditionSearchResult([candidate], []));
+            .Returns(new EditionSearchResult([candidate], [BookSearchCandidate.OpenLibrarySource], []));
         await using var app = await StartAsync();
 
         var response = await app.GetTestClient().GetAsync("/api/lookups/search?title=%20Mort%20");
@@ -209,7 +209,7 @@ public class LookupEndpointsTests
     public async Task Search_namesTheCataloguesThatDidNotAnswer()
     {
         _lookup.SearchEditionsAsync("Mort", null, null, Arg.Any<CancellationToken>())
-            .Returns(new EditionSearchResult([], [BookSearchCandidate.OpenLibrarySource, BookSearchCandidate.GoogleBooksSource]));
+            .Returns(new EditionSearchResult([], [BookSearchCandidate.TroveSource], [BookSearchCandidate.OpenLibrarySource, BookSearchCandidate.GoogleBooksSource]));
         await using var app = await StartAsync();
 
         var response = await app.GetTestClient().GetAsync("/api/lookups/search?title=Mort");

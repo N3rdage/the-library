@@ -9384,6 +9384,7 @@
       "EditionSearchResult": {
         "required": [
           "candidates",
+          "answeredCatalogues",
           "failedCatalogues"
         ],
         "type": "object",
@@ -9392,6 +9393,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BookSearchCandidate"
+            }
+          },
+          "answeredCatalogues": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "failedCatalogues": {
@@ -10540,6 +10547,7 @@
           "reading",
           "isbnMatchGenreIds",
           "referenceGenreIds",
+          "answeredCatalogues",
           "failedCatalogues"
         ],
         "type": "object",
@@ -10609,6 +10617,12 @@
                 "string"
               ],
               "format": "int32"
+            }
+          },
+          "answeredCatalogues": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "failedCatalogues": {

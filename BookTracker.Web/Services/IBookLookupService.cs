@@ -43,9 +43,10 @@ public interface IBookLookupService
 }
 
 /// <summary><see cref="Candidates"/> are what the catalogues that answered found, ranked.
-/// <see cref="FailedCatalogues"/> names each catalogue that did not answer (spelled as
-/// <c>BookSearchCandidate.Source</c> is); a catalogue that was skipped, such as Trove
-/// without a key, is not a failure.</summary>
+/// <see cref="AnsweredCatalogues"/> and <see cref="FailedCatalogues"/> name the catalogues
+/// that were asked (spelled as <c>BookSearchCandidate.Source</c> is) by whether they answered;
+/// one that was not asked, such as Trove without a key, is in neither.</summary>
 public sealed record EditionSearchResult(
     IReadOnlyList<BookSearchCandidate> Candidates,
+    IReadOnlyList<string> AnsweredCatalogues,
     IReadOnlyList<string> FailedCatalogues);

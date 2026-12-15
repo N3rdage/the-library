@@ -2639,6 +2639,7 @@ export interface components {
         };
         EditionSearchResult: {
             candidates: components["schemas"]["BookSearchCandidate"][];
+            answeredCatalogues: string[];
             failedCatalogues: string[];
         };
         EditionSnapshot: {
@@ -2894,6 +2895,7 @@ export interface components {
             reading: components["schemas"]["PhotoReadingResponse"];
             isbnMatchGenreIds: (number | string)[];
             referenceGenreIds: (number | string)[];
+            answeredCatalogues: string[];
             failedCatalogues: string[];
         };
         PhotoReadingResponse: {

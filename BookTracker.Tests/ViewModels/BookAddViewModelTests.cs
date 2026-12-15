@@ -1748,7 +1748,7 @@ public class BookAddViewModelTests
 
     private void GivenSearch(params BookSearchCandidate[] candidates) =>
         _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns(new EditionSearchResult(candidates, []));
+            .Returns(new EditionSearchResult(candidates, [BookSearchCandidate.OpenLibrarySource], []));
 
     [Fact]
     public async Task ReadPhotosAsync_WithAnIsbn_LooksItUp_AndOffersTheMatch()

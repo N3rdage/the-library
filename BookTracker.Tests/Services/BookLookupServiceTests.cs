@@ -883,6 +883,7 @@ public class BookLookupServiceTests
         var result = await CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
 
         Assert.Empty(result.Candidates);
+        Assert.Empty(result.AnsweredCatalogues);
         Assert.Equal(["Google Books", "Open Library", "Trove"], result.FailedCatalogues.Order());
     }
 
@@ -895,15 +896,17 @@ public class BookLookupServiceTests
         var result = await CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
 
         Assert.Equal(["Google Books"], result.FailedCatalogues);
+        Assert.Equal(["Open Library", "Trove"], result.AnsweredCatalogues.Order());
         Assert.Equal(["Open Library", "Trove"], result.Candidates.Select(c => c.Source).Distinct().Order());
     }
 
     [Fact]
-    public async Task SearchEditionsAsync_AllAnswering_NamesNoFailureAndTroveWithoutAKeyIsNotOne()
+    public async Task SearchEditionsAsync_AllAnswering_NamesNoFailureAndTroveWithoutAKeyIsNotAsked()
     {
         var result = await CreateService(ThreeCatalogues(), troveKey: "").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
 
         Assert.Empty(result.FailedCatalogues);
+        Assert.Equal(["Google Books", "Open Library"], result.AnsweredCatalogues.Order());
         Assert.NotEmpty(result.Candidates);
     }
 
