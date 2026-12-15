@@ -42,6 +42,7 @@ import {
   type StoredPhotos,
 } from './photoLookup';
 import { resizeToJpeg } from '../photos/resizeJpeg';
+import CandidateRow from './CandidateRow.vue';
 import CollectionRows from './CollectionRows.vue';
 import DialogTitle from './DialogTitle.vue';
 import GenrePicker from './GenrePicker.vue';
@@ -78,8 +79,8 @@ const textFields: { key: TextField; label: string; hint?: string; md: number }[]
 ];
 const helpParagraphs = [
   'Type an ISBN and press Look up (or Enter) to fill the form from Open Library, then Google Books. You can edit anything before saving. Scan reads the ISBN from the barcode with the camera.',
-  'Take a photo of the book reads a photo of the cover or title page and suggests matching books. Press a match to use it, or None of these to fill the form from the photo alone. Nothing is saved until you press Save book.',
-  'For an old book with no ISBN, search by title and author, and press a candidate to fill the form. You still enter the format, print date and publisher yourself.',
+  'Take a photo of the book reads a photo of the cover or title page and suggests matching books. Press a match to see its details and press Use this book to choose it, or None of these to fill the form from the photo alone. Nothing is saved until you press Save book.',
+  'For an old book with no ISBN, search by title and author, and press a candidate to see its details, then Use this book to fill the form. You still enter the format, print date and publisher yourself.',
   'For a compendium, turn on This is a collection (several works in one book). Each row is then one work, for example one story in an anthology.',
 ];
 const collectionFields: TextField[] = ['workTitle', 'subtitle', 'authors', 'firstPublished'];
@@ -109,6 +110,16 @@ const existing = ref<ExistingBookMatch | null>(null);
 const busy = ref(false);
 const scanning = ref(false);
 const candidates = ref<BookSearchCandidate[]>([]);
+const openCandidate = ref<string | null>(null);
+
+function candidateKey(candidate: BookSearchCandidate): string {
+  return candidate.editionKey ?? candidate.workKey;
+}
+
+function toggleCandidate(candidate: BookSearchCandidate) {
+  const key = candidateKey(candidate);
+  openCandidate.value = openCandidate.value === key ? null : key;
+}
 const seriesSuggestion = ref<SeriesMatch | null>(null);
 // Replaced whole on every change: the draft store copies it, and a Blob must
 // reach IndexedDB as itself, not behind a reactive proxy.
@@ -366,6 +377,7 @@ async function searchByTitle() {
       params: { query: { title: form.title.trim(), author: form.authors[0] ?? '' } },
     });
     candidates.value = data ?? [];
+    openCandidate.value = null;
     if (!data) notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
     else if (data.length === 0) notice.value = { kind: 'info', text: 'No matching books were found.' };
   } catch {
@@ -492,6 +504,7 @@ async function lookUpPhotos() {
       return;
     }
     candidates.value = found.candidates;
+    openCandidate.value = null;
     photoFound.value = found;
     if (found.candidates.length === 0) {
       notice.value = { kind: 'info', text: 'No matches found. Choose "None of these" to fill the form from the photo.' };
@@ -765,24 +778,14 @@ async function addCopy(match: ExistingBookMatch) {
         class="add__alert"
         data-test="candidates"
       >
-        <v-list-item
+        <candidate-row
           v-for="candidate in candidates"
-          :key="candidate.editionKey ?? candidate.workKey"
-          :title="candidate.title ?? 'Untitled'"
-          :subtitle="[candidate.author, candidate.firstPublishYear].filter(Boolean).join(', ')"
-          data-test="candidate"
-          @click="pick(candidate)"
-        >
-          <template
-            v-if="candidate.coverUrl"
-            #prepend
-          >
-            <v-avatar
-              rounded="0"
-              :image="candidate.coverUrl"
-            />
-          </template>
-        </v-list-item>
+          :key="candidateKey(candidate)"
+          :candidate="candidate"
+          :open="openCandidate === candidateKey(candidate)"
+          @toggle="toggleCandidate(candidate)"
+          @use="pick(candidate)"
+        />
       </v-list>
 
       <form
