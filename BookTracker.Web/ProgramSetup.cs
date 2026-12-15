@@ -11,7 +11,6 @@ using BookTracker.Web.Services.Tidy;
 using BookTracker.Web.Services.Tidy.Covers;
 using BookTracker.Web.Services.Tidy.Genres;
 using BookTracker.Web.Services.Tidy.Synopsis;
-using BookTracker.Web.Services.Tidy.Works;
 using BookTracker.Web.Telemetry;
 using BookTracker.Web.ViewModels;
 using Microsoft.AspNetCore.HttpsPolicy;
@@ -272,7 +271,6 @@ public static class ProgramSetup
         builder.Services.AddTidyStrategy<BookGenresTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.BookGenres);
         builder.Services.AddTidyStrategy<GenreMergeTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreMerge);
         builder.Services.AddTidyStrategy<GenreRenameTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreRename);
-        builder.Services.AddTidyStrategy<MissingWorksTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.MissingWorks);
         builder.Services.AddTidyStrategy<CoverTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.Cover);
         builder.Services.AddTidyStrategy<WorkSynopsisLookupTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisLookup);
         builder.Services.AddTidyStrategy<WorkSynopsisTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisTidy);
