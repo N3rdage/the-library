@@ -1747,8 +1747,8 @@ public class BookAddViewModelTests
         new("OL1W", "Mort", "Terry Pratchett", 1987, 40, coverUrl, null);
 
     private void GivenSearch(params BookSearchCandidate[] candidates) =>
-        _lookup.SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns(candidates);
+        _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult(candidates, []));
 
     [Fact]
     public async Task ReadPhotosAsync_WithAnIsbn_LooksItUp_AndOffersTheMatch()
@@ -1761,7 +1761,7 @@ public class BookAddViewModelTests
         Assert.Equal("Mort", vm.PhotoIsbnMatch!.Title);
         Assert.Empty(vm.PhotoCandidates);
         await _lookup.Received(1).LookupByIsbnAsync("9780575041851", Arg.Any<CancellationToken>());
-        await _lookup.DidNotReceive().SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
+        await _lookup.DidNotReceive().SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
         Assert.True(string.IsNullOrEmpty(vm.BookInput.Title));
     }
 
@@ -1775,7 +1775,7 @@ public class BookAddViewModelTests
 
         Assert.Single(vm.PhotoCandidates);
         Assert.Null(vm.PhotoIsbnMatch);
-        await _lookup.Received(1).SearchEditionCandidatesAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
+        await _lookup.Received(1).SearchEditionsAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -1786,7 +1786,7 @@ public class BookAddViewModelTests
 
         await ReadAsync(vm);
 
-        await _lookup.Received(1).SearchEditionCandidatesAsync(
+        await _lookup.Received(1).SearchEditionsAsync(
             "Mort", "Terry Pratchett",
             Arg.Is<BookCandidateHints?>(h => h != null && h.Title == "Mort" && h.Author == "Terry Pratchett"),
             Arg.Any<CancellationToken>());
@@ -1845,7 +1845,7 @@ public class BookAddViewModelTests
     [Fact]
     public async Task ReadPhotosAsync_WhenSearchThrows_KeepsThePhotoForNoneOfThese()
     {
-        _lookup.SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+        _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException());
         var vm = CreatePhotoVm(Reading());
 
@@ -1882,7 +1882,7 @@ public class BookAddViewModelTests
         Assert.Null(vm.MatchPhoto);
         Assert.Null(vm.PhotoIsbnMatch);
         Assert.Empty(vm.PhotoCandidates);
-        await _lookup.DidNotReceive().SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
+        await _lookup.DidNotReceive().SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -2022,7 +2022,7 @@ public class BookAddViewModelTests
         vm.SetPhotoYearAnswer(1963);
 
         Assert.Equal("b", vm.PhotoCandidates[0].EditionKey);
-        await _lookup.Received(1).SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
+        await _lookup.Received(1).SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
         await _photoAi.Received(1).ReadBookFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
     }
 
@@ -2036,7 +2036,7 @@ public class BookAddViewModelTests
         vm.SetPhotoFormatAnswer(BookFormat.Hardcover);
 
         Assert.Equal("b", vm.PhotoCandidates[0].EditionKey);
-        await _lookup.Received(1).SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
+        await _lookup.Received(1).SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

@@ -193,15 +193,32 @@ public class LookupEndpointsTests
     public async Task Search_trimsAndReturnsTheCandidates()
     {
         var candidate = new BookSearchCandidate("/works/OL1W", "Mort", "Terry Pratchett", 1987, 12, null, null);
-        _lookup.SearchEditionCandidatesAsync("Mort", null, null, Arg.Any<CancellationToken>())
-            .Returns([candidate]);
+        _lookup.SearchEditionsAsync("Mort", null, null, Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([candidate], []));
         await using var app = await StartAsync();
 
         var response = await app.GetTestClient().GetAsync("/api/lookups/search?title=%20Mort%20");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await ReadAsync(response);
-        Assert.Equal("/works/OL1W", body[0].GetProperty("workKey").GetString());
+        Assert.Equal("/works/OL1W", body.GetProperty("candidates")[0].GetProperty("workKey").GetString());
+        Assert.Equal(0, body.GetProperty("failedCatalogues").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Search_namesTheCataloguesThatDidNotAnswer()
+    {
+        _lookup.SearchEditionsAsync("Mort", null, null, Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([], [BookSearchCandidate.OpenLibrarySource, BookSearchCandidate.GoogleBooksSource]));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().GetAsync("/api/lookups/search?title=Mort");
+
+        var body = await ReadAsync(response);
+        Assert.Equal(0, body.GetProperty("candidates").GetArrayLength());
+        Assert.Equal(
+            [BookSearchCandidate.OpenLibrarySource, BookSearchCandidate.GoogleBooksSource],
+            body.GetProperty("failedCatalogues").EnumerateArray().Select(e => e.GetString()));
     }
 
     [Fact]

@@ -8,14 +8,16 @@ namespace BookTracker.Web.Services;
 /// What a photo found: the model's reading, then either the owned edition, the
 /// provider's ISBN match, or the title/author search results. <see cref="Hints"/>
 /// is set when a search ran; <see cref="Results"/> are in the provider's order and
-/// <see cref="Candidates"/> are the same ranked by the hints.
+/// <see cref="Candidates"/> are the same ranked by the hints. <see cref="FailedCatalogues"/>
+/// names the catalogues that did not answer the search.
 /// </summary>
 public sealed record BookPhotoMatch(
     BookPhotoReading Reading,
     ExistingBookMatch? Existing,
     BookLookupResult? IsbnMatch,
     IReadOnlyList<BookSearchCandidate> Results,
-    BookCandidateHints? Hints)
+    BookCandidateHints? Hints,
+    IReadOnlyList<string>? FailedCatalogues = null)
 {
     public IReadOnlyList<BookSearchCandidate> Candidates =>
         Hints is null ? [] : BookCandidateRanker.Rank(Results, Hints);
@@ -86,8 +88,8 @@ public class BookPhotoMatcher(
         {
             var hints = new BookCandidateHints(
                 title, author, Text(reading.Publisher), Confident(reading.Year), Confident(reading.EditionNumber));
-            var results = await lookup.SearchEditionCandidatesAsync(title, author, hints, ct);
-            return new BookPhotoMatch(reading, null, null, results, hints);
+            var search = await lookup.SearchEditionsAsync(title, author, hints, ct);
+            return new BookPhotoMatch(reading, null, null, search.Candidates, hints, search.FailedCatalogues);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

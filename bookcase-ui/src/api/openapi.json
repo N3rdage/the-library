@@ -5629,10 +5629,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BookSearchCandidate"
-                  }
+                  "$ref": "#/components/schemas/EditionSearchResult"
                 }
               }
             }
@@ -9384,6 +9381,27 @@
           }
         }
       },
+      "EditionSearchResult": {
+        "required": [
+          "candidates",
+          "failedCatalogues"
+        ],
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BookSearchCandidate"
+            }
+          },
+          "failedCatalogues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "EditionSnapshot": {
         "required": [
           "id",
@@ -10521,7 +10539,8 @@
           "asksFormat",
           "reading",
           "isbnMatchGenreIds",
-          "referenceGenreIds"
+          "referenceGenreIds",
+          "failedCatalogues"
         ],
         "type": "object",
         "properties": {
@@ -10590,6 +10609,12 @@
                 "string"
               ],
               "format": "int32"
+            }
+          },
+          "failedCatalogues": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
