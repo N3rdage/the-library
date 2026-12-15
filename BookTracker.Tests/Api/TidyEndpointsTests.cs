@@ -463,4 +463,43 @@ public class TidyEndpointsTests
         await AssertInvalidAsync(response, "ids");
         await _dispatcher.DidNotReceiveWithAnyArgs().Send(default(AcceptTidyProposals)!, default);
     }
+
+    [Fact]
+    public async Task Reject_many_returns_one_result_per_id()
+    {
+        _dispatcher.Send(Arg.Any<RejectTidyProposals>(), Arg.Any<CancellationToken>())
+            .Returns(new List<TidyDecisionResult> { TidyDecisionResult.Success(1), TidyDecisionResult.Failure(2, "Gone.") });
+        await using var app = await StartAsync();
+
+        var response = await SendAsync(app, HttpMethod.Post, "/api/tidy/proposals/reject", new { ids = new[] { 1, 2 } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<RejectTidyProposals>(c => c.Ids.SequenceEqual(new[] { 1, 2 })), Arg.Any<CancellationToken>());
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, json.GetArrayLength());
+        Assert.True(json[0].GetProperty("succeeded").GetBoolean());
+        Assert.Equal("Gone.", json[1].GetProperty("error").GetString());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"ids\":null}")]
+    [InlineData("{\"ids\":[]}")]
+    [InlineData("{\"ids\":[1,0]}")]
+    [InlineData("{\"ids\":[-4]}")]
+    public async Task Reject_many_refuses_missing_empty_or_non_positive_ids(string body)
+    {
+        await using var app = await StartAsync();
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/tidy/proposals/reject")
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        await AssertInvalidAsync(response, "ids");
+        await _dispatcher.DidNotReceiveWithAnyArgs().Send(default(RejectTidyProposals)!, default);
+    }
 }
