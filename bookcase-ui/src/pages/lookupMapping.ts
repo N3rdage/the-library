@@ -87,3 +87,21 @@ export function applyCandidate(form: AddBookForm, candidate: BookSearchCandidate
   Object.assign(form, present(form.isCollection ? { title } : { title, subtitle, authors }));
   fillBlanks(form, printing);
 }
+
+// Which catalogues a search asked, by whether they answered.
+export interface CatalogueStatus {
+  answered: string[];
+  failed: string[];
+}
+
+export function allCataloguesFailed(status: CatalogueStatus | null): boolean {
+  return status !== null && status.answered.length === 0 && status.failed.length > 0;
+}
+
+// Said above a list that is missing some catalogues' share; null when none is missing.
+export function missingCataloguesNote(status: CatalogueStatus | null): string | null {
+  if (status === null || status.answered.length === 0 || status.failed.length === 0) return null;
+  const names =
+    status.failed.length === 1 ? status.failed[0] : `${status.failed.slice(0, -1).join(', ')} and ${status.failed.at(-1)}`;
+  return `${names} didn't answer, so this list may be missing some books.`;
+}

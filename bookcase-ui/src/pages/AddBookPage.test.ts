@@ -36,6 +36,17 @@ function answer(status: number, body: unknown): Answer {
   return status < 400 ? { data: body, response } : { error: body, response };
 }
 
+const catalogueNames = ['Open Library', 'Google Books'];
+
+// The title/author search's answer: what was found, and which catalogues failed.
+function searched(candidates: unknown[], failed: string[] = []): Answer {
+  return answer(200, {
+    candidates,
+    answeredCatalogues: catalogueNames.filter((name) => !failed.includes(name)),
+    failedCatalogues: failed,
+  });
+}
+
 interface PickerLists {
   series: unknown[];
   genres: unknown[];
@@ -641,7 +652,7 @@ describe('AddBookPage lookups', () => {
   it('lists search candidates and fills the form from the one picked', async () => {
     const get = vi
       .fn()
-      .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
+      .mockResolvedValueOnce(searched([work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
       .mockResolvedValueOnce(answer(200, { message: 'Part of the Dune series.' }));
     const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune mess', authors: ['herbert'], isbn: '' });
 
@@ -667,7 +678,7 @@ describe('AddBookPage lookups', () => {
 
   it('opens a candidate in place, keeps every row listed and closes it on a second tap', async () => {
     const detailed = { ...work, publishers: ['Ace'], earliestEditionYear: 1990, latestEditionYear: 1990, source: 'Trove' };
-    const get = vi.fn().mockResolvedValueOnce(answer(200, [detailed, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]));
+    const get = vi.fn().mockResolvedValueOnce(searched([detailed, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]));
     const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', authors: [], isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
@@ -694,7 +705,7 @@ describe('AddBookPage lookups', () => {
   });
 
   it('lists a new search with every row closed', async () => {
-    const get = vi.fn().mockResolvedValue(answer(200, [work]));
+    const get = vi.fn().mockResolvedValue(searched([work]));
     const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', authors: [], isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
@@ -714,9 +725,9 @@ describe('AddBookPage lookups', () => {
     let answerFirst: (value: unknown) => void = () => undefined;
     const get = vi
       .fn()
-      .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
+      .mockResolvedValueOnce(searched([work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
       .mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)))
-      .mockResolvedValueOnce(answer(200, [work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
+      .mockResolvedValueOnce(searched([work, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]))
       .mockResolvedValueOnce(answer(200, { message: 'Messiah is book 2 of Dune.' }));
     const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', authors: [], isbn: '' });
 
@@ -735,18 +746,65 @@ describe('AddBookPage lookups', () => {
 
     expect(page.get('[data-test="series-suggestion"]').text()).toContain('Messiah is book 2 of Dune.');
   });
+
+  it('says the catalogues did not answer, rather than "no matches", and searches again on Try again', async () => {
+    const get = vi
+      .fn()
+      .mockResolvedValueOnce(searched([], catalogueNames))
+      .mockResolvedValueOnce(searched([work]));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'Dune', authors: ['Frank Herbert'], isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle(() => expect(page.find('[data-test="catalogues-down"]').exists()).toBe(true));
+
+    expect(page.get('[data-test="catalogues-down"]').text()).toContain("The catalogues didn't answer. Try again.");
+    expect(page.find('[data-test="notice"]').exists()).toBe(false);
+    expect(page.find('[data-test="candidate"]').exists()).toBe(false);
+
+    await page.get('[data-test="try-again"]').trigger('click');
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(1));
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenLastCalledWith('/api/lookups/search', { params: { query: { title: 'Dune', author: 'Frank Herbert' } } });
+    expect(page.find('[data-test="catalogues-down"]').exists()).toBe(false);
+  });
+
+  it('still says "No matching books" when every catalogue answered and found nothing', async () => {
+    const get = vi.fn().mockResolvedValue(searched([]));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'Dune', authors: [], isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle(() => expect(noticeText(page)).toBe('No matching books were found.'));
+
+    expect(page.find('[data-test="catalogues-down"]').exists()).toBe(false);
+    expect(page.find('[data-test="catalogues-missing"]').exists()).toBe(false);
+  });
+
+  it('lists what was found and names the catalogue that did not answer', async () => {
+    const get = vi.fn().mockResolvedValue(searched([work], ['Google Books']));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'Dune', authors: [], isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(1));
+
+    expect(page.find('[data-test="catalogues-down"]').exists()).toBe(false);
+    expect(page.get('[data-test="catalogues-missing"]').text()).toContain(
+      "Google Books didn't answer, so this list may be missing some books.",
+    );
+  });
 });
 
 describe('AddBookPage photo lookup', () => {
   const hints = { title: 'Dune', author: 'Frank Herbert', publisher: null, year: null, editionNumber: null };
   const candidate = (title: string) => ({ workKey: `/works/${title}`, title, author: 'Frank Herbert', firstPublishYear: 1965, isEdition: false });
   const noReading = { authors: [], contributors: [], isReferenceWork: false, genreHint: null };
-  const lookup = { existing: null, isbnMatch: null, candidates: [candidate('Dune')], hints, asksYear: true, asksFormat: true, reading: noReading, isbnMatchGenreIds: [], referenceGenreIds: [] };
+  const lookup = { existing: null, isbnMatch: null, candidates: [candidate('Dune')], hints, asksYear: true, asksFormat: true, reading: noReading, isbnMatchGenreIds: [], referenceGenreIds: [], answeredCatalogues: ['Open Library'], failedCatalogues: [] };
 
   interface Setup {
     found?: Record<string, unknown>;
     cover?: Blob | null;
     genres?: unknown[];
+    get?: Parameters<typeof fakeClient>[1];
   }
 
   // `rank` answers the re-rank requests in the order they are made.
@@ -763,7 +821,7 @@ describe('AddBookPage photo lookup', () => {
         ? Promise.resolve(rank(++ranks))
         : Promise.resolve(answer(200, { ...lookup, ...setup.found, reading })),
     );
-    const page = await mountWithDraft(fakeClient(post as never, vi.fn(), { series: [], genres: setup.genres ?? [] }), changes);
+    const page = await mountWithDraft(fakeClient(post as never, setup.get ?? vi.fn(), { series: [], genres: setup.genres ?? [] }), changes);
     await settle(() => expect(page.find('[data-test="read-photos"]').exists()).toBe(true));
     await page.get('[data-test="read-photos"]').trigger('click');
     await settle(() => expect(post).toHaveBeenCalledWith('/api/lookups/photo', expect.anything()));
@@ -847,6 +905,30 @@ describe('AddBookPage photo lookup', () => {
 
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
     expect(page.findComponent<typeof VSelect>('[data-test="format"]').props('modelValue')).toBe('Hardcover');
+  });
+
+  it('says the catalogues did not answer after a photo, and Try again searches by the hints without reading the photo again', async () => {
+    const get = vi.fn().mockResolvedValue(searched([candidate('Dune')]));
+    const failedFound = { candidates: [], answeredCatalogues: [], failedCatalogues: catalogueNames };
+    const { page, post } = await photoPage(() => answer(200, [candidate('Dune')]), noReading, {}, { found: failedFound, get });
+
+    expect(page.get('[data-test="catalogues-down"]').text()).toContain("The catalogues didn't answer. Try again.");
+    expect(page.find('[data-test="notice"]').exists()).toBe(false);
+
+    await page.get('[data-test="try-again"]').trigger('click');
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(1));
+
+    expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'Dune', author: 'Frank Herbert' } } });
+    expect(post.mock.calls.filter(([path]) => path === '/api/lookups/photo')).toHaveLength(1);
+    expect(page.find('[data-test="catalogues-down"]').exists()).toBe(false);
+  });
+
+  it('keeps the photo candidates and names the catalogue that did not answer', async () => {
+    const found = { answeredCatalogues: ['Open Library'], failedCatalogues: ['Google Books'] };
+    const { page } = await photoPage(() => answer(200, []), noReading, {}, { found });
+
+    expect(page.findAll('[data-test="candidate"]')).toHaveLength(1);
+    expect(page.get('[data-test="catalogues-missing"]').text()).toContain("Google Books didn't answer");
   });
 
   it('clears the match, the staged photos and the message on Cancel', async () => {
@@ -1062,7 +1144,7 @@ describe('AddBookPage credits and authors', () => {
   });
 
   it('searches with the first author only', async () => {
-    const get = vi.fn().mockResolvedValue(answer(200, []));
+    const get = vi.fn().mockResolvedValue(searched([]));
     const page = await mountWithDraft(fakeClient(vi.fn(), get), { authors: ['Frank Herbert', 'Brian Herbert'], isbn: '' });
 
     await page.get('[data-test="search"]').trigger('click');
@@ -1283,7 +1365,7 @@ describe('AddBookPage as a collection', () => {
   it('searches by title for a collection and keeps its rows and authors when a candidate is picked', async () => {
     const candidate = { workKey: '/works/1', title: 'Great Stories', author: 'Someone Else', firstPublishYear: 1965, isEdition: false };
     const get = vi.fn((path: string) =>
-      Promise.resolve(path === '/api/lookups/search' ? answer(200, [candidate]) : answer(404, {})),
+      Promise.resolve(path === '/api/lookups/search' ? searched([candidate]) : answer(404, {})),
     );
     const page = await collectionPage(vi.fn(), get);
 

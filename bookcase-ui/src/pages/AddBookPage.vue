@@ -27,7 +27,15 @@ import {
   type RowErrors,
   type WorkSearchResult,
 } from './addBookRules';
-import { applyCandidate, fillBlanks, formFromLookup, type BookSearchCandidate } from './lookupMapping';
+import {
+  allCataloguesFailed,
+  applyCandidate,
+  fillBlanks,
+  formFromLookup,
+  missingCataloguesNote,
+  type BookSearchCandidate,
+  type CatalogueStatus,
+} from './lookupMapping';
 import {
   formFromPhoto,
   formFromReading,
@@ -111,6 +119,10 @@ const busy = ref(false);
 const scanning = ref(false);
 const candidates = ref<BookSearchCandidate[]>([]);
 const openCandidate = ref<string | null>(null);
+// Which catalogues the last search asked, by whether they answered; null before one.
+const catalogues = ref<CatalogueStatus | null>(null);
+const cataloguesDown = computed(() => allCataloguesFailed(catalogues.value));
+const cataloguesMissing = computed(() => missingCataloguesNote(catalogues.value));
 
 function candidateKey(candidate: BookSearchCandidate): string {
   return candidate.editionKey ?? candidate.workKey;
@@ -257,6 +269,7 @@ function clearMessages() {
   savedBookId.value = null;
   existing.value = null;
   candidates.value = [];
+  catalogues.value = null;
   seriesSuggestion.value = null;
   photoFound.value = null;
   latestPick++;
@@ -376,10 +389,15 @@ async function searchByTitle() {
     const { data, response } = await api().GET('/api/lookups/search', {
       params: { query: { title: form.title.trim(), author: form.authors[0] ?? '' } },
     });
-    candidates.value = data ?? [];
+    candidates.value = data?.candidates ?? [];
     openCandidate.value = null;
     if (!data) notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
-    else if (data.length === 0) notice.value = { kind: 'info', text: 'No matching books were found.' };
+    else {
+      catalogues.value = { answered: data.answeredCatalogues, failed: data.failedCatalogues };
+      if (data.candidates.length === 0 && !cataloguesDown.value) {
+        notice.value = { kind: 'info', text: 'No matching books were found.' };
+      }
+    }
   } catch {
     notice.value = { kind: 'error', text: noLookupSignal };
   } finally {
@@ -398,6 +416,7 @@ async function pick(candidate: BookSearchCandidate) {
     : 'Fill in format, exact print date, and publisher from the book in hand.';
   notice.value ??= { kind: 'info', text: `Prefilled from ${candidate.source}. ${check}` };
   candidates.value = [];
+  catalogues.value = null;
   seriesSuggestion.value = null;
   let suggestion: SeriesMatch | null = null;
   try {
@@ -424,6 +443,7 @@ function finishPhotoMatch(found: PhotoLookup) {
   photos.value = { lookup: [], cover };
   photoFound.value = null;
   candidates.value = [];
+  catalogues.value = null;
   yearAnswer.value = '';
   formatAnswer.value = null;
   if (found.reading.isReferenceWork) {
@@ -506,9 +526,41 @@ async function lookUpPhotos() {
     candidates.value = found.candidates;
     openCandidate.value = null;
     photoFound.value = found;
-    if (found.candidates.length === 0) {
+    catalogues.value = { answered: found.answeredCatalogues, failed: found.failedCatalogues };
+    if (found.candidates.length === 0 && !cataloguesDown.value) {
       notice.value = { kind: 'info', text: 'No matches found. Choose "None of these" to fill the form from the photo.' };
     }
+  } catch {
+    notice.value = { kind: 'error', text: noLookupSignal };
+  } finally {
+    busy.value = false;
+  }
+}
+
+// Asks the catalogues again. After a photo the search runs on what the photo
+// already said (its hints), so the photo is not sent to the AI a second time.
+async function tryCataloguesAgain() {
+  const found = photoFound.value;
+  if (!found) {
+    await searchByTitle();
+    return;
+  }
+  if (busy.value) return;
+  busy.value = true;
+  try {
+    const { data, response } = await api().GET('/api/lookups/search', {
+      params: { query: { title: found.hints?.title ?? '', author: found.hints?.author ?? '' } },
+    });
+    if (!data) {
+      notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
+      return;
+    }
+    const again = { ...found, candidates: data.candidates, answeredCatalogues: data.answeredCatalogues, failedCatalogues: data.failedCatalogues };
+    photoFound.value = again;
+    catalogues.value = { answered: data.answeredCatalogues, failed: data.failedCatalogues };
+    candidates.value = (await rankCandidates(api(), again, photoAnswers())) ?? data.candidates;
+    openCandidate.value = null;
+    notice.value = null;
   } catch {
     notice.value = { kind: 'error', text: noLookupSignal };
   } finally {
@@ -771,6 +823,44 @@ async function addCopy(match: ExistingBookMatch) {
         data-test="general-error"
       >
         {{ message }}
+      </v-alert>
+
+      <v-alert
+        v-if="cataloguesDown"
+        type="warning"
+        class="add__alert"
+        data-test="catalogues-down"
+      >
+        The catalogues didn't answer. Try again.
+        <template #append>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="try-again"
+            @click="tryCataloguesAgain"
+          >
+            Try again
+          </v-btn>
+        </template>
+      </v-alert>
+
+      <v-alert
+        v-else-if="cataloguesMissing"
+        type="info"
+        class="add__alert"
+        data-test="catalogues-missing"
+      >
+        {{ cataloguesMissing }}
+        <template #append>
+          <v-btn
+            variant="text"
+            :disabled="busy"
+            data-test="try-again"
+            @click="tryCataloguesAgain"
+          >
+            Try again
+          </v-btn>
+        </template>
       </v-alert>
 
       <v-list
