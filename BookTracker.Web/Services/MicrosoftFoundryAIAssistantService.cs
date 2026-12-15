@@ -140,28 +140,20 @@ public class MicrosoftFoundryAIAssistantService(
         var allGenres = await dispatcher.Query(new GetGenreTaxonomy(), ct);
         var taxonomyText = AiPromptContext.GenreTaxonomy(allGenres);
 
-        var currentGenresText = currentGenres.Count > 0
-            ? $"Currently assigned genres: {string.Join(", ", currentGenres)}"
-            : "No genres currently assigned.";
+        var response = await CallWithSystemAsync(SharedParsers.BuildGenreSystemPrompt(taxonomyText),
+            SharedParsers.BuildGenreUserMessage(title, author, subtitle, currentGenres),
+            options.FastDeployment, options.MaxTokens, "SuggestGenres", ct);
+        return SharedParsers.ParseGenreSuggestion(response.Message?.ToString() ?? "", allGenres.Select(g => g.Name).ToHashSet());
+    }
 
-        var bookDescription = subtitle is not null
-            ? $"\"{title}: {subtitle}\" by {author}"
-            : $"\"{title}\" by {author}";
+    public async Task<GenreSuggestionResult> SuggestBookGenresAsync(BookTracker.Application.Tidy.Genres.BookGenresSuggestBook book, CancellationToken ct = default)
+    {
+        var allGenres = await dispatcher.Query(new GetGenreTaxonomy(), ct);
+        var taxonomyText = AiPromptContext.GenreTaxonomy(allGenres);
 
-        var systemPrompt = $@"You are a librarian helping categorise books into a preset genre taxonomy. You must ONLY suggest genres from the following list — do not invent new genres.
-
-Genre taxonomy:
-{taxonomyText}
-
-Rules:
-- Suggest 1-5 genres that best fit the book.
-- Include parent genres when suggesting sub-genres.
-- Only use exact genre names from the list above.
-- Respond with valid JSON: {{""genres"": [""Genre 1""], ""reasoning"": ""Why.""}}";
-
-        var userMessage = $"Suggest genres for this book:\n{bookDescription}\n\n{currentGenresText}\n\nRespond with JSON only.";
-
-        var response = await CallWithSystemAsync(systemPrompt, userMessage, options.FastDeployment, options.MaxTokens, "SuggestGenres", ct);
+        var response = await CallWithSystemAsync(SharedParsers.BuildGenreSystemPrompt(taxonomyText),
+            SharedParsers.BuildBookGenresUserMessage(book),
+            options.FastDeployment, options.MaxTokens, "SuggestGenres", ct);
         return SharedParsers.ParseGenreSuggestion(response.Message?.ToString() ?? "", allGenres.Select(g => g.Name).ToHashSet());
     }
 

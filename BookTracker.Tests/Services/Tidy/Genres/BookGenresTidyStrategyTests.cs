@@ -17,6 +17,7 @@ public class BookGenresTidyStrategyTests
     private const int Fantasy = BookGenreRulesTests.Fantasy;
     private const int HighFantasy = BookGenreRulesTests.HighFantasy;
     private const int History = BookGenreRulesTests.History;
+    private const int Grimdark = BookGenreRulesTests.Grimdark;
 
     private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
     private readonly IAIAssistantService _ai = Substitute.For<IAIAssistantService>();
@@ -31,10 +32,10 @@ public class BookGenresTidyStrategyTests
 
     private void StubBook(bool nonFiction, params WorkGenres[] works) =>
         _dispatcher.Query(Arg.Is<GetBookGenres>(q => q.BookId == 12), Arg.Any<CancellationToken>())
-            .Returns(new BookGenreDetail(12, "Dune", nonFiction, "A subtitle", "Frank Herbert", works));
+            .Returns(new BookGenreDetail(12, "Dune", nonFiction, "A subtitle", "Frank Herbert", "Spice and sand.", 1965, "Dune Chronicles", "1", works));
 
     private void StubAi(string reasoning, params string[] names) =>
-        _ai.SuggestGenresAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+        _ai.SuggestBookGenresAsync(Arg.Any<BookGenresSuggestBook>(), Arg.Any<CancellationToken>())
             .Returns(new GenreSuggestionResult(names, reasoning));
 
     [Fact]
@@ -73,7 +74,80 @@ public class BookGenresTidyStrategyTests
         Assert.Contains("no genre", proposal.Reason);
         Assert.Contains("A desert epic.", proposal.Reason);
         Assert.InRange(proposal.Confidence, 0, 100);
-        await _ai.Received(1).SuggestGenresAsync("Dune", "Frank Herbert", "A subtitle", Arg.Is<IReadOnlyList<string>>(g => g.Count == 0), Arg.Any<CancellationToken>());
+        await _ai.Received(1).SuggestBookGenresAsync(Arg.Any<BookGenresSuggestBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Examine_passesTheBooksFactsToTheAi()
+    {
+        StubBook(false, new WorkGenres(100, [Fantasy, HighFantasy]));
+        StubAi("Same.", "Fantasy", "High (Epic) Fantasy");
+
+        await _strategy.ExamineAsync(12, CancellationToken.None);
+
+        await _ai.Received(1).SuggestBookGenresAsync(
+            Arg.Is<BookGenresSuggestBook>(b => b.Title == "Dune" && b.Subtitle == "A subtitle" && b.Author == "Frank Herbert"
+                && b.Synopsis == "Spice and sand." && b.FirstPublishedYear == 1965
+                && b.SeriesName == "Dune Chronicles" && b.SeriesPosition == "1"
+                && b.CurrentGenres.SequenceEqual(new[] { "Fantasy", "High (Epic) Fantasy" })),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Examine_ruleOnlyChange_namesTheRemovalInPlainWords_withoutTheAiReasoning()
+    {
+        StubBook(false, new WorkGenres(100, [Fantasy, HighFantasy]));
+        StubAi("The currently assigned genres are accurate and appropriate.", "Fantasy", "High (Epic) Fantasy");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(12, CancellationToken.None));
+
+        Assert.Equal("Removes Fantasy: High (Epic) Fantasy is one of its sub-genres, so Fantasy is implied.", proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_ruleOnlyChange_whenTheAiSuggestsNothing_hasNoAiProse()
+    {
+        StubBook(false, new WorkGenres(100, [Fantasy, Grimdark, HighFantasy]));
+        StubAi("I do not know this book.");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(12, CancellationToken.None));
+
+        Assert.Equal(
+            "Removes Fantasy: High (Epic) Fantasy is one of its sub-genres, so Fantasy is implied. "
+            + "Removes High (Epic) Fantasy: Grimdark is one of its sub-genres, so High (Epic) Fantasy is implied.",
+            proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_aiChangesTheSet_reasonIsTheAisReasoning()
+    {
+        StubBook(false, new WorkGenres(100, [Fantasy, HighFantasy]));
+        StubAi("It is a grim war epic.", "Grimdark");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(12, CancellationToken.None));
+
+        Assert.Contains("It is a grim war epic.", proposal.Reason);
+        Assert.DoesNotContain("Removes", proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_aiChangesTheSet_withBlankReasoning_fallsBack()
+    {
+        StubBook(false, new WorkGenres(100, []));
+        StubAi("  ", "Grimdark");
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(12, CancellationToken.None));
+
+        Assert.Equal("Found no genre. Suggested by the AI.", proposal.Reason);
+    }
+
+    [Fact]
+    public async Task Examine_aiKnowsNothingOfAnUnflaggedBook_proposesNothing()
+    {
+        StubBook(false, new WorkGenres(100, [Fantasy]));
+        StubAi("I do not know this book and nothing settles its genre.");
+
+        Assert.Empty(await _strategy.ExamineAsync(12, CancellationToken.None));
     }
 
     [Fact]
@@ -104,7 +178,7 @@ public class BookGenresTidyStrategyTests
         StubAi("Fine as it is.", "High (Epic) Fantasy");
 
         Assert.Empty(await _strategy.ExamineAsync(12, CancellationToken.None));
-        await _ai.ReceivedWithAnyArgs(1).SuggestGenresAsync(default!, default!, default, default!, default);
+        await _ai.ReceivedWithAnyArgs(1).SuggestBookGenresAsync(default!, default);
     }
 
     [Fact]
@@ -118,7 +192,7 @@ public class BookGenresTidyStrategyTests
         Assert.Equal("Fantasy, High (Epic) Fantasy", proposal.CurrentValue);
         Assert.Equal("High (Epic) Fantasy", proposal.ProposedValue);
         Assert.Equal("""{"works":[{"workId":100,"genreIds":[2]}]}""", proposal.Payload);
-        Assert.Contains("beside its own parent", proposal.Reason);
+        Assert.Equal("Removes Fantasy: High (Epic) Fantasy is one of its sub-genres, so Fantasy is implied.", proposal.Reason);
     }
 
     [Fact]
@@ -152,7 +226,7 @@ public class BookGenresTidyStrategyTests
         StubBook(false);
         Assert.Empty(await _strategy.ExamineAsync(12, CancellationToken.None));
 
-        await _ai.DidNotReceiveWithAnyArgs().SuggestGenresAsync(default!, default!, default, default!, default);
+        await _ai.DidNotReceiveWithAnyArgs().SuggestBookGenresAsync(default!, default);
     }
 
     [Fact]
