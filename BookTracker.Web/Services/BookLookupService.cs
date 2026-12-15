@@ -146,12 +146,15 @@ public partial class BookLookupService(
     // kept). An edition is a duplicate of an earlier one with the same ISBN,
     // or of one from another catalogue with the same normalised title,
     // publisher and year; within one catalogue those can be different
-    // printings (another format or edition statement), so both stay.
+    // printings (another format or edition statement), so both stay, unless
+    // neither has an ISBN, they belong to the same work and every detail a
+    // row shows is the same, in which case only the first is kept.
     private static List<BookSearchCandidate> MergeWithoutDuplicates(
         IReadOnlyList<IReadOnlyList<BookSearchCandidate>> catalogues)
     {
         var merged = new List<BookSearchCandidate>();
         var seenIsbns = new HashSet<string>();
+        var seenIdenticalRows = new HashSet<string>();
         var editionSources = new Dictionary<string, string>();
         foreach (var candidate in catalogues.SelectMany(c => c))
         {
@@ -165,6 +168,7 @@ public partial class BookLookupService(
             var editionKeys = EditionDuplicateKeys(candidate);
             if (isbn is not null && seenIsbns.Contains(isbn)) continue;
             if (editionKeys.Any(k => editionSources.TryGetValue(k, out var source) && source != candidate.Source)) continue;
+            if (isbn is null && !seenIdenticalRows.Add(IdenticalRowKey(candidate))) continue;
 
             if (isbn is not null) seenIsbns.Add(isbn);
             foreach (var key in editionKeys) editionSources.TryAdd(key, candidate.Source);
@@ -183,6 +187,26 @@ public partial class BookLookupService(
             keys.AddRange(publishers.Select(publisher => $"edition:{title}|{publisher}|{year}"));
         }
         return keys;
+    }
+
+    // The work and everything a row shows about one printing, so two
+    // candidates with the same key would be indistinguishable on the page.
+    private static string IdenticalRowKey(BookSearchCandidate candidate)
+    {
+        var publishers = string.Join(",", (candidate.Publishers ?? []).Select(NormaliseForDuplicates).Order(StringComparer.Ordinal));
+        return string.Join("|",
+            candidate.Source,
+            candidate.WorkKey,
+            NormaliseForDuplicates(candidate.Title),
+            NormaliseForDuplicates(candidate.Subtitle),
+            NormaliseForDuplicates(candidate.Author),
+            publishers,
+            candidate.EarliestEditionYear,
+            candidate.LatestEditionYear,
+            NormaliseForDuplicates(candidate.Format),
+            NormaliseForDuplicates(candidate.EditionStatement),
+            candidate.EditionNumber,
+            candidate.CoverUrl);
     }
 
     private static string NormaliseForDuplicates(string? value) =>
