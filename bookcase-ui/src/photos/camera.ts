@@ -1,4 +1,4 @@
-import { fitWithin, maxEdge } from '../photos/resizeJpeg';
+import { fitWithin, maxEdge } from './resizeJpeg';
 
 export interface Camera {
   capture(): Promise<Blob>;
@@ -8,7 +8,11 @@ export interface Camera {
 // A live rear-camera preview inside host, kept running so one capture follows
 // another until stop() releases it.
 export async function startCamera(host: HTMLElement): Promise<Camera> {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  // Ideal sizes only, so any camera still opens. Photos are redrawn at maxEdge
+  // anyway, but with no size asked many phones give 640x480.
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'environment', width: { ideal: 4096 }, height: { ideal: 4096 } },
+  });
   const video = document.createElement('video');
   video.srcObject = stream;
   video.muted = true;

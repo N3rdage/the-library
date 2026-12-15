@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { startCamera, type Camera } from './BulkAddCamera';
+import { startCamera, type Camera } from '../photos/camera';
 
 defineProps<{ reading: boolean }>();
 const emit = defineEmits<{ photo: [Blob]; failed: [string] }>();

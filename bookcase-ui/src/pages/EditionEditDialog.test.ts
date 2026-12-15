@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import EditionEditDialog from './EditionEditDialog.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
+import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 
 const croppedBlob = new Blob(['cropped photo']);
 
@@ -182,6 +183,17 @@ describe('EditionEditDialog cover photo', () => {
   beforeEach(() => {
     URL.createObjectURL = () => 'blob:crop';
     URL.revokeObjectURL = () => undefined;
+  });
+
+  it('crops a photo taken with the in-page camera', async () => {
+    const { page } = await open({ post: vi.fn() });
+
+    page.getComponent(PhotoSourceButtons).vm.$emit('captured', new Blob(['shot']));
+    await flushPromises();
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
+
+    expect(page.find('[data-test="edition-photo-remove"]').exists()).toBe(true);
   });
 
   it('keeps the cropped photo, and keeps nothing when the crop is cancelled', async () => {

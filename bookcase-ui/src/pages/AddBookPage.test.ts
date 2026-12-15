@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import AddBookPage from './AddBookPage.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
+import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import { emptyForm, emptyRow, type AddBookForm, type CreateBookRequest } from './addBookRules';
 import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
@@ -327,6 +328,17 @@ describe('AddBookPage', () => {
 
       await settle(async () => expect((await loadDraft<{ cover: Blob }>(photosKey))?.value.cover).toHaveProperty('size', 13));
       expect(page.find('[data-test="remove-cover"]').exists()).toBe(true);
+    });
+
+    it('crops a photo taken with the in-page camera', async () => {
+      const page = await chooseCover();
+      await page.get('[data-test="crop-cancel"]').trigger('click');
+      await flushPromises();
+
+      page.findAllComponents(PhotoSourceButtons)[1]!.vm.$emit('captured', new Blob(['shot']));
+      await flushPromises();
+
+      expect(page.find('[data-test="crop-use"]').exists()).toBe(true);
     });
 
     it('keeps no cover when the crop is cancelled', async () => {
@@ -1170,6 +1182,17 @@ describe('AddBookPage staged photos', () => {
     await settle(() => expect(page.findAll('[data-test="photo-thumbnail"]')).toHaveLength(count));
     return page;
   }
+
+  it('adds photos taken with the in-page camera, up to the limit', async () => {
+    const page = await stagedPage(3);
+    const buttons = page.findAllComponents(PhotoSourceButtons)[0]!;
+
+    buttons.vm.$emit('captured', new Blob(['one']));
+    buttons.vm.$emit('captured', new Blob(['two']));
+    await settle(() => expect(page.get('[data-test="photo-count"]').text()).toBe('4 of 4 photos'));
+
+    expect(page.text()).toContain('Up to 4 photos can be read at once.');
+  });
 
   it('shows a thumbnail with its own Remove button for each photo, and the count', async () => {
     const page = await stagedPage(2);
