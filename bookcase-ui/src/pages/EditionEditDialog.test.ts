@@ -176,15 +176,16 @@ async function choosePhoto(page: ReturnType<typeof mount>) {
 describe('EditionEditDialog cover photo', () => {
   it('offers to add a photo, then to change or remove it', async () => {
     const { page } = await open();
-    expect(page.get('[data-test="edition-photo-choose"]').text()).toBe('Add a cover photo');
+    expect(page.get('[data-test="edition-photo-file-take"]').text()).toBe('Take a cover photo');
+    expect(page.get('[data-test="edition-photo-file-choose"]').text()).toBe('Choose a cover image');
     expect(page.find('[data-test="edition-photo-remove"]').exists()).toBe(false);
-    expect(page.get('[data-test="edition-photo-file"]').attributes('capture')).toBe('environment');
 
     await choosePhoto(page);
-    expect(page.get('[data-test="edition-photo-choose"]').text()).toBe('Change cover photo');
+    expect(page.get('[data-test="edition-photo-file-take"]').text()).toBe('Take a new cover photo');
+    expect(page.get('[data-test="edition-photo-file-choose"]').text()).toBe('Choose a different image');
 
     await page.get('[data-test="edition-photo-remove"]').trigger('click');
-    expect(page.get('[data-test="edition-photo-choose"]').text()).toBe('Add a cover photo');
+    expect(page.get('[data-test="edition-photo-file-take"]').text()).toBe('Take a cover photo');
   });
 
   it('uploads the photo for the new edition once it is saved', async () => {
