@@ -649,9 +649,10 @@ describe('AddBookPage lookups', () => {
     await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
     expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'dune mess', author: 'herbert' } } });
     const rows = page.findAll('[data-test="candidate"]');
-    expect(rows[0]!.text()).toContain('Frank Herbert, 1965');
+    expect(rows[0]!.text()).toContain('Frank Herbert · 1965');
 
     await rows[1]!.trigger('click');
+    await page.get('[data-test="use-candidate"]').trigger('click');
     await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
 
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune Messiah');
@@ -662,6 +663,31 @@ describe('AddBookPage lookups', () => {
       params: { query: { title: 'Dune Messiah', author: 'Frank Herbert' } },
     });
     expect(page.get('[data-test="series-suggestion"]').text()).toContain('Part of the Dune series.');
+  });
+
+  it('opens a candidate in place, keeps every row listed and closes it on a second tap', async () => {
+    const detailed = { ...work, publishers: ['Ace'], earliestEditionYear: 1990, latestEditionYear: 1990, source: 'Trove' };
+    const get = vi.fn().mockResolvedValueOnce(answer(200, [detailed, { ...work, workKey: '/works/2', title: 'Dune Messiah' }]));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', authors: [], isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
+    expect(page.find('[data-test="candidate-details"]').exists()).toBe(false);
+
+    const first = page.findAll('[data-test="candidate"]')[0]!;
+    await first.trigger('click');
+
+    expect(page.findAll('[data-test="candidate"]')).toHaveLength(2);
+    expect(first.attributes('aria-expanded')).toBe('true');
+    const details = page.get('[data-test="candidate-details"]').text();
+    expect(details).toContain('Publisher: Ace');
+    expect(details).toContain('Year: 1990');
+    expect(details).toContain('Source: Trove');
+
+    await first.trigger('click');
+
+    expect(page.find('[data-test="candidate-details"]').exists()).toBe(false);
+    expect(first.attributes('aria-expanded')).toBe('false');
   });
 
   it('drops a series answer that arrives after a later pick', async () => {
@@ -677,9 +703,11 @@ describe('AddBookPage lookups', () => {
     await page.get('[data-test="search"]').trigger('click');
     await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
     await page.findAll('[data-test="candidate"]')[0]!.trigger('click');
+    await page.get('[data-test="use-candidate"]').trigger('click');
     await page.get('[data-test="search"]').trigger('click');
     await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(2));
     await page.findAll('[data-test="candidate"]')[1]!.trigger('click');
+    await page.get('[data-test="use-candidate"]').trigger('click');
     await settle(() => expect(page.find('[data-test="series-suggestion"]').exists()).toBe(true));
     answerFirst(answer(200, { message: 'Dune is book 1 of Dune.' }));
     await flushPromises();
@@ -782,6 +810,7 @@ describe('AddBookPage photo lookup', () => {
   it('replaces the typed authors with the picked candidate\'s, not the reading\'s', async () => {
     const { page } = await photoPage(() => answer(200, []), { ...noReading, authors: ['Ann'] }, { authors: ['Typed'] });
     await page.get('[data-test="candidate"]').trigger('click');
+    await page.get('[data-test="use-candidate"]').trigger('click');
     await settle(() => expect(page.get('[data-test="authors"]').text()).toContain('Frank Herbert'));
 
     expect(page.get('[data-test="authors"]').text()).not.toContain('Typed');
@@ -816,6 +845,7 @@ describe('AddBookPage photo lookup', () => {
     const { page } = await photoPage(() => answer(200, []));
 
     await page.get('[data-test="candidate"]').trigger('click');
+    await page.get('[data-test="use-candidate"]').trigger('click');
     await settle(async () => expect((await cover())?.size).toBe(1));
 
     expect(page.find('[data-test="photo-count"]').exists()).toBe(false);
@@ -1240,6 +1270,7 @@ describe('AddBookPage as a collection', () => {
     await page.get('[data-test="search"]').trigger('click');
     await settle(() => expect(page.find('[data-test="candidate"]').exists()).toBe(true));
     await page.get('[data-test="candidate"]').trigger('click');
+    await page.get('[data-test="use-candidate"]').trigger('click');
     await flushPromises();
 
     await settle(async () => {
