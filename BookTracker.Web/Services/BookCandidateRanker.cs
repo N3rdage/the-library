@@ -11,8 +11,10 @@ public sealed record BookCandidateHints(
 /// Orders title/author search candidates by how well each fits what a photo said.
 /// The order is by tiers, best first, each tier deciding only among candidates the
 /// tiers above leave tied: title and author fit, then publisher, then year closeness,
-/// then edition number, then format, then the narrower span of editions. A hint or a
-/// candidate value that is missing is neutral in its tier. Tiers rather than a
+/// then edition number, then format, then the narrower span of editions. A missing
+/// hint is neutral in its tier, and so is a missing candidate value, except the year:
+/// a candidate with no year ranks after those within ten years of the photo's year
+/// and ahead of those further off (see YearFit). Tiers rather than a
 /// weighted sum, so a flap naming a publisher and 1963 puts the 1963 house edition
 /// ahead of the 1970s and 80s printings Open Library lists first, while a wrong
 /// title from the right publisher never beats the right title. Ties keep the input
@@ -103,17 +105,24 @@ public static class BookCandidateRanker
         return false;
     }
 
+    // Within this many years of the photo's year, a dated candidate still fits better
+    // than one whose catalogue gave no year; further out, it fits worse.
+    internal const int UndatedYearWindow = 10;
+
     // Distance is 0 inside the candidate's span of edition years, else the gap to the
-    // nearer end; a candidate with no year is the worst fit. Width breaks ties so an
-    // exact single-year edition beats a span that merely contains the year.
+    // nearer end. A candidate with no year sits just past the window: after every
+    // candidate within UndatedYearWindow years, ahead of every one further away
+    // (the key is doubled so the undated slot falls between two whole years). Width
+    // breaks ties so an exact single-year edition beats a span that merely contains
+    // the year; an undated candidate has the widest span.
     private static (int Distance, int Width) YearFit(BookSearchCandidate c, int? year)
     {
         if (year is not { } y) return (0, 0);
         var earliest = c.EarliestEditionYear ?? c.FirstPublishYear;
         var latest = c.LatestEditionYear ?? c.FirstPublishYear;
-        if (earliest is not { } lo || latest is not { } hi) return (int.MaxValue, int.MaxValue);
+        if (earliest is not { } lo || latest is not { } hi) return (2 * UndatedYearWindow + 1, int.MaxValue);
         var distance = y < lo ? lo - y : y > hi ? y - hi : 0;
-        return (distance, hi - lo);
+        return (2 * distance, hi - lo);
     }
 
     private static string[] PublisherTokens(string? publisher) =>
