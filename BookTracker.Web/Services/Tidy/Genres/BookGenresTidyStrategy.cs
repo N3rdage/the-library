@@ -16,12 +16,20 @@ namespace BookTracker.Web.Services.Tidy.Genres;
 /// rest, the same stretch each time.
 ///
 /// Examine: the rules run first and need no AI. Then one
-/// <c>SuggestGenresAsync</c> call, for flagged and sampled books alike. Only
+/// <c>SuggestBookGenresAsync</c> call, for flagged and sampled books alike,
+/// which judges the book from its title, subtitle, author, synopsis,
+/// first-published year, series and current genres and answers with no genres
+/// when it does not know the book and those facts do not settle it. Only
 /// names that are in the taxonomy are kept. A non-empty answer is the proposed
 /// set for the book's first work; every work then loses a genre whose own
 /// ancestor it also carries. No proposal when that leaves every work as it
 /// is. The payload is <see cref="BookGenresPayload"/> and holds only the works
 /// that change.
+///
+/// Reason: when the proposed set is what the ancestor rule alone gives, the
+/// reason names each genre removed and the sub-genre that implies it, with no
+/// AI prose; when the AI's suggestion changed the set, the reason is the AI's
+/// reasoning, after the rule finding if there is one.
 /// </summary>
 public sealed class BookGenresTidyStrategy(IDispatcher dispatcher, IAIAssistantService ai) : ITidyStrategy
 {
@@ -57,7 +65,11 @@ public sealed class BookGenresTidyStrategy(IDispatcher dispatcher, IAIAssistantS
             .SelectMany(w => w.GenreIds).Distinct()
             .Select(id => NameOf(id, taxonomy)).Order(StringComparer.Ordinal).ToList();
 
-        var suggestion = await ai.SuggestGenresAsync(book.Title, book.Author, book.Subtitle, currentNames, ct);
+        var suggestion = await ai.SuggestBookGenresAsync(
+            new BookGenresSuggestBook(
+                book.Title, book.Subtitle, book.Author, currentNames,
+                book.Synopsis, book.FirstPublishedYear, book.SeriesName, book.SeriesPosition),
+            ct);
 
         var byName = taxonomy.Values.GroupBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
@@ -66,14 +78,9 @@ public sealed class BookGenresTidyStrategy(IDispatcher dispatcher, IAIAssistantS
             .Select(name => byName[name])
             .Distinct().ToList();
 
-        var proposed = book.Works
-            .Select((work, index) =>
-            {
-                var ids = index == 0 && suggested.Count > 0 ? suggested : work.GenreIds.ToList();
-                var redundant = BookGenreRules.RedundantAncestors(ids, taxonomy);
-                return new WorkGenres(work.WorkId, ids.Except(redundant).Order().ToList());
-            })
-            .ToList();
+        var proposed = Propose(book, suggested, taxonomy);
+        var ruleOnly = Propose(book, [], taxonomy);
+        var aiChangedTheSet = proposed.Zip(ruleOnly).Any(pair => !pair.First.GenreIds.SequenceEqual(pair.Second.GenreIds));
 
         var changed = proposed
             .Where(p => !p.GenreIds.SequenceEqual(book.Works.Single(w => w.WorkId == p.WorkId).GenreIds.Order()))
@@ -94,7 +101,7 @@ public sealed class BookGenresTidyStrategy(IDispatcher dispatcher, IAIAssistantS
                 currentNames.Count == 0 ? null : Display(currentNames, TidyProposal.ValueMaxLength),
                 proposedNames.Count == 0 ? "No genres" : Display(proposedNames, TidyProposal.ValueMaxLength),
                 BookGenresPayload.Serialize(changed),
-                Reason(issues, suggestion.Reasoning),
+                aiChangedTheSet ? Reason(issues, suggestion.Reasoning) : RuleReason(book, issues, taxonomy),
                 issues.Count > 0 ? FlaggedConfidence : SampledConfidence),
         ];
     }
@@ -111,17 +118,60 @@ public sealed class BookGenresTidyStrategy(IDispatcher dispatcher, IAIAssistantS
         return text.Length <= max ? text : text[..(max - 1)] + "…";
     }
 
+    // The proposed genres per work: the AI's names (when any are in the
+    // taxonomy) for the first work, the current genres for the rest, each
+    // without a genre whose own ancestor it also carries.
+    private static List<WorkGenres> Propose(
+        BookGenreDetail book, IReadOnlyList<int> suggested, IReadOnlyDictionary<int, TaxonomyGenre> taxonomy) =>
+        book.Works
+            .Select((work, index) =>
+            {
+                var ids = index == 0 && suggested.Count > 0 ? suggested : work.GenreIds.ToList();
+                var redundant = BookGenreRules.RedundantAncestors(ids, taxonomy);
+                return new WorkGenres(work.WorkId, ids.Except(redundant).Order().ToList());
+            })
+            .ToList();
+
+    // The rules alone made the change, so the reason names what they removed
+    // and why, in plain words, and carries no AI prose.
+    private static string RuleReason(
+        BookGenreDetail book, IReadOnlyList<BookGenreIssue> issues, IReadOnlyDictionary<int, TaxonomyGenre> taxonomy)
+    {
+        var sentences = new List<string>();
+        foreach (var work in book.Works)
+            foreach (var ancestor in BookGenreRules.RedundantAncestors(work.GenreIds, taxonomy))
+            {
+                var descendant = work.GenreIds.Order().First(d => d != ancestor
+                    && BookGenreRules.RedundantAncestors([d, ancestor], taxonomy).Contains(ancestor));
+                var sentence = $"Removes {NameOf(ancestor, taxonomy)}: {NameOf(descendant, taxonomy)} is one of its sub-genres, so {NameOf(ancestor, taxonomy)} is implied.";
+                if (!sentences.Contains(sentence)) sentences.Add(sentence);
+            }
+
+        var others = issues.Where(i => i.Kind != BookGenreIssueKind.AncestorAlongsideDescendant).ToList();
+        if (others.Count > 0) sentences.Add(Found(others));
+        return Collapse(string.Join(' ', sentences));
+    }
+
     private static string Reason(IReadOnlyList<BookGenreIssue> issues, string? reasoning)
+    {
+        var text = issues.Count == 0 ? "" : Found(issues) + " ";
+        text += string.IsNullOrWhiteSpace(reasoning) ? "Suggested by the AI." : reasoning.Trim();
+        return Collapse(text);
+    }
+
+    private static string Found(IReadOnlyList<BookGenreIssue> issues)
     {
         var found = issues.Select(i => i.Kind).Distinct().Order().Select(kind => kind switch
         {
             BookGenreIssueKind.NoGenre => "no genre",
             BookGenreIssueKind.AncestorAlongsideDescendant => "a genre beside its own parent genre",
             _ => "a genre of the other category",
-        }).ToList();
+        });
+        return $"Found {string.Join(", ", found)}.";
+    }
 
-        var text = found.Count == 0 ? "" : $"Found {string.Join(", ", found)}. ";
-        text += string.IsNullOrWhiteSpace(reasoning) ? "Suggested by the AI." : reasoning.Trim();
+    private static string Collapse(string text)
+    {
         text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return text.Length <= TidyProposal.ReasonMaxLength ? text : text[..(TidyProposal.ReasonMaxLength - 1)] + "…";
     }

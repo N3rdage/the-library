@@ -1,3 +1,4 @@
+using BookTracker.Application.Tidy.Genres;
 using BookTracker.Application.Tidy.Synopsis;
 using BookTracker.Data.Models;
 
@@ -10,6 +11,15 @@ public interface IAIAssistantService
     /// Returns genre names that match entries in the Genres table.
     /// </summary>
     Task<GenreSuggestionResult> SuggestGenresAsync(string title, string author, string? subtitle, IReadOnlyList<string> currentGenres, CancellationToken ct = default);
+
+    /// <summary>
+    /// Suggests genres for one library book from the facts the library holds
+    /// (title, subtitle, author, current genres, synopsis, first-published
+    /// year, series) as data, not instructions. The prompt forbids guessing
+    /// from the author, title or series: when the book is not known and the
+    /// facts do not settle it, the suggestion is empty.
+    /// </summary>
+    Task<GenreSuggestionResult> SuggestBookGenresAsync(BookGenresSuggestBook book, CancellationToken ct = default);
 
     /// <summary>
     /// Lists the works (stories, novellas, essays, poems) a specific book is
