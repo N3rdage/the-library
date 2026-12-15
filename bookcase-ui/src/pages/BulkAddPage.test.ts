@@ -5,7 +5,7 @@ import BulkAddPage from './BulkAddPage.vue';
 import type { ApiClient } from '../api/client';
 import * as scanner from '../scan/barcodeScanner';
 import { createBookcaseVuetify } from '../theme/vuetify';
-import * as camera from './BulkAddCamera';
+import * as camera from '../photos/camera';
 
 vi.mock('../scan/barcodeScanner', () => ({ startScan: vi.fn() }));
 

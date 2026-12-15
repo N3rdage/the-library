@@ -486,18 +486,25 @@ async function choseLookupPhotos(event: Event) {
   const input = event.target as HTMLInputElement;
   const resized = await resizeAll(input.files);
   input.value = '';
-  if (!resized) return;
+  if (resized) addLookupPhotos(resized);
+}
+
+// Ready photos, from chosen files or the in-page camera, join the list up to the limit.
+function addLookupPhotos(ready: Blob[]) {
   const room = maxPhotos - photos.value.lookup.length;
-  photos.value = { ...photos.value, lookup: [...photos.value.lookup, ...resized.slice(0, room)] };
-  if (resized.length > room) notice.value = { kind: 'info', text: `Up to ${maxPhotos} photos can be read at once.` };
+  photos.value = { ...photos.value, lookup: [...photos.value.lookup, ...ready.slice(0, room)] };
+  if (ready.length > room) notice.value = { kind: 'info', text: `Up to ${maxPhotos} photos can be read at once.` };
 }
 
 async function choseCover(event: Event) {
   const input = event.target as HTMLInputElement;
   const resized = await resizeAll(input.files);
   input.value = '';
-  if (!resized?.[0]) return;
-  coverToCrop.value = resized[0];
+  if (resized?.[0]) cropCover(resized[0]);
+}
+
+function cropCover(ready: Blob) {
+  coverToCrop.value = ready;
   cropping.value = true;
 }
 
@@ -974,7 +981,10 @@ async function addCopy(match: ExistingBookMatch) {
               choose-label="Choose photos"
               multiple
               :disabled="busy || photos.lookup.length >= maxPhotos"
+              :max-captures="maxPhotos - photos.lookup.length"
+              camera-hint="Photograph the cover, the back or the copyright page. Press Done when you have them all."
               @change="choseLookupPhotos"
+              @captured="(blob: Blob) => addLookupPhotos([blob])"
             />
             <template v-if="photos.lookup.length > 0">
               <span data-test="photo-count">{{ photos.lookup.length }} of {{ maxPhotos }} photos</span>
@@ -1190,7 +1200,9 @@ async function addCopy(match: ExistingBookMatch) {
               :take-label="photos.cover ? 'Take a new cover photo' : 'Take a cover photo'"
               :choose-label="photos.cover ? 'Choose a different image' : 'Choose a cover image'"
               :disabled="busy"
+              camera-hint="Frame the cover and press Capture."
               @change="choseCover"
+              @captured="cropCover"
             />
             <CoverCropDialog
               v-model="cropping"

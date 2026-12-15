@@ -54,12 +54,16 @@ async function chosePhoto(event: Event) {
   field.value = '';
   if (!file) return;
   try {
-    toCrop.value = await resizeToJpeg(file);
-    cropping.value = true;
-    error.value = '';
+    cropPhoto(await resizeToJpeg(file));
   } catch {
     error.value = 'That photo could not be prepared. Try another one.';
   }
+}
+
+function cropPhoto(ready: Blob) {
+  toCrop.value = ready;
+  cropping.value = true;
+  error.value = '';
 }
 // The cover URL as loaded: a stored URL stays saveable while unchanged.
 const loadedCoverUrl = ref('');
@@ -288,7 +292,9 @@ async function save() {
             :take-label="photo ? 'Take a new cover photo' : 'Take a cover photo'"
             :choose-label="photo ? 'Choose a different image' : 'Choose a cover image'"
             :disabled="saving"
+            camera-hint="Frame the cover and press Capture."
             @change="chosePhoto"
+            @captured="cropPhoto"
           />
           <v-btn
             v-if="photo"

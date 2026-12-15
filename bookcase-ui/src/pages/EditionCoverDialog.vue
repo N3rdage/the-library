@@ -40,13 +40,17 @@ async function chose(event: Event) {
   const file = field.files?.[0];
   field.value = '';
   if (!file) return;
-  error.value = '';
   try {
-    toCrop.value = await resizeToJpeg(file);
-    cropping.value = true;
+    cropPhoto(await resizeToJpeg(file));
   } catch {
     error.value = 'That photo could not be prepared. Try another one.';
   }
+}
+
+function cropPhoto(ready: Blob) {
+  error.value = '';
+  toCrop.value = ready;
+  cropping.value = true;
 }
 
 function cropped(blob: Blob) {
@@ -113,7 +117,9 @@ async function upload() {
           :take-label="photo ? 'Take a new photo' : 'Take a photo'"
           :choose-label="photo ? 'Choose a different image' : 'Choose an image'"
           :disabled="uploading"
+          camera-hint="Frame the cover and press Capture."
           @change="chose"
+          @captured="cropPhoto"
         />
       </v-card-text>
       <v-card-actions>

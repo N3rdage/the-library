@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import EditionCoverDialog from './EditionCoverDialog.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
+import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 
 vi.mock('../photos/resizeJpeg', () => ({
   resizeToJpeg: vi.fn((file: Blob) => (file.size === 0 ? Promise.reject(new Error('bad')) : Promise.resolve(file))),
@@ -66,6 +67,18 @@ describe('EditionCoverDialog', () => {
 
     expect(page.find('[data-test="cover-preview"]').exists()).toBe(true);
     expect(page.get('[data-test="cover-file-choose"]').text()).toBe('Choose a different image');
+  });
+
+  it('crops and previews a photo taken with the in-page camera', async () => {
+    const page = open(vi.fn());
+
+    page.getComponent(PhotoSourceButtons).vm.$emit('captured', new Blob(['shot']));
+    await flushPromises();
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
+
+    expect(page.find('[data-test="cover-preview"]').exists()).toBe(true);
+    expect(page.get('[data-test="cover-upload"]').attributes('disabled')).toBeUndefined();
   });
 
   it('previews the chosen photo and enables Upload', async () => {
