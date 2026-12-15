@@ -4,16 +4,20 @@ import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
+import CoverCropDialog from '../photos/CoverCropDialog.vue';
 import { uploadEditionCover } from './photoLookup';
 
 // Upload a photo as one edition's cover, as the Blazor EditionCoverUploadDialog
 // does: for rare or old editions that have no cover online. The photo is
-// redrawn as a JPEG here because the server takes nothing else.
+// cropped and redrawn as a JPEG here because the server takes nothing else.
 const props = defineProps<{ editionId: number; client?: ApiClient }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ uploaded: [] }>();
 
 const photo = ref<{ blob: Blob; url: string } | null>(null);
+// The resized photo being cropped; the photo kept before stays until a crop is used.
+const cropping = ref(false);
+const toCrop = ref<Blob | null>(null);
 const uploading = ref(false);
 const error = ref('');
 
@@ -25,6 +29,7 @@ function forgetPhoto() {
 watch(open, (isOpen) => {
   if (!isOpen) return;
   forgetPhoto();
+  cropping.value = false;
   error.value = '';
 });
 
@@ -37,12 +42,16 @@ async function chose(event: Event) {
   if (!file) return;
   error.value = '';
   try {
-    const blob = await resizeToJpeg(file);
-    forgetPhoto();
-    photo.value = { blob, url: URL.createObjectURL(blob) };
+    toCrop.value = await resizeToJpeg(file);
+    cropping.value = true;
   } catch {
     error.value = 'That photo could not be prepared. Try another one.';
   }
+}
+
+function cropped(blob: Blob) {
+  forgetPhoto();
+  photo.value = { blob, url: URL.createObjectURL(blob) };
 }
 
 async function upload() {
@@ -126,6 +135,11 @@ async function upload() {
           Upload
         </v-btn>
       </v-card-actions>
+      <CoverCropDialog
+        v-model="cropping"
+        :source="toCrop"
+        @cropped="cropped"
+      />
     </v-card>
   </v-dialog>
 </template>

@@ -52,6 +52,7 @@ import {
 } from './photoLookup';
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
+import CoverCropDialog from '../photos/CoverCropDialog.vue';
 import CandidateRow from './CandidateRow.vue';
 import CollectionRows from './CollectionRows.vue';
 import DialogTitle from './DialogTitle.vue';
@@ -138,6 +139,8 @@ const seriesSuggestion = ref<SeriesMatch | null>(null);
 // Replaced whole on every change: the draft store copies it, and a Blob must
 // reach IndexedDB as itself, not behind a reactive proxy.
 const photos = shallowRef<StoredPhotos>(noPhotos);
+const cropping = ref(false);
+const coverToCrop = shallowRef<Blob | null>(null);
 const seriesOptions = ref<SeriesPickerOption[]>([]);
 const genreOptions = ref<GenrePickerOption[]>([]);
 const publisherOptions = ref<string[]>([]);
@@ -493,7 +496,14 @@ async function choseCover(event: Event) {
   const input = event.target as HTMLInputElement;
   const resized = await resizeAll(input.files);
   input.value = '';
-  if (resized?.[0]) photos.value = { ...photos.value, cover: resized[0] };
+  if (!resized?.[0]) return;
+  coverToCrop.value = resized[0];
+  cropping.value = true;
+}
+
+// Cancelling the crop leaves the cover photo as it was.
+function croppedCover(blob: Blob) {
+  photos.value = { ...photos.value, cover: blob };
 }
 
 async function lookUpPhotos() {
@@ -1181,6 +1191,11 @@ async function addCopy(match: ExistingBookMatch) {
               :choose-label="photos.cover ? 'Choose a different image' : 'Choose a cover image'"
               :disabled="busy"
               @change="choseCover"
+            />
+            <CoverCropDialog
+              v-model="cropping"
+              :source="coverToCrop"
+              @cropped="croppedCover"
             />
             <v-btn
               v-if="photos.cover"

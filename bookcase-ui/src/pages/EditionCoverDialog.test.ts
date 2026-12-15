@@ -7,6 +7,8 @@ vi.mock('../photos/resizeJpeg', () => ({
   resizeToJpeg: vi.fn((file: Blob) => (file.size === 0 ? Promise.reject(new Error('bad')) : Promise.resolve(file))),
 }));
 
+vi.mock('../photos/cropJpeg', () => ({ cropToJpeg: vi.fn(() => Promise.resolve(new Blob(['cropped photo']))) }));
+
 enableAutoUnmount(afterEach);
 
 function answer(status: number, body: unknown) {
@@ -31,10 +33,13 @@ function open(post: ReturnType<typeof vi.fn>) {
   });
 }
 
-async function choose(page: ReturnType<typeof open>, file: File) {
+async function choose(page: ReturnType<typeof open>, file: File, crop: 'use' | 'cancel' = 'use') {
   const field = page.get('[data-test="cover-file"]');
   Object.defineProperty(field.element, 'files', { value: [file], configurable: true });
   await field.trigger('change');
+  await flushPromises();
+  if (file.size === 0) return;
+  await page.get(`[data-test="crop-${crop}"]`).trigger('click');
   await flushPromises();
 }
 
@@ -56,6 +61,8 @@ describe('EditionCoverDialog', () => {
     Object.defineProperty(field.element, 'files', { value: [photo()], configurable: true });
     await field.trigger('change');
     await flushPromises();
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
 
     expect(page.find('[data-test="cover-preview"]').exists()).toBe(true);
     expect(page.get('[data-test="cover-file-choose"]').text()).toBe('Choose a different image');
@@ -68,6 +75,15 @@ describe('EditionCoverDialog', () => {
 
     expect(page.find('[data-test="cover-preview"]').exists()).toBe(true);
     expect(page.get('[data-test="cover-upload"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('keeps nothing when the crop is cancelled', async () => {
+    const page = open(vi.fn());
+
+    await choose(page, photo(), 'cancel');
+
+    expect(page.find('[data-test="cover-preview"]').exists()).toBe(false);
+    expect(page.get('[data-test="cover-upload"]').attributes('disabled')).toBeDefined();
   });
 
   it('uploads to the edition, then closes and says so', async () => {
@@ -128,6 +144,7 @@ describe('EditionCoverDialog', () => {
     page.unmount();
 
     expect(post).not.toHaveBeenCalled();
-    expect(revoked).toEqual(['blob:cover']);
+    // One for the crop dialog's copy of the photo and one for the preview.
+    expect(revoked).toEqual(['blob:cover', 'blob:cover']);
   });
 });

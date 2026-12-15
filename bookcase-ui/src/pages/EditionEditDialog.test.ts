@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import EditionEditDialog from './EditionEditDialog.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
+const croppedBlob = new Blob(['cropped photo']);
+
 vi.mock('../photos/resizeJpeg', () => ({ resizeToJpeg: vi.fn((file: Blob) => Promise.resolve(file)) }));
+vi.mock('../photos/cropJpeg', () => ({ cropToJpeg: vi.fn(() => Promise.resolve(croppedBlob)) }));
 
 enableAutoUnmount(afterEach);
 
@@ -166,14 +169,37 @@ describe('EditionEditDialog add', () => {
   });
 });
 
-async function choosePhoto(page: ReturnType<typeof mount>) {
+async function choosePhoto(page: ReturnType<typeof mount>, crop = true) {
   const field = page.get('[data-test="edition-photo-file"]');
   Object.defineProperty(field.element, 'files', { value: [new File(['jpeg'], 'cover.jpg')], configurable: true });
   await field.trigger('change');
   await flushPromises();
+  await page.get(crop ? '[data-test="crop-use"]' : '[data-test="crop-cancel"]').trigger('click');
+  await flushPromises();
 }
 
 describe('EditionEditDialog cover photo', () => {
+  beforeEach(() => {
+    URL.createObjectURL = () => 'blob:crop';
+    URL.revokeObjectURL = () => undefined;
+  });
+
+  it('keeps the cropped photo, and keeps nothing when the crop is cancelled', async () => {
+    const post = vi.fn()
+      .mockResolvedValueOnce(answer(201, { editionId: 77 }))
+      .mockResolvedValueOnce(answer(200, { coverUrl: 'https://covers.example/x.jpg' }));
+    const { page } = await open({ post });
+    await choosePhoto(page, false);
+    expect(page.find('[data-test="edition-photo-remove"]').exists()).toBe(false);
+
+    await choosePhoto(page);
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    const serialise = (post.mock.calls[1]?.[1] as { bodySerializer: () => FormData }).bodySerializer;
+    expect((serialise().get('cover') as File).size).toBe(croppedBlob.size);
+  });
+
   it('offers to add a photo, then to change or remove it', async () => {
     const { page } = await open();
     expect(page.get('[data-test="edition-photo-file-take"]').text()).toBe('Take a cover photo');

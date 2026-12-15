@@ -8,6 +8,7 @@ import { formFromLookup } from './lookupMapping';
 import { splitWords } from './bookDetailFormat';
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
+import CoverCropDialog from '../photos/CoverCropDialog.vue';
 import { uploadEditionCoverAfterSave } from './photoLookup';
 
 type Problem = components['schemas']['HttpValidationProblemDetails'];
@@ -41,8 +42,11 @@ const datePrinted = ref('');
 const coverUrl = ref('');
 const firstCopyCondition = ref<BookCondition>('Good');
 const publisherOptions = ref<string[]>([]);
-// An optional cover photo, already redrawn as a JPEG, uploaded once the edition is saved.
+// An optional cover photo, cropped and redrawn as a JPEG, uploaded once the edition is saved.
 const photo = ref<Blob | null>(null);
+// The resized photo being cropped; the photo kept before stays until a crop is used.
+const cropping = ref(false);
+const toCrop = ref<Blob | null>(null);
 
 async function chosePhoto(event: Event) {
   const field = event.target as HTMLInputElement;
@@ -50,7 +54,8 @@ async function chosePhoto(event: Event) {
   field.value = '';
   if (!file) return;
   try {
-    photo.value = await resizeToJpeg(file);
+    toCrop.value = await resizeToJpeg(file);
+    cropping.value = true;
     error.value = '';
   } catch {
     error.value = 'That photo could not be prepared. Try another one.';
@@ -328,6 +333,11 @@ async function save() {
           Save
         </v-btn>
       </v-card-actions>
+      <CoverCropDialog
+        v-model="cropping"
+        :source="toCrop"
+        @cropped="photo = $event"
+      />
     </v-card>
   </v-dialog>
 </template>

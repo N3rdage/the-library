@@ -11,6 +11,9 @@ import { draftDatabaseName, loadDraft, saveDraft } from '../drafts/draftStore';
 import { createBookcaseVuetify } from '../theme/vuetify';
 import type { VCombobox, VSelect } from 'vuetify/components';
 
+vi.mock('../photos/resizeJpeg', () => ({ resizeToJpeg: vi.fn((file: Blob) => Promise.resolve(file)) }));
+vi.mock('../photos/cropJpeg', () => ({ cropToJpeg: vi.fn(() => new Response('cropped photo').blob()) }));
+
 const key = 'add-book';
 const photosKey = 'add-book-photos';
 
@@ -297,6 +300,43 @@ describe('AddBookPage', () => {
     await save(page, () => expect(noticeText(page)).toContain('The book was saved, but its cover photo was not uploaded'));
 
     expect(await loadDraft(key)).toBeUndefined();
+  });
+
+  describe('cropping a chosen cover photo', () => {
+    const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
+
+    async function chooseCover() {
+      URL.createObjectURL = () => 'blob:crop';
+      URL.revokeObjectURL = () => undefined;
+      const page = mount(AddBookPage, {
+        props: { client: fakeClient(vi.fn()) },
+        global: { plugins: [emptyRouter(), createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+      });
+      await flushPromises();
+      const field = page.get('[data-test="cover-photo"]');
+      Object.defineProperty(field.element, 'files', { value: [new File(['jpeg'], 'cover.jpg')], configurable: true });
+      await field.trigger('change');
+      await flushPromises();
+      return page;
+    }
+
+    it('keeps the cropped photo as the cover', async () => {
+      const page = await chooseCover();
+
+      await page.get('[data-test="crop-use"]').trigger('click');
+
+      await settle(async () => expect((await loadDraft<{ cover: Blob }>(photosKey))?.value.cover).toHaveProperty('size', 13));
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(true);
+    });
+
+    it('keeps no cover when the crop is cancelled', async () => {
+      const page = await chooseCover();
+
+      await page.get('[data-test="crop-cancel"]').trigger('click');
+      await flushPromises();
+
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(false);
+    });
   });
 
   it('does not upload the cover when the save fails', async () => {
