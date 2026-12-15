@@ -77,6 +77,8 @@ public sealed class LegacyAppHostingTests(LegacyAppHostFixture host) : IClassFix
 
     [Theory]
     [InlineData("/legacy", "/legacy/")]
+    [InlineData("/LEGACY", "/legacy/")]
+    [InlineData("/legacy?x=1&y=%2F%2Fevil.example", "/legacy/?x=1&y=%2F%2Fevil.example")]
     [InlineData("/app", "/")]
     [InlineData("/app/books?x=1", "/books?x=1")]
     public async Task AnOldOrBareAddress_is302d(string url, string location)
