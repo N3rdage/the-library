@@ -816,6 +816,42 @@ public class BookLookupServiceTests
     }
 
     [Fact]
+    public async Task SearchEditionCandidatesAsync_FiveIdenticalOpenLibraryRecordsWithoutAnIsbn_ShowAsOneRow()
+    {
+        var entries = string.Join(",", Enumerable.Range(1, 5).Select(i =>
+            $$"""{ "key": "/books/OL{{i}}M", "title": "Poems", "publishers": ["Effingham Wilson"], "publish_date": "1827" }"""));
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/search.json"] = OkJson(SearchDocs(1)),
+            ["/works/OL1W/editions.json"] = OkJson($$"""{ "entries": [{{entries}}] }"""),
+        };
+
+        var candidates = await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Poems", "Tennyson", null, CancellationToken.None);
+
+        var poems = Assert.Single(candidates, c => c.IsEdition);
+        Assert.Equal("/books/OL1M", poems.EditionKey);
+    }
+
+    [Fact]
+    public async Task SearchEditionCandidatesAsync_TwoRecordsWithoutAnIsbnDifferingOnlyInFormat_BothStay()
+    {
+        var handler = new FakeHandler
+        {
+            ["openlibrary.org/search.json"] = OkJson(SearchDocs(1)),
+            ["/works/OL1W/editions.json"] = OkJson("""
+                { "entries": [
+                  { "key": "/books/OL1M", "title": "Poems", "publishers": ["Effingham Wilson"], "publish_date": "1827", "physical_format": "Hardcover" },
+                  { "key": "/books/OL2M", "title": "Poems", "publishers": ["Effingham Wilson"], "publish_date": "1827", "physical_format": "Paperback" }
+                ] }
+                """),
+        };
+
+        var candidates = await CreateService(handler, troveKey: "").SearchEditionCandidatesAsync("Poems", "Tennyson", null, CancellationToken.None);
+
+        Assert.Equal(["/books/OL1M", "/books/OL2M"], candidates.Where(c => c.IsEdition).Select(c => c.EditionKey).Order());
+    }
+
+    [Fact]
     public async Task SearchEditionCandidatesAsync_ScopesEveryWordOfATwoWordTitleAndAuthorInTheGoogleBooksQuery()
     {
         var handler = ThreeCatalogues();
