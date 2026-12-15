@@ -2,6 +2,7 @@ using BookTracker.Application;
 using BookTracker.Application.Tidy;
 using BookTracker.Application.Tidy.Works;
 using BookTracker.Application.Works;
+using BookTracker.Data;
 using BookTracker.Data.Models;
 using NSubstitute;
 
@@ -50,6 +51,76 @@ public class MissingWorkApplierWriteTests
         var ex = await Assert.ThrowsAsync<NotFoundException>(ApplyAsync);
         Assert.Equal($"Book {BookId} or work 42 not found.", ex.Message);
         await _dispatcher.DidNotReceive().Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>());
+    }
+
+    private Task ApplyPayloadAsync(MissingWorkPayload payload) =>
+        _applier.ApplyAsync(
+            new TidyProposalToApply(1, TidyProposalKind.MissingWorks, MissingWorksSubject.Key(BookId, payload.Title),
+                MissingWorkPayload.Serialize(payload)),
+            CancellationToken.None);
+
+    private void StubBookWith(params BookContentsWork[] works) =>
+        _dispatcher.Query(Arg.Any<GetBookContents>(), Arg.Any<CancellationToken>())
+            .Returns(new BookContents(BookId, "Doctor Death", null, "Gene Wolfe", works, []));
+
+    [Fact]
+    public async Task Add_nextToANearTitleOnTheBook_isRefused()
+    {
+        StubBookWith(new BookContentsWork(1, "Teh Island of Doctor Death and Other Stories", ["Gene Wolfe"]));
+
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            ApplyPayloadAsync(new MissingWorkPayload("The Island of Doctor Death and Other Stories", ["Gene Wolfe"], null)));
+
+        Assert.Contains("looks like the same work misspelt", ex.Message);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateWorkOnBook>(), Arg.Any<CancellationToken>());
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AttachWorkToBook>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Correction_renamesTheWork()
+    {
+        StubBookWith(new BookContentsWork(1, "Teh Island of Doctor Death and Other Stories", ["Gene Wolfe"]));
+        _dispatcher.Query(Arg.Any<FindLibraryWork>(), Arg.Any<CancellationToken>()).Returns((int?)null);
+
+        await ApplyPayloadAsync(new MissingWorkPayload(
+            "The Island of Doctor Death and Other Stories", ["Gene Wolfe"], null, 1, "Teh Island of Doctor Death and Other Stories"));
+
+        await _dispatcher.Received(1).Send(
+            new RenameWork(1, "Teh Island of Doctor Death and Other Stories", "The Island of Doctor Death and Other Stories"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Correction_whenTheWorkIsNoLongerOnTheBook_isRefused()
+    {
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            ApplyPayloadAsync(new MissingWorkPayload("The Fog", ["Stephen King"], null, 99, "Teh Fog")));
+
+        Assert.Contains("no longer on this book", ex.Message);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<RenameWork>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Correction_whenTheBookAlreadyHasTheTitle_isANoOp()
+    {
+        StubBookWith(new BookContentsWork(1, "Teh Mist", ["Stephen King"]), new BookContentsWork(2, "The Mist", ["Stephen King"]));
+
+        await ApplyPayloadAsync(new MissingWorkPayload("The Mist", ["Stephen King"], null, 1, "Teh Mist"));
+
+        await _dispatcher.DidNotReceive().Send(Arg.Any<RenameWork>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Correction_whenAnotherLibraryWorkHasTheTitle_isRefused()
+    {
+        StubBookWith(new BookContentsWork(1, "The Mist", ["Stephen King"]));
+        _dispatcher.Query(Arg.Any<FindLibraryWork>(), Arg.Any<CancellationToken>()).Returns((int?)42);
+
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            ApplyPayloadAsync(new MissingWorkPayload("The Mist Again", ["Stephen King"], null, 1, "The Mist")));
+
+        Assert.Contains("Duplicates", ex.Message);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<RenameWork>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

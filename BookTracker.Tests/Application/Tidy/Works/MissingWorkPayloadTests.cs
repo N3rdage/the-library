@@ -25,6 +25,24 @@ public class MissingWorkPayloadTests
         Assert.Equal(MissingWorkPayload.Serialize(payload), MissingWorkPayload.Serialize(payload));
     }
 
+    [Fact]
+    public void Serialize_anAdd_isByteForByteTheOriginalShape()
+    {
+        var json = MissingWorkPayload.Serialize(new MissingWorkPayload("Nona", ["Stephen King"], 1978));
+
+        Assert.Equal("""{"title":"Nona","authors":["Stephen King"],"year":1978}""", json);
+    }
+
+    [Fact]
+    public void Serialize_aCorrection_roundTripsItsTarget()
+    {
+        var json = MissingWorkPayload.Serialize(new MissingWorkPayload("The Mist", ["Stephen King"], null, 5, " Teh Mist "));
+
+        Assert.Equal("""{"title":"The Mist","authors":["Stephen King"],"year":null,"correctsWorkId":5,"correctsTitle":"Teh Mist"}""", json);
+        var parsed = MissingWorkPayload.Parse(json)!;
+        Assert.Equal((5, "Teh Mist"), (parsed.CorrectsWorkId, parsed.CorrectsTitle));
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("{}")]
