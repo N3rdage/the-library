@@ -89,7 +89,10 @@ public static class LegacyAppHosting
             {
                 if (!request.Path.HasValue)
                 {
-                    context.Response.Redirect($"{request.PathBase}/{request.QueryString}");
+                    // Built from the constant base, so the target is always on this site;
+                    // the request only supplies what follows the "?".
+                    var query = request.QueryString.HasValue ? request.QueryString.Value![1..] : "";
+                    context.Response.Redirect(query.Length == 0 ? BasePath + "/" : BasePath + "/?" + query);
                     return;
                 }
 
