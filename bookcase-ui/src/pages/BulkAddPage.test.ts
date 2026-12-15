@@ -202,6 +202,18 @@ describe('BulkAddPage', () => {
     expect(stop).toHaveBeenCalled();
   });
 
+  it('scans into the short camera view', async () => {
+    vi.mocked(scanner.startScan).mockResolvedValue(vi.fn().mockResolvedValue(undefined));
+    const page = await mountPage(serve({}).client);
+
+    await page.get('[data-test="scan"]').trigger('click');
+    await flushPromises();
+
+    const host = vi.mocked(scanner.startScan).mock.calls[0]![0];
+    expect(host.id).toBe('bulk-scan-host');
+    expect(host.classList).toContain('bc-camera');
+  });
+
   it('says when the camera could not be opened', async () => {
     vi.mocked(scanner.startScan).mockRejectedValue(new Error('denied'));
     const page = await mountPage(serve({}).client);
@@ -268,6 +280,15 @@ describe('BulkAddPage', () => {
       await flushPromises();
       return page;
     }
+
+    it('opens the camera in the short camera view', async () => {
+      const page = await mountPage(serve({}).client);
+
+      await page.get('[data-test="photo"]').trigger('click');
+      await flushPromises();
+
+      expect(vi.mocked(camera.startCamera).mock.calls[0]![0].classList).toContain('bc-camera');
+    });
 
     it('adds a row from the ISBN read off the photo, sends the provider, and keeps the camera until cancelled', async () => {
       const post = vi.fn().mockResolvedValue(answer(200, { isbn: '978-0441172719' }));
