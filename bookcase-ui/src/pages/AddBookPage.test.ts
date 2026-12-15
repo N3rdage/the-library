@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { deleteDB } from 'idb';
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AddBookPage from './AddBookPage.vue';
@@ -120,6 +120,10 @@ beforeEach(() => {
   // Vitest runs with base '/'; a base other than the root shows the links follow it.
   vi.stubEnv('BASE_URL', '/app/');
 });
+
+// A page left mounted keeps Vuetify's image polling after the file's window is
+// gone, which fails the run with "window is not defined".
+enableAutoUnmount(afterEach);
 
 afterEach(async () => {
   vi.unstubAllEnvs();
