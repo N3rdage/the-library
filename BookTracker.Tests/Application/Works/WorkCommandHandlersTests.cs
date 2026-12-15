@@ -34,6 +34,34 @@ public class WorkCommandHandlersTests
     }
 
     [Fact]
+    public async Task RenameWork_changesTheTitle()
+    {
+        var (_, workId) = await SeedBookWithWorkAsync("Teh Mort");
+
+        await new RenameWorkHandler(_factory).HandleAsync(new RenameWork(workId, "Teh Mort", "The Mort"));
+
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal("The Mort", (await db.Works.SingleAsync(w => w.Id == workId)).Title);
+    }
+
+    [Fact]
+    public async Task RenameWork_whenTheTitleHasChanged_isRefused()
+    {
+        var (_, workId) = await SeedBookWithWorkAsync("Mort");
+
+        await Assert.ThrowsAsync<DomainRuleException>(() =>
+            new RenameWorkHandler(_factory).HandleAsync(new RenameWork(workId, "Teh Mort", "The Mort")));
+
+        await using var db = _factory.CreateDbContext();
+        Assert.Equal("Mort", (await db.Works.SingleAsync(w => w.Id == workId)).Title);
+    }
+
+    [Fact]
+    public async Task RenameWork_whenTheWorkIsGone_isNotFound() =>
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            new RenameWorkHandler(_factory).HandleAsync(new RenameWork(999999, "A", "B")));
+
+    [Fact]
     public async Task AttachWorkToBook_attachesExistingWork_toASecondBook()
     {
         var (_, workId) = await SeedBookWithWorkAsync("Shared Story");

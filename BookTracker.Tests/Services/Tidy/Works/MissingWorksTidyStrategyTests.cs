@@ -77,6 +77,64 @@ public class MissingWorksTidyStrategyTests
         Assert.Equal("""{"title":"Cycle","authors":["Stephen King"],"year":null}""", second.Payload);
     }
 
+    private void StubBook(params BookContentsWork[] works) =>
+        _dispatcher.Query(Arg.Is<GetBookContents>(q => q.BookId == 8), Arg.Any<CancellationToken>())
+            .Returns(new BookContents(8, "Doctor Death", null, "Gene Wolfe", works, []));
+
+    [Fact]
+    public async Task Examine_aMisspeltWork_isCorrectedNotAdded()
+    {
+        StubBook(new BookContentsWork(4, "Teh Island of Doctor Death and Other Stories", ["Gene Wolfe"]));
+        StubAi("Overall.", new ContentsEntry("The Island of Doctor Death and Other Stories", "Gene Wolfe", 1970, 70, "A novella."));
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(8, CancellationToken.None));
+
+        Assert.Equal("Correct the title: \"Teh Island of Doctor Death and Other Stories\" to \"The Island of Doctor Death and Other Stories\"", proposal.ProposedValue);
+        Assert.StartsWith("Entry 1 of 1 in the proposed contents. The book has \"Teh Island of Doctor Death and Other Stories\", which looks like the same work misspelt. A novella.", proposal.Reason);
+        var payload = MissingWorkPayload.Parse(proposal.Payload)!;
+        Assert.Equal((4, "Teh Island of Doctor Death and Other Stories"), (payload.CorrectsWorkId, payload.CorrectsTitle));
+        Assert.Equal(MissingWorksSubject.Key(8, "The Island of Doctor Death and Other Stories"), proposal.SubjectKey);
+    }
+
+    [Fact]
+    public async Task Examine_aWorkClaimedExactly_isNotACorrectionTarget()
+    {
+        StubBook(new BookContentsWork(4, "The Island of Doctor Deth", ["Gene Wolfe"]));
+        StubAi("Overall.",
+            new ContentsEntry("The Island of Doctor Deth", "Gene Wolfe", null, 50, null),
+            new ContentsEntry("The Island of Doctor Death", "Gene Wolfe", null, 50, null));
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(8, CancellationToken.None));
+
+        Assert.StartsWith("Add ", proposal.ProposedValue);
+        Assert.Null(MissingWorkPayload.Parse(proposal.Payload)!.CorrectsWorkId);
+    }
+
+    [Fact]
+    public async Task Examine_oneWork_isCorrectedByOnlyTheFirstEntry()
+    {
+        StubBook(new BookContentsWork(4, "The Island of Doctor Deth", ["Gene Wolfe"]));
+        StubAi("Overall.",
+            new ContentsEntry("The Island of Doctor Death", "Gene Wolfe", null, 50, null),
+            new ContentsEntry("The Island of Doctor Deathe", "Gene Wolfe", null, 50, null));
+
+        var proposals = await _strategy.ExamineAsync(8, CancellationToken.None);
+
+        Assert.Equal([(int?)4, null], proposals.Select(p => MissingWorkPayload.Parse(p.Payload)!.CorrectsWorkId));
+    }
+
+    [Fact]
+    public async Task Examine_aNearTitleByAnotherAuthor_isAnAdd()
+    {
+        StubBook(new BookContentsWork(4, "Teh Island of Doctor Death", ["Gene Wolfe"]));
+        StubAi("Overall.", new ContentsEntry("The Island of Doctor Death", "Stephen King", null, 50, null));
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(8, CancellationToken.None));
+
+        Assert.StartsWith("Add ", proposal.ProposedValue);
+        Assert.Null(MissingWorkPayload.Parse(proposal.Payload)!.CorrectsWorkId);
+    }
+
     [Fact]
     public async Task Examine_emptyAnswer_proposesNothing()
     {

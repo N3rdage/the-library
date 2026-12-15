@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BookTracker.Application.Duplicates;
 
 namespace BookTracker.Application.Tidy.Works;
@@ -8,11 +9,19 @@ namespace BookTracker.Application.Tidy.Works;
 /// <summary>
 /// The payload of a <c>MissingWorks</c> proposal: the one work to add to the
 /// book, as camelCase JSON in a fixed property order with no whitespace
-/// (<c>title</c>, <c>authors</c>, <c>year</c>). The proposal's fingerprint
-/// hashes the payload as written, so the same suggestion must always be
-/// written the same way.
+/// (<c>title</c>, <c>authors</c>, <c>year</c>). A correction of a misspelt
+/// title on the book adds <c>correctsWorkId</c> and <c>correctsTitle</c> (the
+/// work and the title it had when proposed), written only when set, so an add
+/// is written exactly as it always is. The proposal's fingerprint hashes the
+/// payload as written, so the same suggestion must always be written the same
+/// way.
 /// </summary>
-public sealed record MissingWorkPayload(string Title, IReadOnlyList<string> Authors, int? Year)
+public sealed record MissingWorkPayload(
+    string Title,
+    IReadOnlyList<string> Authors,
+    int? Year,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? CorrectsWorkId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CorrectsTitle = null)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 
@@ -21,7 +30,9 @@ public sealed record MissingWorkPayload(string Title, IReadOnlyList<string> Auth
             new MissingWorkPayload(
                 payload.Title.Trim(),
                 payload.Authors.Select(a => a.Trim()).Where(a => a.Length > 0).Distinct().ToList(),
-                payload.Year),
+                payload.Year,
+                payload.CorrectsWorkId,
+                payload.CorrectsTitle?.Trim()),
             Options);
 
     /// <summary>Reads a payload, or null when it is not one or names no title.</summary>
