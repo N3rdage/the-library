@@ -1232,7 +1232,7 @@ describe('AddBookPage as a collection', () => {
     expect(page.find('[data-test="authors"]').exists()).toBe(false);
     expect(page.find('[data-test="subtitle"]').exists()).toBe(false);
     expect(page.find('[data-test="photo-lookup"]').exists()).toBe(false);
-    expect(page.find('[data-test="add-cover"]').exists()).toBe(true);
+    expect(page.find('[data-test="cover-photo-take"]').exists()).toBe(true);
   });
 
   it('starts with one row, without a remove button, when the switch is turned on', async () => {

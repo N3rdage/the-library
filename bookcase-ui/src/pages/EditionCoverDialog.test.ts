@@ -41,13 +41,24 @@ async function choose(page: ReturnType<typeof open>, file: File) {
 const photo = () => new File(['jpeg'], 'cover.jpg', { type: 'image/jpeg' });
 
 describe('EditionCoverDialog', () => {
-  it('asks for a rear-camera image and cannot upload before a photo is chosen', () => {
+  it('offers to take a photo or choose an image, and cannot upload before one is chosen', () => {
     const page = open(vi.fn());
 
-    const field = page.get('[data-test="cover-file"]');
-    expect(field.attributes('accept')).toBe('image/*');
-    expect(field.attributes('capture')).toBe('environment');
+    expect(page.get('[data-test="cover-file-take"]').text()).toBe('Take a photo');
+    expect(page.get('[data-test="cover-file-choose"]').text()).toBe('Choose an image');
     expect(page.get('[data-test="cover-upload"]').attributes('disabled')).toBeDefined();
+  });
+
+  it('previews an image chosen from the device', async () => {
+    const page = open(vi.fn());
+
+    const field = page.get('[data-test="cover-file-gallery"]');
+    Object.defineProperty(field.element, 'files', { value: [photo()], configurable: true });
+    await field.trigger('change');
+    await flushPromises();
+
+    expect(page.find('[data-test="cover-preview"]').exists()).toBe(true);
+    expect(page.get('[data-test="cover-file-choose"]').text()).toBe('Choose a different image');
   });
 
   it('previews the chosen photo and enables Upload', async () => {

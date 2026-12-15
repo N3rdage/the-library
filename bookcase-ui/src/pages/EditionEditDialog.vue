@@ -7,6 +7,7 @@ import { conditions, formats, normaliseIsbn } from './addBookRules';
 import { formFromLookup } from './lookupMapping';
 import { splitWords } from './bookDetailFormat';
 import { resizeToJpeg } from '../photos/resizeJpeg';
+import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import { uploadEditionCoverAfterSave } from './photoLookup';
 
 type Problem = components['schemas']['HttpValidationProblemDetails'];
@@ -42,7 +43,6 @@ const firstCopyCondition = ref<BookCondition>('Good');
 const publisherOptions = ref<string[]>([]);
 // An optional cover photo, already redrawn as a JPEG, uploaded once the edition is saved.
 const photo = ref<Blob | null>(null);
-const photoInput = ref<HTMLInputElement | null>(null);
 
 async function chosePhoto(event: Event) {
   const field = event.target as HTMLInputElement;
@@ -278,23 +278,13 @@ async function save() {
           data-test="edition-cover"
         />
         <div class="d-flex flex-wrap align-center ga-2 mb-4">
-          <input
-            ref="photoInput"
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            data-test="edition-photo-file"
-            @change="chosePhoto"
-          >
-          <v-btn
-            variant="outlined"
+          <photo-source-buttons
+            test-id="edition-photo-file"
+            :take-label="photo ? 'Take a new cover photo' : 'Take a cover photo'"
+            :choose-label="photo ? 'Choose a different image' : 'Choose a cover image'"
             :disabled="saving"
-            data-test="edition-photo-choose"
-            @click="photoInput?.click()"
-          >
-            {{ photo ? 'Change cover photo' : 'Add a cover photo' }}
-          </v-btn>
+            @change="chosePhoto"
+          />
           <v-btn
             v-if="photo"
             variant="text"

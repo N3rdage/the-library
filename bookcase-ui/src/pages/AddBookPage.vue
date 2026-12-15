@@ -51,6 +51,7 @@ import {
   type StoredPhotos,
 } from './photoLookup';
 import { resizeToJpeg } from '../photos/resizeJpeg';
+import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import CandidateRow from './CandidateRow.vue';
 import CollectionRows from './CollectionRows.vue';
 import DialogTitle from './DialogTitle.vue';
@@ -88,7 +89,7 @@ const textFields: { key: TextField; label: string; hint?: string; md: number }[]
 ];
 const helpParagraphs = [
   'Type an ISBN and press Look up (or Enter) to fill the form from Open Library, then Google Books. You can edit anything before saving. Scan reads the ISBN from the barcode with the camera.',
-  'Take a photo of the book reads a photo of the cover or title page and suggests matching books. Press a match to see its details and press Use this book to choose it, or None of these to fill the form from the photo alone. Nothing is saved until you press Save book.',
+  'Take a photo of the book, or Choose photos you already have, to read the cover or title page and suggest matching books. Press a match to see its details and press Use this book to choose it, or None of these to fill the form from the photo alone. Nothing is saved until you press Save book.',
   'For an old book with no ISBN, search by title and author, and press a candidate to see its details, then Use this book to fill the form. You still enter the format, print date and publisher yourself.',
   'For a compendium, turn on This is a collection (several works in one book). Each row is then one work, for example one story in an anthology.',
 ];
@@ -146,8 +147,6 @@ const photoFound = ref<PhotoLookup | null>(null);
 const subjectGenres = ref<components['schemas']['SubjectGenres'][]>([]);
 const yearAnswer = ref('');
 const formatAnswer = ref<AddBookForm['format'] | null>(null);
-const lookupInput = ref<HTMLInputElement | null>(null);
-const coverInput = ref<HTMLInputElement | null>(null);
 // Each pick asks for its own series suggestion; an answer that arrives after a
 // later pick, or after the messages were cleared, is dropped.
 let latestPick = 0;
@@ -959,25 +958,14 @@ async function addCopy(match: ExistingBookMatch) {
             class="add__photos"
             data-test="photo-lookup"
           >
-            <input
-              ref="lookupInput"
-              type="file"
-              accept="image/*"
-              capture="environment"
+            <photo-source-buttons
+              test-id="lookup-photos"
+              take-label="Take a photo of the book"
+              choose-label="Choose photos"
               multiple
-              hidden
-              data-test="lookup-photos"
-              @change="choseLookupPhotos"
-            >
-            <v-btn
-              variant="outlined"
-              color="primary"
               :disabled="busy || photos.lookup.length >= maxPhotos"
-              data-test="add-photo"
-              @click="lookupInput?.click()"
-            >
-              Take a photo of the book
-            </v-btn>
+              @change="choseLookupPhotos"
+            />
             <template v-if="photos.lookup.length > 0">
               <span data-test="photo-count">{{ photos.lookup.length }} of {{ maxPhotos }} photos</span>
               <div
@@ -1187,24 +1175,13 @@ async function addCopy(match: ExistingBookMatch) {
             Cover photo
           </h2>
           <div class="add__photos">
-            <input
-              ref="coverInput"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              hidden
-              data-test="cover-photo"
-              @change="choseCover"
-            >
-            <v-btn
-              variant="outlined"
-              color="primary"
+            <photo-source-buttons
+              test-id="cover-photo"
+              :take-label="photos.cover ? 'Take a new cover photo' : 'Take a cover photo'"
+              :choose-label="photos.cover ? 'Choose a different image' : 'Choose a cover image'"
               :disabled="busy"
-              data-test="add-cover"
-              @click="coverInput?.click()"
-            >
-              {{ photos.cover ? 'Change cover photo' : 'Add a cover photo' }}
-            </v-btn>
+              @change="choseCover"
+            />
             <v-btn
               v-if="photos.cover"
               variant="text"

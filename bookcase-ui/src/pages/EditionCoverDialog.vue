@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
 import { resizeToJpeg } from '../photos/resizeJpeg';
+import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import { uploadEditionCover } from './photoLookup';
 
 // Upload a photo as one edition's cover, as the Blazor EditionCoverUploadDialog
@@ -12,7 +13,6 @@ const props = defineProps<{ editionId: number; client?: ApiClient }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ uploaded: [] }>();
 
-const input = ref<HTMLInputElement | null>(null);
 const photo = ref<{ blob: Blob; url: string } | null>(null);
 const uploading = ref(false);
 const error = ref('');
@@ -80,7 +80,7 @@ async function upload() {
       </DialogTitle>
       <v-card-text>
         <p class="text-body-medium mb-4">
-          Take or choose a photo of this edition's cover. Phones open the rear camera by default.
+          Take a photo of this edition's cover, or choose an image you already have.
         </p>
         <v-alert
           v-if="error"
@@ -91,15 +91,6 @@ async function upload() {
         >
           {{ error }}
         </v-alert>
-        <input
-          ref="input"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          data-test="cover-file"
-          @change="chose"
-        >
         <v-img
           v-if="photo"
           :src="photo.url"
@@ -108,15 +99,13 @@ async function upload() {
           class="mb-4"
           data-test="cover-preview"
         />
-        <v-btn
-          variant="outlined"
-          color="primary"
+        <photo-source-buttons
+          test-id="cover-file"
+          :take-label="photo ? 'Take a new photo' : 'Take a photo'"
+          :choose-label="photo ? 'Choose a different image' : 'Choose an image'"
           :disabled="uploading"
-          data-test="cover-choose"
-          @click="input?.click()"
-        >
-          {{ photo ? 'Choose a different photo' : 'Take or choose a photo' }}
-        </v-btn>
+          @change="chose"
+        />
       </v-card-text>
       <v-card-actions>
         <v-spacer />
