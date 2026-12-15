@@ -1,11 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import BookDetailPage from './BookDetailPage.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 vi.mock('../photos/resizeJpeg', () => ({ resizeToJpeg: vi.fn((file: Blob) => Promise.resolve(file)) }));
 
+vi.mock('../photos/cropJpeg', () => ({ cropToJpeg: vi.fn(() => Promise.resolve(new Blob(['cropped photo']))) }));
+
 enableAutoUnmount(afterEach);
+
+beforeEach(() => {
+  URL.createObjectURL = () => 'blob:cover';
+  URL.revokeObjectURL = () => undefined;
+});
 
 function answer(status: number, body: unknown) {
   const response = new Response(null, { status });
@@ -139,6 +146,8 @@ describe('BookDetailPage edition cover photo', () => {
     Object.defineProperty(field.element, 'files', { value: [new File(['jpeg'], 'cover.jpg')], configurable: true });
     await field.trigger('change');
     await flushPromises();
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
     post.mockResolvedValue(answer(200, { coverUrl: 'https://covers.example/x.jpg' }));
     const before = bookLoads(get);
     await page.get('[data-test="cover-upload"]').trigger('click');
@@ -157,6 +166,8 @@ describe('BookDetailPage edition cover photo', () => {
     const field = page.get('[data-test="edition-photo-file"]');
     Object.defineProperty(field.element, 'files', { value: [new File(['jpeg'], 'cover.jpg')], configurable: true });
     await field.trigger('change');
+    await flushPromises();
+    await page.get('[data-test="crop-use"]').trigger('click');
     await flushPromises();
     post.mockResolvedValueOnce(answer(201, { editionId: 77 }))
       .mockResolvedValueOnce(answer(503, { detail: 'Cover storage is not configured.' }));

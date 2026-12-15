@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import CoverCropDialog from './CoverCropDialog.vue';
+import { cropToJpeg } from './cropJpeg';
+import { createBookcaseVuetify } from '../theme/vuetify';
+
+const croppedBlob = new Blob(['cropped photo']);
+
+vi.mock('./cropJpeg', () => ({ cropToJpeg: vi.fn(() => Promise.resolve(croppedBlob)) }));
+
+enableAutoUnmount(afterEach);
+
+const InlineDialog = { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' };
+
+let revoked: string[] = [];
+let created = 0;
+
+beforeEach(() => {
+  revoked = [];
+  created = 0;
+  vi.mocked(cropToJpeg).mockClear();
+  URL.createObjectURL = () => `blob:crop-${++created}`;
+  URL.revokeObjectURL = (url: string) => void revoked.push(url);
+});
+
+function open(source: Blob | null = new Blob(['photo'])) {
+  const page = mount(CoverCropDialog, {
+    props: { modelValue: true, source },
+    global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    attachTo: document.body,
+  });
+  // A 200 by 100 image on screen, so a drag of 20 pixels across is a tenth of it.
+  const image = page.get('[data-test="crop-image"]').element;
+  image.getBoundingClientRect = () => ({ width: 200, height: 100, left: 0, top: 0, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+  for (const key of ['crop-box', 'crop-handle']) {
+    page.get(`[data-test="${key}"]`).element.setPointerCapture = vi.fn();
+  }
+  return page;
+}
+
+function pointer(type: string, clientX: number, clientY: number) {
+  return Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clientX, clientY, pointerId: 1 });
+}
+
+async function drag(page: ReturnType<typeof open>, key: string, dx: number, dy: number) {
+  const target = page.get(`[data-test="${key}"]`).element;
+  target.dispatchEvent(pointer('pointerdown', 100, 50));
+  target.dispatchEvent(pointer('pointermove', 100 + dx, 50 + dy));
+  target.dispatchEvent(pointer('pointerup', 100 + dx, 50 + dy));
+  await flushPromises();
+}
+
+const style = (page: ReturnType<typeof open>) => page.get('[data-test="crop-box"]').attributes('style');
+
+describe('CoverCropDialog', () => {
+  it('starts with the box over the whole image', () => {
+    const page = open();
+
+    expect(style(page)).toContain('left: 0%');
+    expect(style(page)).toContain('width: 100%');
+    expect(style(page)).toContain('height: 100%');
+  });
+
+  it('emits the cropped photo for the box, then closes', async () => {
+    const source = new Blob(['photo']);
+    const page = open(source);
+    await drag(page, 'crop-handle', -40, -20);
+
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
+
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: expect.closeTo(0.8), h: expect.closeTo(0.8) });
+    expect(page.emitted('cropped')).toEqual([[croppedBlob]]);
+    expect(page.emitted('update:modelValue')).toEqual([[false]]);
+  });
+
+  it('closes on Cancel and emits nothing', async () => {
+    const page = open();
+
+    await page.get('[data-test="crop-cancel"]').trigger('click');
+
+    expect(page.emitted('cropped')).toBeUndefined();
+    expect(cropToJpeg).not.toHaveBeenCalled();
+    expect(page.emitted('update:modelValue')).toEqual([[false]]);
+  });
+
+  it('moves the box by dragging it, and not out of the image', async () => {
+    const page = open();
+    await drag(page, 'crop-handle', -100, -50);
+    expect(style(page)).toContain('width: 50%');
+
+    await drag(page, 'crop-box', 20, 5);
+    expect(style(page)).toContain('left: 10%');
+    expect(style(page)).toContain('top: 5%');
+
+    await drag(page, 'crop-box', 500, 500);
+    expect(style(page)).toContain('left: 50%');
+    expect(style(page)).toContain('top: 50%');
+  });
+
+  it('resizes the box from its corner down to a minimum', async () => {
+    const page = open();
+
+    await drag(page, 'crop-handle', -500, -500);
+
+    expect(style(page)).toContain('width: 10%');
+    expect(style(page)).toContain('height: 10%');
+  });
+
+  it('shows an error and stays open when the crop fails', async () => {
+    vi.mocked(cropToJpeg).mockRejectedValueOnce(new Error('bad'));
+    const page = open();
+
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="crop-error"]').text()).toContain('could not be cropped');
+    expect(page.emitted('cropped')).toBeUndefined();
+    expect(page.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('starts over with the whole image for a new photo, and lets go of the old preview', async () => {
+    const page = open();
+    await drag(page, 'crop-handle', -100, -50);
+
+    await page.setProps({ source: new Blob(['another']) });
+
+    expect(style(page)).toContain('width: 100%');
+    expect(revoked).toEqual(['blob:crop-1']);
+    page.unmount();
+    expect(revoked).toEqual(['blob:crop-1', 'blob:crop-2']);
+  });
+});
