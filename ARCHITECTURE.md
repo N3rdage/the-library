@@ -402,7 +402,7 @@ Scoped service in `BookTracker.Web/Services/BookPhotoMatcher.cs` that reads phot
 ## ISBN capture
 
 ### Barcode scanning
-ISBN barcodes (EAN-13/EAN-8) are scanned via the `html5-qrcode` library (v2.3.8, static JS under `wwwroot/lib/`). A JS interop wrapper (`barcode-scanner.js`) manages the scanner lifecycle with 3-second debounce on duplicate scans. The scanning viewport is optimised for 1D barcodes (wide and short, `aspectRatio: 2.0`). Used on Bulk Add (through JS interop from the page) and on `/bookshop` (driven by `bookshop-page.js`).
+ISBN barcodes (EAN-13/EAN-8) are scanned via the `html5-qrcode` library (v2.3.9, static JS under `wwwroot/lib/`). A JS interop wrapper (`barcode-scanner.js`) manages the scanner lifecycle with 3-second debounce on duplicate scans. The scanning viewport is optimised for 1D barcodes (wide and short, `aspectRatio: 2.0`). Used on Bulk Add (through JS interop from the page) and on `/bookshop` (driven by `bookshop-page.js`).
 
 ### Photo ISBN OCR
 For older books without barcodes, `photo-capture.js` opens the camera for a still photo. The image is scaled to max 800px, compressed to 70% JPEG, and sent to the active AI provider's `ExtractIsbnFromImageAsync` for vision OCR. SignalR max message size increased to 512KB for image transfer.
