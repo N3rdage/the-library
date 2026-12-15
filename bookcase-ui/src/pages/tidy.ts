@@ -35,6 +35,7 @@ export const stateItems: readonly { title: string; value: TidyProposalState | nu
 
 export const emptyText = 'No suggestions match these filters.';
 export const acceptFailure = 'The proposal could not be accepted.';
+export const rejectFailure = 'The proposal could not be rejected.';
 export const decideFailure = 'The proposal could not be decided.';
 
 export interface TidyFilters {

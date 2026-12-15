@@ -14,6 +14,7 @@ import {
   acceptAllBody,
   acceptAllTitle,
   acceptFailure,
+  rejectFailure,
   bookDecisionButton,
   bookDecisionTitle,
   canAcceptAll,
@@ -224,7 +225,7 @@ async function decideMany(ids: number[], decision: TidyDecision) {
         rowErrors.delete(id);
         decided++;
       } else {
-        rowErrors.set(id, result.error ?? acceptFailure);
+        rowErrors.set(id, result.error ?? (decision === 'accept' ? acceptFailure : rejectFailure));
       }
     }
     await load();
