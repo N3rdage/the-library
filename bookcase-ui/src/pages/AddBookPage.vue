@@ -555,7 +555,17 @@ async function tryCataloguesAgain() {
       notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
       return;
     }
-    const again = { ...found, candidates: data.candidates, answeredCatalogues: data.answeredCatalogues, failedCatalogues: data.failedCatalogues };
+    // The questions follow the server's rule for a photo response: asked only
+    // when there are candidates, the year only when the photo gave none.
+    const hasCandidates = data.candidates.length > 0;
+    const again = {
+      ...found,
+      candidates: data.candidates,
+      answeredCatalogues: data.answeredCatalogues,
+      failedCatalogues: data.failedCatalogues,
+      asksYear: hasCandidates && found.hints?.year == null,
+      asksFormat: hasCandidates,
+    };
     photoFound.value = again;
     catalogues.value = { answered: data.answeredCatalogues, failed: data.failedCatalogues };
     candidates.value = (await rankCandidates(api(), again, photoAnswers())) ?? data.candidates;

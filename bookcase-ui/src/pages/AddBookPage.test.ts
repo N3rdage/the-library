@@ -909,11 +909,15 @@ describe('AddBookPage photo lookup', () => {
 
   it('says the catalogues did not answer after a photo, and Try again searches by the hints without reading the photo again', async () => {
     const get = vi.fn().mockResolvedValue(searched([candidate('Dune')]));
-    const failedFound = { candidates: [], answeredCatalogues: [], failedCatalogues: catalogueNames };
-    const { page, post } = await photoPage(() => answer(200, [candidate('Dune')]), noReading, {}, { found: failedFound, get });
+    const failedFound = {
+      candidates: [], answeredCatalogues: [], failedCatalogues: catalogueNames, asksYear: false, asksFormat: false,
+    };
+    const { page, post, ranked } = await photoPage(() => answer(200, [candidate('Dune')]), noReading, {}, { found: failedFound, get });
 
     expect(page.get('[data-test="catalogues-down"]').text()).toContain("The catalogues didn't answer. Try again.");
     expect(page.find('[data-test="notice"]').exists()).toBe(false);
+    expect(page.find('[data-test="photo-year"]').exists()).toBe(false);
+    expect(page.find('[data-test="photo-format"]').exists()).toBe(false);
 
     await page.get('[data-test="try-again"]').trigger('click');
     await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(1));
@@ -921,6 +925,12 @@ describe('AddBookPage photo lookup', () => {
     expect(get).toHaveBeenCalledWith('/api/lookups/search', { params: { query: { title: 'Dune', author: 'Frank Herbert' } } });
     expect(post.mock.calls.filter(([path]) => path === '/api/lookups/photo')).toHaveLength(1);
     expect(page.find('[data-test="catalogues-down"]').exists()).toBe(false);
+    expect(page.find('[data-test="photo-year"]').exists()).toBe(true);
+    expect(page.find('[data-test="photo-format"]').exists()).toBe(true);
+
+    const before = ranked();
+    await page.get('[data-test="photo-year"] input').setValue('1965');
+    await settle(() => expect(ranked()).toBe(before + 1));
   });
 
   it('keeps the photo candidates and names the catalogue that did not answer', async () => {
