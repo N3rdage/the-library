@@ -415,6 +415,134 @@ describe('TidyPage runs', () => {
     expect(groups[2]!.get('h2').text()).toBe('Subject 2');
   });
 
+  describe('per-book actions', () => {
+    const rows = [proposal(1), proposal(2, { confidence: 30 }), proposal(3), proposal(4, { state: 'Accepted' })];
+    const books = [bookSummary(5, [1, 2]), bookSummary(6, [4])];
+    const results = (ids: number[], failing: number[] = []) =>
+      ids.map((id) => (failing.includes(id) ? { id, succeeded: false, error: `Cannot ${id}.` } : { id, succeeded: true, error: null }));
+    const ticks = (page: VueWrapper) => page.findAll('[data-test="book-confirm-tick"] input').map((box) => (box.element as HTMLInputElement).checked);
+
+    it('shows the buttons once per book on a wide screen, only for a book with a waiting suggestion', async () => {
+      const page = await mountPage(serve(rows, vi.fn(), undefined, books).client, 1200);
+
+      expect(page.findAll('[data-test="book-accept-all"]')).toHaveLength(1);
+      expect(page.findAll('[data-test="book-reject-all"]')).toHaveLength(1);
+      const cards = page.findAll('[data-test="tidy-row"]');
+      expect(cards).toHaveLength(4);
+    });
+
+    it('shows the buttons in each waiting book title card on a phone', async () => {
+      const page = await mountPage(serve(rows, vi.fn(), undefined, books).client, 400);
+
+      const groups = page.findAll('[data-test="tidy-group"]');
+      expect(groups[0]!.find('[data-test="book-accept-all"]').exists()).toBe(true);
+      expect(groups[1]!.find('[data-test="book-accept-all"]').exists()).toBe(false);
+      expect(groups[2]!.find('[data-test="book-accept-all"]').exists()).toBe(false);
+    });
+
+    it('starts low confidence unticked, and accepts exactly the ticked ids', async () => {
+      const post = vi.fn().mockResolvedValue(answer(200, results([1])));
+      const { get, client } = serve(rows, post, undefined, books);
+      const page = await mountPage(client, 400);
+
+      await page.get('[data-test="book-accept-all"]').trigger('click');
+      expect(page.get('[data-test="book-confirm-dialog"]').text()).toContain('Accept suggestions for Invented Book 5?');
+      expect(page.get('[data-test="book-confirm-note"]').text()).toContain('Suggestions under 50% confidence are left unticked');
+      expect(page.findAll('[data-test="book-confirm-item"]')).toHaveLength(2);
+      expect(page.findAll('[data-test="book-confirm-confidence"]').map((c) => c.text())).toEqual(['85%', '30%']);
+      expect(ticks(page)).toEqual([true, false]);
+      expect(page.get('[data-test="book-confirm-submit"]').text()).toBe('Accept 1');
+
+      await page.get('[data-test="book-confirm-submit"]').trigger('click');
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/tidy/proposals/accept', { body: { ids: [1] } });
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(page.get('[data-test="snackbar"]').text()).toBe('1 of 1 accepted.');
+    });
+
+    it('accepts a ticked low-confidence suggestion too, and cannot confirm at zero', async () => {
+      const post = vi.fn().mockResolvedValue(answer(200, results([1, 2])));
+      const page = await mountPage(serve(rows, post, undefined, books).client, 400);
+      await page.get('[data-test="book-accept-all"]').trigger('click');
+
+      const boxes = page.findAll('[data-test="book-confirm-tick"] input');
+      await boxes[1]!.setValue(true);
+      expect(page.get('[data-test="book-confirm-submit"]').text()).toBe('Accept 2');
+      await boxes[0]!.setValue(false);
+      await boxes[1]!.setValue(false);
+      expect(page.get('[data-test="book-confirm-submit"]').attributes('disabled')).toBeDefined();
+      await boxes[0]!.setValue(true);
+      await boxes[1]!.setValue(true);
+
+      await page.get('[data-test="book-confirm-submit"]').trigger('click');
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/tidy/proposals/accept', { body: { ids: [1, 2] } });
+    });
+
+    it('rejects every suggestion of the book through the reject endpoint', async () => {
+      const post = vi.fn().mockResolvedValue(answer(200, results([1, 2])));
+      const page = await mountPage(serve(rows, post, undefined, books).client, 400);
+
+      await page.get('[data-test="book-reject-all"]').trigger('click');
+      expect(page.get('[data-test="book-confirm-dialog"]').text()).toContain('Reject suggestions for Invented Book 5?');
+      expect(page.find('[data-test="book-confirm-note"]').exists()).toBe(false);
+      expect(ticks(page)).toEqual([true, true]);
+      expect(page.get('[data-test="book-confirm-submit"]').text()).toBe('Reject 2');
+
+      await page.get('[data-test="book-confirm-submit"]').trigger('click');
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/tidy/proposals/reject', { body: { ids: [1, 2] } });
+      expect(page.get('[data-test="snackbar"]').text()).toBe('2 of 2 rejected.');
+    });
+
+    it('shows a failed result on its row', async () => {
+      const post = vi.fn().mockResolvedValue(answer(200, results([1, 2], [2])));
+      const page = await mountPage(serve(rows, post, undefined, books).client, 400);
+
+      await page.get('[data-test="book-reject-all"]').trigger('click');
+      await page.get('[data-test="book-confirm-submit"]').trigger('click');
+      await flushPromises();
+
+      expect(page.get('[data-test="row-error"]').text()).toBe('Cannot 2.');
+      expect(page.get('[data-test="snackbar"]').text()).toBe('1 of 2 rejected.');
+      expect(page.get('[data-test="snackbar"]').attributes('color')).toBe('warning');
+    });
+
+    it('shows a page error when the call fails', async () => {
+      const post = vi.fn().mockRejectedValue(new Error('offline'));
+      const page = await mountPage(serve(rows, post, undefined, books).client, 400);
+
+      await page.get('[data-test="book-reject-all"]').trigger('click');
+      await page.get('[data-test="book-confirm-submit"]').trigger('click');
+      await flushPromises();
+
+      expect(page.get('[data-test="error"]').text()).toContain('Could not reject the suggestions.');
+    });
+
+    it('does nothing when the dialog is cancelled', async () => {
+      const { post, client } = serve(rows, vi.fn(), undefined, books);
+      const page = await mountPage(client, 400);
+
+      await page.get('[data-test="book-reject-all"]').trigger('click');
+      await page.get('[data-test="book-confirm-cancel"]').trigger('click');
+
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it('disables the buttons while a decision is in flight', async () => {
+      const post = vi.fn().mockReturnValue(new Promise(() => {}));
+      const page = await mountPage(serve(rows, post, undefined, books).client, 400);
+
+      await page.get('[data-test="accept"]').trigger('click');
+
+      expect(page.get('[data-test="book-accept-all"]').attributes('disabled')).toBeDefined();
+      expect(page.get('[data-test="book-reject-all"]').attributes('disabled')).toBeDefined();
+    });
+  });
+
   it('still lists the suggestions when the books call fails', async () => {
     const { books, client } = serve();
     books.mockRejectedValue(new Error('offline'));

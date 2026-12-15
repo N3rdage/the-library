@@ -171,6 +171,60 @@ export function namesLabel(names: readonly string[]): string {
   return names.join(', ');
 }
 
-export function acceptedMessage(accepted: number, total: number): { text: string; color: 'success' | 'warning' } {
-  return { text: `${accepted} of ${total} accepted.`, color: accepted === total ? 'success' : 'warning' };
+export type TidyDecision = 'accept' | 'reject';
+
+// "3 of 3 accepted." / "11 of 11 rejected."
+export function decidedMessage(decided: number, total: number, decision: TidyDecision): { text: string; color: 'success' | 'warning' } {
+  const verb = decision === 'accept' ? 'accepted' : 'rejected';
+  return { text: `${decided} of ${total} ${verb}.`, color: decided === total ? 'success' : 'warning' };
+}
+
+export function decideAllFailure(decision: TidyDecision): string {
+  return `Could not ${decision} the suggestions.`;
+}
+
+// A suggestion under this confidence (a percentage) starts unticked when a book's suggestions are accepted.
+export const lowConfidenceBelow = 50;
+
+export const lowConfidenceNote = `Suggestions under ${lowConfidenceBelow}% confidence are left unticked; tick any you want included.`;
+
+// The waiting suggestions of one book, in row order.
+export function waitingForBook(rows: readonly TidyProposalRow[], book: TidyProposalBook): TidyProposalRow[] {
+  const ids = new Set(book.proposalIds.map(Number));
+  return waitingShown(rows).filter((row) => ids.has(Number(row.id)));
+}
+
+// The first row of each book in the list, where the wide layout puts that book's actions.
+export function firstRowOfEachBook(rows: readonly TidyProposalRow[], books: readonly TidyProposalBook[]): Set<number> {
+  const byId = bookByProposal(books);
+  const seen = new Set<number>();
+  const first = new Set<number>();
+  for (const row of rows) {
+    const book = byId.get(Number(row.id));
+    if (!book || seen.has(Number(book.bookId))) continue;
+    seen.add(Number(book.bookId));
+    first.add(Number(row.id));
+  }
+  return first;
+}
+
+// The ids ticked when the book's dialog opens: all of them to reject, those at or above the low-confidence line to accept.
+export function initiallyTicked(rows: readonly TidyProposalRow[], decision: TidyDecision): number[] {
+  return rows
+    .filter((row) => decision === 'reject' || Number(row.confidence) >= lowConfidenceBelow)
+    .map((row) => Number(row.id));
+}
+
+export function bookDecisionTitle(decision: TidyDecision, bookTitle: string): string {
+  return `${decision === 'accept' ? 'Accept' : 'Reject'} suggestions for ${bookTitle}?`;
+}
+
+export function bookDecisionButton(decision: TidyDecision, count: number): string {
+  return `${decision === 'accept' ? 'Accept' : 'Reject'} ${count}`;
+}
+
+const shortLength = 80;
+
+export function shortText(text: string): string {
+  return text.length > shortLength ? `${text.slice(0, shortLength - 1)}…` : text;
 }
