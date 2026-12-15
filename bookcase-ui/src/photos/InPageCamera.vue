@@ -101,7 +101,7 @@ async function capture() {
       <v-card-text>
         <div
           ref="host"
-          class="bc-camera"
+          class="bc-camera in-page-camera__view"
         />
         <p
           class="mt-2"
@@ -147,3 +147,16 @@ async function capture() {
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped>
+/* The scanners show a strip, which is enough to find a barcode. A photo keeps
+   the whole frame, so the preview shows the whole frame too. */
+.in-page-camera__view {
+  max-height: none;
+}
+
+.in-page-camera__view :deep(video) {
+  max-height: 60vh;
+  object-fit: contain;
+}
+</style>
