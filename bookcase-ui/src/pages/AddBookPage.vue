@@ -377,6 +377,7 @@ async function searchByTitle() {
       params: { query: { title: form.title.trim(), author: form.authors[0] ?? '' } },
     });
     candidates.value = data ?? [];
+    openCandidate.value = null;
     if (!data) notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
     else if (data.length === 0) notice.value = { kind: 'info', text: 'No matching books were found.' };
   } catch {
@@ -503,6 +504,7 @@ async function lookUpPhotos() {
       return;
     }
     candidates.value = found.candidates;
+    openCandidate.value = null;
     photoFound.value = found;
     if (found.candidates.length === 0) {
       notice.value = { kind: 'info', text: 'No matches found. Choose "None of these" to fill the form from the photo.' };

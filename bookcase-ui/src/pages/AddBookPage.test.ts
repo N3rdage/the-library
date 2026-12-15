@@ -675,6 +675,9 @@ describe('AddBookPage lookups', () => {
     expect(page.find('[data-test="candidate-details"]').exists()).toBe(false);
 
     const first = page.findAll('[data-test="candidate"]')[0]!;
+    // The row wraps: the title is the row's own text, not Vuetify's truncating title.
+    expect(first.classes()).toContain('text-wrap');
+    expect(first.find('.v-list-item-title').exists()).toBe(false);
     await first.trigger('click');
 
     expect(page.findAll('[data-test="candidate"]')).toHaveLength(2);
@@ -688,6 +691,23 @@ describe('AddBookPage lookups', () => {
 
     expect(page.find('[data-test="candidate-details"]').exists()).toBe(false);
     expect(first.attributes('aria-expanded')).toBe('false');
+  });
+
+  it('lists a new search with every row closed', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, [work]));
+    const page = await mountWithDraft(fakeClient(vi.fn(), get), { title: 'dune', authors: [], isbn: '' });
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle(() => expect(page.findAll('[data-test="candidate"]')).toHaveLength(1));
+    await page.get('[data-test="candidate"]').trigger('click');
+    expect(page.find('[data-test="candidate-details"]').exists()).toBe(true);
+
+    await page.get('[data-test="search"]').trigger('click');
+    await settle(() => expect(get).toHaveBeenCalledTimes(2));
+    await flushPromises();
+
+    expect(page.findAll('[data-test="candidate"]')).toHaveLength(1);
+    expect(page.find('[data-test="candidate-details"]').exists()).toBe(false);
   });
 
   it('drops a series answer that arrives after a later pick', async () => {
