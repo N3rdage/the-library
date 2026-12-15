@@ -111,6 +111,19 @@ export function formFromReading(
   };
 }
 
+// One line saying what the model read, so a photo read badly can be told from
+// a search that went badly. Empty fields are left out.
+export function readingSummary(reading: Schemas['PhotoReadingResponse']): string {
+  const title = [reading.title, reading.subtitle].filter(Boolean).join(': ');
+  const authors = reading.authors.length > 0 ? `by ${reading.authors.join(', ')}` : '';
+  const credits = reading.contributors.map(({ name, role }) => `${name} (${role})`).join(', ');
+  const imprint = [reading.publisher, reading.year == null ? null : String(reading.year)].filter(Boolean).join(', ');
+  const parts = [title, authors, credits, imprint].filter(Boolean);
+  return parts.length > 0
+    ? `Read from the photo: ${parts.join('; ')}`
+    : 'Nothing was read from the photo with confidence.';
+}
+
 // The book is already saved, so a failed upload is reported and never undoes
 // it. Resolves to the warning to show, or null when there was nothing to
 // upload or it worked.
