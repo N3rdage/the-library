@@ -873,6 +873,100 @@ public class BookLookupServiceTests
     }
 
     [Fact]
+    public async Task SearchEditionsAsync_EveryCatalogueFailing_NamesThemAll()
+    {
+        var handler = ThreeCatalogues();
+        handler["openlibrary.org/search.json"] = new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        handler["googleapis.com/books/v1/volumes"] = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        handler["trove.nla.gov.au"] = new HttpResponseMessage(HttpStatusCode.BadGateway);
+
+        var result = await CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Empty(result.Candidates);
+        Assert.Empty(result.AnsweredCatalogues);
+        Assert.Equal(["Google Books", "Open Library", "Trove"], result.FailedCatalogues.Order());
+    }
+
+    [Fact]
+    public async Task SearchEditionsAsync_SomeCataloguesFailing_NamesOnlyThose()
+    {
+        var handler = ThreeCatalogues();
+        handler["googleapis.com/books/v1/volumes"] = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+
+        var result = await CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Equal(["Google Books"], result.FailedCatalogues);
+        Assert.Equal(["Open Library", "Trove"], result.AnsweredCatalogues.Order());
+        Assert.Equal(["Open Library", "Trove"], result.Candidates.Select(c => c.Source).Distinct().Order());
+    }
+
+    [Fact]
+    public async Task SearchEditionsAsync_AllAnswering_NamesNoFailureAndTroveWithoutAKeyIsNotAsked()
+    {
+        var result = await CreateService(ThreeCatalogues(), troveKey: "").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Empty(result.FailedCatalogues);
+        Assert.Equal(["Google Books", "Open Library"], result.AnsweredCatalogues.Order());
+        Assert.NotEmpty(result.Candidates);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    public async Task SearchEditionsAsync_ATransientFailureIsRetriedOnceAndCanSucceed(HttpStatusCode first)
+    {
+        var handler = ThreeCatalogues();
+        handler.AnswerOnceWith("googleapis.com/books/v1/volumes", new HttpResponseMessage(first));
+
+        var result = await CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Empty(result.FailedCatalogues);
+        Assert.Contains(result.Candidates, c => c.Source == "Google Books");
+        Assert.Equal(2, handler.Requests.Count(r => r.Contains("googleapis.com")));
+    }
+
+    [Fact]
+    public async Task SearchEditionsAsync_AFailureThatStaysIsAskedTwiceAndNoMore()
+    {
+        var handler = ThreeCatalogues();
+        handler.ThrowsFor = ("googleapis.com", new HttpRequestException("connection reset"));
+
+        var result = await CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Equal(["Google Books"], result.FailedCatalogues);
+        Assert.Equal(2, handler.Requests.Count(r => r.Contains("googleapis.com")));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task SearchEditionsAsync_AClientErrorIsNotRetried(HttpStatusCode status)
+    {
+        var handler = ThreeCatalogues();
+        handler["googleapis.com/books/v1/volumes"] = new HttpResponseMessage(status);
+
+        var result = await CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, CancellationToken.None);
+
+        Assert.Equal(["Google Books"], result.FailedCatalogues);
+        Assert.Single(handler.Requests, r => r.Contains("googleapis.com"));
+    }
+
+    [Fact]
+    public async Task SearchEditionsAsync_TheCallersCancellationIsNotRetried()
+    {
+        using var cts = new CancellationTokenSource();
+        var handler = ThreeCatalogues();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            CreateService(handler, troveKey: "key").SearchEditionsAsync("Mort", "Pratchett", null, cts.Token));
+
+        Assert.True(handler.Requests.Count <= 3);
+    }
+
+    [Fact]
     public async Task SearchByTitleAuthorAsync_NeverAsksGoogleBooksOrTrove()
     {
         var handler = ThreeCatalogues();
@@ -1052,12 +1146,29 @@ public class BookLookupServiceTests
             set => _routes[urlSubstring] = value;
         }
 
+        private readonly List<(string UrlSubstring, HttpResponseMessage Response)> _once = [];
+
+        // Answers the next request whose URL contains the substring with this
+        // response, before the route (if any) takes over.
+        public void AnswerOnceWith(string urlSubstring, HttpResponseMessage response) =>
+            _once.Add((urlSubstring, response));
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri?.ToString() ?? "";
             lock (Requests) Requests.Add(url);
             if (Throws is not null) throw Throws;
             if (ThrowsFor is { } failing && url.Contains(failing.UrlSubstring, StringComparison.OrdinalIgnoreCase)) throw failing.Exception;
+            lock (_once)
+            {
+                var queued = _once.FindIndex(o => url.Contains(o.UrlSubstring, StringComparison.OrdinalIgnoreCase));
+                if (queued >= 0)
+                {
+                    var first = _once[queued].Response;
+                    _once.RemoveAt(queued);
+                    return Task.FromResult(first);
+                }
+            }
             foreach (var (substring, response) in _routes)
             {
                 if (url.Contains(substring, StringComparison.OrdinalIgnoreCase))

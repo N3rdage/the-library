@@ -2637,6 +2637,11 @@ export interface components {
             /** Format: int32 */
             copyCount: number | string;
         };
+        EditionSearchResult: {
+            candidates: components["schemas"]["BookSearchCandidate"][];
+            answeredCatalogues: string[];
+            failedCatalogues: string[];
+        };
         EditionSnapshot: {
             /** Format: int32 */
             id: number | string;
@@ -2890,6 +2895,8 @@ export interface components {
             reading: components["schemas"]["PhotoReadingResponse"];
             isbnMatchGenreIds: (number | string)[];
             referenceGenreIds: (number | string)[];
+            answeredCatalogues: string[];
+            failedCatalogues: string[];
         };
         PhotoReadingResponse: {
             title: null | string;
@@ -7490,7 +7497,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BookSearchCandidate"][];
+                    "application/json": components["schemas"]["EditionSearchResult"];
                 };
             };
             /** @description Bad Request */

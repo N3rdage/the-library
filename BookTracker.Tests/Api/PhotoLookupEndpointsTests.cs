@@ -261,7 +261,7 @@ public class PhotoLookupEndpointsTests
         Assert.Equal(JsonValueKind.Null, body.GetProperty("isbnMatch").ValueKind);
         Assert.Equal(0, body.GetProperty("candidates").GetArrayLength());
         await _lookup.DidNotReceiveWithAnyArgs().LookupByIsbnAsync(default!, default);
-        await _lookup.DidNotReceiveWithAnyArgs().SearchEditionCandidatesAsync(default, default, default, default);
+        await _lookup.DidNotReceiveWithAnyArgs().SearchEditionsAsync(default, default, default, default);
     }
 
     [Fact]
@@ -305,15 +305,15 @@ public class PhotoLookupEndpointsTests
         Assert.Equal(JsonValueKind.Null, body.GetProperty("existing").ValueKind);
         Assert.False(body.GetProperty("asksYear").GetBoolean());
         Assert.False(body.GetProperty("asksFormat").GetBoolean());
-        await _lookup.DidNotReceiveWithAnyArgs().SearchEditionCandidatesAsync(default, default, default, default);
+        await _lookup.DidNotReceiveWithAnyArgs().SearchEditionsAsync(default, default, default, default);
     }
 
     [Fact]
     public async Task TitleAndAuthor_returnRankedCandidates_hints_andAsksForTheYear()
     {
         await using var app = await StartAsync(reading: Reading());
-        _lookup.SearchEditionCandidatesAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns([Candidate("/works/OL1W", 1987)]);
+        _lookup.SearchEditionsAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([Candidate("/works/OL1W", 1987)], [BookSearchCandidate.OpenLibrarySource], []));
 
         var response = await app.GetTestClient().SendAsync(PhotoRequest());
 
@@ -333,13 +333,41 @@ public class PhotoLookupEndpointsTests
     public async Task NoCandidates_asksNothing()
     {
         await using var app = await StartAsync(reading: Reading());
-        _lookup.SearchEditionCandidatesAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
-            .Returns([]);
+        _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([], [BookSearchCandidate.OpenLibrarySource], []));
 
         var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
 
         Assert.False(body.GetProperty("asksYear").GetBoolean());
         Assert.False(body.GetProperty("asksFormat").GetBoolean());
+    }
+
+    [Fact]
+    public async Task SomeCataloguesFailed_theyAreNamedBesideTheCandidates()
+    {
+        await using var app = await StartAsync(reading: Reading());
+        _lookup.SearchEditionsAsync("Mort", "Terry Pratchett", Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([Candidate("/works/OL1W", 1987)], [BookSearchCandidate.OpenLibrarySource], [BookSearchCandidate.TroveSource]));
+
+        var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
+
+        Assert.Equal(1, body.GetProperty("candidates").GetArrayLength());
+        Assert.Equal([BookSearchCandidate.TroveSource], body.GetProperty("failedCatalogues").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
+    public async Task EveryCatalogueFailed_noCandidatesAndAllNamed()
+    {
+        var all = new[] { BookSearchCandidate.OpenLibrarySource, BookSearchCandidate.GoogleBooksSource, BookSearchCandidate.TroveSource };
+        await using var app = await StartAsync(reading: Reading());
+        _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
+            .Returns(new EditionSearchResult([], [], all));
+
+        var body = await ReadAsync(await app.GetTestClient().SendAsync(PhotoRequest()));
+
+        Assert.Equal(0, body.GetProperty("candidates").GetArrayLength());
+        Assert.Equal(all, body.GetProperty("failedCatalogues").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal("Mort", body.GetProperty("hints").GetProperty("title").GetString());
     }
 
     [Fact]

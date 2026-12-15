@@ -23,6 +23,12 @@ public interface IBookLookupService
     Task<IReadOnlyList<BookSearchCandidate>> SearchEditionCandidatesAsync(
         string? title, string? author, BookCandidateHints? hints, CancellationToken ct);
 
+    // The same search, also naming the catalogues that did not answer (after
+    // one retry of a timeout, 5xx, 429 or network error), so a caller can tell
+    // "found nothing" from "could not ask".
+    Task<EditionSearchResult> SearchEditionsAsync(
+        string? title, string? author, BookCandidateHints? hints, CancellationToken ct);
+
     // Bookshelf's "Missing only": up to 100 of an author's works from Open
     // Library, most editions first. OwnedBookId is always null here; the
     // endpoint fills it from the library. Empty on a blank author or a
@@ -35,3 +41,12 @@ public interface IBookLookupService
     // (no request is made) or a provider failure.
     Task<IReadOnlyList<OnlineEdition>> GetWorkEditionsAsync(string workKey, CancellationToken ct);
 }
+
+/// <summary><see cref="Candidates"/> are what the catalogues that answered found, ranked.
+/// <see cref="AnsweredCatalogues"/> and <see cref="FailedCatalogues"/> name the catalogues
+/// that were asked (spelled as <c>BookSearchCandidate.Source</c> is) by whether they answered;
+/// one that was not asked, such as Trove without a key, is in neither.</summary>
+public sealed record EditionSearchResult(
+    IReadOnlyList<BookSearchCandidate> Candidates,
+    IReadOnlyList<string> AnsweredCatalogues,
+    IReadOnlyList<string> FailedCatalogues);

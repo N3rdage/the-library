@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -70,42 +71,75 @@ public partial class BookLookupService(
     }
 
     public async Task<IReadOnlyList<BookSearchCandidate>> SearchEditionCandidatesAsync(
+        string? title, string? author, BookCandidateHints? hints, CancellationToken ct) =>
+        (await SearchEditionsAsync(title, author, hints, ct)).Candidates;
+
+    public async Task<EditionSearchResult> SearchEditionsAsync(
         string? title, string? author, BookCandidateHints? hints, CancellationToken ct)
     {
         var t = title?.Trim() ?? "";
         var a = author?.Trim() ?? "";
         if (t.Length == 0 && a.Length == 0)
         {
-            return [];
+            return new EditionSearchResult([], [], []);
         }
 
         var effectiveHints = hints ?? new BookCandidateHints(t, a, null, null, null);
-        var catalogues = await Task.WhenAll(
+        var asks = new List<Task<(string Source, IReadOnlyList<BookSearchCandidate>? Candidates)>>
+        {
             AskCatalogueAsync(BookSearchCandidate.OpenLibrarySource, t, a, async () =>
                 await ExpandTopWorksAsync(await SearchWorksAsync(t, a, ct), effectiveHints, t, a, ct), ct),
             AskCatalogueAsync(BookSearchCandidate.GoogleBooksSource, t, a, () => SearchGoogleBooksAsync(t, a, ct), ct),
-            AskCatalogueAsync(BookSearchCandidate.TroveSource, t, a, () => SearchTroveAsync(t, a, ct), ct));
+        };
+        if (troveOptions.Value.ApiKey is { } key && !string.IsNullOrWhiteSpace(key))
+        {
+            asks.Add(AskCatalogueAsync(BookSearchCandidate.TroveSource, t, a, () => SearchTroveAsync(key, t, a, ct), ct));
+        }
+        else
+        {
+            logger.LogDebug("Trove skipped for title/author search — no API key configured");
+        }
 
-        return BookCandidateRanker.Rank(MergeWithoutDuplicates(catalogues), effectiveHints);
+        var answers = await Task.WhenAll(asks);
+        var catalogues = answers.Select(x => x.Candidates ?? []).ToList();
+        return new EditionSearchResult(
+            BookCandidateRanker.Rank(MergeWithoutDuplicates(catalogues), effectiveHints),
+            answers.Where(x => x.Candidates is not null).Select(x => x.Source).ToList(),
+            answers.Where(x => x.Candidates is null).Select(x => x.Source).ToList());
     }
 
-    // One catalogue's part of a search. A failure (other than the caller
-    // cancelling) is logged and leaves that catalogue's share empty, so the
-    // others still show.
-    private async Task<IReadOnlyList<BookSearchCandidate>> AskCatalogueAsync(
+    // One catalogue's part of a search. A timeout, a 5xx, a 429 or a network
+    // error is tried once more. A failure that stays (other than the caller
+    // cancelling) is logged and leaves that catalogue's share null, so the
+    // others still show and the caller can say which did not answer.
+    private async Task<(string Source, IReadOnlyList<BookSearchCandidate>? Candidates)> AskCatalogueAsync(
         string source, string title, string author,
         Func<Task<IReadOnlyList<BookSearchCandidate>>> search, CancellationToken ct)
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            return await search();
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "{Source} title/author search failed for title={Title} author={Author}", source, title, author);
-            return [];
+            try
+            {
+                return (source, await search());
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                var retry = attempt == 1 && IsTransient(ex);
+                logger.LogWarning(ex, "{Source} title/author search failed for title={Title} author={Author} (will retry: {Retry})",
+                    source, title, author, retry);
+                if (!retry) return (source, null);
+            }
         }
     }
+
+    private static bool IsTransient(Exception ex) => ex switch
+    {
+        HttpRequestException { StatusCode: { } status } =>
+            (int)status >= 500 || status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests,
+        HttpRequestException => true,
+        TaskCanceledException => true,
+        _ => false,
+    };
 
     // The catalogues' candidates in the order given (Open Library first, so
     // its copy of an edition, with the work key and editions link, is the one
@@ -199,17 +233,9 @@ public partial class BookLookupService(
         return candidates;
     }
 
-    // One Trove work search for up to ten books, as edition candidates; no
-    // request is made without a key.
-    private async Task<IReadOnlyList<BookSearchCandidate>> SearchTroveAsync(string t, string a, CancellationToken ct)
+    // One Trove work search for up to ten books, as edition candidates.
+    private async Task<IReadOnlyList<BookSearchCandidate>> SearchTroveAsync(string key, string t, string a, CancellationToken ct)
     {
-        var key = troveOptions.Value.ApiKey;
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            logger.LogDebug("Trove skipped for title/author search — no API key configured");
-            return [];
-        }
-
         var qParts = new List<string>();
         if (t.Length > 0) qParts.Add($"title:\"{EscapeLuceneValue(t)}\"");
         if (a.Length > 0) qParts.Add($"creator:\"{EscapeLuceneValue(a)}\"");

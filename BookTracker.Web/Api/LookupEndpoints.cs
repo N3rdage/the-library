@@ -23,7 +23,7 @@ public static class LookupEndpoints
         lookups.MapGet("/search", SearchAsync)
             .RequireRateLimiting(OnlineEndpoints.RateLimitPolicy)
             .WithName("SearchEditionCandidates")
-            .Produces<IReadOnlyList<BookSearchCandidate>>()
+            .Produces<EditionSearchResult>()
             .ProducesValidationProblem();
         lookups.MapGet("/series-suggestion", SuggestSeriesAsync)
             .WithName("SuggestSeries")
@@ -176,7 +176,7 @@ public static class LookupEndpoints
         if (string.IsNullOrEmpty(t) && string.IsNullOrEmpty(a))
             return ApiProblemDetails.Invalid("title", "Enter a title or author to search.");
 
-        return Results.Ok(await lookup.SearchEditionCandidatesAsync(t, a, hints: null, ct));
+        return Results.Ok(await lookup.SearchEditionsAsync(t, a, hints: null, ct));
     }
 
     // 204 rather than a null body: "no suggestion" is a normal answer, and a
@@ -226,7 +226,9 @@ public static class LookupEndpoints
             AsksFormat: candidates.Count > 0,
             reading,
             match.IsbnMatch is null ? [] : await dispatcher.Query(new MatchGenres(match.IsbnMatch.GenreCandidates), ct),
-            reading.GenreHint is null ? [] : await dispatcher.Query(new MatchGenres([reading.GenreHint]), ct)));
+            reading.GenreHint is null ? [] : await dispatcher.Query(new MatchGenres([reading.GenreHint]), ct),
+            match.AnsweredCatalogues ?? [],
+            match.FailedCatalogues ?? []));
     }
 
     internal static async Task<IResult> ReadPhotoIsbnAsync(
@@ -331,7 +333,9 @@ public sealed record PhotoIsbnResponse(string Isbn);
 /// sends back to <c>photo/rank</c> with the year and format it asked for.
 /// <see cref="IsbnMatchGenreIds"/> are the genres the ISBN match's subjects fit and
 /// <see cref="ReferenceGenreIds"/> the genres a reference work's hint fits, each with
-/// parents included.
+/// parents included. <see cref="AnsweredCatalogues"/> and <see cref="FailedCatalogues"/> name the
+/// catalogues the search asked by whether they answered, so no <see cref="Candidates"/> can mean
+/// "could not ask" rather than "found nothing"; both are empty when no search ran.
 /// </summary>
 public sealed record PhotoLookupResponse(
     ExistingBookMatch? Existing,
@@ -342,7 +346,9 @@ public sealed record PhotoLookupResponse(
     bool AsksFormat,
     PhotoReadingResponse Reading,
     IReadOnlyList<int> IsbnMatchGenreIds,
-    IReadOnlyList<int> ReferenceGenreIds);
+    IReadOnlyList<int> ReferenceGenreIds,
+    IReadOnlyList<string> AnsweredCatalogues,
+    IReadOnlyList<string> FailedCatalogues);
 
 /// <summary>What the model read from the photos, for filling the form on "None of these".
 /// Only fields it was confident of are set.</summary>
