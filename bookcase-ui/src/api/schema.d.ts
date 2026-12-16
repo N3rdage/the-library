@@ -218,6 +218,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series/{seriesId}/placeholder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FindPlaceholderVolume"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{seriesId}/books/{bookId}": {
         parameters: {
             query?: never;
@@ -938,6 +954,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["CreateBook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{bookId}/fill-placeholder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FillPlaceholderVolume"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2747,6 +2779,19 @@ export interface components {
             datePrintedPrecision: components["schemas"]["DatePrecision"];
             format: components["schemas"]["BookFormat"];
         };
+        FillPlaceholderRequest: {
+            title: null | string;
+            workTitle: null | string;
+            subtitle: null | string;
+            authors: null | string[];
+            contributors: null | components["schemas"]["ContributorInput"][];
+            isbn: null | string;
+            format: components["schemas"]["BookFormat"];
+            datePrinted: null | string;
+            publisher: null | string;
+            coverUrl: null | string;
+            editionCoverUrl: null | string;
+        };
         GenreCleanupResponse: {
             books: components["schemas"]["BookGenreRow"][];
         };
@@ -2989,6 +3034,13 @@ export interface components {
             contributors: components["schemas"]["PhotoContributorResponse"][];
             isReferenceWork: boolean;
             genreHint: null | string;
+        };
+        PlaceholderVolume: {
+            /** Format: int32 */
+            bookId: number | string;
+            title: string;
+            /** Format: int32 */
+            order: number | string;
         };
         PreviewBookSetRequest: {
             /** Format: int32 */
@@ -3934,6 +3986,46 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    FindPlaceholderVolume: {
+        parameters: {
+            query?: {
+                order?: number | string;
+            };
+            header?: never;
+            path: {
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceholderVolume"];
+                };
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };
@@ -5663,6 +5755,57 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    FillPlaceholderVolume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FillPlaceholderRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Conflict */

@@ -42,6 +42,11 @@ public static class SeriesEndpoints
             .WithName("GetSeriesBookCandidates")
             .Produces<IReadOnlyList<SeriesBookSearchResult>>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapGet("/series/{seriesId:int}/placeholder", PlaceholderAsync)
+            .WithName("FindPlaceholderVolume")
+            .Produces<PlaceholderVolume>()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem();
         app.MapPost("/series/{seriesId:int}/books/{bookId:int}", AddBookAsync)
             .WithName("AddBookToSeries")
             .Produces<SeriesBookRow>()
@@ -124,6 +129,18 @@ public static class SeriesEndpoints
 
         return Results.Ok(await dispatcher.Query(
             new SearchBooksForSeries(q ?? "", series.Books.Select(b => b.Id).ToList()), ct));
+    }
+
+    // The Add page asks once it knows a series and an order; no placeholder
+    // there (or no such series) is a 204, as the series suggestion answers.
+    internal static async Task<IResult> PlaceholderAsync(
+        int seriesId, int? order, IDispatcher dispatcher, CancellationToken ct)
+    {
+        if (order is null or < 1)
+            return ApiProblemDetails.Invalid("order", "Send a whole-number order from 1.");
+
+        var found = await dispatcher.Query(new FindPlaceholderVolume(seriesId, order.Value), ct);
+        return found is null ? Results.NoContent() : Results.Ok(found);
     }
 
     // The row carries the order the handler assigned (one past the series' last).

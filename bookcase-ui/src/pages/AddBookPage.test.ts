@@ -1826,4 +1826,83 @@ describe('AddBookPage chrome', () => {
       expect(get).not.toHaveBeenCalledWith('/api/lookups/isbn/{isbn}', expect.anything());
     });
   });
+
+  describe('a placeholder volume', () => {
+    const inSeries = { seriesId: 4, seriesName: 'Dune Chronicles', seriesOrder: '12' };
+    const volume = { bookId: 31, title: 'Dune Chronicles, Volume 12', order: 12 };
+    const prompt = (page: ReturnType<typeof mountPage>) => page.find('[data-test="placeholder-prompt"]');
+
+    it('is offered when the server reports one for the chosen series and order', async () => {
+      const get = vi.fn().mockResolvedValue(answer(200, volume));
+      const page = await mountWithDraft(fakeClient(vi.fn(), get), inSeries);
+
+      await settle(() => expect(prompt(page).exists()).toBe(true));
+
+      expect(get).toHaveBeenCalledWith('/api/series/{seriesId}/placeholder', {
+        params: { path: { seriesId: 4 }, query: { order: 12 } },
+      });
+      expect(prompt(page).text()).toContain('You already have volume 12 as a placeholder: fill it in');
+    });
+
+    it('is not offered when the server reports none', async () => {
+      const get = vi.fn().mockResolvedValue(answer(204, undefined));
+      const page = await mountWithDraft(fakeClient(vi.fn(), get), inSeries);
+
+      await settle(() => expect(get).toHaveBeenCalledWith('/api/series/{seriesId}/placeholder', expect.anything()));
+
+      expect(prompt(page).exists()).toBe(false);
+    });
+
+    it('ignores an answer for an earlier order', async () => {
+      let answerFirst: (value: Answer) => void = () => undefined;
+      const get = vi
+        .fn()
+        .mockReturnValueOnce(new Promise<Answer>((resolve) => (answerFirst = resolve)))
+        .mockResolvedValue(answer(204, undefined));
+      const page = await mountWithDraft(fakeClient(vi.fn(), get), inSeries);
+      await settle(() => expect(get).toHaveBeenCalledTimes(1));
+
+      await page.get('[data-test="series-order"] input').setValue('13');
+      await settle(() => expect(get).toHaveBeenCalledTimes(2));
+      answerFirst(answer(200, volume));
+      await flushPromises();
+
+      expect(prompt(page).exists()).toBe(false);
+    });
+
+    it('is saved by filling the book in, not by adding a new one', async () => {
+      const get = vi.fn().mockResolvedValue(answer(200, volume));
+      const post = vi.fn().mockResolvedValue(answer(204, undefined));
+      const router = emptyRouter();
+      await saveDraft(key, { ...emptyForm(), title: 'Dune', authors: ['Frank Herbert'], isbn: '9780441172719', ...inSeries });
+      const page = mountPage(fakeClient(post, get), router);
+      await settle(() => expect(prompt(page).exists()).toBe(true));
+
+      await page.get('[data-test="fill-placeholder"]').trigger('click');
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledWith('/api/books/{bookId}/fill-placeholder', {
+        params: { path: { bookId: 31 } },
+        body: expect.objectContaining({ title: 'Dune', authors: ['Frank Herbert'], isbn: '9780441172719' }),
+      });
+      await settle(async () => {
+        expect(router.currentRoute.value.name).toBe('book-detail');
+        await draftGone(key)();
+      });
+      expect(router.currentRoute.value.params.id).toBe('31');
+    });
+
+    it('is not filled in once dismissed', async () => {
+      const get = vi.fn().mockResolvedValue(answer(200, volume));
+      const post = vi.fn().mockResolvedValue(answer(201, { bookId: 7, wishlistMessage: null }));
+      const page = await mountWithDraft(fakeClient(post, get), inSeries);
+      await settle(() => expect(prompt(page).exists()).toBe(true));
+
+      await page.get('[data-test="dismiss-placeholder"]').trigger('click');
+      await save(page, () => expect(post).toHaveBeenCalled());
+
+      expect(post.mock.calls[0]![0]).toBe('/api/books');
+    });
+  });
 });
