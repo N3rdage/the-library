@@ -30,6 +30,7 @@ public static class ApiGroup
         api.MapCatalogEndpoints();
         api.MapWishlistEndpoints();
         api.MapSeriesEndpoints();
+        api.MapBookSetEndpoints();
         api.MapOnlineEndpoints();
         api.MapLoanCalendarEndpoints();
         api.MapLoanEndpoints();

@@ -250,6 +250,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/book-sets/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewBookSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/book-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddBookSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/loans/{loanId}/calendar.ics": {
         parameters: {
             query?: never;
@@ -1952,6 +1984,27 @@ export interface components {
         AcceptTidyProposalsRequest: {
             ids: null | (number | string)[];
         };
+        AddBookSetRequest: {
+            /** Format: int32 */
+            seriesId: null | number | string;
+            seriesName: null | string;
+            seriesType: components["schemas"]["SeriesType"];
+            /** Format: int32 */
+            expectedCount: null | number | string;
+            contributors: null | components["schemas"]["ContributorInput"][];
+            publisherName: null | string;
+            format: components["schemas"]["BookFormat"];
+            condition: components["schemas"]["BookCondition"];
+            coverUrl: null | string;
+            category: components["schemas"]["BookCategory"];
+            range: null | string;
+        };
+        AddBookSetResult: {
+            /** Format: int32 */
+            seriesId: number | string;
+            /** Format: int32 */
+            added: number | string;
+        };
         AddContentsRequest: {
             defaultAuthor: null | string;
             lines: null | components["schemas"]["ContentsLineBody"][];
@@ -2319,6 +2372,13 @@ export interface components {
             source: string;
             isEdition?: boolean;
             normalizedFormat?: null | components["schemas"]["BookFormat"];
+        };
+        BookSetPreview: {
+            /** Format: int32 */
+            count: number | string;
+            existingVolumes: (number | string)[];
+            firstTitle: null | string;
+            lastTitle: null | string;
         };
         BookSnapshot: {
             /** Format: int32 */
@@ -2929,6 +2989,12 @@ export interface components {
             contributors: components["schemas"]["PhotoContributorResponse"][];
             isReferenceWork: boolean;
             genreHint: null | string;
+        };
+        PreviewBookSetRequest: {
+            /** Format: int32 */
+            seriesId: null | number | string;
+            seriesName: null | string;
+            range: null | string;
         };
         ProblemDetails: {
             type?: null | string;
@@ -3959,6 +4025,108 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewBookSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewBookSetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookSetPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AddBookSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddBookSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddBookSetResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
