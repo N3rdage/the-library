@@ -162,7 +162,7 @@ async function save() {
         <v-text-field
           v-model="coverUrl"
           label="Cover image URL"
-          hint="Optional. Shown on the Library list and View page header."
+          hint="Optional. Shown on the Library list and the Book detail header."
           persistent-hint
           :error-messages="coverError"
           data-test="edit-cover"

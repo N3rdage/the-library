@@ -90,7 +90,7 @@ function clear() {
       >
         <v-text-field
           v-model="query"
-          label="ISBN, or title and / or author"
+          label="ISBN, title or author"
           hide-details
           data-test="query-input"
         />
