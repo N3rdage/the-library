@@ -752,6 +752,126 @@
         }
       }
     },
+    "/api/book-sets/preview": {
+      "post": {
+        "tags": [
+          "BookSetEndpoints"
+        ],
+        "operationId": "PreviewBookSet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewBookSetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookSetPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/book-sets": {
+      "post": {
+        "tags": [
+          "BookSetEndpoints"
+        ],
+        "operationId": "AddBookSet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBookSetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddBookSetResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/loans/{loanId}/calendar.ics": {
       "get": {
         "tags": [
@@ -5949,6 +6069,112 @@
           }
         }
       },
+      "AddBookSetRequest": {
+        "required": [
+          "seriesId",
+          "seriesName",
+          "seriesType",
+          "expectedCount",
+          "contributors",
+          "publisherName",
+          "format",
+          "condition",
+          "coverUrl",
+          "category",
+          "range"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "seriesName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesType": {
+            "$ref": "#/components/schemas/SeriesType"
+          },
+          "expectedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "contributors": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ContributorInput"
+            }
+          },
+          "publisherName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "$ref": "#/components/schemas/BookFormat"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/BookCondition"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/BookCategory"
+          },
+          "range": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AddBookSetResult": {
+        "required": [
+          "seriesId",
+          "added"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "added": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "AddContentsRequest": {
         "required": [
           "defaultAuthor",
@@ -7778,6 +8004,48 @@
               {
                 "$ref": "#/components/schemas/BookFormat"
               }
+            ]
+          }
+        }
+      },
+      "BookSetPreview": {
+        "required": [
+          "count",
+          "existingVolumes",
+          "firstTitle",
+          "lastTitle"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "existingVolumes": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "firstTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastTitle": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -10785,6 +11053,37 @@
           }
         }
       },
+      "PreviewBookSetRequest": {
+        "required": [
+          "seriesId",
+          "seriesName",
+          "range"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "seriesName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "range": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -13315,6 +13614,9 @@
     },
     {
       "name": "BookEndpoints"
+    },
+    {
+      "name": "BookSetEndpoints"
     },
     {
       "name": "CopyEndpoints"
