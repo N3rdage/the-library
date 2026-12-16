@@ -7,12 +7,23 @@ namespace BookTracker.Application.Genres;
 // bulk-add rows and the Vue Add page's lookups all share it.
 public static class GenreMatcher
 {
+    // A Library of Congress form subdivision ("X -- Dictionaries") describes a book about X, not a dictionary.
+    private static readonly HashSet<string> ReferenceForms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Dictionaries", "Encyclopedias", "Atlases",
+    };
+
+    private const string SubdivisionSeparator = " -- ";
+
     /// <summary>Match a free-form upstream subject string ("Detective and
     /// mystery stories, English") against one of our preset genre names
     /// ("Mystery"). The preset must appear inside the candidate as a
     /// contiguous, word-bounded phrase. Word-boundary regex protects
     /// against substring-only matches ("Science" → "Science Fiction" or
-    /// "Romance" → "Romanticism").</summary>
+    /// "Romance" → "Romanticism"). The reference forms (Dictionaries,
+    /// Encyclopedias, Atlases) match only when they are the whole subject or
+    /// appear before its first " -- ", so "Spanish language -- Dictionaries"
+    /// does not match them.</summary>
     public static bool FuzzyGenreMatch(string candidate, string preset)
     {
         if (string.IsNullOrWhiteSpace(candidate) || string.IsNullOrWhiteSpace(preset)) return false;
@@ -21,6 +32,12 @@ public static class GenreMatcher
         var p = preset.Trim().ToLowerInvariant();
 
         if (c == p) return true;
+
+        if (ReferenceForms.Contains(p))
+        {
+            var head = c.IndexOf(SubdivisionSeparator, StringComparison.Ordinal);
+            if (head >= 0) c = c[..head];
+        }
 
         // \b matches a transition between word / non-word characters, so
         // multi-word presets ("Science Fiction") only fire when the whole
