@@ -87,6 +87,28 @@ public class LibraryVariousAuthorsTests
     }
 
     [Fact]
+    public async Task SearchGrouping_filesABookWithNoAuthorRoleCreditUnderItsLeadCredit()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            var editor = Author.Create("Ellen Editor");
+            db.Books.Add(TestBooks.Book("Vampires Edited", works:
+            [
+                TestWorks.Work("Vampires Edited", authorships:
+                [
+                    TestWorks.Authorship(editor, 0, AuthorRole.Editor),
+                    TestWorks.Authorship(Author.Create("Colin Compiler"), 1, AuthorRole.Compiler),
+                ]),
+            ]));
+            await db.SaveChangesAsync();
+        }
+
+        var groups = await GroupsAsync(Filter(search: "Vampires Edited"));
+
+        Assert.Equal([("Ellen Editor", 1)], groups.Select(g => (g.Label, g.Count)));
+    }
+
+    [Fact]
     public async Task VariousFilter_listsExactlyTheGroupsBooks_andKeepsTheSearch()
     {
         await SeedAsync();

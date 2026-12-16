@@ -87,27 +87,37 @@ public sealed class GetLibraryGroupsHandler(IDbContextFactory<BookTrackerDbConte
         // A book whose works do not share a lead author goes in one "Various
         // authors" group, appended last. Every other matched book shares its lead
         // author across its works, so it is attributed to its primary author — the
-        // lowest-Order Author-role credit of the first Work (by Work.Id) — to avoid the
-        // M-author fan-out on a search hitting a compendium.
+        // lowest-Order Author-role credit of the first Work (by Work.Id) that has
+        // one — to avoid the M-author fan-out on a search hitting a compendium. A
+        // book with no Author-role credit at all (a work credited only to its
+        // editor, say) falls back to its first Work's lowest-Order credit of any
+        // role, so every matched book lands in a group.
         var variousCount = await filtered.CountAsync(LibraryBookQuery.HasVariousAuthors, ct);
 
         var rawAuthors = await filtered
             .Where(LibraryBookQuery.LacksVariousAuthors)
-            .SelectMany(b => b.Works.SelectMany(w => w.WorkAuthors.Where(wa => wa.Role == AuthorRole.Author).Select(wa => new
+            .SelectMany(b => b.Works.SelectMany(w => w.WorkAuthors.Select(wa => new
             {
                 BookId = b.Id,
                 CanonicalId = wa.Author.CanonicalAuthorId ?? wa.AuthorId,
                 WorkId = w.Id,
                 wa.Order,
+                wa.Role,
             })))
             .ToListAsync(ct);
 
-        // Pick the primary (smallest WorkId, then smallest Order) per book
-        // in-memory. Bounded by matched-books × authors-per-book; fine since
-        // search narrows the set first.
+        // Pick the primary (Author role first, then smallest WorkId, then
+        // smallest Order, then the role's place in AuthorRole, since Order runs
+        // per role) per book in-memory. Bounded by matched-books ×
+        // credits-per-book; fine since search narrows the set first.
         var raw = rawAuthors
             .GroupBy(x => x.BookId)
-            .Select(g => g.OrderBy(x => x.WorkId).ThenBy(x => x.Order).First())
+            .Select(g => g
+                .OrderBy(x => x.Role == AuthorRole.Author ? 0 : 1)
+                .ThenBy(x => x.WorkId)
+                .ThenBy(x => x.Order)
+                .ThenBy(x => x.Role)
+                .First())
             .GroupBy(x => x.CanonicalId)
             .Select(g => new { CanonicalId = g.Key, Count = g.Count() })
             .ToList();
