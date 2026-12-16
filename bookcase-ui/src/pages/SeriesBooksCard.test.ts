@@ -254,6 +254,7 @@ describe('SeriesBooksCard', () => {
     expect(del).toHaveBeenCalledWith('/api/series/{seriesId}/books/{bookId}', { params: { path: { seriesId: 5, bookId: 2 } } });
     expect(titles(card)).toEqual(['First', 'Third']);
     expect(card.get('.v-card-title').text()).toContain('(2)');
+    expect(card.emitted('count')).toEqual([[2]]);
   });
 
   it('keeps the row and shows an error when the remove call cannot reach the server', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import DialogTitle from './DialogTitle.vue';
@@ -16,6 +16,9 @@ interface Candidate {
 const props = defineProps<{ client: ApiClient; seriesId: number; initialBooks: SeriesBook[] }>();
 
 const books = ref<SeriesBook[]>(sortBooks(props.initialBooks));
+// The page's delete confirmation names how many books the series holds now.
+const emit = defineEmits<{ count: [number] }>();
+watch(() => books.value.length, (n) => emit('count', n));
 const adding = ref(false);
 const term = ref('');
 const results = ref<Candidate[]>([]);

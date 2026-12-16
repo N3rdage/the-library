@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import SeriesEditPage from './SeriesEditPage.vue';
+import SeriesBooksCard from './SeriesBooksCard.vue';
 import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
@@ -214,6 +215,16 @@ describe('SeriesEditPage', () => {
     expect(page.get('[data-test="delete-keep"]').text()).toBe('Delete the series, keep its 3 books');
     expect(page.get('[data-test="delete-with-books"]').text()).toBe('Delete the series and its 3 books');
     expect(page.find('[data-test="delete-yes"]').exists()).toBe(false);
+  });
+
+  it('names the count the Books card reports after a change on the page', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, withBooks(3)));
+    const { page } = await mountPage('5', { get, del: vi.fn() });
+
+    page.getComponent(SeriesBooksCard).vm.$emit('count', 4);
+    await page.get('[data-test="delete"]').trigger('click');
+
+    expect(page.get('[data-test="delete-with-books"]').text()).toBe('Delete the series and its 4 books');
   });
 
   it('says 1 book for a single book', async () => {

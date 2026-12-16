@@ -28,6 +28,8 @@ type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'not-fo
 const state = ref<LoadState>({ status: 'loading' });
 const form = ref<SeriesForm>({ name: '', author: '', type: 'Series', expectedCount: '', description: '' });
 const books = ref<SeriesBook[]>([]);
+// How many books the series holds now; the Books card reports changes made on this page.
+const memberCount = ref(0);
 const saving = ref(false);
 const deleting = ref(false);
 const confirmingDelete = ref(false);
@@ -78,6 +80,7 @@ async function load() {
         description: data.description ?? '',
       };
       books.value = data.books.map(toSeriesBook);
+      memberCount.value = books.value.length;
       state.value = { status: 'ready' };
     } else if (response.status === 404) {
       state.value = { status: 'not-found' };
@@ -125,7 +128,7 @@ async function save() {
 }
 
 const bookCount = computed(() => {
-  const n = books.value.length;
+  const n = memberCount.value;
   return n === 1 ? '1 book' : `${n} books`;
 });
 
@@ -285,6 +288,7 @@ async function remove(deleteBooks = false) {
         :client="api()"
         :series-id="seriesId"
         :initial-books="books"
+        @count="memberCount = $event"
       />
 
       <v-alert
@@ -322,7 +326,7 @@ async function remove(deleteBooks = false) {
               class="series-edit__confirm"
               data-test="confirm-text"
             >Delete this series?</span>
-            <template v-if="books.length > 0">
+            <template v-if="memberCount > 0">
               <v-btn
                 variant="outlined"
                 size="small"
