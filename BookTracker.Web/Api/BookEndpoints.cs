@@ -121,6 +121,13 @@ public static class BookEndpoints
             .Produces<CreateBookResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status409Conflict);
+        app.MapPost("/books/{bookId:int}/fill-placeholder", FillPlaceholderAsync)
+            .Accepts<FillPlaceholderRequest>("application/json")
+            .WithName("FillPlaceholderVolume")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         app.MapPost("/books/{bookId:int}/cover", UploadCoverAsync)
             // Form binding adds antiforgery metadata, which the Vue client has no
             // token for; the /api group's X-Requested-With and Sec-Fetch-Site
@@ -668,6 +675,54 @@ public static class BookEndpoints
             bookId, await ResolveWishlistMessageAsync(dispatcher, loggerFactory, edition.Isbn, ct)));
     }
 
+    // The Add page's save when the user chose to fill a placeholder volume rather
+    // than add a new book. A book that is not (or no longer) a placeholder, or an
+    // ISBN already in the library, is the filter's 409; a missing book its 404.
+    internal static async Task<IResult> FillPlaceholderAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<FillPlaceholderRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (string.IsNullOrWhiteSpace(request.Title))
+            return ApiProblemDetails.Invalid("title", "Title is required.");
+        if (string.IsNullOrWhiteSpace(request.Isbn))
+            return ApiProblemDetails.Invalid("isbn", "An ISBN is required.");
+        if (!Enum.IsDefined(request.Format))
+            return ApiProblemDetails.Invalid("format", "That format is not recognised.");
+        if (ApiProblemDetails.FirstTooLong(
+                ("title", request.Title, Book.TitleMaxLength),
+                ("coverUrl", request.CoverUrl, Book.CoverUrlMaxLength),
+                ("publisher", request.Publisher, Publisher.NameMaxLength)) is { } tooLong)
+            return tooLong;
+        if (!CoverFetchPolicy.IsAcceptableCoverUrl(request.CoverUrl))
+            return ApiProblemDetails.Invalid("coverUrl", CoverUrlAttribute.Message);
+
+        var authors = (request.Authors ?? []).Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
+        var contributors = (request.Contributors ?? []).Where(c => !string.IsNullOrWhiteSpace(c.Name)).ToList();
+        if (contributors.Any(c => !Enum.IsDefined(c.Role)))
+            return ApiProblemDetails.Invalid("contributors", "That is not a contributor role.");
+        if (authors.Count == 0 && contributors.Count == 0)
+            return ApiProblemDetails.Invalid("authors", "Add an author or another contributor.");
+        var datePrinted = ParseDate(request.DatePrinted, "datePrinted", out var dateProblem);
+        if (dateProblem is not null) return dateProblem;
+
+        await dispatcher.Send(new FillPlaceholderVolume(
+            bookId,
+            request.Title,
+            request.Subtitle,
+            authors,
+            contributors,
+            request.Isbn,
+            request.Format,
+            datePrinted.Date,
+            datePrinted.Precision,
+            request.Publisher,
+            string.IsNullOrWhiteSpace(request.CoverUrl) ? null : request.CoverUrl.Trim()), ct);
+        return Results.NoContent();
+    }
+
     internal const long MaxContentsRequestBytes = 256 * 1024;
     internal const long MaxCoverRequestBytes = LookupEndpoints.MaxPhotoBytes + 1024 * 1024;
 
@@ -880,6 +935,18 @@ public sealed record NewEditionRequest(
     string? Isbn,
     [property: JsonRequired] BookFormat Format,
     int? EditionNumber,
+    string? DatePrinted,
+    string? Publisher,
+    string? CoverUrl);
+
+/// <summary>The Add form's fields for filling a placeholder; the date is free text.</summary>
+public sealed record FillPlaceholderRequest(
+    string? Title,
+    string? Subtitle,
+    IReadOnlyList<string>? Authors,
+    IReadOnlyList<ContributorInput>? Contributors,
+    string? Isbn,
+    [property: JsonRequired] BookFormat Format,
     string? DatePrinted,
     string? Publisher,
     string? CoverUrl);
