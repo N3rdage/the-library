@@ -41,6 +41,8 @@ public sealed class FillPlaceholderVolumeHandler(IDbContextFactory<BookTrackerDb
         var book = await db.Books
             .Include(b => b.Editions)
             .Include(b => b.Works).ThenInclude(w => w.Books)
+            // AssignAuthorship clears the loaded rows; unloaded, the old credits would stay.
+            .Include(b => b.Works).ThenInclude(w => w.WorkAuthors)
             .FirstOrDefaultAsync(b => b.Id == command.BookId, ct)
             ?? throw new NotFoundException($"Book {command.BookId} not found.");
 
