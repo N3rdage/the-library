@@ -40,6 +40,8 @@ export type LibraryListState = {
   status: Status;
   author: string;
   removed: boolean;
+  // Only the books whose works do not share a lead author, the "Various authors" group.
+  various: boolean;
 };
 
 function firstValue(value: LocationQuery[string] | undefined): string {
@@ -72,6 +74,7 @@ export function stateFromQuery(query: LocationQuery): LibraryListState {
     status: oneOf(statuses, firstValue(query.status)),
     author: firstValue(query.author).trim(),
     removed: firstValue(query.removed).toLowerCase() === 'true',
+    various: firstValue(query.various).toLowerCase() === 'true',
   };
 }
 
@@ -87,12 +90,13 @@ export function queryFromState(state: LibraryListState): LocationQueryRaw {
   if (state.status) query.status = state.status;
   if (state.author) query.author = state.author;
   if (state.removed) query.removed = 'true';
+  if (state.various) query.various = 'true';
   if (state.page > 1) query.page = String(state.page);
   return query;
 }
 
 function filtersRequest(state: LibraryListState) {
-  const { category, genre, tag, series, status, author, removed } = state;
+  const { category, genre, tag, series, status, author, removed, various } = state;
   return {
     ...(state.q ? { q: state.q } : {}),
     ...(category ? { category } : {}),
@@ -102,6 +106,7 @@ function filtersRequest(state: LibraryListState) {
     ...(status ? { status } : {}),
     ...(author ? { author } : {}),
     ...(removed ? { removed } : {}),
+    ...(various ? { various } : {}),
   };
 }
 
@@ -131,8 +136,10 @@ export function isGrouped(state: LibraryListState): boolean {
   return state.group !== 'None' && state.series <= 0;
 }
 
-// The key of the "(no genre)" group, as GroupRow.NoneKey on the server.
+// The keys of the "(no genre)" and "Various authors" groups, as GroupRow.NoneKey
+// and GroupRow.VariousKey on the server.
 const noneKey = '_none';
+const variousKey = '_various';
 
 // The URL query that drills a group row into the flat list: the current filters
 // carried over, back at page 1, with the row's author or genre pinned.
@@ -140,7 +147,10 @@ export function drillQuery(state: LibraryListState, row: { key: string; label: s
   const flat: LibraryListState = { ...state, group: 'None', page: 1 };
   switch (state.group) {
     case 'Author':
-      return queryFromState({ ...flat, author: row.label });
+      // "Various authors" has no author to filter by, so it pins the lead-author rule.
+      return row.key === variousKey
+        ? queryFromState({ ...flat, author: '', various: true })
+        : queryFromState({ ...flat, author: row.label });
     case 'Genre':
       return queryFromState({ ...flat, genre: row.key === noneKey ? -1 : Number(row.key) });
     default:

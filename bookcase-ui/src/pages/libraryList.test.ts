@@ -18,7 +18,7 @@ import {
 } from './libraryList';
 
 const bare: LibraryListState = {
-  q: '', group: 'Author', page: 1, category: '', genre: 0, tag: 0, series: 0, status: '', author: '', removed: false,
+  q: '', group: 'Author', page: 1, category: '', genre: 0, tag: 0, series: 0, status: '', author: '', removed: false, various: false,
 };
 
 describe('stateFromQuery', () => {
@@ -158,6 +158,16 @@ describe('drillQuery', () => {
     expect(drillQuery(filtered, { key: 'Banks', label: 'Iain M. Banks' })).toEqual({
       q: 'x', status: 'Read', tag: '4', group: 'None', author: 'Iain M. Banks',
     });
+  });
+
+  it('pins the lead-author rule, not an author, for the Various authors row, keeping the search', () => {
+    const query = drillQuery({ ...filtered, author: 'Someone' }, { key: '_various', label: 'Various authors' });
+
+    expect(query).toEqual({ q: 'x', status: 'Read', tag: '4', group: 'None', various: 'true' });
+    const reread = stateFromQuery({ q: 'x', group: 'None', various: 'true' });
+    expect(reread).toMatchObject({ q: 'x', various: true, author: '', group: 'None' });
+    expect(booksRequest(reread)).toMatchObject({ q: 'x', various: true });
+    expect(groupsRequest({ ...bare, various: true })).toMatchObject({ various: true });
   });
 
   it('pins the genre id of a genre row, and -1 for the no-genre row', () => {

@@ -399,11 +399,11 @@ public class BookListViewModelTests
     }
 
     [Fact]
-    public async Task GroupByAuthor_BookSearchOnCompendium_GroupsByPrimaryAuthor()
+    public async Task GroupByAuthor_BookSearchOnCompendium_GroupsUnderVariousAuthors()
     {
         // Searching for a book title shouldn't fan out the result book's
-        // co-authors as separate group rows. Group by the primary
-        // (lowest-Order, first-Work) author of each matched book.
+        // co-authors as separate group rows. A compendium whose works do not
+        // share a lead author goes in the one "Various authors" row.
         var factory = new TestDbContextFactory();
         using (var db = factory.CreateDbContext())
         {
@@ -432,8 +432,8 @@ public class BookListViewModelTests
         await vm.InitializeAsync();
 
         Assert.Single(vm.Groups);
-        // Primary attribution = Asimov (first Work, lowest Order WorkAuthor).
-        Assert.Equal("Isaac Asimov", vm.Groups[0].Label);
+        Assert.Equal(GroupRow.VariousLabel, vm.Groups[0].Label);
+        Assert.Equal(GroupRow.VariousKey, vm.Groups[0].Key);
         Assert.Equal(1, vm.Groups[0].Count);
     }
 

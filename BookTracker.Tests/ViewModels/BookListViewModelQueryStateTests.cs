@@ -151,6 +151,27 @@ public class BookListViewModelQueryStateTests
     }
 
     [Fact]
+    public void BuildGroupDrillParameters_VariousAuthorsGroup_PinsTheRuleAndKeepsTheSearch()
+    {
+        var vm = NewVm();
+        vm.SelectedGroupBy = LibraryGroupBy.Author;
+        vm.SearchTerm = "Vampires";
+        vm.SelectedAuthor = "Someone";
+
+        var q = vm.BuildGroupDrillParameters(
+            new GroupRow(GroupRow.VariousKey, GroupRow.VariousLabel, 1));
+
+        Assert.Equal(LibraryGroupBy.None.ToString(), q["group"]);
+        Assert.Null(q["author"]);
+        Assert.Equal(true, q["various"]);
+        Assert.Equal("Vampires", q["q"]);
+
+        var rehydrated = NewVm();
+        rehydrated.ApplyQueryParameters(null, null, null, null, null, null, null, null, null, various: true);
+        Assert.True(rehydrated.SelectedVariousAuthors);
+    }
+
+    [Fact]
     public void BuildGroupDrillParameters_GenreGroup_KeysByGenreId()
     {
         var vm = NewVm();
