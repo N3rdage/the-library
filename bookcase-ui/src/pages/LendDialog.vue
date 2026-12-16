@@ -158,8 +158,9 @@ function pickFound(id: number | null) {
   found.value = [...found.value.filter((c) => c.copyId !== id), copy];
   addCopy(id);
   clearSearch();
-  // The autocomplete writes the picked title into its text after this update.
-  void nextTick(() => { searchBox.value = ''; });
+  // The autocomplete writes the picked title into its text after this update,
+  // which would show it and search for it; both are undone once it has.
+  void nextTick(clearSearch);
 }
 
 function addCopy(id: number | null) {

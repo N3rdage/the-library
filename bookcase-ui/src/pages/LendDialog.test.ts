@@ -364,8 +364,8 @@ describe('LendDialog', () => {
       });
     });
 
-    it('empties the search box once a book is picked, and does not offer the copy again', async () => {
-      const { page } = openSearch(undefined, document.body);
+    it('empties the search box once a book is picked, searches nothing more, and does not offer the copy again', async () => {
+      const { page, get } = openSearch(undefined, document.body);
       const input = page.get('[data-test="lend-search"] input');
       await page.get('[data-test="lend-search"] .v-field').trigger('mousedown');
       vi.useFakeTimers();
@@ -375,11 +375,16 @@ describe('LendDialog', () => {
       await flushPromises();
       const options = Array.from(document.body.querySelectorAll<HTMLElement>('.v-list-item'));
       expect(options).toHaveLength(2);
+      vi.useFakeTimers();
       options[1]?.click();
+      await vi.advanceTimersByTimeAsync(300);
+      vi.useRealTimers();
       await flushPromises();
 
       expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(1);
       expect((input.element as HTMLInputElement).value).toBe('');
+      expect(lendableCalls(get)).toHaveLength(1);
+      expect(items(page)).toEqual([]);
 
       vi.useFakeTimers();
       await input.setValue('Dune');
