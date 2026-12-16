@@ -32,18 +32,22 @@ function makeRouter() {
     routes: [
       { path: '/series', component: { render: () => null } },
       { path: '/series/new', component: { render: () => null } },
+      { path: '/series/add-set', component: { render: () => null } },
       { path: '/series/:id', component: { render: () => null } },
       { path: '/books/:id(\\d+)', name: 'book-detail', component: { render: () => null } },
     ],
   });
 }
 
-async function mountCard(calls: { get?: Mock; post?: Mock; put?: Mock; del?: Mock } = {}) {
+async function mountCard(
+  calls: { get?: Mock; post?: Mock; put?: Mock; del?: Mock } = {},
+  initialBooks: SeriesBook[] = initial,
+) {
   const router = makeRouter();
   await router.push('/series/5');
   const client = { GET: calls.get, POST: calls.post, PUT: calls.put, DELETE: calls.del } as unknown as ApiClient;
   const card = mount(SeriesBooksCard, {
-    props: { client, seriesId: 5, initialBooks: initial },
+    props: { client, seriesId: 5, initialBooks },
     attachTo: document.body,
     global: { plugins: [router, createBookcaseVuetify()] },
   });
@@ -75,6 +79,30 @@ const candidates = [
 ];
 
 describe('SeriesBooksCard', () => {
+  it('shows the first 30 rows of a long set and the rest on request', async () => {
+    const many = Array.from({ length: 180 }, (_, i) => row(i + 1, `Volume ${i + 1}`, i + 1));
+    const card = await mountCard({}, many);
+
+    expect(card.findAll('[data-test="row"]')).toHaveLength(30);
+    expect(card.get('[data-test="show-all"]').text()).toBe('Show all 180 books');
+    await card.get('[data-test="show-all"]').trigger('click');
+
+    expect(card.findAll('[data-test="row"]')).toHaveLength(180);
+    expect(card.find('[data-test="show-all"]').exists()).toBe(false);
+  });
+
+  it('shows every row of a short series with no fold', async () => {
+    const card = await mountCard();
+
+    expect(card.find('[data-test="show-all"]').exists()).toBe(false);
+  });
+
+  it('links to Add a set for this series', async () => {
+    const card = await mountCard();
+
+    expect(card.get('[data-test="add-set"]').attributes('href')).toBe('/app/series/add-set?seriesId=5');
+  });
+
   it('lists the books by order, null order last, with count, author and a link to the book', async () => {
     const card = await mountCard();
 

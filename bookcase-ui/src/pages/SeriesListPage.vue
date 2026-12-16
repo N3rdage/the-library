@@ -60,13 +60,22 @@ onMounted(load);
       <h1 class="bc-page-title">
         Series &amp; Collections
       </h1>
-      <v-btn
-        to="/series/new"
-        color="primary"
-        data-test="new-series"
-      >
-        New series
-      </v-btn>
+      <div class="d-flex ga-2">
+        <v-btn
+          to="/series/add-set"
+          variant="outlined"
+          data-test="add-set"
+        >
+          Add a set
+        </v-btn>
+        <v-btn
+          to="/series/new"
+          color="primary"
+          data-test="new-series"
+        >
+          New series
+        </v-btn>
+      </div>
     </div>
 
     <v-row
