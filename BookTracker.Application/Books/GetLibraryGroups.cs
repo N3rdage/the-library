@@ -84,10 +84,15 @@ public sealed class GetLibraryGroupsHandler(IDbContextFactory<BookTrackerDbConte
     private static async Task<List<GroupRow>> PrimaryAuthorGroupAsync(
         BookTrackerDbContext db, IQueryable<Book> filtered, CancellationToken ct)
     {
-        // Attribute each matched book to its primary author — the lowest-Order
-        // WorkAuthor of the first Work (by Work.Id) — to avoid the M-author
-        // fan-out on a search hitting a compendium.
+        // A book whose works do not share a lead author goes in one "Various
+        // authors" group, appended last. Every other matched book shares its lead
+        // author across its works, so it is attributed to its primary author — the
+        // lowest-Order WorkAuthor of the first Work (by Work.Id) — to avoid the
+        // M-author fan-out on a search hitting a compendium.
+        var variousCount = await filtered.CountAsync(LibraryBookQuery.HasVariousAuthors, ct);
+
         var rawAuthors = await filtered
+            .Where(LibraryBookQuery.LacksVariousAuthors)
             .SelectMany(b => b.Works.SelectMany(w => w.WorkAuthors.Select(wa => new
             {
                 BookId = b.Id,
@@ -108,7 +113,11 @@ public sealed class GetLibraryGroupsHandler(IDbContextFactory<BookTrackerDbConte
             .ToList();
 
         var names = await AuthorNamesAsync(db, raw.Select(r => r.CanonicalId), ct);
-        return ToGroupRows(raw.Select(r => (r.CanonicalId, r.Count)), names);
+        var groups = ToGroupRows(raw.Select(r => (r.CanonicalId, r.Count)), names);
+        if (variousCount > 0)
+            groups.Add(new GroupRow(GroupRow.VariousKey, GroupRow.VariousLabel, variousCount));
+
+        return groups;
     }
 
     private static async Task<List<GroupRow>> GroupByGenreAsync(

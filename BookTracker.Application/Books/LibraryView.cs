@@ -17,7 +17,9 @@ public enum LibraryGroupBy { None, Author, Genre }
 // -1 = the "uncategorised" bucket (no genre / no series); > 0 = a specific id.
 // TagId has no uncategorised bucket, so it's 0 = "all" / > 0 = a specific id.
 // ShowRemoved swaps the view from the collection to only the books every copy of
-// which has left it (see CollectionMembership).
+// which has left it (see CollectionMembership). VariousAuthors keeps only the
+// books whose works do not share a lead author (LibraryBookQuery.HasVariousAuthors),
+// the books of the "Various authors" group.
 public record LibraryFilter(
     string? SearchTerm,
     string? Category,
@@ -26,7 +28,8 @@ public record LibraryFilter(
     int SeriesId,
     string? Author,
     BookStatus? Status,
-    bool ShowRemoved = false)
+    bool ShowRemoved = false,
+    bool VariousAuthors = false)
 {
     // The single rule for "a specific series is selected", which means a flat,
     // reading-order view: GetLibraryBooks sorts by that series' order, and the
@@ -43,6 +46,11 @@ public record GroupRow(string Key, string Label, int Count)
     // shared between GetLibraryGroups (which emits it) and the VM's group-drill
     // (which maps it back to the -1 uncategorised filter).
     public const string NoneKey = "_none";
+
+    // The Key and Label of the "Various authors" bucket in the author grouping,
+    // which the group-drill maps back to the VariousAuthors filter.
+    public const string VariousKey = "_various";
+    public const string VariousLabel = "Various authors";
 }
 
 // LentTo is the borrower of an open loan on any copy of the book (the lowest

@@ -44,6 +44,9 @@ public class BookListViewModel(IDispatcher dispatcher) : DispatchingViewModel
     public BookStatus? SelectedStatus { get; set; }
     // False = the collection; true = only the books every copy of which has left it.
     public bool ShowRemoved { get; set; }
+    // True = only the books whose works do not share a lead author (the "Various
+    // authors" group, reached by drilling it).
+    public bool SelectedVariousAuthors { get; set; }
 
     // True when the view renders as a flat book list rather than grouped rows.
     // A *specific* series filter (SelectedSeriesId > 0) always forces the flat,
@@ -109,7 +112,7 @@ public class BookListViewModel(IDispatcher dispatcher) : DispatchingViewModel
 
     // Snapshot the bound filter fields into the query contract.
     private LibraryFilter CurrentFilter() => new(
-        SearchTerm, SelectedCategory, SelectedGenreId, SelectedTagId, SelectedSeriesId, SelectedAuthor, SelectedStatus, ShowRemoved);
+        SearchTerm, SelectedCategory, SelectedGenreId, SelectedTagId, SelectedSeriesId, SelectedAuthor, SelectedStatus, ShowRemoved, SelectedVariousAuthors);
 
     // Filter state ⇄ query string. The URL is the source of truth for the
     // Library view: every filter, the grouping, and the flat-list page live in
@@ -129,6 +132,7 @@ public class BookListViewModel(IDispatcher dispatcher) : DispatchingViewModel
         ["author"] = string.IsNullOrWhiteSpace(SelectedAuthor) ? null : SelectedAuthor.Trim(),
         ["page"] = CurrentPage > 1 ? CurrentPage : (int?)null,
         ["removed"] = ShowRemoved ? true : (bool?)null,
+        ["various"] = SelectedVariousAuthors ? true : (bool?)null,
     };
 
     // Inverse of ToQueryParameters: hydrate the filter fields from raw query
@@ -137,9 +141,10 @@ public class BookListViewModel(IDispatcher dispatcher) : DispatchingViewModel
     public void ApplyQueryParameters(
         string? q, string? group, string? category,
         int? genre, int? tag, int? series, string? status, string? author, int? page,
-        bool? removed = null)
+        bool? removed = null, bool? various = null)
     {
         ShowRemoved = removed == true;
+        SelectedVariousAuthors = various == true;
         SearchTerm = q ?? "";
         SelectedGroupBy = Enum.TryParse<LibraryGroupBy>(group, ignoreCase: true, out var g)
             ? g : LibraryGroupBy.Author;
@@ -179,7 +184,17 @@ public class BookListViewModel(IDispatcher dispatcher) : DispatchingViewModel
             case LibraryGroupBy.Author:
                 // group.Label is the (unique) canonical author name, which the
                 // flat-list author filter matches including alias rollup.
-                dict["author"] = group.Label;
+                // The "Various authors" bucket has no author to filter by: it pins
+                // the lead-author rule instead.
+                if (group.Key == GroupRow.VariousKey)
+                {
+                    dict["author"] = null;
+                    dict["various"] = true;
+                }
+                else
+                {
+                    dict["author"] = group.Label;
+                }
                 break;
             case LibraryGroupBy.Genre:
                 dict["genre"] = group.Key == GroupRow.NoneKey ? -1 : int.Parse(group.Key);

@@ -363,10 +363,22 @@ onMounted(() => {
               clearable
               hide-details
               data-test="author-filter"
-              @update:model-value="change({ author: $event ?? '' })"
+              @update:model-value="change($event ? { author: $event, various: false } : { author: '' })"
             />
           </v-col>
         </template>
+        <v-col
+          v-if="current.various"
+          cols="auto"
+        >
+          <v-chip
+            closable
+            data-test="various-chip"
+            @click:close="change({ various: false })"
+          >
+            Various authors
+          </v-chip>
+        </v-col>
         <v-col
           v-if="mdAndUp"
           md="auto"

@@ -89,6 +89,15 @@ public sealed class GetLibraryBooksHandler(IDbContextFactory<BookTrackerDbContex
             })
             .ToListAsync(ct);
 
+        // A book of several lead authors reads "Various authors (N)", N the distinct
+        // names, rather than every contributor; Book detail names them.
+        var pageIds = raw.Select(b => b.Id).ToList();
+        var variousIds = (await db.Books.AsNoTracking()
+            .Where(b => pageIds.Contains(b.Id))
+            .Where(LibraryBookQuery.HasVariousAuthors)
+            .Select(b => b.Id)
+            .ToListAsync(ct)).ToHashSet();
+
         var items = raw.Select(b => new BookListItem(
             b.Id,
             b.Title,
@@ -98,7 +107,7 @@ public sealed class GetLibraryBooksHandler(IDbContextFactory<BookTrackerDbContex
             // Comma-join unique author names across all Works (each Work's authors
             // already ordered by Order in SQL). List views stay uniform; the " & "
             // formatter is reserved for single-Work surfaces.
-            string.Join(", ", b.Works.SelectMany(w => w.Authors).Distinct()),
+            AuthorLine(b.Works.SelectMany(w => w.Authors).Distinct().ToList(), variousIds.Contains(b.Id)),
             b.DefaultCoverArtUrl,
             b.Status,
             b.Rating,
@@ -114,4 +123,7 @@ public sealed class GetLibraryBooksHandler(IDbContextFactory<BookTrackerDbContex
 
         return new LibraryBooksResult(items, totalCount, totalPages, page);
     }
+
+    private static string AuthorLine(List<string> names, bool various) =>
+        various ? $"{GroupRow.VariousLabel} ({names.Count})" : string.Join(", ", names);
 }

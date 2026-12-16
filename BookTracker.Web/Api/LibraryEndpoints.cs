@@ -29,10 +29,10 @@ public static class LibraryEndpoints
     // page is normalised here.
     internal static async Task<IResult> GetLibraryBooksAsync(
         string? q, string? category, int? genre, int? tag, int? series, string? status,
-        string? author, bool? removed, int? page,
+        string? author, bool? removed, bool? various, int? page,
         IDispatcher dispatcher, CancellationToken ct)
     {
-        var (filter, error) = BuildFilter(q, category, genre, tag, series, status, author, removed);
+        var (filter, error) = BuildFilter(q, category, genre, tag, series, status, author, removed, various);
         if (error is not null)
             return error;
 
@@ -41,7 +41,7 @@ public static class LibraryEndpoints
 
     internal static async Task<IResult> GetLibraryGroupsAsync(
         string? q, string? category, int? genre, int? tag, int? series, string? status,
-        string? author, bool? removed, string? group,
+        string? author, bool? removed, bool? various, string? group,
         IDispatcher dispatcher, CancellationToken ct)
     {
         var groupBy = LibraryGroupBy.Author;
@@ -53,7 +53,7 @@ public static class LibraryEndpoints
                 return ApiProblemDetails.Invalid("group", "The flat list is /api/library/books.");
         }
 
-        var (filter, error) = BuildFilter(q, category, genre, tag, series, status, author, removed);
+        var (filter, error) = BuildFilter(q, category, genre, tag, series, status, author, removed, various);
         if (error is not null)
             return error;
 
@@ -65,7 +65,7 @@ public static class LibraryEndpoints
 
     private static (LibraryFilter? Filter, IResult? Error) BuildFilter(
         string? q, string? category, int? genre, int? tag, int? series, string? status,
-        string? author, bool? removed)
+        string? author, bool? removed, bool? various)
     {
         // Genre and series share the sentinel: 0 is all, -1 is the "(no ...)" bucket.
         if (genre is < -1)
@@ -85,7 +85,7 @@ public static class LibraryEndpoints
 
         return (new LibraryFilter(
             NullIfBlank(q), NullIfBlank(category), genre ?? 0, tag ?? 0, series ?? 0,
-            NullIfBlank(author), parsedStatus, removed == true), null);
+            NullIfBlank(author), parsedStatus, removed == true, various == true), null);
     }
 
     // Enum.TryParse accepts numeric strings, so only a defined name that does not

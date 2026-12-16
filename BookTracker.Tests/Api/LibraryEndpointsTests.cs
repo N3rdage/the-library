@@ -84,6 +84,15 @@ public class LibraryEndpointsTests
     }
 
     [Fact]
+    public async Task Books_variousParameterSetsTheVariousAuthorsFilter()
+    {
+        var response = await GetAsync("/api/library/books?various=true");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertBooksDispatched(AllDefaults with { VariousAuthors = true }, 1);
+    }
+
+    [Fact]
     public async Task Books_noGenreAndNoSeriesSentinelsPassThrough()
     {
         var response = await GetAsync("/api/library/books?genre=-1&series=-1");
