@@ -124,13 +124,20 @@ async function save() {
   }
 }
 
-async function remove() {
+const bookCount = computed(() => {
+  const n = books.value.length;
+  return n === 1 ? '1 book' : `${n} books`;
+});
+
+async function remove(deleteBooks = false) {
   const id = seriesId.value;
   if (id === undefined) return;
   deleting.value = true;
   error.value = '';
   try {
-    const { error: problem, response } = await api().DELETE('/api/series/{seriesId}', { params: { path: { seriesId: id } } });
+    const { error: problem, response } = await api().DELETE('/api/series/{seriesId}', {
+      params: { path: { seriesId: id }, ...(deleteBooks ? { query: { deleteBooks: true } } : {}) },
+    });
     if (response.ok) {
       await router.push('/series');
     } else {
@@ -315,12 +322,33 @@ async function remove() {
               class="series-edit__confirm"
               data-test="confirm-text"
             >Delete this series?</span>
+            <template v-if="books.length > 0">
+              <v-btn
+                variant="outlined"
+                size="small"
+                :loading="deleting"
+                data-test="delete-keep"
+                @click="remove()"
+              >
+                Delete the series, keep its {{ bookCount }}
+              </v-btn>
+              <v-btn
+                color="error"
+                size="small"
+                :loading="deleting"
+                data-test="delete-with-books"
+                @click="remove(true)"
+              >
+                Delete the series and its {{ bookCount }}
+              </v-btn>
+            </template>
             <v-btn
+              v-else
               color="error"
               size="small"
               :loading="deleting"
               data-test="delete-yes"
-              @click="remove"
+              @click="remove()"
             >
               Yes, delete
             </v-btn>

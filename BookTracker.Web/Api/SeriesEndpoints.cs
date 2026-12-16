@@ -36,7 +36,8 @@ public static class SeriesEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
         app.MapDelete("/series/{seriesId:int}", DeleteAsync)
             .WithName("DeleteSeries")
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         app.MapGet("/series/{seriesId:int}/book-candidates", BookCandidatesAsync)
             .WithName("GetSeriesBookCandidates")
             .Produces<IReadOnlyList<SeriesBookSearchResult>>()
@@ -107,9 +108,10 @@ public static class SeriesEndpoints
     }
 
     // Deleting a series that is already gone is still a 204.
-    internal static async Task<IResult> DeleteAsync(int seriesId, IDispatcher dispatcher, CancellationToken ct)
+    internal static async Task<IResult> DeleteAsync(
+        int seriesId, bool? deleteBooks, IDispatcher dispatcher, CancellationToken ct)
     {
-        await dispatcher.Send(new DeleteSeries(seriesId), ct);
+        await dispatcher.Send(new DeleteSeries(seriesId, deleteBooks ?? false), ct);
         return Results.NoContent();
     }
 

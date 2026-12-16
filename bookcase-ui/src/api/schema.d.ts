@@ -3876,7 +3876,9 @@ export interface operations {
     };
     DeleteSeries: {
         parameters: {
-            query?: never;
+            query?: {
+                deleteBooks?: boolean;
+            };
             header?: never;
             path: {
                 seriesId: number;
@@ -3891,6 +3893,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

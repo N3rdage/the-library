@@ -18,27 +18,12 @@ public sealed class DeleteBookHandler(IDbContextFactory<BookTrackerDbContext> db
     public async Task HandleAsync(DeleteBook command, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var book = await db.Books
-            // Copies and their Loans so SoftDelete can refuse while a copy is lent out.
-            .Include(b => b.Editions).ThenInclude(e => e.Copies).ThenInclude(c => c.Loans)
-            .Include(b => b.Tags)
-            // BookWorks is the canonical membership; ThenInclude each Work's own
-            // BookWorks so RemoveFrom can ref-count it across its other books.
-            .Include(b => b.BookWorks).ThenInclude(bw => bw.Work).ThenInclude(w => w.BookWorks)
+        var book = await BookDeletion.WithDeleteGraph(db.Books)
             .FirstOrDefaultAsync(b => b.Id == command.BookId, ct)
             ?? throw new NotFoundException($"Book {command.BookId} not found.");
 
-        // Detach the book's Works; any Work now in no book (ref count 0) is
-        // orphaned and deleted — the same lifecycle RemoveWorkFromBook uses, so
-        // deleting a book takes its exclusive Works with it but leaves shared ones.
-        var orphaned = new List<Work>();
-        foreach (var work in book.BookWorks.Select(bw => bw.Work).ToList())
-            if (work.RemoveFrom(book)) orphaned.Add(work);
-        if (orphaned.Count > 0) db.Works.RemoveRange(orphaned);
-
-        // SoftDelete() orphan-removes the Editions (Copies cascade), clears the
-        // Tag joins, and stamps the tombstone.
-        book.SoftDelete();
+        // Detaches Works (orphans removed, shared ones kept) and soft-deletes.
+        BookDeletion.SoftDelete(db, book);
 
         await db.SaveChangesAsync(ct);
     }
