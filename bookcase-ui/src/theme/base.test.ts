@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import css from './base.css?raw';
 
-// jsdom does no layout, so a test cannot measure that a wrapped hint pushes the
-// next field down. It reads base.css and asserts the rules that keep the
-// messages area in the flow and free of a fixed height.
+// jsdom does no layout, so a test cannot measure that a wrapped hint clears the
+// next field's floating label. It reads base.css and asserts the rule that keeps
+// room below a field's messages whatever their number of lines.
 
 function declarations(selector: string): Map<string, string> {
   const found = new Map<string, string>();
@@ -19,21 +19,7 @@ function declarations(selector: string): Map<string, string> {
 }
 
 describe('field messages', () => {
-  it('grow the details area with the text instead of clipping it', () => {
-    const details = declarations('.v-input .v-input__details');
-    expect(details.get('height')).toBe('auto');
-    expect(details.get('overflow')).toBe('visible');
-  });
-
-  it('stay in the flow and wrap', () => {
-    const messages = declarations('.v-input .v-messages');
-    expect(messages.get('height')).toBe('auto');
-    expect(messages.get('position')).toBe('relative');
-    expect(messages.get('overflow-wrap')).toBe('anywhere');
-  });
-
-  it('give a wrapped line room, and no fixed row stretches the field', () => {
-    expect(declarations('.v-input .v-messages__message').get('line-height')).toBe('1.3');
-    expect(declarations('.v-input--horizontal').get('grid-template-rows')).toBe('auto auto');
+  it('leave room below the last line for the floating label of the next field', () => {
+    expect(declarations('.v-input .v-input__details').get('padding-bottom')).toBe('4px');
   });
 });

@@ -119,28 +119,14 @@ html {
   object-fit: cover;
 }
 
-/* A field's hint, error or helper text of any length wraps within the field's
-   width and pushes the next field down. The messages area keeps Vuetify's
-   minimum height but never a fixed one, never clips and stays in the flow;
-   the line height leaves a wrapped line room. A message that is leaving may
-   still be taken out of the flow by Vuetify's transition. */
+/* Room below a field's hint, error or helper text. An outlined field's floating
+   label sits on its top border, so it rises a few pixels above the field into
+   the messages of the field before. Vuetify's messages area is a little taller
+   than one 12px line, which leaves that room under a one-line message only; a
+   message that wraps fills the area to its bottom edge and the next label is
+   drawn over its last line. The padding keeps the room for any number of lines. */
 .v-input .v-input__details {
-  height: auto;
-  overflow: visible;
-}
-
-.v-input .v-messages {
-  height: auto;
-  position: relative;
-  overflow-wrap: anywhere;
-}
-
-.v-input .v-messages__message {
-  line-height: 1.3;
-}
-
-.v-input--horizontal {
-  grid-template-rows: auto auto;
+  padding-bottom: 4px;
 }
 
 @media (max-width: 767.98px) {
