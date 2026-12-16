@@ -50,6 +50,30 @@ public class GenreMatcherTests
         Assert.Empty(GenreMatcher.MatchIds([], Genres));
     }
 
+    [Theory]
+    [InlineData("Quixote, Don (Fictitious character) -- Dictionaries", "Dictionaries", false)]
+    [InlineData("English language -- Dictionaries", "Dictionaries", false)]
+    [InlineData("Spanish language -- Dictionaries -- English", "Dictionaries", false)]
+    [InlineData("Dictionaries", "Dictionaries", true)]
+    [InlineData("Encyclopedias and dictionaries", "Encyclopedias", true)]
+    [InlineData("Encyclopedias and dictionaries", "Dictionaries", true)]
+    [InlineData("Atlases", "Atlases", true)]
+    [InlineData("World atlases", "Atlases", true)]
+    [InlineData("Space -- Science fiction", "Science Fiction", true)]
+    public void ReferenceForms_matchOnlyAtTheHeadOfASubject(string subject, string genre, bool expected)
+    {
+        Assert.Equal(expected, GenreMatcher.FuzzyGenreMatch(subject, genre));
+    }
+
+    [Fact]
+    public void FormSubdivisionOfAFictionSubject_doesNotGiveReference()
+    {
+        var ids = GenreMatcher.MatchIds(
+            ["Fiction", "Quixote, Don (Fictitious character) -- Dictionaries"], Genres);
+
+        Assert.Equal([1], ids);
+    }
+
     [Fact]
     public async Task Handler_matchesAgainstTheGenreOptions()
     {
