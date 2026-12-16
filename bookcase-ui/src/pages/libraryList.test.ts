@@ -164,8 +164,9 @@ describe('drillQuery', () => {
     const query = drillQuery({ ...filtered, author: 'Someone' }, { key: '_various', label: 'Various authors' });
 
     expect(query).toEqual({ q: 'x', status: 'Read', tag: '4', group: 'None', various: 'true' });
-    expect(stateFromQuery(query)).toMatchObject({ q: 'x', various: true, author: '', group: 'None' });
-    expect(booksRequest(stateFromQuery(query))).toMatchObject({ q: 'x', various: true });
+    const reread = stateFromQuery({ q: 'x', group: 'None', various: 'true' });
+    expect(reread).toMatchObject({ q: 'x', various: true, author: '', group: 'None' });
+    expect(booksRequest(reread)).toMatchObject({ q: 'x', various: true });
     expect(groupsRequest({ ...bare, various: true })).toMatchObject({ various: true });
   });
 

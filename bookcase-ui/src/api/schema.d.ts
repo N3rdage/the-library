@@ -6239,6 +6239,7 @@ export interface operations {
                 status?: string;
                 author?: string;
                 removed?: boolean;
+                various?: boolean;
                 page?: number | string;
             };
             header?: never;
@@ -6278,6 +6279,7 @@ export interface operations {
                 status?: string;
                 author?: string;
                 removed?: boolean;
+                various?: boolean;
                 group?: string;
             };
             header?: never;

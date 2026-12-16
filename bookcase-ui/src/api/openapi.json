@@ -3817,6 +3817,13 @@
             }
           },
           {
+            "name": "various",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -3926,6 +3933,13 @@
           },
           {
             "name": "removed",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "various",
             "in": "query",
             "schema": {
               "type": "boolean"
