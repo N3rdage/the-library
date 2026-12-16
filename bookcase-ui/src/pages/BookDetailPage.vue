@@ -1417,6 +1417,8 @@ onMounted(() => load());
         v-model="lendOpen"
         :copies="lendableCopies(state.book)"
         :initial-copy-id="lendSeedId"
+        :book-id="bookId()"
+        :book-title="state.book.title"
         searchable
         :client="client"
         @lent="onLent"
