@@ -28,6 +28,8 @@ type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'not-fo
 const state = ref<LoadState>({ status: 'loading' });
 const form = ref<SeriesForm>({ name: '', author: '', type: 'Series', expectedCount: '', description: '' });
 const books = ref<SeriesBook[]>([]);
+// How many books the series holds now; the Books card reports changes made on this page.
+const memberCount = ref(0);
 const saving = ref(false);
 const deleting = ref(false);
 const confirmingDelete = ref(false);
@@ -78,6 +80,7 @@ async function load() {
         description: data.description ?? '',
       };
       books.value = data.books.map(toSeriesBook);
+      memberCount.value = books.value.length;
       state.value = { status: 'ready' };
     } else if (response.status === 404) {
       state.value = { status: 'not-found' };
@@ -124,13 +127,20 @@ async function save() {
   }
 }
 
-async function remove() {
+const bookCount = computed(() => {
+  const n = memberCount.value;
+  return n === 1 ? '1 book' : `${n} books`;
+});
+
+async function remove(deleteBooks = false) {
   const id = seriesId.value;
   if (id === undefined) return;
   deleting.value = true;
   error.value = '';
   try {
-    const { error: problem, response } = await api().DELETE('/api/series/{seriesId}', { params: { path: { seriesId: id } } });
+    const { error: problem, response } = await api().DELETE('/api/series/{seriesId}', {
+      params: { path: { seriesId: id }, ...(deleteBooks ? { query: { deleteBooks: true } } : {}) },
+    });
     if (response.ok) {
       await router.push('/series');
     } else {
@@ -278,6 +288,7 @@ async function remove() {
         :client="api()"
         :series-id="seriesId"
         :initial-books="books"
+        @count="memberCount = $event"
       />
 
       <v-alert
@@ -315,12 +326,33 @@ async function remove() {
               class="series-edit__confirm"
               data-test="confirm-text"
             >Delete this series?</span>
+            <template v-if="memberCount > 0">
+              <v-btn
+                variant="outlined"
+                size="small"
+                :loading="deleting"
+                data-test="delete-keep"
+                @click="remove()"
+              >
+                Delete the series, keep its {{ bookCount }}
+              </v-btn>
+              <v-btn
+                color="error"
+                size="small"
+                :loading="deleting"
+                data-test="delete-with-books"
+                @click="remove(true)"
+              >
+                Delete the series and its {{ bookCount }}
+              </v-btn>
+            </template>
             <v-btn
+              v-else
               color="error"
               size="small"
               :loading="deleting"
               data-test="delete-yes"
-              @click="remove"
+              @click="remove()"
             >
               Yes, delete
             </v-btn>

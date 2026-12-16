@@ -314,7 +314,18 @@ public class SeriesEndpointsTests
         var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/series/4"));
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        await _dispatcher.Received(1).Send(Arg.Is<DeleteSeries>(c => c.SeriesId == 4), Arg.Any<CancellationToken>());
+        await _dispatcher.Received(1).Send(Arg.Is<DeleteSeries>(c => c.SeriesId == 4 && !c.DeleteBooks), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Delete_withDeleteBooks_passesTheFlagToTheCommand()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Delete, "/api/series/4?deleteBooks=true"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(Arg.Is<DeleteSeries>(c => c.SeriesId == 4 && c.DeleteBooks), Arg.Any<CancellationToken>());
     }
 
     private void SeriesExists(params SeriesBookRow[] books) =>

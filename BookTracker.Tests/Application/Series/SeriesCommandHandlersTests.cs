@@ -1,5 +1,6 @@
 using BookTracker.Application;
 using BookTracker.Application.Series;
+using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -182,6 +183,62 @@ public class SeriesCommandHandlersTests
         Assert.Null(first.SeriesOrder);
         Assert.Null(first.SeriesOrderDisplay);
         Assert.Null(second.SeriesOrder);
+    }
+
+    [Fact]
+    public async Task DeleteSeries_withDeleteBooks_tombstonesEveryMember_andRemovesSeriesAndOrphanedWorks()
+    {
+        var seriesId = await SeedSeriesAsync();
+        var firstId = await SeedBookAsync("Mort", seriesId, order: 1);
+        var secondId = await SeedBookAsync("Reaper Man", seriesId, order: 2);
+        var otherId = await SeedBookAsync("Emma");
+
+        await new DeleteSeriesHandler(_factory).HandleAsync(new DeleteSeries(seriesId, DeleteBooks: true));
+
+        await using var db = _factory.CreateDbContext();
+        Assert.Null(await db.Series.FindAsync(seriesId));
+        var tombstones = await db.Books.IgnoreQueryFilters()
+            .Where(b => b.Id == firstId || b.Id == secondId).ToListAsync();
+        Assert.Equal(2, tombstones.Count);
+        Assert.All(tombstones, b => Assert.NotNull(b.DeletedAt));
+        Assert.Null(await db.Books.FirstOrDefaultAsync(b => b.Id == firstId));
+        Assert.NotNull(await db.Books.FirstOrDefaultAsync(b => b.Id == otherId));
+        Assert.Empty(await db.Works.Where(w => w.Title == "Mort" || w.Title == "Reaper Man").ToListAsync());
+        Assert.NotEmpty(await db.Works.Where(w => w.Title == "Emma").ToListAsync());
+    }
+
+    [Fact]
+    public async Task DeleteSeries_withDeleteBooks_refusesWhileACopyIsLent_andChangesNothing()
+    {
+        var seriesId = await SeedSeriesAsync();
+        var okId = await SeedBookAsync("Mort", seriesId, order: 1);
+        var lent = TestEditions.Copy();
+        lent.LendTo("Sam", new DateOnly(2026, 11, 1), dueOn: null);
+        int lentId;
+        await using (var seed = _factory.CreateDbContext())
+        {
+            var book = TestBooks.Book(
+                "Dune", seriesId: seriesId, seriesOrder: 2, editions: [TestEditions.Edition(copies: [lent])]);
+            seed.Books.Add(book);
+            await seed.SaveChangesAsync();
+            lentId = book.Id;
+        }
+
+        var ex = await Assert.ThrowsAsync<DomainRuleException>(() =>
+            new DeleteSeriesHandler(_factory).HandleAsync(new DeleteSeries(seriesId, DeleteBooks: true)));
+
+        Assert.Contains("Dune", ex.Message);
+        Assert.DoesNotContain("Mort", ex.Message);
+        await using var db = _factory.CreateDbContext();
+        Assert.NotNull(await db.Series.FindAsync(seriesId));
+        var books = await db.Books.IgnoreQueryFilters()
+            .Where(b => b.Id == okId || b.Id == lentId).ToListAsync();
+        Assert.Equal(2, books.Count);
+        Assert.All(books, b =>
+        {
+            Assert.Null(b.DeletedAt);
+            Assert.Equal(seriesId, b.SeriesId);
+        });
     }
 
     [Fact]

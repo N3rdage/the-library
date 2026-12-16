@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import SeriesEditPage from './SeriesEditPage.vue';
+import SeriesBooksCard from './SeriesBooksCard.vue';
 import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
@@ -31,6 +32,7 @@ async function mountPage(id: string | undefined, calls: { get?: Mock; post?: Moc
       { path: '/series', component: { render: () => null } },
       { path: '/series/new', component: { render: () => null } },
       { path: '/series/:id', component: { render: () => null } },
+      { path: '/books/:id(\\d+)', name: 'book-detail', component: { render: () => null } },
     ],
   });
   await router.push(id === undefined ? '/series/new' : `/series/${id}`);
@@ -191,5 +193,88 @@ describe('SeriesEditPage', () => {
 
     expect(del).toHaveBeenCalledWith('/api/series/{seriesId}', { params: { path: { seriesId: 5 } } });
     expect(push).toHaveBeenCalledWith('/series');
+  });
+
+  const withBooks = (n: number) => ({
+    ...foundation,
+    books: Array.from({ length: n }, (_, i) => ({
+      id: i + 1,
+      title: `Book ${i + 1}`,
+      author: 'Isaac Asimov',
+      seriesOrder: i + 1,
+      seriesOrderDisplay: null,
+    })),
+  });
+
+  it('names the book count in both delete choices', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, withBooks(3)));
+    const { page } = await mountPage('5', { get, del: vi.fn() });
+
+    await page.get('[data-test="delete"]').trigger('click');
+
+    expect(page.get('[data-test="delete-keep"]').text()).toBe('Delete the series, keep its 3 books');
+    expect(page.get('[data-test="delete-with-books"]').text()).toBe('Delete the series and its 3 books');
+    expect(page.find('[data-test="delete-yes"]').exists()).toBe(false);
+  });
+
+  it('names the count the Books card reports after a change on the page', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, withBooks(3)));
+    const { page } = await mountPage('5', { get, del: vi.fn() });
+
+    page.getComponent(SeriesBooksCard).vm.$emit('count', 4);
+    await page.get('[data-test="delete"]').trigger('click');
+
+    expect(page.get('[data-test="delete-with-books"]').text()).toBe('Delete the series and its 4 books');
+  });
+
+  it('says 1 book for a single book', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, withBooks(1)));
+    const { page } = await mountPage('5', { get, del: vi.fn() });
+
+    await page.get('[data-test="delete"]').trigger('click');
+
+    expect(page.get('[data-test="delete-keep"]').text()).toBe('Delete the series, keep its 1 book');
+  });
+
+  it('keeps the books when asked to', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, withBooks(2)));
+    const del = vi.fn().mockResolvedValue(answer(204));
+    const { page, push } = await mountPage('5', { get, del });
+
+    await page.get('[data-test="delete"]').trigger('click');
+    await page.get('[data-test="delete-keep"]').trigger('click');
+    await flushPromises();
+
+    expect(del).toHaveBeenCalledWith('/api/series/{seriesId}', { params: { path: { seriesId: 5 } } });
+    expect(push).toHaveBeenCalledWith('/series');
+  });
+
+  it('deletes the books too when asked to', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, withBooks(2)));
+    const del = vi.fn().mockResolvedValue(answer(204));
+    const { page, push } = await mountPage('5', { get, del });
+
+    await page.get('[data-test="delete"]').trigger('click');
+    await page.get('[data-test="delete-with-books"]').trigger('click');
+    await flushPromises();
+
+    expect(del).toHaveBeenCalledWith('/api/series/{seriesId}', {
+      params: { path: { seriesId: 5 }, query: { deleteBooks: true } },
+    });
+    expect(push).toHaveBeenCalledWith('/series');
+  });
+
+  it('shows the problem when a lent book refuses the delete', async () => {
+    const get = vi.fn().mockResolvedValue(answer(200, withBooks(2)));
+    const detail = 'These books have a copy lent out: Dune. Return the loans first, or keep the books.';
+    const del = vi.fn().mockResolvedValue(answer(409, undefined, { detail }));
+    const { page, push } = await mountPage('5', { get, del });
+
+    await page.get('[data-test="delete"]').trigger('click');
+    await page.get('[data-test="delete-with-books"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="error"]').text()).toContain(detail);
+    expect(push).not.toHaveBeenCalled();
   });
 });
