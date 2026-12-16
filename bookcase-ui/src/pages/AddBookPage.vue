@@ -15,9 +15,11 @@ import {
   formatItems,
   looksLikeIsbn,
   normaliseIsbn,
+  placeholderOrder,
   placeServerErrors,
   ratings,
   statuses,
+  toFillRequest,
   toRequest,
   validateForm,
   withRowIds,
@@ -65,6 +67,7 @@ import type { GenrePickerOption, SeriesPickerOption } from './pickerItems';
 
 type ExistingBookMatch = components['schemas']['ExistingBookMatch'];
 type SeriesMatch = components['schemas']['SeriesMatch'];
+type PlaceholderVolume = components['schemas']['PlaceholderVolume'];
 type Problem = components['schemas']['HttpValidationProblemDetails'];
 type TextField = 'title' | 'workTitle' | 'subtitle' | 'authors' | 'isbn' | 'publisher' | 'datePrinted' | 'firstPublished' | 'editionNumber';
 
@@ -153,6 +156,12 @@ const formatAnswer = ref<AddBookForm['format'] | null>(null);
 // Each pick asks for its own series suggestion; an answer that arrives after a
 // later pick, or after the messages were cleared, is dropped.
 let latestPick = 0;
+// The placeholder the chosen series has at the chosen order, and whether Save
+// fills that book in. A different series or order drops both, and an answer
+// that arrives after such a change is dropped like a stale series suggestion.
+const placeholder = ref<PlaceholderVolume | null>(null);
+const fillingPlaceholder = ref(false);
+let latestPlaceholderAsk = 0;
 // The same guard for the photo re-rank: only the newest request may answer.
 let latestRerank = 0;
 
@@ -636,6 +645,54 @@ function useSeries(suggestion: SeriesMatch) {
   seriesSuggestion.value = null;
 }
 
+async function askPlaceholder() {
+  const thisAsk = ++latestPlaceholderAsk;
+  placeholder.value = null;
+  fillingPlaceholder.value = false;
+  const order = placeholderOrder(form);
+  if (order === null) return;
+  let found: PlaceholderVolume | null = null;
+  try {
+    const { data } = await api().GET('/api/series/{seriesId}/placeholder', {
+      params: { path: { seriesId: form.seriesId! }, query: { order } },
+    });
+    found = data ?? null;
+  } catch {
+    found = null;
+  }
+  if (thisAsk === latestPlaceholderAsk) placeholder.value = found;
+}
+
+watch(() => [form.seriesId, form.seriesOrder, form.isCollection, form.noIsbn], askPlaceholder);
+
+// The save the page makes once "Fill it in" is chosen: the placeholder book takes
+// the form's details. A refusal (no longer a placeholder, ISBN already held) is
+// shown and the draft kept; "Dismiss" goes back to adding a new book.
+async function fillIn(volume: PlaceholderVolume) {
+  const request = toFillRequest(form);
+  const cover = photos.value.cover;
+  const { error, response } = await api().POST('/api/books/{bookId}/fill-placeholder', {
+    params: { path: { bookId: Number(volume.bookId) } },
+    body: request,
+  });
+  if (response.ok) {
+    const another = addAnother.value;
+    await finish(another ? 'Filled in. Ready for the next book.' : 'Filled in.', Number(volume.bookId));
+    const warning = await uploadCoverAfterSave(api(), Number(volume.bookId), cover);
+    if (warning) notice.value = { kind: 'error', text: warning };
+    else if (!another) await router.push({ name: 'book-detail', params: { id: Number(volume.bookId) } });
+  } else if (response.status === 400) {
+    const placed = placeServerErrors((error as Problem).errors, form.rows);
+    fieldErrors.value = placed.fields;
+    generalErrors.value = placed.general;
+  } else if (response.status === 409) {
+    notice.value = { kind: 'error', text: (error as Problem).detail ?? 'The placeholder could not be filled in.' };
+    if (request.isbn) await findExisting(request.isbn);
+  } else {
+    notice.value = { kind: 'error', text: `The server answered ${response.status}. Your draft is kept.` };
+  }
+}
+
 // Offered as the title of a collection row is typed; without a signal there are
 // simply no suggestions and the title stays a new work.
 async function searchWorks(query: string): Promise<WorkSearchResult[]> {
@@ -655,8 +712,17 @@ async function save() {
     fieldErrors.value = invalid;
     return;
   }
+  const filling = fillingPlaceholder.value ? placeholder.value : null;
+  if (filling && form.isbn.trim() === '') {
+    fieldErrors.value = { isbn: 'Enter the ISBN to fill in the placeholder.' };
+    return;
+  }
   busy.value = true;
   try {
+    if (filling) {
+      await fillIn(filling);
+      return;
+    }
     const request = toRequest(form);
     const cover = photos.value.cover;
     const { data, error, response } = await api().POST('/api/books', { body: request });
@@ -846,6 +912,36 @@ async function addCopy(match: ExistingBookMatch) {
             @click="dismissSeries"
           >
             Dismiss
+          </v-btn>
+        </template>
+      </v-alert>
+
+      <v-alert
+        v-if="placeholder"
+        type="info"
+        class="add__alert"
+        data-test="placeholder-prompt"
+      >
+        {{
+          fillingPlaceholder
+            ? `Saving fills in volume ${placeholder.order} (${placeholder.title}) instead of adding a new book.`
+            : `You already have volume ${placeholder.order} as a placeholder: fill it in`
+        }}
+        <template #append>
+          <v-btn
+            v-if="!fillingPlaceholder"
+            variant="text"
+            data-test="fill-placeholder"
+            @click="fillingPlaceholder = true"
+          >
+            Fill it in
+          </v-btn>
+          <v-btn
+            variant="text"
+            data-test="dismiss-placeholder"
+            @click="placeholder = null; fillingPlaceholder = false"
+          >
+            {{ fillingPlaceholder ? 'Add as a new book' : 'Dismiss' }}
           </v-btn>
         </template>
       </v-alert>

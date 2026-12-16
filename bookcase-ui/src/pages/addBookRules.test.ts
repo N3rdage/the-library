@@ -8,9 +8,11 @@ import {
   emptyRow,
   formatItems,
   normaliseIsbn,
+  placeholderOrder,
   placeServerErrors,
   setSingleAuthor,
   setSingleGenre,
+  toFillRequest,
   toRequest,
   validateForm,
   type AddBookForm,
@@ -336,5 +338,48 @@ describe('collections', () => {
     expect(form.rows.map((row) => row.authors)).toEqual([['Dee'], ['Dee']]);
     expect(form.rows.map((row) => row.genreIds)).toEqual([[1, 2], [1, 2]]);
     expect(form.rows[0]!.authors).not.toBe(form.rows[1]!.authors);
+  });
+});
+
+describe('placeholderOrder', () => {
+  it('is the whole-number order of a chosen series', () => {
+    expect(placeholderOrder(valid({ seriesId: 4, seriesOrder: ' 12 ' }))).toBe(12);
+  });
+
+  it.each([
+    { seriesId: null, seriesOrder: '12' },
+    { seriesId: 4, seriesOrder: '4.5' },
+    { seriesId: 4, seriesOrder: '0' },
+    { seriesId: 4, seriesOrder: '' },
+    { seriesId: 4, seriesOrder: '12', isCollection: true },
+    { seriesId: 4, seriesOrder: '12', noIsbn: true },
+  ])('is none for %o', (changes) => {
+    expect(placeholderOrder(valid(changes))).toBeNull();
+  });
+});
+
+describe('toFillRequest', () => {
+  it('takes the title, credits and edition details from the form', () => {
+    const form = valid({
+      subtitle: 'A tale',
+      contributors: [{ name: 'Ed Itor', role: 'Editor' }],
+      isbn: '978-0-441-17271-9',
+      format: 'Hardcover',
+      datePrinted: '1999-05',
+      publisher: ' Ace ',
+      coverUrl: 'https://example.com/c.jpg',
+    });
+
+    expect(toFillRequest(form)).toEqual({
+      title: 'Dune',
+      subtitle: 'A tale',
+      authors: ['Frank Herbert'],
+      contributors: [{ name: 'Ed Itor', role: 'Editor' }],
+      isbn: '9780441172719',
+      format: 'Hardcover',
+      datePrinted: '1999-05',
+      publisher: 'Ace',
+      coverUrl: 'https://example.com/c.jpg',
+    });
   });
 });

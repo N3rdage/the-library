@@ -318,6 +318,32 @@ export function toRequest(form: AddBookForm): CreateBookRequest {
   };
 }
 
+export type FillPlaceholderRequest = Schemas['FillPlaceholderRequest'];
+
+// The volume a placeholder lookup asks about: a chosen existing series and a
+// whole-number order. A collection, or a book with no ISBN, has nothing to fill one with.
+export function placeholderOrder(form: AddBookForm): number | null {
+  const order = form.seriesOrder.trim();
+  if (form.seriesId === null || form.isCollection || form.noIsbn || !/^\d{1,6}$/.test(order)) return null;
+  return Number(order) || null;
+}
+
+// What filling a placeholder takes from the form: the book's title for the book
+// and its one work, the authors and credits, and the edition's details.
+export function toFillRequest(form: AddBookForm): FillPlaceholderRequest {
+  return {
+    title: form.title.trim(),
+    subtitle: textOrNull(form.subtitle),
+    authors: distinctNames(form.authors),
+    contributors: listOrNull(form.contributors),
+    isbn: textOrNull(normaliseIsbn(form.isbn)),
+    format: form.format,
+    datePrinted: textOrNull(form.datePrinted),
+    publisher: textOrNull(form.publisher),
+    coverUrl: textOrNull(form.coverUrl),
+  };
+}
+
 const serverFields: Record<string, FormField> = {
   title: 'title',
   'work.title': 'workTitle',
