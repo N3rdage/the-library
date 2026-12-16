@@ -87,13 +87,13 @@ public sealed class GetLibraryGroupsHandler(IDbContextFactory<BookTrackerDbConte
         // A book whose works do not share a lead author goes in one "Various
         // authors" group, appended last. Every other matched book shares its lead
         // author across its works, so it is attributed to its primary author — the
-        // lowest-Order WorkAuthor of the first Work (by Work.Id) — to avoid the
+        // lowest-Order Author-role credit of the first Work (by Work.Id) — to avoid the
         // M-author fan-out on a search hitting a compendium.
         var variousCount = await filtered.CountAsync(LibraryBookQuery.HasVariousAuthors, ct);
 
         var rawAuthors = await filtered
             .Where(LibraryBookQuery.LacksVariousAuthors)
-            .SelectMany(b => b.Works.SelectMany(w => w.WorkAuthors.Select(wa => new
+            .SelectMany(b => b.Works.SelectMany(w => w.WorkAuthors.Where(wa => wa.Role == AuthorRole.Author).Select(wa => new
             {
                 BookId = b.Id,
                 CanonicalId = wa.Author.CanonicalAuthorId ?? wa.AuthorId,

@@ -14,16 +14,19 @@ namespace BookTracker.Application.Books;
 internal static class LibraryBookQuery
 {
     // The one rule for "various authors": two of the book's works have different
-    // lead authors, the lead being a work's lowest-Order author rolled up to the
-    // canonical (a pen name counts as its canonical). Works without an author are
-    // ignored, so a single work with co-authors, or an omnibus of one author's
-    // works, is not various. The filter below, the author grouping and the list's
-    // author line all use it.
+    // lead authors, the lead being a work's lowest-Order Author-role credit rolled
+    // up to the canonical (a pen name counts as its canonical). Order runs per
+    // role, so translators, editors and the other roles are left out. Works
+    // without an Author-role credit are ignored, so a single work with co-authors,
+    // or an omnibus of one author's works, is not various. The filter below, the
+    // author grouping and the list's author line all use it.
     public static readonly Expression<Func<Book, bool>> HasVariousAuthors = b =>
-        b.Works.Any(w1 => w1.WorkAuthors.Any() && b.Works.Any(w2 =>
-            w2.WorkAuthors.Any() &&
-            w1.WorkAuthors.OrderBy(x => x.Order).Select(x => x.Author.CanonicalAuthorId ?? x.AuthorId).First() !=
-            w2.WorkAuthors.OrderBy(x => x.Order).Select(x => x.Author.CanonicalAuthorId ?? x.AuthorId).First()));
+        b.Works.Any(w1 => w1.WorkAuthors.Any(x => x.Role == AuthorRole.Author) && b.Works.Any(w2 =>
+            w2.WorkAuthors.Any(x => x.Role == AuthorRole.Author) &&
+            w1.WorkAuthors.Where(x => x.Role == AuthorRole.Author).OrderBy(x => x.Order)
+                .Select(x => x.Author.CanonicalAuthorId ?? x.AuthorId).First() !=
+            w2.WorkAuthors.Where(x => x.Role == AuthorRole.Author).OrderBy(x => x.Order)
+                .Select(x => x.Author.CanonicalAuthorId ?? x.AuthorId).First()));
 
     // The negation of HasVariousAuthors, built from it so the two cannot drift.
     public static readonly Expression<Func<Book, bool>> LacksVariousAuthors =

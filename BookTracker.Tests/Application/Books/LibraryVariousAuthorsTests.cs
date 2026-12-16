@@ -46,6 +46,22 @@ public class LibraryVariousAuthorsTests
                 TestWorks.Authorship(child, 1),
             ]),
         ]));
+        // An omnibus of one author's works, each with a different translator at
+        // the same Order as the author: translators do not make it various.
+        var tolstoy = Author.Create("Leo Tolstoy");
+        db.Books.Add(TestBooks.Book("Vampires Tolstoy Omnibus", works:
+        [
+            TestWorks.Work("The Family of the Vourdalak", authorships:
+            [
+                TestWorks.Authorship(Author.Create("Translator One"), 0, AuthorRole.Translator),
+                TestWorks.Authorship(tolstoy, 0),
+            ]),
+            TestWorks.Work("Upyr", authorships:
+            [
+                TestWorks.Authorship(Author.Create("Translator Two"), 0, AuthorRole.Translator),
+                TestWorks.Authorship(tolstoy, 0),
+            ]),
+        ]));
         await db.SaveChangesAsync();
     }
 
@@ -65,7 +81,7 @@ public class LibraryVariousAuthorsTests
 
         var groups = await GroupsAsync(Filter(search: "Vampires"));
 
-        Assert.Equal(["Douglas Preston", "Stephen King", GroupRow.VariousLabel], groups.Select(g => g.Label));
+        Assert.Equal(["Douglas Preston", "Leo Tolstoy", "Stephen King", GroupRow.VariousLabel], groups.Select(g => g.Label));
         Assert.All(groups, g => Assert.Equal(1, g.Count));
         Assert.Equal(GroupRow.VariousKey, groups[^1].Key);
     }
@@ -77,6 +93,7 @@ public class LibraryVariousAuthorsTests
 
         Assert.Equal(["Vampires Anthology"], await TitlesAsync(Filter(search: "Vampires", various: true)));
         Assert.Empty(await TitlesAsync(Filter(search: "Relic", various: true)));
+        Assert.Empty(await TitlesAsync(Filter(search: "Tolstoy", various: true)));
     }
 
     [Fact]
