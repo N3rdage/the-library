@@ -101,9 +101,14 @@ public class CoverMirrorBackgroundService(
             .Take(MaxRowsPerTick)
             .ToList();
 
+        // Upstream URLs already mirrored this tick: one cover shared by many rows
+        // (a numbered set) is downloaded once and applied to all of them.
+        var handledUrls = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (var item in unmirroredEditions)
         {
             if (ct.IsCancellationRequested) return;
+            if (handledUrls.Contains(item.Url)) continue;
 
             var result = await coverStorage.MirrorFromUrlAsync(item.Url, $"editions/{item.Id}", ct);
             if (result.Status == CoverMirrorStatus.Mirrored)
@@ -119,9 +124,8 @@ public class CoverMirrorBackgroundService(
                 }
                 if (fresh is not null)
                 {
-                    // The URL alone: IsUserSupplied stays as it is (SetCover would write it).
-                    fresh.ReplaceCoverUrl(result.Url);
-                    await db.SaveChangesAsync(ct);
+                    await ApplyToAllSharingAsync(db, item.Url, result.Url, logger, ct);
+                    handledUrls.Add(item.Url);
                     logger.LogInformation("Mirrored cover for Edition {EditionId}.", item.Id);
                 }
                 await CoverMirrorQueue.ClearAsync(db, CoverMirrorTarget.Edition, item.Id, ct);
@@ -142,6 +146,7 @@ public class CoverMirrorBackgroundService(
         foreach (var item in unmirroredBooks)
         {
             if (ct.IsCancellationRequested) return;
+            if (handledUrls.Contains(item.Url)) continue;
 
             var result = await coverStorage.MirrorFromUrlAsync(item.Url, $"books/{item.Id}", ct);
             if (result.Status == CoverMirrorStatus.Mirrored)
@@ -156,8 +161,8 @@ public class CoverMirrorBackgroundService(
                 }
                 if (fresh is not null)
                 {
-                    fresh.SetCover(result.Url);
-                    await db.SaveChangesAsync(ct);
+                    await ApplyToAllSharingAsync(db, item.Url, result.Url, logger, ct);
+                    handledUrls.Add(item.Url);
                     logger.LogInformation("Mirrored default cover for Book {BookId}.", item.Id);
                 }
                 await CoverMirrorQueue.ClearAsync(db, CoverMirrorTarget.Book, item.Id, ct);
@@ -169,6 +174,33 @@ public class CoverMirrorBackgroundService(
         }
 
         await CoverMirrorQueue.RemoveOrphansAsync(db, ct);
+    }
+
+    // One download serves every row holding the same upstream URL: each such
+    // Edition gets the blob URL (the URL alone: IsUserSupplied stays as it is)
+    // and each such Book's default cover too, in one save, and their state rows
+    // go. Nothing deletes blobs, so rows sharing one blob URL is safe.
+    private static async Task ApplyToAllSharingAsync(
+        BookTrackerDbContext db, string upstreamUrl, string blobUrl, ILogger logger, CancellationToken ct)
+    {
+        var editions = await db.Editions.Where(e => e.CoverUrl == upstreamUrl).ToListAsync(ct);
+        foreach (var e in editions) e.ReplaceCoverUrl(blobUrl);
+        var books = await db.Books.Where(b => b.DefaultCoverArtUrl == upstreamUrl).ToListAsync(ct);
+        foreach (var b in books) b.SetCover(blobUrl);
+        await db.SaveChangesAsync(ct);
+
+        var editionIds = editions.Select(e => e.Id).ToList();
+        var bookIds = books.Select(b => b.Id).ToList();
+        await db.CoverMirrorStates
+            .Where(s => s.Target == CoverMirrorTarget.Edition && editionIds.Contains(s.TargetId))
+            .ExecuteDeleteAsync(ct);
+        await db.CoverMirrorStates
+            .Where(s => s.Target == CoverMirrorTarget.Book && bookIds.Contains(s.TargetId))
+            .ExecuteDeleteAsync(ct);
+        if (editions.Count + books.Count > 1)
+            logger.LogInformation(
+                "One mirrored cover applied to {Editions} edition(s) and {Books} book(s) sharing the URL.",
+                editions.Count, books.Count);
     }
 
     // Maps a non-mirrored status to the outcome stored on the state row.

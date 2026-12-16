@@ -106,6 +106,38 @@ public class CoverMirrorBackgroundServiceTests
         Assert.True(stored.IsUserSupplied);
     }
 
+    [Fact]
+    public async Task OneUrlSharedByManyRows_IsDownloadedOnce_AndAppliedToAll()
+    {
+        int bookId;
+        List<int> editionIds;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var editions = new[]
+            {
+                TestEditions.Edition(isbn: null, coverUrl: UpstreamUrl),
+                TestEditions.Edition(isbn: null, coverUrl: UpstreamUrl),
+                TestEditions.Edition(isbn: null, coverUrl: UpstreamUrl),
+            };
+            var book = TestBooks.Book("Set, Volume 1", coverUrl: UpstreamUrl, editions: editions);
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+            bookId = book.Id;
+            editionIds = editions.Select(e => e.Id).ToList();
+        }
+        MirrorReturnsBlobAfter(() => Task.CompletedTask);
+
+        await RunTickAsync();
+
+        await _storage.Received(1).MirrorFromUrlAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await using var check = _factory.CreateDbContext();
+        var stored = await check.Editions.Where(e => editionIds.Contains(e.Id)).ToListAsync();
+        Assert.Equal(3, stored.Count);
+        Assert.All(stored, e => Assert.Equal(BlobUrl, e.CoverUrl));
+        Assert.Equal(BlobUrl, (await check.Books.SingleAsync(b => b.Id == bookId)).DefaultCoverArtUrl);
+    }
+
     private void MirrorReturnsBlobAfter(Func<Task> duringDownload) =>
         _storage.MirrorFromUrlAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(async _ =>

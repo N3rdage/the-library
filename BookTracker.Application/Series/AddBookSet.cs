@@ -45,7 +45,7 @@ public sealed class AddBookSetHandler(IDbContextFactory<BookTrackerDbContext> db
             throw new DomainRuleException("A set's contributors can be authors or editors.");
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var target = await BookSetTarget.ResolveAsync(db, command.SeriesId, command.SeriesName, ct);
+        var target = await BookSetTarget.ResolveAsync(db, command.SeriesId, command.SeriesName, track: true, ct);
 
         var existing = target.SeriesId is int id
             ? await BookSetTarget.ExistingVolumesAsync(db, id, volumes, ct)

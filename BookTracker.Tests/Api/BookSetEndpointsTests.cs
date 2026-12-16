@@ -145,6 +145,26 @@ public class BookSetEndpointsTests
     }
 
     [Fact]
+    public async Task Add_withANullContributor_is400Problem()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Post("/api/book-sets", new
+        {
+            seriesName = "Set",
+            seriesType = "Series",
+            contributors = new object?[] { null },
+            format = "Hardcover",
+            condition = "Good",
+            category = "Fiction",
+            range = "1-3",
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<AddBookSet>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Add_whenTheNameIsTaken_is409()
     {
         _dispatcher.Send(Arg.Any<AddBookSet>(), Arg.Any<CancellationToken>())
