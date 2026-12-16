@@ -693,11 +693,16 @@ public static class BookEndpoints
             return ApiProblemDetails.Invalid("format", "That format is not recognised.");
         if (ApiProblemDetails.FirstTooLong(
                 ("title", request.Title, Book.TitleMaxLength),
+                ("workTitle", request.WorkTitle, Book.TitleMaxLength),
+                ("subtitle", request.Subtitle, 300),
                 ("coverUrl", request.CoverUrl, Book.CoverUrlMaxLength),
+                ("editionCoverUrl", request.EditionCoverUrl, Book.CoverUrlMaxLength),
                 ("publisher", request.Publisher, Publisher.NameMaxLength)) is { } tooLong)
             return tooLong;
         if (!CoverFetchPolicy.IsAcceptableCoverUrl(request.CoverUrl))
             return ApiProblemDetails.Invalid("coverUrl", CoverUrlAttribute.Message);
+        if (!CoverFetchPolicy.IsAcceptableCoverUrl(request.EditionCoverUrl))
+            return ApiProblemDetails.Invalid("editionCoverUrl", CoverUrlAttribute.Message);
 
         var authors = (request.Authors ?? []).Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
         var contributors = (request.Contributors ?? []).Where(c => !string.IsNullOrWhiteSpace(c.Name)).ToList();
@@ -711,6 +716,7 @@ public static class BookEndpoints
         await dispatcher.Send(new FillPlaceholderVolume(
             bookId,
             request.Title,
+            string.IsNullOrWhiteSpace(request.WorkTitle) ? null : request.WorkTitle.Trim(),
             request.Subtitle,
             authors,
             contributors,
@@ -719,7 +725,8 @@ public static class BookEndpoints
             datePrinted.Date,
             datePrinted.Precision,
             request.Publisher,
-            string.IsNullOrWhiteSpace(request.CoverUrl) ? null : request.CoverUrl.Trim()), ct);
+            string.IsNullOrWhiteSpace(request.CoverUrl) ? null : request.CoverUrl.Trim(),
+            string.IsNullOrWhiteSpace(request.EditionCoverUrl) ? null : request.EditionCoverUrl.Trim()), ct);
         return Results.NoContent();
     }
 
@@ -942,6 +949,7 @@ public sealed record NewEditionRequest(
 /// <summary>The Add form's fields for filling a placeholder; the date is free text.</summary>
 public sealed record FillPlaceholderRequest(
     string? Title,
+    string? WorkTitle,
     string? Subtitle,
     IReadOnlyList<string>? Authors,
     IReadOnlyList<ContributorInput>? Contributors,
@@ -949,7 +957,8 @@ public sealed record FillPlaceholderRequest(
     [property: JsonRequired] BookFormat Format,
     string? DatePrinted,
     string? Publisher,
-    string? CoverUrl);
+    string? CoverUrl,
+    string? EditionCoverUrl);
 
 public sealed record SeriesRequest(int? SeriesId, string? Name, string? OrderLabel);
 

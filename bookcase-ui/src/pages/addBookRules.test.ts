@@ -368,10 +368,13 @@ describe('toFillRequest', () => {
       datePrinted: '1999-05',
       publisher: ' Ace ',
       coverUrl: 'https://example.com/c.jpg',
+      workTitle: 'Dune (novel)',
+      editionCoverUrl: 'https://example.com/e.jpg',
     });
 
     expect(toFillRequest(form)).toEqual({
       title: 'Dune',
+      workTitle: 'Dune (novel)',
       subtitle: 'A tale',
       authors: ['Frank Herbert'],
       contributors: [{ name: 'Ed Itor', role: 'Editor' }],
@@ -380,6 +383,7 @@ describe('toFillRequest', () => {
       datePrinted: '1999-05',
       publisher: 'Ace',
       coverUrl: 'https://example.com/c.jpg',
+      editionCoverUrl: 'https://example.com/e.jpg',
     });
   });
 });

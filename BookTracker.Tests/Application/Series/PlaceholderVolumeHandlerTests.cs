@@ -33,9 +33,10 @@ public class PlaceholderVolumeHandlerTests
         new FindPlaceholderVolumeHandler(_factory).HandleAsync(new FindPlaceholderVolume(seriesId, order));
 
     private static FillPlaceholderVolume Fill(int bookId, string isbn = "9780000000011") => new(
-        bookId, "Phv Real Title", "A subtitle", ["Phv Real Author"],
+        bookId, "Phv Real Title", null, "A subtitle", ["Phv Real Author"],
         [new ContributorInput("Phv Editor", AuthorRole.Editor)],
-        isbn, BookFormat.TradePaperback, new DateOnly(1999, 5, 1), DatePrecision.Month, "Phv Real Press", "https://example.com/phv.jpg");
+        isbn, BookFormat.TradePaperback, new DateOnly(1999, 5, 1), DatePrecision.Month, "Phv Real Press",
+        "https://example.com/phv.jpg", null);
 
     [Fact]
     public async Task Find_aSetsPlaceholder_returnsItsBook()

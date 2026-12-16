@@ -328,11 +328,12 @@ export function placeholderOrder(form: AddBookForm): number | null {
   return Number(order) || null;
 }
 
-// What filling a placeholder takes from the form: the book's title for the book
-// and its one work, the authors and credits, and the edition's details.
+// What filling a placeholder takes from the form, as a new book's save would: the
+// titles, the authors and credits, and the edition's details and covers.
 export function toFillRequest(form: AddBookForm): FillPlaceholderRequest {
   return {
     title: form.title.trim(),
+    workTitle: textOrNull(form.workTitle),
     subtitle: textOrNull(form.subtitle),
     authors: distinctNames(form.authors),
     contributors: listOrNull(form.contributors),
@@ -341,6 +342,7 @@ export function toFillRequest(form: AddBookForm): FillPlaceholderRequest {
     datePrinted: textOrNull(form.datePrinted),
     publisher: textOrNull(form.publisher),
     coverUrl: textOrNull(form.coverUrl),
+    editionCoverUrl: textOrNull(form.editionCoverUrl),
   };
 }
 

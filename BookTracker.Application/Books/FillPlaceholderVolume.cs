@@ -7,8 +7,9 @@ using AuthorResolver = BookTracker.Application.Authors.AuthorResolver;
 namespace BookTracker.Application.Books;
 
 /// <summary>Fills in a placeholder volume (one "Add a set" made) with a real
-/// book's details: the book's title and cover, its one Work's title, subtitle and
-/// contributors, and its no-ISBN edition's ISBN, format, date, publisher and cover.
+/// book's details: the book's title and cover, its one Work's title (the book's
+/// title when none is given), subtitle and contributors, and its no-ISBN edition's
+/// ISBN, format, date, publisher and cover (the book's cover when none is given).
 /// Copies, series membership, status, rating, tags and notes stay as they were.
 /// A cover left empty keeps the placeholder's own. Throws
 /// <see cref="NotFoundException"/> for a missing book and
@@ -18,6 +19,7 @@ namespace BookTracker.Application.Books;
 public sealed record FillPlaceholderVolume(
     int BookId,
     string Title,
+    string? WorkTitle,
     string? Subtitle,
     IReadOnlyList<string> Authors,
     IReadOnlyList<ContributorInput> Contributors,
@@ -26,7 +28,8 @@ public sealed record FillPlaceholderVolume(
     DateOnly? DatePrinted,
     DatePrecision DatePrintedPrecision,
     string? PublisherName,
-    string? CoverUrl) : ICommand;
+    string? CoverUrl,
+    string? EditionCoverUrl) : ICommand;
 
 public sealed class FillPlaceholderVolumeHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : ICommandHandler<FillPlaceholderVolume>
@@ -66,11 +69,11 @@ public sealed class FillPlaceholderVolumeHandler(IDbContextFactory<BookTrackerDb
         var edition = book.Editions.OrderBy(e => e.Id).First();
         book.UpdateDetails(command.Title, book.Category, command.CoverUrl ?? book.DefaultCoverArtUrl);
         var work = book.Works.Single();
-        work.UpdateDetails(command.Title, command.Subtitle);
+        work.UpdateDetails(command.WorkTitle ?? command.Title, command.Subtitle);
         work.AssignAuthorship(authors, contributors);
         edition.UpdateDetails(
             isbn, command.Format, command.DatePrinted, command.DatePrintedPrecision,
-            command.CoverUrl ?? edition.CoverUrl, publisher);
+            command.EditionCoverUrl ?? command.CoverUrl ?? edition.CoverUrl, publisher);
 
         await IsbnGuard.SaveTranslatingDuplicateAsync(db, isbn, ct);
     }

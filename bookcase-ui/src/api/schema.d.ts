@@ -2781,6 +2781,7 @@ export interface components {
         };
         FillPlaceholderRequest: {
             title: null | string;
+            workTitle: null | string;
             subtitle: null | string;
             authors: null | string[];
             contributors: null | components["schemas"]["ContributorInput"][];
@@ -2789,6 +2790,7 @@ export interface components {
             datePrinted: null | string;
             publisher: null | string;
             coverUrl: null | string;
+            editionCoverUrl: null | string;
         };
         GenreCleanupResponse: {
             books: components["schemas"]["BookGenreRow"][];
