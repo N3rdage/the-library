@@ -5,6 +5,10 @@ import { createBookcaseVuetify } from '../theme/vuetify';
 
 enableAutoUnmount(afterEach);
 
+// jsdom has no visualViewport or ResizeObserver, which the menu overlay reads when it opens.
+vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+
 function answer(status: number, body: unknown) {
   const response = new Response(null, { status });
   return status < 400 ? { data: body, response } : { error: body, response };
@@ -112,6 +116,19 @@ describe('LendDialog', () => {
     expect(page.emitted('lent')).toEqual([['2 copies lent to Ann']]);
   });
 
+  it('shows nothing chosen in the add-a-copy select after a copy is added', async () => {
+    const page = mount(LendDialog, {
+      props: { copies: [...copies, { copyId: 9, label: 'Copy 3' }], initialCopyId: 4, modelValue: true, client: { GET: vi.fn(), POST: vi.fn() } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    (page.getComponent('[data-test="lend-add"]') as VueWrapper).vm.$emit('update:modelValue', 6);
+    await flushPromises();
+
+    expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(2);
+    expect(page.findAll('[data-test="lend-add"] .v-select__selection')).toHaveLength(0);
+    expect((page.get('[data-test="lend-add"] input').element as HTMLInputElement).value).toBe('');
+  });
+
   it('suggests borrowers for what is typed', async () => {
     vi.useFakeTimers();
     try {
@@ -160,9 +177,10 @@ describe('LendDialog', () => {
       },
     ];
 
-    function openSearch(post = vi.fn().mockResolvedValue(answer(204, undefined))) {
+    function openSearch(post = vi.fn().mockResolvedValue(answer(204, undefined)), attachTo?: HTMLElement) {
       const get = vi.fn((path: string) => Promise.resolve(path === '/api/loans/lendable' ? answer(200, books) : answer(200, [])));
       const page = mount(LendDialog, {
+        attachTo,
         props: { copies: [], initialCopyId: null, searchable: true, modelValue: true, client: { GET: get, POST: post } as never },
         global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
       });
@@ -179,7 +197,8 @@ describe('LendDialog', () => {
       await flushPromises();
     }
 
-    const items = (page: ReturnType<typeof mount>) => (search(page).props() as { items: unknown[] }).items;
+    const items = (page: ReturnType<typeof mount>) => (search(page).props() as { items: { copyId: number; label: string }[] }).items
+      .map(({ copyId, label }) => ({ copyId, label }));
 
     const lendableCalls =(get: ReturnType<typeof vi.fn>) => get.mock.calls.filter(([path]) => path === '/api/loans/lendable');
 
@@ -290,6 +309,89 @@ describe('LendDialog', () => {
       await flushPromises();
 
       expect(post).toHaveBeenCalledWith('/api/loans', expect.objectContaining({ body: expect.objectContaining({ copyIds: [4, 8] }) }));
+    });
+
+    describe('with the page book', () => {
+      const other = [
+        { bookId: 7, title: 'Mort', author: 'Terry Pratchett', copies: [{ copyId: 20, editionLabel: 'paperback', condition: 'Fine', number: 1, label: null }] },
+        { bookId: 1, title: 'Dune', author: 'Frank Herbert', copies: [{ copyId: 8, editionLabel: '2nd ed. hardback', condition: 'Fine', number: 2, label: null }] },
+      ];
+
+      function openBook() {
+        const get = vi.fn((path: string) => Promise.resolve(path === '/api/loans/lendable' ? answer(200, other) : answer(200, [])));
+        const post = vi.fn().mockResolvedValue(answer(204, undefined));
+        const page = mount(LendDialog, {
+          props: {
+            copies: [{ copyId: 4, label: 'Paperback · Copy 1' }, { copyId: 5, label: 'Paperback · Copy 2' }],
+            initialCopyId: 4, searchable: true, bookId: 1, bookTitle: 'Dune', modelValue: true, client: { GET: get, POST: post } as never,
+          },
+          global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+        });
+        return { page, post };
+      }
+
+      const entries = (page: ReturnType<typeof mount>) => page.findAll('[data-test="lend-entry"]').map((c) => c.text().replace('Remove', '').trim());
+
+      it('keeps the plain labels and says copies while every copy is of the page book', async () => {
+        const { page } = openBook();
+        await typeName(page, 'Ann');
+        await find(page, 'Dune');
+        search(page).vm.$emit('update:modelValue', 8);
+        (page.getComponent('[data-test="lend-add"]') as VueWrapper).vm.$emit('update:modelValue', 5);
+        await flushPromises();
+
+        expect(entries(page)).toEqual(['Paperback · Copy 1', 'Dune — 2nd ed. hardback (Fine, Copy 2)', 'Paperback · Copy 2']);
+        expect(page.get('[data-test="lend-entry"]').element.parentElement?.textContent).toContain('3 copies');
+        expect(confirm(page).text()).toBe('Lend 3 copies');
+      });
+
+      it('names the page book on its rows and says books once another book is chosen', async () => {
+        const { page, post } = openBook();
+        await typeName(page, 'Ann');
+        await find(page, 'Mo');
+        search(page).vm.$emit('update:modelValue', 20);
+        await flushPromises();
+
+        expect(entries(page)).toEqual(['Dune — Paperback · Copy 1', 'Mort — paperback (Fine)']);
+        expect(page.get('[data-test="lend-entry"]').element.parentElement?.textContent).toContain('2 books');
+        expect(confirm(page).text()).toBe('Lend 2 books');
+
+        await confirm(page).trigger('click');
+        await flushPromises();
+
+        expect(post).toHaveBeenCalledWith('/api/loans', expect.objectContaining({ body: expect.objectContaining({ copyIds: [4, 20] }) }));
+        expect(page.emitted('lent')).toEqual([['2 books lent to Ann']]);
+      });
+    });
+
+    it('empties the search box once a book is picked, searches nothing more, and does not offer the copy again', async () => {
+      const { page, get } = openSearch(undefined, document.body);
+      const input = page.get('[data-test="lend-search"] input');
+      await page.get('[data-test="lend-search"] .v-field').trigger('mousedown');
+      vi.useFakeTimers();
+      await input.setValue('Dune');
+      await vi.advanceTimersByTimeAsync(250);
+      vi.useRealTimers();
+      await flushPromises();
+      const options = Array.from(document.body.querySelectorAll<HTMLElement>('.v-list-item'));
+      expect(options).toHaveLength(2);
+      vi.useFakeTimers();
+      options[1]?.click();
+      await vi.advanceTimersByTimeAsync(300);
+      vi.useRealTimers();
+      await flushPromises();
+
+      expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(1);
+      expect((input.element as HTMLInputElement).value).toBe('');
+      expect(lendableCalls(get)).toHaveLength(1);
+      expect(items(page)).toEqual([]);
+
+      vi.useFakeTimers();
+      await input.setValue('Dune');
+      await vi.advanceTimersByTimeAsync(250);
+      vi.useRealTimers();
+      await flushPromises();
+      expect(items(page)).toEqual([{ copyId: 4, label: 'Dune — 1st ed. paperback (Very Good, signed)' }]);
     });
   });
 });

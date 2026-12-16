@@ -105,7 +105,11 @@ describe('BookDetailPage lending', () => {
     await flushPromises();
     search.vm.$emit('update:modelValue', 20);
     await flushPromises();
-    expect(page.findAll('[data-test="lend-entry"]')).toHaveLength(2);
+    expect(page.findAll('[data-test="lend-entry"]').map((e) => e.text())).toEqual([
+      expect.stringContaining('Mort — Hardcover · Copy 1'),
+      expect.stringContaining('Eric — hardback (Fine)'),
+    ]);
+    expect(page.get('[data-test="lend-confirm"]').text()).toBe('Lend 2 books');
 
     await page.get('[data-test="lend-confirm"]').trigger('click');
     await flushPromises();
