@@ -126,11 +126,16 @@ public class CoverMirrorBackgroundServiceTests
             editionIds = editions.Select(e => e.Id).ToList();
         }
         MirrorReturnsBlobAfter(() => Task.CompletedTask);
+        // As the real storage does: the blob URL the first mirror wrote counts as
+        // managed, so the book read after the editions is not mirrored again.
+        _storage.IsManagedUrl(BlobUrl).Returns(true);
 
         await RunTickAsync();
 
         await _storage.Received(1).MirrorFromUrlAsync(
             Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await _storage.Received(1).MirrorFromUrlAsync(
+            UpstreamUrl, Arg.Any<string>(), Arg.Any<CancellationToken>());
         await using var check = _factory.CreateDbContext();
         var stored = await check.Editions.Where(e => editionIds.Contains(e.Id)).ToListAsync();
         Assert.Equal(3, stored.Count);
