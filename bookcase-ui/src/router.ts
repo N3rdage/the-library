@@ -7,6 +7,7 @@ import {
   type RouterHistory,
 } from 'vue-router';
 import AddBookPage from './pages/AddBookPage.vue';
+import AddSetPage from './pages/AddSetPage.vue';
 import AssistantPage from './pages/AssistantPage.vue';
 import AuthorDetailPage from './pages/AuthorDetailPage.vue';
 import AuthorsListPage from './pages/AuthorsListPage.vue';
@@ -72,6 +73,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/shelf-order', name: 'shelf-order', component: ShelfOrderPage },
   { path: '/series', name: 'series', component: SeriesListPage },
   { path: '/series/new', name: 'series-new', component: SeriesEditPage },
+  { path: '/series/add-set', name: 'series-add-set', component: AddSetPage },
   { path: '/series/:id(\\d+)', name: 'series-edit', component: SeriesEditPage, props: true },
   { path: '/tidy', name: 'tidy', component: TidyPage },
   { path: '/wishlist', name: 'wishlist', component: WishlistPage },

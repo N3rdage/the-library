@@ -26,7 +26,7 @@ public sealed class PreviewBookSetHandler(IDbContextFactory<BookTrackerDbContext
         var volumes = VolumeRange.Parse(query.Range);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
 
-        var target = await BookSetTarget.ResolveAsync(db, query.SeriesId, query.SeriesName, ct);
+        var target = await BookSetTarget.ResolveAsync(db, query.SeriesId, query.SeriesName, track: false, ct);
         var existing = target.SeriesId is int id
             ? await BookSetTarget.ExistingVolumesAsync(db, id, volumes, ct)
             : [];
@@ -46,10 +46,22 @@ public sealed class PreviewBookSetHandler(IDbContextFactory<BookTrackerDbContext
 internal sealed record BookSetTarget(int? SeriesId, string Name, SeriesAggregate? Existing)
 {
     public static async Task<BookSetTarget> ResolveAsync(
-        BookTrackerDbContext db, int? seriesId, string? seriesName, CancellationToken ct)
+        BookTrackerDbContext db, int? seriesId, string? seriesName, bool track, CancellationToken ct)
     {
         if (seriesId is int id)
         {
+            // The preview only needs the name, so it reads untracked; the add
+            // needs the tracked entity to attach the new books to.
+            if (!track)
+            {
+                var existingName = await db.Series.AsNoTracking()
+                    .Where(s => s.Id == id)
+                    .Select(s => s.Name)
+                    .FirstOrDefaultAsync(ct)
+                    ?? throw new NotFoundException($"Series {id} not found.");
+                return new BookSetTarget(id, existingName, null);
+            }
+
             var series = await db.Series.FirstOrDefaultAsync(s => s.Id == id, ct)
                 ?? throw new NotFoundException($"Series {id} not found.");
             return new BookSetTarget(id, series.Name, series);

@@ -722,6 +722,14 @@ async function addCopy(match: ExistingBookMatch) {
         <h1 class="bc-page-title">
           Add a book
         </h1>
+        <v-btn
+          to="/series/add-set"
+          variant="text"
+          size="small"
+          data-test="add-set-link"
+        >
+          Adding a numbered set? Add a set
+        </v-btn>
         <HelpButton
           title="Help: adding a book"
           @click="helping = true"

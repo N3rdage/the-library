@@ -62,7 +62,7 @@ public static class BookSetEndpoints
             return ApiProblemDetails.Invalid("category", "Use Fiction or NonFiction.");
         if (request.ExpectedCount is < 1)
             return ApiProblemDetails.Invalid("expectedCount", "The expected count must be 1 or more.");
-        if (request.Contributors is null || request.Contributors.Any(c => !Enum.IsDefined(c.Role)))
+        if (request.Contributors is null || request.Contributors.Any(c => c is null || !Enum.IsDefined(c.Role)))
             return ApiProblemDetails.Invalid("contributors", "Each contributor needs a name and a known role.");
         if (ApiProblemDetails.FirstTooLong(
                 ("seriesName", request.SeriesName, 300),

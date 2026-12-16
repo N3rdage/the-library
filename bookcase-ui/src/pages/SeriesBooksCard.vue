@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
 import DialogTitle from './DialogTitle.vue';
@@ -23,6 +23,12 @@ const searching = ref(false);
 const addingBook = ref(false);
 const error = ref('');
 const helping = ref(false);
+// A set can hold hundreds of volumes: the first rows show, the rest on request,
+// so the page stays light on a phone.
+const foldAfter = 30;
+const showAll = ref(false);
+const folded = computed(() => !showAll.value && books.value.length > foldAfter);
+const visibleBooks = computed(() => (folded.value ? books.value.slice(0, foldAfter) : books.value));
 
 function bookPath(bookId: number) {
   return { params: { path: { seriesId: props.seriesId, bookId } } };
@@ -133,6 +139,14 @@ function onOrderChange(book: SeriesBook, event: Event) {
         @click="helping = true"
       />
       <v-btn
+        :to="{ path: '/series/add-set', query: { seriesId } }"
+        variant="text"
+        size="small"
+        data-test="add-set"
+      >
+        Add a set
+      </v-btn>
+      <v-btn
         class="series-books__toggle"
         variant="outlined"
         size="small"
@@ -227,7 +241,7 @@ function onOrderChange(book: SeriesBook, event: Event) {
         </thead>
         <tbody>
           <tr
-            v-for="book in books"
+            v-for="book in visibleBooks"
             :key="book.id"
             data-test="row"
           >
@@ -267,6 +281,15 @@ function onOrderChange(book: SeriesBook, event: Event) {
           </tr>
         </tbody>
       </v-table>
+      <v-btn
+        v-if="folded"
+        class="mt-2"
+        variant="text"
+        data-test="show-all"
+        @click="showAll = true"
+      >
+        Show all {{ books.length }} books
+      </v-btn>
 
       <v-alert
         v-if="error"
