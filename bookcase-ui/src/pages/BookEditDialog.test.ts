@@ -51,7 +51,7 @@ describe('BookEditDialog', () => {
     const { page } = await open();
     const text = (key: string) => page.get(`[data-test="${key}"]`).text();
 
-    expect(text('edit-cover')).toContain('Optional. Shown on the Library list and View page header.');
+    expect(text('edit-cover')).toContain('Optional. Shown on the Library list and the Book detail header.');
     expect(text('edit-order')).toContain("Whole number, or '4.5' for an interquel.");
     expect(text('edit-synopsis')).toContain("The book as a whole, such as a collection's blurb. Leave blank for none.");
     expect(text('edit-synopsis')).toContain('6 / 4000');
