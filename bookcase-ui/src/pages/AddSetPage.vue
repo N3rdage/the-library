@@ -173,6 +173,7 @@ async function add() {
         :series-name="form.seriesName"
         :options="seriesOptions"
         :unavailable="seriesUnavailable"
+        unavailable-hint="The series list could not be loaded, so a set cannot be added. Reload the page to try again."
         hide-order
         @update:series-id="form.seriesId = $event"
         @update:series-name="form.seriesName = $event"

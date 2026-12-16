@@ -77,6 +77,16 @@ describe('AddSetPage', () => {
     expect(page.get('[data-test="confirm"]').attributes('disabled')).toBeDefined();
   });
 
+  it('says a set cannot be added when the series list does not load', async () => {
+    const get = vi.fn().mockImplementation((path: string) =>
+      Promise.resolve(path === '/api/series/options' ? answer(500) : answer(200, [])),
+    );
+    const { page } = await mountPage({ get });
+
+    expect(page.get('[data-test="series"]').text()).toContain('so a set cannot be added');
+    expect(page.get('[data-test="series"]').text()).not.toContain('save without a series');
+  });
+
   it('previews the count and the skipped volumes, then names the count on the button', async () => {
     const post = vi.fn().mockResolvedValue(answer(200, preview));
     const { page } = await mountPage({ post }, '/series/add-set?seriesId=5');

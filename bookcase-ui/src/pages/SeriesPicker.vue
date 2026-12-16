@@ -2,8 +2,16 @@
 import { computed, ref } from 'vue';
 import { buildSeriesItems, chosenSeriesItem, type SeriesItem, type SeriesPickerOption } from './pickerItems';
 
-// `hideOrder` drops the "Order in series" box, for a form that places many books at once.
-defineProps<{ options: SeriesPickerOption[]; unavailable: boolean; error?: string; orderError?: string; hideOrder?: boolean }>();
+// `hideOrder` drops the "Order in series" box, for a form that places many books at once;
+// `unavailableHint` replaces the hint shown when the series list could not be loaded.
+defineProps<{
+  options: SeriesPickerOption[];
+  unavailable: boolean;
+  error?: string;
+  orderError?: string;
+  hideOrder?: boolean;
+  unavailableHint?: string;
+}>();
 
 const seriesId = defineModel<number | null>('seriesId', { required: true });
 const seriesName = defineModel<string>('seriesName', { required: true });
@@ -34,7 +42,7 @@ function choose(item: SeriesItem | null) {
       label="Series"
       :disabled="unavailable"
       :error-messages="error"
-      :hint="unavailable ? 'The series list could not be loaded. You can save without a series.' : 'Pick an existing series, or choose the “Add …” row to create a new one.'"
+      :hint="unavailable ? (unavailableHint ?? 'The series list could not be loaded. You can save without a series.') : 'Pick an existing series, or choose the “Add …” row to create a new one.'"
       persistent-hint
       data-test="series"
       @update:model-value="choose"
