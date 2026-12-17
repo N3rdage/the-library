@@ -9,6 +9,7 @@ type Schemas = components['schemas'];
 export type ProposedChange = Schemas['ProposedFieldChange'];
 export type ProposedCover = Schemas['ProposedCover'];
 export type ProposedCrop = Schemas['ProposedCrop'];
+export type ProposedSet = Schemas['ProposedSet'];
 type Client = Pick<ApiClient, 'POST'>;
 
 // Mirrors the AddBookDraft record in BookTracker.Web/Services/Assistant/IAddBookAssistant.cs,
@@ -46,6 +47,8 @@ export interface AssistantSession {
   // The last reply's cover and crop offers, each until taken, dropped or the next turn.
   cover: ProposedCover | null;
   crop: ProposedCrop | null;
+  // The last reply's offer to open Add a set, until taken, dropped or the next turn.
+  set: ProposedSet | null;
   // The photos the conversation reads, fixed by the first turn that sends any. The
   // page clears its own once a photo lookup is applied, and a crop names one of
   // these. Kept in memory only, never with the draft.
@@ -65,6 +68,7 @@ export function newSession(): AssistantSession {
     proposals: [],
     cover: null,
     crop: null,
+    set: null,
     photos: [],
     sending: false,
     problem: null,
@@ -150,6 +154,7 @@ export async function sendTurn(
       session.proposals = data.changes;
       session.cover = data.cover ?? null;
       session.crop = data.crop ?? null;
+      session.set = data.set ?? null;
       session.photos = photos;
       return true;
     }
@@ -185,6 +190,23 @@ export function coverHost(cover: ProposedCover): string {
   return webHost(cover.url) ?? 'an unknown site';
 }
 
+// "Volumes 2 to 7 of Minerva Library", or "Volume 2 of ..." for a single one.
+export function setSummary(set: ProposedSet): string {
+  const first = Number(set.first);
+  const last = Number(set.last);
+  return first === last ? `Volume ${first} of ${set.seriesName}` : `Volumes ${first} to ${last} of ${set.seriesName}`;
+}
+
+// Where Add a set opens for an offered set, with the series and range filled in.
+export function setLocation(set: ProposedSet): { path: string; query: { seriesName: string; range: string } } {
+  const first = Number(set.first);
+  const last = Number(set.last);
+  return {
+    path: '/series/add-set',
+    query: { seriesName: set.seriesName, range: first === last ? String(first) : `${first}-${last}` },
+  };
+}
+
 // The proposed crop of one of the conversation's photos, made in the browser with
 // the same code as the crop dialog; null when the photo is not here (after a reload).
 export async function cropProposed(session: AssistantSession, crop: ProposedCrop): Promise<Blob | null> {
@@ -196,14 +218,14 @@ export async function cropProposed(session: AssistantSession, crop: ProposedCrop
 }
 
 // Where a change came from, in the words of its chip. Both are plain text.
-export function sourceLabel(change: ProposedChange): string {
+export function sourceLabel(change: { source: ProposedChange['source'] }): string {
   if (change.source.kind === 'photo') return `photo ${change.source.photo ?? ''}`.trim();
   if (change.source.kind === 'catalogue') return 'catalogue';
   if (change.source.kind === 'web') return webHost(change.source.url) ?? 'web';
   return 'you said';
 }
 
-export function sourceDetail(change: ProposedChange): string {
+export function sourceDetail(change: { source: ProposedChange['source'] }): string {
   if (change.source.kind === 'photo') return `Read from ${sourceLabel(change)}.`;
   if (change.source.kind === 'catalogue') return `From a catalogue result (${change.source.resultId ?? 'no id'}).`;
   if (change.source.kind === 'web') {

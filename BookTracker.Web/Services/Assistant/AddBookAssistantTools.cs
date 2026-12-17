@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookTracker.Application;
+using BookTracker.Application.Series;
 using BookTracker.Application.Works;
 using BookTracker.Web.Services.Covers;
 
@@ -16,6 +17,9 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
     public const string ProposeFields = "propose_fields";
     public const string ProposeCover = "propose_cover";
     public const string ProposeCrop = "propose_crop";
+    public const string ProposeSet = "propose_set";
+
+    private const int MaxSeriesNameLength = 200;
 
     // Enough for the model to pick a printing without flooding its context.
     private const int MaxSearchResults = 8;
@@ -49,6 +53,11 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
               "box":{"type":"object","required":["x","y","w","h"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"}}},
               "quarterTurns":{"type":"integer","enum":[0,1,2,3]}}}
             """),
+        (ProposeSet, "Offer to open Add a set for several volumes of one series: seriesName, first and last volume number (at most 500 volumes). It needs a source like propose_fields: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} or {kind:'asked'}. Nothing is saved; the person reviews the form.",
+            """
+            {"type":"object","required":["seriesName","first","last","source"],"properties":{"seriesName":{"type":"string"},"first":{"type":"integer"},"last":{"type":"integer"},
+              "source":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["photo","catalogue","web","asked"]},"photo":{"type":"integer"},"resultId":{"type":"string"},"url":{"type":"string"}}}}}
+            """),
     ];
 
     public Task<ToolOutcome> RunAsync(string name, JsonNode? input, AssistantTurnState state, CancellationToken ct) => name switch
@@ -59,6 +68,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
         ProposeFields => Task.FromResult(Propose(input, state)),
         ProposeCover => ProposeCoverAsync(input, state, ct),
         ProposeCrop => Task.FromResult(ProposeCropOf(input, state)),
+        ProposeSet => Task.FromResult(ProposeSetOf(input, state)),
         _ => Task.FromResult(ToolOutcome.Error($"Unknown tool '{name}'; nothing ran.")),
     };
 
@@ -158,6 +168,11 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
     {
         if (field is null || !AddBookDraft.FieldNames.Contains(field)) return "unknown field";
         if (value is null) return "no value";
+        return SourceRefusal(source, state);
+    }
+
+    private static string? SourceRefusal(JsonNode? source, AssistantTurnState state)
+    {
         if (source is null) return "no source; propose only what a photo shows, a catalogue or web search result says or the user said";
         switch (Str(source, "kind"))
         {
@@ -228,6 +243,27 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
         return new ToolOutcome("Accepted: the crop is offered to the person.", false);
     }
 
+    private static ToolOutcome ProposeSetOf(JsonNode? input, AssistantTurnState state)
+    {
+        var name = Str(input, "seriesName");
+        if (name is null) return ToolOutcome.Error("Refused: give the 'seriesName'.");
+        if (name.Length > MaxSeriesNameLength)
+            return ToolOutcome.Error($"Refused: seriesName is at most {MaxSeriesNameLength} characters.");
+        var first = Int(input, "first");
+        var last = Int(input, "last");
+        if (first is null or < 1 || last is null || last < first)
+            return ToolOutcome.Error("Refused: first and last must be whole numbers with 1 <= first <= last.");
+        if (last.Value - first.Value + 1 > VolumeRange.MaxVolumes)
+            return ToolOutcome.Error($"Refused: a set holds at most {VolumeRange.MaxVolumes} volumes.");
+
+        var source = (input as JsonObject)?["source"] as JsonObject;
+        if (SourceRefusal(source, state) is { } why) return ToolOutcome.Error($"Refused: {why}.");
+
+        state.Offer(new ProposedSet(name, first.Value, last.Value,
+            new FieldSource(Str(source, "kind")!, Int(source, "photo"), Str(source, "resultId"), Str(source, "url"))));
+        return new ToolOutcome("Accepted: the set is offered to the person.", false);
+    }
+
     private static string? Str(JsonNode? node, string name) =>
         node is JsonObject o && o[name] is JsonValue v && !string.IsNullOrWhiteSpace(v.ToString()) ? v.ToString().Trim() : null;
 
@@ -267,9 +303,11 @@ internal sealed class AssistantTurnState(
     // A later offer in the turn replaces the earlier one.
     public ProposedCover? Cover { get; private set; }
     public ProposedCrop? Crop { get; private set; }
+    public ProposedSet? Set { get; private set; }
 
     public void Offer(ProposedCover cover) => Cover = cover;
     public void Offer(ProposedCrop crop) => Crop = crop;
+    public void Offer(ProposedSet set) => Set = set;
 
     // Records a catalogue result's cover URL as citable and hands it back for the result.
     public string? SawCover(string? url)

@@ -2044,6 +2044,7 @@ export interface components {
             conversation: string;
             cover?: null | components["schemas"]["ProposedCover"];
             crop?: null | components["schemas"]["ProposedCrop"];
+            set?: null | components["schemas"]["ProposedSet"];
         };
         AddBookSetRequest: {
             /** Format: int32 */
@@ -3113,6 +3114,14 @@ export interface components {
         ProposedFieldChange: {
             field: string;
             value: string;
+            source: components["schemas"]["FieldSource"];
+        };
+        ProposedSet: {
+            seriesName: string;
+            /** Format: int32 */
+            first: number | string;
+            /** Format: int32 */
+            last: number | string;
             source: components["schemas"]["FieldSource"];
         };
         PublisherDetail: {

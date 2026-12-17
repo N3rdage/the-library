@@ -8,6 +8,8 @@ import {
   newSession,
   restoreSession,
   sendTurn,
+  setLocation,
+  setSummary,
   sourceDetail,
   sourceLabel,
   startOver,
@@ -278,6 +280,22 @@ describe('cover and crop offers', () => {
     await sendTurn({ POST }, session, 'thanks', {}, []);
     expect(session.cover).toBeNull();
     expect(session.crop).toBeNull();
+  });
+
+  it('keeps a set offer until the next turn, and describes and locates it', async () => {
+    const set = { seriesName: 'Minerva Library', first: 2, last: 7, source: { kind: 'photo', photo: 1 } };
+    const session = newSession();
+    const { POST } = client(answer(200, { reply: 'r', changes: [], conversation: 't1', set }), reply('t2'));
+
+    await sendTurn({ POST }, session, 'these?', {}, []);
+    expect(session.set).toEqual(set);
+    expect(setSummary(set)).toBe('Volumes 2 to 7 of Minerva Library');
+    expect(setLocation(set)).toEqual({ path: '/series/add-set', query: { seriesName: 'Minerva Library', range: '2-7' } });
+    expect(setSummary({ ...set, last: 2 })).toBe('Volume 2 of Minerva Library');
+    expect(setLocation({ ...set, last: 2 }).query.range).toBe('2');
+
+    await sendTurn({ POST }, session, 'thanks', {}, []);
+    expect(session.set).toBeNull();
   });
 
   it('names a cover by its site', () => {

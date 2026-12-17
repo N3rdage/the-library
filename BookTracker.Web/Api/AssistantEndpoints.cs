@@ -127,7 +127,7 @@ public static class AssistantEndpoints
         }
 
         return Results.Ok(new AddBookAssistantTurnResponse(
-            reply.Reply, reply.Changes, protector.Protect(reply.Transcript), reply.Cover, reply.Crop));
+            reply.Reply, reply.Changes, protector.Protect(reply.Transcript), reply.Cover, reply.Crop, reply.Set));
     }
 }
 
@@ -144,4 +144,5 @@ public sealed record AddBookAssistantTurnForm(
 /// offers, each null when it made none; neither is applied until the person takes it.</summary>
 public sealed record AddBookAssistantTurnResponse(
     string Reply, IReadOnlyList<ProposedFieldChange> Changes, string Conversation,
-    ProposedCover? Cover = null, ProposedCrop? Crop = null);
+    ProposedCover? Cover = null, ProposedCrop? Crop = null,
+    ProposedSet? Set = null);

@@ -544,6 +544,66 @@ public class AnthropicAddBookAssistantTests
         { Crop(1, 0, 0, 1, 1, 1.5), "quarterTurns" },
     };
 
+    private static object SetInput(string name, object first, object last, object? source) => new { seriesName = name, first, last, source };
+
+    [Fact]
+    public async Task Set_AWebSourceFromASearchIsOffered_AndALaterSetReplacesIt()
+    {
+        var (assistant, _) = Create(
+            Response(WebSearch("s1"), WebResults("s1", DuneUrl, "Dune"),
+                ToolUse("t1", "propose_set", SetInput("Old", 1, 2, new { kind = "photo", photo = 1 }))),
+            Response(ToolUse("t2", "propose_set", SetInput(" Minerva Library ", 2, 7, new { kind = "web", url = DuneUrl }))),
+            Response(Text("Set.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Equal(new ProposedSet("Minerva Library", 2, 7, new FieldSource(FieldSource.WebKind, Url: DuneUrl)), reply.Set);
+        Assert.False(LastToolResult(reply).IsError);
+    }
+
+    [Fact]
+    public async Task Set_ACatalogueIdAndAskedAreOffered()
+    {
+        CatalogueFinds("Dune");
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "search_catalogues", new { title = "Dune" })),
+            Response(ToolUse("t2", "propose_set", SetInput("Dune", 1, 1, new { kind = "catalogue", resultId = "r1" }))),
+            Response(Text("Set."), ToolUse("t3", "propose_set", SetInput("Dune", 3, 4, new { kind = "asked" }))),
+            Response(Text("Done.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Equal(new ProposedSet("Dune", 3, 4, new FieldSource(FieldSource.AskedKind)), reply.Set);
+    }
+
+    public static TheoryData<object, string> BadSets => new()
+    {
+        { SetInput("  ", 1, 3, new { kind = "asked" }), "seriesName" },
+        { SetInput(new string('x', 201), 1, 3, new { kind = "asked" }), "at most 200" },
+        { SetInput("S", 0, 3, new { kind = "asked" }), "1 <= first <= last" },
+        { SetInput("S", 4, 3, new { kind = "asked" }), "1 <= first <= last" },
+        { SetInput("S", "two", 3, new { kind = "asked" }), "1 <= first <= last" },
+        { SetInput("S", 1, 501, new { kind = "asked" }), "at most 500" },
+        { SetInput("S", 1, 3, null), "no source" },
+        { SetInput("S", 1, 3, new { kind = "web", url = "https://example.test/x" }), "was not returned by a web search" },
+        { SetInput("S", 1, 3, new { kind = "catalogue", resultId = "r9" }), "was not returned by a catalogue tool" },
+        { SetInput("S", 1, 3, new { kind = "photo", photo = 2 }), "not one of the 1 photos" },
+        { SetInput("S", 1, 3, new { kind = "guess" }), "source kind" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadSets))]
+    public async Task BadSet_IsRefusedAsAToolError(object input, string reason)
+    {
+        var (assistant, _) = Create(Response(ToolUse("t1", "propose_set", input)), Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Null(reply.Set);
+        Assert.True(LastToolResult(reply).IsError);
+        Assert.Contains(reason, LastToolResult(reply).Text);
+    }
+
     [Theory]
     [MemberData(nameof(BadCrops))]
     public async Task BadCrop_IsRefusedAsAToolError(object input, string reason)
