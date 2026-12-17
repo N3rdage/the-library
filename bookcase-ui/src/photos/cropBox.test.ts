@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropRect, fullBox, minFraction, moveBox, resizeBox } from './cropBox';
+import { cropRect, fullBox, minFraction, moveBox, resizeBox, turnedCanvas } from './cropBox';
 
 describe('moveBox', () => {
   const start = { x: 0.2, y: 0.3, w: 0.5, h: 0.4 };
@@ -55,5 +55,20 @@ describe('cropRect', () => {
   it('is never empty or outside the image', () => {
     const rect = cropRect({ x: 1, y: 1, w: 0, h: 0 }, 50, 40, 1600);
     expect(rect).toEqual({ sx: 49, sy: 39, sw: 1, sh: 1, width: 1, height: 1 });
+  });
+});
+
+describe('turnedCanvas', () => {
+  it('keeps the size and draws upright with no turn', () => {
+    expect(turnedCanvas(300, 200, 0)).toEqual({ width: 300, height: 200, angle: 0 });
+  });
+
+  it('swaps the sides for a quarter or three quarter turn, so the capped long edge stays capped', () => {
+    expect(turnedCanvas(1600, 600, 1)).toEqual({ width: 600, height: 1600, angle: Math.PI / 2 });
+    expect(turnedCanvas(1600, 600, 3)).toEqual({ width: 600, height: 1600, angle: (3 * Math.PI) / 2 });
+  });
+
+  it('keeps the size for a half turn', () => {
+    expect(turnedCanvas(300, 200, 2)).toEqual({ width: 300, height: 200, angle: Math.PI });
   });
 });

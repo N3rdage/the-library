@@ -56,3 +56,23 @@ export function cropRect(box: CropBox, naturalWidth: number, naturalHeight: numb
   const { width, height } = fitWithin(sw, sh, longest);
   return { sx, sy, sw, sh, width, height };
 }
+
+export type QuarterTurns = 0 | 1 | 2 | 3;
+
+export interface TurnedCanvas {
+  width: number;
+  height: number;
+  angle: number;
+}
+
+// The canvas a drawn region of `width` x `height` needs once turned clockwise by
+// quarter turns, and the angle to turn it by: an odd number of turns swaps the
+// sides, so the long edge stays within the same limit.
+export function turnedCanvas(width: number, height: number, quarterTurns: QuarterTurns): TurnedCanvas {
+  const swapped = quarterTurns % 2 === 1;
+  return {
+    width: swapped ? height : width,
+    height: swapped ? width : height,
+    angle: (quarterTurns * Math.PI) / 2,
+  };
+}
