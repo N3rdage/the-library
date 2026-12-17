@@ -166,6 +166,21 @@ describe('source chips', () => {
     expect(sourceDetail(catalogue)).toContain('ol-1');
     expect(sourceDetail(asked('title', 'Dune'))).toContain('told');
   });
+
+  const web = (url?: string): ProposedChange => ({ field: 'title', value: 'Dune', source: { kind: 'web', url } });
+
+  it('names a web source by its site and says where it was found', () => {
+    const page = 'https://en.wikipedia.org/wiki/Dune_(novel)';
+    expect(sourceLabel(web(page))).toBe('en.wikipedia.org');
+    expect(sourceDetail(web(page))).toBe(`Found on the web at ${page}.`);
+  });
+
+  it('falls back to "web" for a missing, unreadable or non-http URL', () => {
+    for (const url of [undefined, '', 'not a url', 'javascript:alert(1)']) {
+      expect(sourceLabel(web(url))).toBe('web');
+      expect(sourceDetail(web(url))).toBe('Found on the web.');
+    }
+  });
 });
 
 describe('applyProposals', () => {

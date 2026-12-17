@@ -140,16 +140,31 @@ export async function sendTurn(
   return false;
 }
 
-// Where a change came from, in the words of its chip.
+// A web source's site, or null for a URL that is missing, unreadable or not http(s).
+function webHost(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.hostname || null : null;
+  } catch {
+    return null;
+  }
+}
+
+// Where a change came from, in the words of its chip. Both are plain text.
 export function sourceLabel(change: ProposedChange): string {
   if (change.source.kind === 'photo') return `photo ${change.source.photo ?? ''}`.trim();
   if (change.source.kind === 'catalogue') return 'catalogue';
+  if (change.source.kind === 'web') return webHost(change.source.url) ?? 'web';
   return 'you said';
 }
 
 export function sourceDetail(change: ProposedChange): string {
   if (change.source.kind === 'photo') return `Read from ${sourceLabel(change)}.`;
   if (change.source.kind === 'catalogue') return `From a catalogue result (${change.source.resultId ?? 'no id'}).`;
+  if (change.source.kind === 'web') {
+    return webHost(change.source.url) ? `Found on the web at ${change.source.url}.` : 'Found on the web.';
+  }
   return 'From what you told the assistant.';
 }
 

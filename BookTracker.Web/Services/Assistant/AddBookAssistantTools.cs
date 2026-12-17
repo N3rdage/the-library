@@ -25,12 +25,12 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             """{"type":"object","properties":{"isbn":{"type":"string"}},"required":["isbn"]}"""),
         (FindOwned, "Check whether the library already owns this edition (by ISBN) or the work (by title and author).",
             """{"type":"object","properties":{"title":{"type":"string"},"author":{"type":"string"},"isbn":{"type":"string"}}}"""),
-        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'} or {kind:'asked'} for the user's own words.",
+        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} with the exact url of a web search result, or {kind:'asked'} for the user's own words.",
             """
             {"type":"object","required":["changes"],"properties":{"changes":{"type":"array","items":{"type":"object","required":["field","value","source"],
               "properties":{"field":{"type":"string","enum":["title","subtitle","authors","seriesName","seriesOrder","publisher","datePrinted","format","isbn","notes"]},
               "value":{"type":"string"},
-              "source":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["photo","catalogue","asked"]},"photo":{"type":"integer"},"resultId":{"type":"string"}}}}}}}}
+              "source":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["photo","catalogue","web","asked"]},"photo":{"type":"integer"},"resultId":{"type":"string"},"url":{"type":"string"}}}}}}}}
             """),
     ];
 
@@ -123,7 +123,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
                 continue;
             }
             state.Accept(new ProposedFieldChange(field!, value!,
-                new FieldSource(Str(source, "kind")!, Int(source, "photo"), Str(source, "resultId"))));
+                new FieldSource(Str(source, "kind")!, Int(source, "photo"), Str(source, "resultId"), Str(source, "url"))));
             accepted.Add(field!);
         }
 
@@ -137,7 +137,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
     {
         if (field is null || !AddBookDraft.FieldNames.Contains(field)) return "unknown field";
         if (value is null) return "no value";
-        if (source is null) return "no source; propose only what a photo shows, a catalogue result says or the user said";
+        if (source is null) return "no source; propose only what a photo shows, a catalogue or web search result says or the user said";
         switch (Str(source, "kind"))
         {
             case FieldSource.PhotoKind:
@@ -150,10 +150,15 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
                 return id is not null && state.IsCited(id)
                     ? null
                     : $"result '{id}' was not returned by a catalogue tool in this conversation";
+            case FieldSource.WebKind:
+                var url = Str(source, "url");
+                return url is not null && state.WebResultUrls.Contains(url)
+                    ? null
+                    : $"url '{url}' was not returned by a web search in this conversation";
             case FieldSource.AskedKind:
                 return null;
             default:
-                return "the source kind must be photo, catalogue or asked";
+                return "the source kind must be photo, catalogue, web or asked";
         }
     }
 
@@ -174,14 +179,17 @@ internal sealed record ToolOutcome(string Content, bool IsError)
 }
 
 /// <summary>What one turn's tools share: the photo count, the catalogue result
-/// ids cited so far in the conversation, and the changes accepted this turn.</summary>
-internal sealed class AssistantTurnState(int photoCount, IEnumerable<string> citedIds)
+/// ids cited and web search result URLs returned so far in the conversation, and
+/// the changes accepted this turn.</summary>
+internal sealed class AssistantTurnState(int photoCount, IEnumerable<string> citedIds, IEnumerable<string> webResultUrls)
 {
     private readonly List<string> _cited = [.. citedIds];
+    private readonly List<string> _webUrls = [.. webResultUrls];
     private readonly List<ProposedFieldChange> _accepted = [];
 
     public int PhotoCount => photoCount;
     public IReadOnlyList<string> CitedIds => _cited;
+    public IReadOnlyList<string> WebResultUrls => _webUrls;
     public IReadOnlyList<ProposedFieldChange> Accepted => _accepted;
 
     // Ids count up across the whole conversation, so one id never names two results.
@@ -193,6 +201,11 @@ internal sealed class AssistantTurnState(int photoCount, IEnumerable<string> cit
     }
 
     public bool IsCited(string id) => _cited.Contains(id);
+
+    public void SawWebResult(string url)
+    {
+        if (!_webUrls.Contains(url)) _webUrls.Add(url);
+    }
 
     // A later proposal for the same field replaces the earlier one.
     public void Accept(ProposedFieldChange change)
