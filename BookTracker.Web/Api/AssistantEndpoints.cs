@@ -136,7 +136,7 @@ public static class AssistantEndpoints
 /// <see cref="Conversation"/> is the token the previous turn returned, absent on
 /// the first; <see cref="Photos"/> are up to four JPEGs.</summary>
 public sealed record AddBookAssistantTurnForm(
-    string Message, string? Draft, string? Conversation, IFormFileCollection? Photos);
+    string Message, string? Draft = null, string? Conversation = null, IFormFileCollection? Photos = null);
 
 /// <summary><see cref="Conversation"/> is opaque: send it back with the next turn.
 /// It lasts two hours.</summary>
