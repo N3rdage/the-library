@@ -1,0 +1,206 @@
+import type { ApiClient } from '../api/client';
+import type { components } from '../api/schema';
+import { problemText } from '../api/problemText';
+import { formats, type AddBookForm } from './addBookRules';
+
+type Schemas = components['schemas'];
+export type ProposedChange = Schemas['ProposedFieldChange'];
+type Client = Pick<ApiClient, 'POST'>;
+
+// Mirrors the AddBookDraft record in BookTracker.Web/Services/Assistant/IAddBookAssistant.cs,
+// which the turn route reads from the "draft" form field as JSON. The OpenAPI
+// document describes that field as a string, so the shape is written out here.
+export interface AddBookDraft {
+  title?: string;
+  subtitle?: string;
+  authors?: string[];
+  seriesName?: string;
+  seriesOrder?: string;
+  publisher?: string;
+  datePrinted?: string;
+  format?: string;
+  isbn?: string;
+  notes?: string;
+}
+
+export const maxMessageLength = 2000;
+export const assistantDraftKey = 'add-book-assistant';
+
+export interface ChatMessage {
+  role: 'you' | 'assistant';
+  text: string;
+}
+
+export type ProblemKind = 'rate' | 'expired' | 'failed' | 'invalid' | 'offline';
+
+export interface AssistantSession {
+  messages: ChatMessage[];
+  // The token the last turn returned; null before the first turn and after a restart.
+  conversation: string | null;
+  // The last reply's proposed changes, until they are used or the next turn.
+  proposals: ProposedChange[];
+  sending: boolean;
+  problem: { kind: ProblemKind; text: string } | null;
+  // The words of a turn that failed, kept so Retry can send them again.
+  unsent: string | null;
+  // False once the route has answered 503.
+  available: boolean;
+}
+
+export function newSession(): AssistantSession {
+  return { messages: [], conversation: null, proposals: [], sending: false, problem: null, unsent: null, available: true };
+}
+
+// What is kept with the form's draft: the words and the token, not the proposals.
+export interface StoredConversation {
+  messages: ChatMessage[];
+  conversation: string | null;
+}
+
+export function toStored(session: AssistantSession): StoredConversation {
+  return { messages: session.messages.map((message) => ({ ...message })), conversation: session.conversation };
+}
+
+export function restoreSession(session: AssistantSession, stored: StoredConversation | undefined) {
+  session.messages = stored?.messages ?? [];
+  session.conversation = stored?.conversation ?? null;
+}
+
+export function startOver(session: AssistantSession) {
+  Object.assign(session, newSession(), { available: session.available });
+}
+
+// Blank fields are left out: the server reads a missing field as blank.
+export function draftFromForm(form: AddBookForm): AddBookDraft {
+  const text = (value: string) => (value.trim() === '' ? undefined : value);
+  return {
+    title: text(form.title),
+    subtitle: text(form.subtitle),
+    authors: form.authors.length > 0 ? [...form.authors] : undefined,
+    seriesName: text(form.seriesName),
+    seriesOrder: text(form.seriesOrder),
+    publisher: text(form.publisher),
+    datePrinted: text(form.datePrinted),
+    format: form.format,
+    isbn: form.noIsbn ? undefined : text(form.isbn),
+    notes: text(form.notes),
+  };
+}
+
+export function turnBody(message: string, draft: AddBookDraft, conversation: string | null, photos: Blob[]): FormData {
+  const data = new FormData();
+  data.append('message', message);
+  data.append('draft', JSON.stringify(draft));
+  if (conversation) data.append('conversation', conversation);
+  photos.forEach((photo, index) => data.append('photos', photo, `photos-${index + 1}.jpg`));
+  return data;
+}
+
+function fail(session: AssistantSession, kind: ProblemKind, text: string, unsent: string | null = null) {
+  session.problem = { kind, text };
+  session.unsent = unsent;
+}
+
+// One turn. The words join the conversation only when the server answered, so a
+// failed turn leaves nothing half-said: Retry sends the same words again.
+export async function sendTurn(
+  client: Client,
+  session: AssistantSession,
+  message: string,
+  draft: AddBookDraft,
+  photos: Blob[],
+): Promise<boolean> {
+  const text = message.trim();
+  if (session.sending || text === '' || text.length > maxMessageLength) return false;
+  session.sending = true;
+  session.problem = null;
+  session.unsent = null;
+  try {
+    const { data, error, response } = await client.POST('/api/assistant/add-book/turns', {
+      body: { message: text },
+      bodySerializer: () => turnBody(text, draft, session.conversation, photos),
+    });
+    if (data) {
+      session.messages.push({ role: 'you', text }, { role: 'assistant', text: data.reply });
+      session.conversation = data.conversation;
+      session.proposals = data.changes;
+      return true;
+    }
+    if (response.status === 503) session.available = false;
+    else if (response.status === 429) fail(session, 'rate', 'That is too many turns. Wait a minute, then try again.', text);
+    else if (response.status === 400 && (error as { errors?: Record<string, string[]> })?.errors?.conversation) {
+      fail(session, 'expired', 'This conversation has expired. Start a new one.');
+    } else if (response.status === 400) fail(session, 'invalid', problemText(error) || 'The assistant did not accept that.');
+    else fail(session, 'failed', 'The assistant could not answer.', text);
+  } catch {
+    fail(session, 'offline', 'There is no signal, so the assistant could not answer.', text);
+  } finally {
+    session.sending = false;
+  }
+  return false;
+}
+
+// Where a change came from, in the words of its chip.
+export function sourceLabel(change: ProposedChange): string {
+  if (change.source.kind === 'photo') return `photo ${change.source.photo ?? ''}`.trim();
+  if (change.source.kind === 'catalogue') return 'catalogue';
+  return 'you said';
+}
+
+export function sourceDetail(change: ProposedChange): string {
+  if (change.source.kind === 'photo') return `Read from ${sourceLabel(change)}.`;
+  if (change.source.kind === 'catalogue') return `From a catalogue result (${change.source.resultId ?? 'no id'}).`;
+  return 'From what you told the assistant.';
+}
+
+const fieldLabels: Record<string, string> = {
+  title: 'Title',
+  subtitle: 'Subtitle',
+  authors: 'Authors',
+  seriesName: 'Series',
+  seriesOrder: 'Series order',
+  publisher: 'Publisher',
+  datePrinted: 'Date printed',
+  format: 'Format',
+  isbn: 'ISBN',
+  notes: 'Notes',
+};
+
+export function fieldLabel(field: string): string {
+  return fieldLabels[field] ?? field;
+}
+
+// The form fields a proposal fills, each with the value as the form holds it.
+export type Applied = Record<string, string>;
+
+function formValue(form: AddBookForm, field: string): string {
+  const value = (form as unknown as Record<string, unknown>)[field];
+  return Array.isArray(value) ? value.join('; ') : String(value);
+}
+
+// Copies the proposals into the form and returns what was written, so the page
+// can highlight those fields. A field the form does not have, or a format that
+// is not one of its own, is skipped; an ISBN turns the form's "No ISBN" off.
+export function applyProposals(form: AddBookForm, changes: ProposedChange[]): Applied {
+  const applied: Applied = {};
+  for (const { field, value } of changes) {
+    if (!(field in fieldLabels)) continue;
+    if (field === 'authors') form.authors = value.split(';').map((name) => name.trim()).filter((name) => name !== '');
+    else if (field === 'format') {
+      const format = formats.find((candidate) => candidate === value);
+      if (!format) continue;
+      form.format = format;
+    } else {
+      (form as unknown as Record<string, unknown>)[field] = value;
+      if (field === 'seriesName') form.seriesId = null;
+      if (field === 'isbn') form.noIsbn = false;
+    }
+    applied[field] = formValue(form, field);
+  }
+  return applied;
+}
+
+// The proposed fields the user has not touched: those still holding what was written.
+export function stillProposed(form: AddBookForm, applied: Applied): Applied {
+  return Object.fromEntries(Object.entries(applied).filter(([field, value]) => formValue(form, field) === value));
+}

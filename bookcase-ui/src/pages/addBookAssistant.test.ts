@@ -1,0 +1,210 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  applyProposals,
+  draftFromForm,
+  newSession,
+  restoreSession,
+  sendTurn,
+  sourceDetail,
+  sourceLabel,
+  startOver,
+  stillProposed,
+  toStored,
+  type ProposedChange,
+} from './addBookAssistant';
+import { emptyForm } from './addBookRules';
+
+type Post = (path: string, init: { bodySerializer: () => FormData }) => Promise<unknown>;
+
+function answer(status: number, body?: unknown) {
+  const response = new Response(null, { status });
+  return status < 400 ? { data: body, response } : { error: body, response };
+}
+
+function reply(conversation: string, changes: ProposedChange[] = []) {
+  return answer(200, { reply: `Reply ${conversation}`, changes, conversation });
+}
+
+// The request bodies are read as each call is made, as the real client does.
+function client(...answers: unknown[]) {
+  const bodies: FormData[] = [];
+  const POST = vi.fn<Post>((_path, init) => {
+    bodies.push(init.bodySerializer());
+    return Promise.resolve(answers.shift());
+  });
+  return { POST: POST as unknown as Parameters<typeof sendTurn>[0]['POST'], bodies, calls: POST.mock.calls };
+}
+
+const asked = (field: string, value: string): ProposedChange => ({ field, value, source: { kind: 'asked' } });
+
+describe('sendTurn', () => {
+  it('appends the words and the reply, keeps the proposals and carries the token to the next turn', async () => {
+    const session = newSession();
+    const { POST, bodies } = client(reply('t1', [asked('title', 'Dune')]), reply('t2'));
+
+    expect(await sendTurn({ POST }, session, ' Dune ', { title: 'Du' }, [new Blob(['a'])])).toBe(true);
+    expect(session.messages).toEqual([{ role: 'you', text: 'Dune' }, { role: 'assistant', text: 'Reply t1' }]);
+    expect(session.proposals).toEqual([asked('title', 'Dune')]);
+
+    await sendTurn({ POST }, session, 'Paperback', { title: 'Dune!' }, []);
+    expect(session.proposals).toEqual([]);
+    expect(session.messages).toHaveLength(4);
+
+    const [first, second] = bodies as [FormData, FormData];
+    expect(first.get('message')).toBe('Dune');
+    expect(first.get('conversation')).toBeNull();
+    expect(JSON.parse(first.get('draft') as string)).toEqual({ title: 'Du' });
+    expect(first.getAll('photos')).toHaveLength(1);
+    expect(second.get('conversation')).toBe('t1');
+    expect(JSON.parse(second.get('draft') as string)).toEqual({ title: 'Dune!' });
+  });
+
+  it('sends nothing for blank or over-long words, or while another turn is out', async () => {
+    const session = newSession();
+    const { POST, calls } = client();
+    expect(await sendTurn({ POST }, session, '   ', {}, [])).toBe(false);
+    expect(await sendTurn({ POST }, session, 'x'.repeat(2001), {}, [])).toBe(false);
+    session.sending = true;
+    expect(await sendTurn({ POST }, session, 'hello', {}, [])).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('marks the assistant unavailable on a 503', async () => {
+    const session = newSession();
+    await sendTurn(client(answer(503, {})), session, 'hello', {}, []);
+    expect(session.available).toBe(false);
+    expect(session.sending).toBe(false);
+  });
+
+  it('asks to wait a minute on a 429 and keeps the words for a retry', async () => {
+    const session = newSession();
+    await sendTurn(client(answer(429)), session, 'hello', {}, []);
+    expect(session.problem?.kind).toBe('rate');
+    expect(session.problem?.text).toContain('Wait a minute');
+    expect(session.unsent).toBe('hello');
+    expect(session.messages).toEqual([]);
+  });
+
+  it('offers a new conversation when the token is refused, and clears everything on it', async () => {
+    const session = newSession();
+    const { POST } = client(reply('t1'), answer(400, { errors: { conversation: ['Start a new one.'] } }));
+    await sendTurn({ POST }, session, 'one', {}, []);
+    await sendTurn({ POST }, session, 'two', {}, []);
+    expect(session.problem?.kind).toBe('expired');
+    expect(session.unsent).toBeNull();
+
+    startOver(session);
+    expect(session).toEqual(newSession());
+  });
+
+  it('keeps the unavailable mark when a conversation starts over', () => {
+    const session = newSession();
+    session.available = false;
+    startOver(session);
+    expect(session.available).toBe(false);
+  });
+
+  it('shows the problem text of any other 400', async () => {
+    const session = newSession();
+    await sendTurn(client(answer(400, { errors: { message: ['Use at most 2000 characters.'] } })), session, 'hi', {}, []);
+    expect(session.problem).toEqual({ kind: 'invalid', text: 'Use at most 2000 characters.' });
+  });
+
+  it('offers a retry on a 502 and on a lost signal, and a retry can succeed', async () => {
+    const session = newSession();
+    const failing = client(answer(502, {}));
+    await sendTurn(failing, session, 'hi', {}, []);
+    expect(session.problem?.kind).toBe('failed');
+    expect(session.unsent).toBe('hi');
+
+    const offline = { POST: vi.fn().mockRejectedValue(new TypeError('network')) } as unknown as Parameters<typeof sendTurn>[0];
+    await sendTurn(offline, session, 'hi', {}, []);
+    expect(session.problem?.kind).toBe('offline');
+    expect(session.unsent).toBe('hi');
+
+    await sendTurn(client(reply('t1')), session, session.unsent as string, {}, []);
+    expect(session.problem).toBeNull();
+    expect(session.messages[0]).toEqual({ role: 'you', text: 'hi' });
+  });
+});
+
+describe('the conversation kept with the draft', () => {
+  it('stores the words and the token, and restores them', async () => {
+    const session = newSession();
+    await sendTurn(client(reply('t1', [asked('title', 'Dune')])), session, 'hi', {}, []);
+    const restored = newSession();
+    restoreSession(restored, toStored(session));
+    expect(restored.messages).toEqual(session.messages);
+    expect(restored.conversation).toBe('t1');
+    expect(restored.proposals).toEqual([]);
+
+    restoreSession(restored, undefined);
+    expect(restored.messages).toEqual([]);
+    expect(restored.conversation).toBeNull();
+  });
+});
+
+describe('draftFromForm', () => {
+  it('sends the form as it stands, leaving blank fields out', () => {
+    const form = emptyForm();
+    form.title = 'Dune';
+    form.authors = ['Frank Herbert'];
+    form.notes = '  ';
+    expect(draftFromForm(form)).toMatchObject({ title: 'Dune', authors: ['Frank Herbert'], format: 'TradePaperback' });
+    expect(JSON.parse(JSON.stringify(draftFromForm(form)))).not.toHaveProperty('notes');
+  });
+});
+
+describe('source chips', () => {
+  it('names every kind of source', () => {
+    const photo = { field: 'title', value: 'Dune', source: { kind: 'photo', photo: 2 } };
+    const catalogue = { field: 'isbn', value: '1', source: { kind: 'catalogue', resultId: 'ol-1' } };
+    expect(sourceLabel(photo)).toBe('photo 2');
+    expect(sourceLabel(catalogue)).toBe('catalogue');
+    expect(sourceLabel(asked('title', 'Dune'))).toBe('you said');
+    expect(sourceDetail(photo)).toBe('Read from photo 2.');
+    expect(sourceDetail(catalogue)).toContain('ol-1');
+    expect(sourceDetail(asked('title', 'Dune'))).toContain('told');
+  });
+});
+
+describe('applyProposals', () => {
+  it('copies the proposals into the form and reports what it wrote', () => {
+    const form = emptyForm();
+    form.noIsbn = true;
+    form.seriesId = 4;
+    const applied = applyProposals(form, [
+      asked('title', 'Dune'),
+      asked('authors', 'Frank Herbert; Brian Herbert'),
+      asked('format', 'Hardcover'),
+      asked('isbn', '9780441172719'),
+      asked('seriesName', 'Dune Chronicles'),
+      asked('format-colour', 'red'),
+    ]);
+    expect(form).toMatchObject({
+      title: 'Dune',
+      authors: ['Frank Herbert', 'Brian Herbert'],
+      format: 'Hardcover',
+      isbn: '9780441172719',
+      noIsbn: false,
+      seriesName: 'Dune Chronicles',
+      seriesId: null,
+    });
+    expect(Object.keys(applied)).toEqual(['title', 'authors', 'format', 'isbn', 'seriesName']);
+  });
+
+  it('skips a format the form does not have', () => {
+    const form = emptyForm();
+    expect(applyProposals(form, [asked('format', 'Scroll')])).toEqual({});
+    expect(form.format).toBe('TradePaperback');
+  });
+
+  it('keeps a field highlighted until the user changes it', () => {
+    const form = emptyForm();
+    const applied = applyProposals(form, [asked('title', 'Dune'), asked('publisher', 'Ace')]);
+    expect(Object.keys(stillProposed(form, applied))).toEqual(['title', 'publisher']);
+
+    form.publisher = 'Ace Books';
+    expect(Object.keys(stillProposed(form, applied))).toEqual(['title']);
+  });
+});
