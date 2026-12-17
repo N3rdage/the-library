@@ -5,6 +5,7 @@ using BookTracker.Web.Api;
 using BookTracker.Web.Components;
 using BookTracker.Web.Hosting;
 using BookTracker.Web.Services;
+using BookTracker.Web.Services.Assistant;
 
 using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Services.Tidy;
@@ -258,6 +259,7 @@ public static class ProgramSetup
             factory.Initialize();
             return factory;
         });
+        builder.Services.AddScoped<AddBookAssistantFactory>();
         builder.Services.AddScoped<IAIAssistantService>(sp =>
             sp.GetRequiredService<AIProviderFactory>().GetService());
         builder.Services.AddScoped<BookPhotoMatcher>();
