@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import CoverCropDialog from './CoverCropDialog.vue';
 import { cropToJpeg } from './cropJpeg';
+import type { CropBox } from './cropBox';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 const croppedBlob = new Blob(['cropped photo']);
@@ -23,9 +24,9 @@ beforeEach(() => {
   URL.revokeObjectURL = (url: string) => void revoked.push(url);
 });
 
-function open(source: Blob | null = new Blob(['photo'])) {
+function open(source: Blob | null = new Blob(['photo']), initialBox?: CropBox) {
   const page = mount(CoverCropDialog, {
-    props: { modelValue: true, source },
+    props: { modelValue: true, source, initialBox },
     global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
     attachTo: document.body,
   });
@@ -69,9 +70,43 @@ describe('CoverCropDialog', () => {
     await page.get('[data-test="crop-use"]').trigger('click');
     await flushPromises();
 
-    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: expect.closeTo(0.8), h: expect.closeTo(0.8) });
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: expect.closeTo(0.8), h: expect.closeTo(0.8) }, 0);
     expect(page.emitted('cropped')).toEqual([[croppedBlob]]);
     expect(page.emitted('update:modelValue')).toEqual([[false]]);
+  });
+
+  it('starts at a given box and crops with the given turns', async () => {
+    const source = new Blob(['photo']);
+    const page = mount(CoverCropDialog, {
+      props: { modelValue: true, source, initialBox: { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, quarterTurns: 3 },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+      attachTo: document.body,
+    });
+
+    expect(style(page)).toContain('left: 10%');
+    expect(style(page)).toContain('top: 20%');
+    expect(style(page)).toContain('width: 50%');
+    expect(style(page)).toContain('height: 40%');
+    expect(page.text()).toContain('The crop is turned upright after.');
+
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
+
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, 3);
+  });
+
+  it('pulls a given box inside the image and above the minimum size', () => {
+    const page = mount(CoverCropDialog, {
+      props: { modelValue: true, source: new Blob(['photo']), initialBox: { x: 0.9, y: -1, w: 0.5, h: 0 } },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+      attachTo: document.body,
+    });
+
+    expect(style(page)).toContain('left: 50%');
+    expect(style(page)).toContain('top: 0%');
+    expect(style(page)).toContain('width: 50%');
+    expect(style(page)).toContain('height: 10%');
+    expect(page.text()).not.toContain('turned upright');
   });
 
   it('closes on Cancel and emits nothing', async () => {
@@ -117,6 +152,33 @@ describe('CoverCropDialog', () => {
     expect(page.get('[data-test="crop-error"]').text()).toContain('could not be cropped');
     expect(page.emitted('cropped')).toBeUndefined();
     expect(page.emitted('update:modelValue')).toBeUndefined();
+  });
+
+  it('starts at the new given box when reopened on the same photo', async () => {
+    const page = open(new Blob(['photo']), { x: 0.1, y: 0.1, w: 0.5, h: 0.5 });
+    await drag(page, 'crop-box', 20, 10);
+    expect(style(page)).toContain('left: 20%');
+
+    await page.setProps({ modelValue: false });
+    await page.setProps({ initialBox: { x: 0.3, y: 0.2, w: 0.4, h: 0.6 }, modelValue: true });
+
+    expect(style(page)).toContain('left: 30%');
+    expect(style(page)).toContain('top: 20%');
+    expect(style(page)).toContain('width: 40%');
+    expect(style(page)).toContain('height: 60%');
+  });
+
+  it('starts at the whole image again when reopened without a given box after a drag', async () => {
+    const page = open();
+    await drag(page, 'crop-handle', -100, -50);
+    expect(style(page)).toContain('width: 50%');
+
+    await page.setProps({ modelValue: false });
+    await page.setProps({ modelValue: true });
+
+    expect(style(page)).toContain('left: 0%');
+    expect(style(page)).toContain('width: 100%');
+    expect(style(page)).toContain('height: 100%');
   });
 
   it('starts over with the whole image for a new photo, and lets go of the old preview', async () => {

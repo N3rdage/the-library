@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import type { CropBox, QuarterTurns } from '../photos/cropBox';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import { mdiClose } from '../theme/icons';
 import {
   coverHost,
   cropProposed,
+  cropSource,
   fieldLabel,
   maxMessageLength,
   proposalValue,
@@ -30,6 +32,7 @@ const emit = defineEmits<{
   useCover: [];
   dropCover: [];
   useCrop: [cropped: Blob];
+  adjustCrop: [photo: Blob, box: CropBox, quarterTurns: QuarterTurns];
   dropCrop: [];
   openSet: [];
   dropSet: [];
@@ -47,12 +50,19 @@ const waiting = computed(
 );
 
 // The crop's preview, made in the browser from the conversation's photo. A
-// later offer replaces it; one that cannot be made is not shown.
-const cropped = shallowRef<{ blob: Blob; url: string } | null>(null);
+// later offer replaces it. While it is made, or when it cannot be, the offer
+// says so, so the waiting area never shows a heading with nothing under it.
+type CropPreview =
+  | { state: 'making' }
+  | { state: 'gone' }
+  | { state: 'failed' }
+  | { state: 'ready'; blob: Blob; url: string };
+
+const cropped = shallowRef<CropPreview | null>(null);
 let latestCrop = 0;
 
 function dropPreview() {
-  if (cropped.value) URL.revokeObjectURL(cropped.value.url);
+  if (cropped.value?.state === 'ready') URL.revokeObjectURL(cropped.value.url);
   cropped.value = null;
 }
 
@@ -62,12 +72,23 @@ watch(
     const run = ++latestCrop;
     dropPreview();
     if (!crop) return;
+    if (!cropSource(props.session, crop)) {
+      cropped.value = { state: 'gone' };
+      return;
+    }
+    cropped.value = { state: 'making' };
     const blob = await cropProposed(props.session, crop).catch(() => null);
-    if (run !== latestCrop || !blob) return;
-    cropped.value = { blob, url: URL.createObjectURL(blob) };
+    if (run !== latestCrop) return;
+    cropped.value = blob ? { state: 'ready', blob, url: URL.createObjectURL(blob) } : { state: 'failed' };
   },
   { immediate: true },
 );
+
+function adjustCrop() {
+  const crop = props.session.crop;
+  const source = crop && cropSource(props.session, crop);
+  if (source) emit('adjustCrop', source.photo, source.box, source.quarterTurns);
+}
 
 onBeforeUnmount(dropPreview);
 
@@ -292,18 +313,40 @@ function send() {
           class="sheet__offer"
           data-test="assistant-crop"
         >
-          <img
-            :src="cropped.url"
-            alt="Crop of your photo"
-          >
-          <span>This crop of photo {{ session.crop.photo }} as the cover photo?</span>
+          <template v-if="cropped.state === 'ready'">
+            <img
+              :src="cropped.url"
+              alt="Crop of your photo"
+            >
+            <span>This crop of photo {{ session.crop.photo }} as the cover photo?</span>
+            <v-btn
+              variant="text"
+              color="primary"
+              data-test="assistant-crop-yes"
+              @click="emit('useCrop', cropped.blob)"
+            >
+              Yes
+            </v-btn>
+          </template>
+          <span
+            v-else-if="cropped.state === 'making'"
+            data-test="assistant-crop-making"
+          >Making the preview…</span>
+          <span
+            v-else-if="cropped.state === 'gone'"
+            data-test="assistant-crop-gone"
+          >Photo {{ session.crop.photo }} is no longer here (photos are kept only until the page reloads), so this crop cannot be shown.</span>
+          <span
+            v-else
+            data-test="assistant-crop-failed"
+          >This crop could not be made.</span>
           <v-btn
+            v-if="cropped.state === 'ready' || cropped.state === 'failed'"
             variant="text"
-            color="primary"
-            data-test="assistant-crop-yes"
-            @click="emit('useCrop', cropped.blob)"
+            data-test="assistant-crop-adjust"
+            @click="adjustCrop"
           >
-            Yes
+            Adjust by hand
           </v-btn>
           <v-btn
             variant="text"

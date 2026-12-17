@@ -5,6 +5,7 @@ import {
   applyProposals,
   coverHost,
   cropProposed,
+  cropSource,
   draftFromForm,
   mergeProposals,
   newSession,
@@ -452,6 +453,15 @@ describe('cover and crop offers', () => {
 
     expect(await cropProposed(session, crop)).toBe(croppedBlob);
     expect(cropToJpeg).toHaveBeenCalledWith(photo, { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, 1);
+  });
+
+  it('names the photo, box and turns of a crop, or nothing when the photo is gone', () => {
+    const session = newSession();
+    const photo = new Blob(['1']);
+    session.photos = [photo];
+
+    expect(cropSource(session, crop)).toEqual({ photo, box: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, quarterTurns: 1 });
+    expect(cropSource(newSession(), crop)).toBeNull();
   });
 
   it('makes no crop of a photo the conversation does not hold', async () => {

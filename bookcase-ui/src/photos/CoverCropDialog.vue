@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import DialogTitle from '../pages/DialogTitle.vue';
-import { fullBox, moveBox, resizeBox, type CropBox } from './cropBox';
+import { fullBox, minFraction, moveBox, resizeBox, type CropBox, type QuarterTurns } from './cropBox';
 import { cropToJpeg } from './cropJpeg';
 
 // Crops a chosen cover photo to the part worth keeping, as the Blazor
 // CoverPhotoPicker does. The box is held as fractions of the displayed image,
 // so it follows the image when the layout resizes. Cancel emits nothing: the
-// caller keeps whatever it had before.
-const props = defineProps<{ source: Blob | null }>();
+// caller keeps whatever it had before. A caller that already has a box in mind
+// (the assistant) passes it, and the turns to apply after cropping.
+const props = defineProps<{ source: Blob | null; initialBox?: CropBox; quarterTurns?: QuarterTurns }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ cropped: [blob: Blob] }>();
 
@@ -33,16 +34,40 @@ function forgetUrl() {
   url.value = '';
 }
 
+// A given box is pulled inside the image and above the smallest size, so a
+// careless one cannot start the dialog somewhere the drag could never reach.
+function startBox(): CropBox {
+  const given = props.initialBox;
+  if (!given) return fullBox();
+  const w = Math.min(Math.max(given.w, minFraction), 1);
+  const h = Math.min(Math.max(given.h, minFraction), 1);
+  return {
+    x: Math.min(Math.max(given.x, 0), 1 - w),
+    y: Math.min(Math.max(given.y, 0), 1 - h),
+    w,
+    h,
+  };
+}
+
+function restart() {
+  box.value = startBox();
+  error.value = '';
+}
+
 watch(
   () => props.source,
   (source) => {
     forgetUrl();
-    box.value = fullBox();
-    error.value = '';
+    restart();
     if (source) url.value = URL.createObjectURL(source);
   },
   { immediate: true },
 );
+
+// Reopening on the same photo starts again from the given box.
+watch(open, (isOpen) => {
+  if (isOpen) restart();
+});
 
 onBeforeUnmount(forgetUrl);
 
@@ -78,7 +103,7 @@ async function use() {
   working.value = true;
   error.value = '';
   try {
-    emit('cropped', await cropToJpeg(props.source, box.value));
+    emit('cropped', await cropToJpeg(props.source, box.value, props.quarterTurns ?? 0));
     open.value = false;
   } catch {
     error.value = 'That photo could not be cropped. Try again, or cancel and choose another.';
@@ -104,6 +129,9 @@ async function use() {
       <v-card-text>
         <p class="text-body-medium mb-4">
           Drag the box to move it, and its corner to resize it. Only what is inside the box is kept.
+          <template v-if="quarterTurns">
+            The crop is turned upright after.
+          </template>
         </p>
         <v-alert
           v-if="error"

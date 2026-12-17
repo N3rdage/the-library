@@ -242,6 +242,38 @@ describe('the Ask the assistant button', () => {
       expect(document.querySelector('[data-test="assistant-crop"]')).toBeNull();
     });
 
+    it('adjusts the crop by hand at the assistant box, and the result becomes the cover photo', async () => {
+      const { page } = await offered();
+
+      (document.querySelector('[data-test="assistant-crop-adjust"]') as HTMLElement).click();
+      await vi.waitFor(() => expect(document.querySelector('[data-test="cover-crop-dialog"]')).not.toBeNull());
+      const box = document.querySelector('[data-test="crop-box"]') as HTMLElement;
+      expect(box.style.left).toBe('10%');
+      expect(box.style.width).toBe('80%');
+      expect(document.body.textContent).toContain('The crop is turned upright after.');
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(false);
+
+      vi.mocked(cropToJpeg).mockClear();
+      (document.querySelector('[data-test="crop-use"]') as HTMLElement).click();
+      await flushPromises();
+
+      expect(cropToJpeg).toHaveBeenCalledWith(expect.any(Blob), { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, 1);
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(true);
+      expect(document.querySelector('[data-test="assistant-crop"]')).toBeNull();
+    });
+
+    it('keeps the waiting crop when the hand adjustment is cancelled', async () => {
+      const { page } = await offered();
+
+      (document.querySelector('[data-test="assistant-crop-adjust"]') as HTMLElement).click();
+      await vi.waitFor(() => expect(document.querySelector('[data-test="crop-cancel"]')).not.toBeNull());
+      (document.querySelector('[data-test="crop-cancel"]') as HTMLElement).click();
+      await flushPromises();
+
+      expect(document.querySelector('[data-test="assistant-crop"]')).not.toBeNull();
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(false);
+    });
+
     describe('a set offer', () => {
       const setTurn = answer(200, {
         reply: 'These look like a set.',
