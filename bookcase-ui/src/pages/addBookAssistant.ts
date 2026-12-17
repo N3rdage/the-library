@@ -1,7 +1,7 @@
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { problemText } from '../api/problemText';
-import type { QuarterTurns } from '../photos/cropBox';
+import type { CropBox, QuarterTurns } from '../photos/cropBox';
 import { cropToJpeg } from '../photos/cropJpeg';
 import { formatItems, formats, type AddBookForm } from './addBookRules';
 
@@ -263,14 +263,25 @@ export function setLocation(set: ProposedSet): { path: string; query: { seriesNa
   };
 }
 
-// The proposed crop of one of the conversation's photos, made in the browser with
-// the same code as the crop dialog; null when the photo is not here (after a reload).
-export async function cropProposed(session: AssistantSession, crop: ProposedCrop): Promise<Blob | null> {
+// The photo a proposed crop names, with the model's box and turns, read one way
+// for the preview and for the hand-adjust dialog; null when the photo is not here
+// (after a reload).
+export function cropSource(
+  session: AssistantSession,
+  crop: ProposedCrop,
+): { photo: Blob; box: CropBox; quarterTurns: QuarterTurns } | null {
   const photo = session.photos[Number(crop.photo) - 1];
   if (!photo) return null;
   const turns = quarterTurns.find((turn) => turn === Number(crop.quarterTurns)) ?? 0;
   const box = { x: Number(crop.x), y: Number(crop.y), w: Number(crop.w), h: Number(crop.h) };
-  return cropToJpeg(photo, box, turns);
+  return { photo, box, quarterTurns: turns };
+}
+
+// The proposed crop of one of the conversation's photos, made in the browser with
+// the same code as the crop dialog; null when the photo is not here.
+export async function cropProposed(session: AssistantSession, crop: ProposedCrop): Promise<Blob | null> {
+  const source = cropSource(session, crop);
+  return source && cropToJpeg(source.photo, source.box, source.quarterTurns);
 }
 
 // Where a change came from, in the words of its chip. Both are plain text.

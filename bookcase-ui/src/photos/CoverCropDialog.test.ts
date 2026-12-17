@@ -69,9 +69,43 @@ describe('CoverCropDialog', () => {
     await page.get('[data-test="crop-use"]').trigger('click');
     await flushPromises();
 
-    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: expect.closeTo(0.8), h: expect.closeTo(0.8) });
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: expect.closeTo(0.8), h: expect.closeTo(0.8) }, 0);
     expect(page.emitted('cropped')).toEqual([[croppedBlob]]);
     expect(page.emitted('update:modelValue')).toEqual([[false]]);
+  });
+
+  it('starts at a given box and crops with the given turns', async () => {
+    const source = new Blob(['photo']);
+    const page = mount(CoverCropDialog, {
+      props: { modelValue: true, source, initialBox: { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, quarterTurns: 3 },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+      attachTo: document.body,
+    });
+
+    expect(style(page)).toContain('left: 10%');
+    expect(style(page)).toContain('top: 20%');
+    expect(style(page)).toContain('width: 50%');
+    expect(style(page)).toContain('height: 40%');
+    expect(page.text()).toContain('The crop is turned upright after.');
+
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
+
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, 3);
+  });
+
+  it('pulls a given box inside the image and above the minimum size', () => {
+    const page = mount(CoverCropDialog, {
+      props: { modelValue: true, source: new Blob(['photo']), initialBox: { x: 0.9, y: -1, w: 0.5, h: 0 } },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+      attachTo: document.body,
+    });
+
+    expect(style(page)).toContain('left: 50%');
+    expect(style(page)).toContain('top: 0%');
+    expect(style(page)).toContain('width: 50%');
+    expect(style(page)).toContain('height: 10%');
+    expect(page.text()).not.toContain('turned upright');
   });
 
   it('closes on Cancel and emits nothing', async () => {

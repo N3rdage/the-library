@@ -55,6 +55,7 @@ import {
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import CoverCropDialog from '../photos/CoverCropDialog.vue';
+import type { CropBox, QuarterTurns } from '../photos/cropBox';
 import AddBookAssistantSheet from './AddBookAssistantSheet.vue';
 import CandidateRow from './CandidateRow.vue';
 import CollectionRows from './CollectionRows.vue';
@@ -271,6 +272,21 @@ async function openProposedSet() {
 async function useProposedCrop(blob: Blob) {
   croppedCover(blob);
   await dropProposedCrop();
+}
+
+// Adjust by hand opens the crop dialog on the conversation's photo at the
+// assistant's box. It is its own instance, so the cover photo's dialog keeps
+// starting from the full image. Cancelling leaves the waiting crop in place.
+const adjusting = ref(false);
+const adjustPhoto = shallowRef<Blob | null>(null);
+const adjustBox = ref<CropBox | undefined>(undefined);
+const adjustTurns = ref<QuarterTurns>(0);
+
+function adjustProposedCrop(photo: Blob, box: CropBox, quarterTurns: QuarterTurns) {
+  adjustPhoto.value = photo;
+  adjustBox.value = box;
+  adjustTurns.value = quarterTurns;
+  adjusting.value = true;
 }
 
 async function restartConversation() {
@@ -1717,11 +1733,19 @@ async function addCopy(match: ExistingBookMatch) {
         @drop-cover="dropProposedCover"
         @use-crop="useProposedCrop"
         @drop-crop="dropProposedCrop"
+        @adjust-crop="adjustProposedCrop"
         @open-set="openProposedSet"
         @drop-set="dropProposedSet"
         @restart="restartConversation"
         @change="choseLookupPhotos"
         @captured="(blob: Blob) => addLookupPhotos([blob])"
+      />
+      <CoverCropDialog
+        v-model="adjusting"
+        :source="adjustPhoto"
+        :initial-box="adjustBox"
+        :quarter-turns="adjustTurns"
+        @cropped="useProposedCrop"
       />
 
       <isbn-scan-dialog
