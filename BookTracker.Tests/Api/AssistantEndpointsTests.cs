@@ -260,7 +260,14 @@ public class AssistantEndpointsTests
             await ReadAsync(await client.SendAsync(Turn()));
 
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(Turn())).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/api/ai/advice", null)).StatusCode);
+        // An empty query is refused as a 400 by the handler itself, which is reached only
+        // when the cross-site check and the AI window both let the request through.
+        var advice = new HttpRequestMessage(HttpMethod.Post, "/api/ai/advice")
+        {
+            Content = new StringContent("""{"query":""}""", Encoding.UTF8, "application/json"),
+        };
+        advice.Headers.Add("X-Requested-With", "XMLHttpRequest");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(advice)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/online/isbn/123")).StatusCode);
     }
 
