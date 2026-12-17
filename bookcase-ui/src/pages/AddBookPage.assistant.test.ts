@@ -88,9 +88,11 @@ describe('the Ask the assistant button', () => {
     await flushPromises();
     expect((page.get('[data-test="title"] input').element as HTMLInputElement).value).toBe('Dune');
     expect(page.get('[data-test="title"]').classes()).toContain('add__proposed');
+    expect(page.get('[data-test="proposed-note"]').text()).toContain('filled in by the assistant');
 
     await page.get('[data-test="title"] input').setValue('Dune Messiah');
     expect(page.get('[data-test="title"]').classes()).not.toContain('add__proposed');
+    expect(page.find('[data-test="proposed-note"]').exists()).toBe(false);
   });
 
   it('renders the reply\'s bold as a strong element, never as asterisks, and shows a format by its title', async () => {

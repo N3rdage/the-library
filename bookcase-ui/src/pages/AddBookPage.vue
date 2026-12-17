@@ -376,7 +376,8 @@ function focusField(key: string) {
     root.querySelector<HTMLElement>('.v-input--error');
   if (!field) return;
   if (typeof field.scrollIntoView === 'function') field.scrollIntoView({ block: 'center' });
-  field.querySelector<HTMLElement>('input, textarea, [tabindex]')?.focus({ preventScroll: true });
+  const control = field.matches('input, textarea') ? field : field.querySelector<HTMLElement>('input, textarea, [tabindex]');
+  control?.focus({ preventScroll: true });
 }
 
 // The first field in error, in form order, takes the scroll and the focus.
