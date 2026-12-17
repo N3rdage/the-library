@@ -138,7 +138,9 @@ function dragCorner(event: PointerEvent) {
   if (!cornerDrag) return;
   const dx = (event.clientX - cornerDrag.x) / cornerDrag.width;
   const dy = (event.clientY - cornerDrag.y) / cornerDrag.height;
-  quad.value = moveCorner(cornerDrag.start, cornerDrag.index, dx, dy);
+  // A refused move keeps the corner where it last was, not where the drag began.
+  const next = moveCorner(cornerDrag.start, cornerDrag.index, dx, dy);
+  if (next !== cornerDrag.start) quad.value = next;
 }
 
 function releaseCorner() {

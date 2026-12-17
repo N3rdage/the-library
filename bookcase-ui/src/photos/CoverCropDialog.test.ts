@@ -226,6 +226,21 @@ describe('CoverCropDialog', () => {
       expect(corner(page, 1).attributes('style')).toContain('left: 80%');
     });
 
+    it('keeps a corner where it last was when the drag goes on past the opposite side', async () => {
+      const page = open(new Blob(['photo']), { x: 0.2, y: 0.2, w: 0.6, h: 0.6 });
+      await toCorners(page);
+      const target = corner(page, 0).element;
+
+      target.dispatchEvent(pointer('pointerdown', 100, 50));
+      target.dispatchEvent(pointer('pointermove', 120, 60));
+      target.dispatchEvent(pointer('pointermove', 260, 100));
+      target.dispatchEvent(pointer('pointerup', 260, 100));
+      await flushPromises();
+
+      expect(corner(page, 0).attributes('style')).toContain('left: 30%');
+      expect(corner(page, 0).attributes('style')).toContain('top: 30%');
+    });
+
     it('flattens the corners when used, then closes', async () => {
       const source = new Blob(['photo']);
       const page = open(source);
