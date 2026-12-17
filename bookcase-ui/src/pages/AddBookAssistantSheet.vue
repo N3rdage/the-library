@@ -352,7 +352,7 @@ function send() {
   max-height: 40vh;
   overflow-y: auto;
   padding: var(--bc-space-8) var(--bc-space-16);
-  border-top: 1px solid rgba(128, 128, 128, 0.3);
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
 .sheet__waiting-title {
