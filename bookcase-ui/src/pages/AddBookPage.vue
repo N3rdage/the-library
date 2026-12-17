@@ -217,17 +217,43 @@ async function askAssistant(message: string) {
   if (await sendTurn(api(), assistant, message, draftFromForm(form), photos.value.lookup)) await saveConversation();
 }
 
-function useProposals() {
+async function useProposals() {
   proposed.value = { ...proposed.value, ...applyProposals(form, assistant.proposals) };
   assistant.proposals = [];
   assistantOpen.value = false;
+  await saveConversation();
+}
+
+async function dismissProposal(field: string) {
+  assistant.proposals = assistant.proposals.filter((change) => change.field !== field);
+  await saveConversation();
+}
+
+async function dismissAllProposals() {
+  assistant.proposals = [];
+  await saveConversation();
+}
+
+async function dropProposedCover() {
+  assistant.cover = null;
+  await saveConversation();
+}
+
+async function dropProposedCrop() {
+  assistant.crop = null;
+  await saveConversation();
+}
+
+async function dropProposedSet() {
+  assistant.set = null;
+  await saveConversation();
 }
 
 // A yes puts the cover where the lookup's found cover goes, and the crop where
 // the user's own cropped cover photo goes, so save treats each as it already does.
-function useProposedCover() {
+async function useProposedCover() {
   if (assistant.cover) form.coverUrl = assistant.cover.url;
-  assistant.cover = null;
+  await dropProposedCover();
 }
 
 // Opens Add a set filled in. The draft is kept, and nothing is saved there until
@@ -236,12 +262,15 @@ async function openProposedSet() {
   if (!assistant.set) return;
   const where = setLocation(assistant.set);
   assistant.set = null;
+  // Saved beside the navigation, so a slow save does not hold the page back.
+  const saved = saveConversation();
   await router.push(where);
+  await saved;
 }
 
-function useProposedCrop(blob: Blob) {
+async function useProposedCrop(blob: Blob) {
   croppedCover(blob);
-  assistant.crop = null;
+  await dropProposedCrop();
 }
 
 async function restartConversation() {
@@ -311,7 +340,9 @@ async function restoreDrafts() {
       await clearDraft(photosKey);
     } else photos.value = restored.photos;
   }
-  restoreSession(assistant, (await loadDraft<StoredConversation>(assistantDraftKey))?.value);
+  const storedConversation = (await loadDraft<StoredConversation>(assistantDraftKey))?.value;
+  // A turn that beat the load stays, as typing does below.
+  if (assistant.messages.length === 0 && !assistant.sending) restoreSession(assistant, storedConversation);
   const draft = await loadDraft<AddBookForm>(draftKey);
   // Typing that beat the load stays; the watcher saves it as the draft.
   if (!draft || draftJson(form) !== blankDraft) return;
@@ -1680,12 +1711,14 @@ async function addCopy(match: ExistingBookMatch) {
         @send="askAssistant"
         @retry="assistant.unsent !== null && askAssistant(assistant.unsent)"
         @use="useProposals"
+        @dismiss="dismissProposal"
+        @dismiss-all="dismissAllProposals"
         @use-cover="useProposedCover"
-        @drop-cover="assistant.cover = null"
+        @drop-cover="dropProposedCover"
         @use-crop="useProposedCrop"
-        @drop-crop="assistant.crop = null"
+        @drop-crop="dropProposedCrop"
         @open-set="openProposedSet"
-        @drop-set="assistant.set = null"
+        @drop-set="dropProposedSet"
         @restart="restartConversation"
         @change="choseLookupPhotos"
         @captured="(blob: Blob) => addLookupPhotos([blob])"

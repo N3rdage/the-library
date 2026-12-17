@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { reactive } from 'vue';
 import { cropToJpeg } from '../photos/cropJpeg';
 import {
   applyProposals,
   coverHost,
   cropProposed,
   draftFromForm,
+  mergeProposals,
   newSession,
   restoreSession,
   sendTurn,
@@ -55,7 +57,7 @@ describe('sendTurn', () => {
     expect(session.proposals).toEqual([asked('title', 'Dune')]);
 
     await sendTurn({ POST }, session, 'Paperback', { title: 'Dune!' }, []);
-    expect(session.proposals).toEqual([]);
+    expect(session.proposals).toEqual([asked('title', 'Dune')]);
     expect(session.messages).toHaveLength(4);
 
     const [first, second] = bodies as [FormData, FormData];
@@ -136,6 +138,25 @@ describe('sendTurn', () => {
   });
 });
 
+describe('mergeProposals', () => {
+  it('replaces a waiting field in place, appends new fields and lets the last in a reply win', () => {
+    const waiting = [asked('title', 'Dune'), asked('publisher', 'Ace')];
+    const merged = mergeProposals(waiting, [asked('isbn', '1'), asked('title', 'Dune Messiah'), asked('isbn', '2')]);
+    expect(merged).toEqual([asked('title', 'Dune Messiah'), asked('publisher', 'Ace'), asked('isbn', '2')]);
+    expect(waiting).toEqual([asked('title', 'Dune'), asked('publisher', 'Ace')]);
+  });
+
+  it('leaves the waiting ones alone when a turn proposes nothing', async () => {
+    const session = newSession();
+    const { POST } = client(reply('t1', [asked('title', 'Dune')]), reply('t2'), reply('t3', [asked('title', 'Dune!'), asked('notes', 'Signed')]));
+    await sendTurn({ POST }, session, 'a', {}, []);
+    await sendTurn({ POST }, session, 'b', {}, []);
+    expect(session.proposals).toEqual([asked('title', 'Dune')]);
+    await sendTurn({ POST }, session, 'c', {}, []);
+    expect(session.proposals).toEqual([asked('title', 'Dune!'), asked('notes', 'Signed')]);
+  });
+});
+
 describe('the conversation kept with the draft', () => {
   it('stores the words and the token, and restores them', async () => {
     const session = newSession();
@@ -144,11 +165,43 @@ describe('the conversation kept with the draft', () => {
     restoreSession(restored, toStored(session));
     expect(restored.messages).toEqual(session.messages);
     expect(restored.conversation).toBe('t1');
-    expect(restored.proposals).toEqual([]);
+    expect(restored.proposals).toEqual([asked('title', 'Dune')]);
 
     restoreSession(restored, undefined);
     expect(restored.messages).toEqual([]);
     expect(restored.conversation).toBeNull();
+    expect(restored.proposals).toEqual([]);
+  });
+
+  it('stores the waiting proposals, cover and set as plain copies, and not the crop', () => {
+    const session = reactive(newSession());
+    session.messages.push({ role: 'you', text: 'hi' });
+    session.proposals = [asked('title', 'Dune')];
+    session.cover = { url: 'https://example.org/c.jpg', source: { kind: 'web', url: 'https://example.org/c.jpg' } };
+    session.set = { seriesName: 'Minerva Library', first: 2, last: 7, source: { kind: 'photo', photo: 1 } };
+    session.crop = { photo: 1, x: 0, y: 0, w: 1, h: 1, quarterTurns: 0 };
+
+    const stored = toStored(session);
+    expect(stored).not.toHaveProperty('crop');
+    expect(stored.proposals).toEqual([asked('title', 'Dune')]);
+    expect(stored.proposals?.[0]).not.toBe(session.proposals[0]);
+    expect(stored.cover).toEqual(session.cover);
+    expect(structuredClone(stored)).toEqual(stored);
+
+    const restored = newSession();
+    restoreSession(restored, stored);
+    expect(restored.proposals).toEqual(session.proposals);
+    expect(restored.cover).toEqual(session.cover);
+    expect(restored.set).toEqual(session.set);
+    expect(restored.crop).toBeNull();
+  });
+
+  it('restores a conversation stored before the waiting ones were kept as having none', () => {
+    const restored = newSession();
+    restoreSession(restored, { messages: [{ role: 'you', text: 'hi' }], conversation: 't1' });
+    expect(restored.proposals).toEqual([]);
+    expect(restored.cover).toBeNull();
+    expect(restored.set).toBeNull();
   });
 });
 
@@ -269,20 +322,29 @@ describe('cover and crop offers', () => {
   const cover = { url: 'https://covers.openlibrary.org/b/id/1-M.jpg', source: { kind: 'catalogue', url: 'https://covers.openlibrary.org/b/id/1-M.jpg' } };
   const crop = { photo: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.6, quarterTurns: 1 };
 
-  it('keeps the offers until the next turn replaces them', async () => {
+  it('keeps the offers across a turn that offers none, and replaces them when one does', async () => {
     const session = newSession();
-    const { POST } = client(answer(200, { reply: 'r', changes: [], conversation: 't1', cover, crop }), reply('t2'));
+    const other = { ...cover, url: 'https://covers.openlibrary.org/b/id/2-M.jpg' };
+    const { POST } = client(
+      answer(200, { reply: 'r', changes: [], conversation: 't1', cover, crop }),
+      reply('t2'),
+      answer(200, { reply: 'r', changes: [], conversation: 't3', cover: other }),
+    );
 
     await sendTurn({ POST }, session, 'cover?', {}, []);
     expect(session.cover).toEqual(cover);
     expect(session.crop).toEqual(crop);
 
     await sendTurn({ POST }, session, 'thanks', {}, []);
-    expect(session.cover).toBeNull();
-    expect(session.crop).toBeNull();
+    expect(session.cover).toEqual(cover);
+    expect(session.crop).toEqual(crop);
+
+    await sendTurn({ POST }, session, 'another?', {}, []);
+    expect(session.cover).toEqual(other);
+    expect(session.crop).toEqual(crop);
   });
 
-  it('keeps a set offer until the next turn, and describes and locates it', async () => {
+  it('keeps a set offer across a turn that offers none, and describes and locates it', async () => {
     const set = { seriesName: 'Minerva Library', first: 2, last: 7, source: { kind: 'photo', photo: 1 } };
     const session = newSession();
     const { POST } = client(answer(200, { reply: 'r', changes: [], conversation: 't1', set }), reply('t2'));
@@ -295,7 +357,7 @@ describe('cover and crop offers', () => {
     expect(setLocation({ ...set, last: 2 }).query.range).toBe('2');
 
     await sendTurn({ POST }, session, 'thanks', {}, []);
-    expect(session.set).toBeNull();
+    expect(session.set).toEqual(set);
   });
 
   it('names a cover by its site', () => {
