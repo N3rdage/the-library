@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import DialogTitle from '../pages/DialogTitle.vue';
-import { fullBox, minFraction, moveBox, resizeBox, type CropBox, type QuarterTurns } from './cropBox';
+import { fullBox, maxStraighten, minFraction, moveBox, resizeBox, type CropBox, type QuarterTurns } from './cropBox';
 import { cropToJpeg } from './cropJpeg';
 import { flattenToJpeg } from './flattenJpeg';
 import { moveCorner, quadFromBox, type Quad } from './quad';
@@ -37,6 +37,7 @@ interface CornerDrag {
 const url = ref('');
 const mode = ref<'rect' | 'corners'>('rect');
 const box = ref<CropBox>(fullBox());
+const straighten = ref(0);
 const quad = ref<Quad>(quadFromBox(fullBox()));
 const image = ref<HTMLImageElement | null>(null);
 const working = ref(false);
@@ -66,6 +67,7 @@ function startBox(): CropBox {
 
 function restart() {
   box.value = startBox();
+  straighten.value = 0;
   mode.value = 'rect';
   error.value = '';
 }
@@ -157,7 +159,7 @@ async function use() {
       'cropped',
       mode.value === 'corners'
         ? await flattenToJpeg(props.source, quad.value, turns)
-        : await cropToJpeg(props.source, box.value, turns),
+        : await cropToJpeg(props.source, box.value, turns, straighten.value),
     );
     open.value = false;
   } catch {
@@ -221,6 +223,33 @@ async function use() {
         >
           {{ error }}
         </v-alert>
+        <div
+          v-if="mode === 'rect'"
+          class="d-flex align-center mb-2"
+        >
+          <v-slider
+            v-model="straighten"
+            label="Straighten"
+            :min="-maxStraighten"
+            :max="maxStraighten"
+            :step="0.5"
+            hide-details
+            data-test="crop-straighten"
+          />
+          <span
+            class="text-body-medium straighten-value"
+            data-test="crop-straighten-value"
+          >{{ straighten }}°</span>
+          <v-btn
+            variant="text"
+            size="small"
+            :disabled="straighten === 0"
+            data-test="crop-straighten-reset"
+            @click="straighten = 0"
+          >
+            Reset
+          </v-btn>
+        </div>
         <div class="crop-wrap">
           <div
             class="crop-stage"
@@ -231,6 +260,7 @@ async function use() {
               :src="url"
               alt="The photo to crop"
               class="crop-image"
+              :style="{ transform: `rotate(${mode === 'rect' ? straighten : 0}deg)` }"
               draggable="false"
               data-test="crop-image"
             >
@@ -336,6 +366,11 @@ async function use() {
   display: block;
   max-width: 100%;
   max-height: 70vh;
+}
+
+.straighten-value {
+  min-width: 3.5em;
+  text-align: right;
 }
 
 .crop-quad {
