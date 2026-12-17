@@ -383,7 +383,7 @@ describe('AddBookPage', () => {
     const post = vi.fn();
     const page = await mountWithDraft(fakeClient(post), { authors: [] });
 
-    await save(page, () => expect(page.get('[data-test="authors"]').text()).toContain('Enter an author.'));
+    await save(page, () => expect(page.get('[data-test="authors"]').text()).toContain('Enter an author or another contributor.'));
 
     expect(post).not.toHaveBeenCalled();
   });
@@ -392,7 +392,7 @@ describe('AddBookPage', () => {
     const page = await mountWithDraft(fakeClient(vi.fn()), { authors: [], title: 'Dune' });
     const focus = vi.spyOn(HTMLElement.prototype, 'focus');
 
-    await save(page, () => expect(page.get('[data-test="refusal"]').text()).toContain('Enter an author.'));
+    await save(page, () => expect(page.get('[data-test="refusal"]').text()).toContain('Enter an author or another contributor.'));
 
     expect(page.get('[data-test="refusal"]').attributes('role')).toBe('alert');
     expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Authors');

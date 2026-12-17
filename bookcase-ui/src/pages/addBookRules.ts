@@ -206,7 +206,10 @@ export function validateForm(form: AddBookForm): FieldErrors {
   // A collection's works carry the subtitle and the authors; the server says what is missing.
   if (!form.isCollection) {
     if (form.subtitle.length > titleMax) errors.subtitle = `The subtitle can be at most ${titleMax} characters.`;
-    if (distinctNames(form.authors).length === 0) errors.authors = 'Enter an author.';
+    // A book needs somebody credited, of any role: an author, an editor, a translator and so on.
+    const credited =
+      distinctNames(form.authors).length > 0 || form.contributors.some((contributor) => contributor.name.trim() !== '');
+    if (!credited) errors.authors = 'Enter an author or another contributor.';
   }
   if (!form.noIsbn && form.isbn.trim() !== '' && !isbnShape.test(normaliseIsbn(form.isbn))) {
     errors.isbn = 'Enter a valid 10- or 13-digit ISBN.';

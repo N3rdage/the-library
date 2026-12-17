@@ -27,6 +27,22 @@ describe('validateForm', () => {
     expect(validateForm(valid())).toEqual({});
   });
 
+  it('accepts a book credited only to an editor', () => {
+    const form = valid({ authors: [], contributors: [{ name: 'Ada Editor', role: 'Editor' }] });
+
+    expect(validateForm(form).authors).toBeUndefined();
+  });
+
+  it('refuses a book with nobody credited, and says so', () => {
+    expect(validateForm(valid({ authors: [] })).authors).toBe('Enter an author or another contributor.');
+  });
+
+  it('does not count a contributor with a blank name', () => {
+    const form = valid({ authors: [], contributors: [{ name: '   ', role: 'Editor' }] });
+
+    expect(validateForm(form).authors).toBe('Enter an author or another contributor.');
+  });
+
   it('requires a title and an author', () => {
     const errors = validateForm(emptyForm());
 
