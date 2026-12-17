@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { cropToJpeg } from '../photos/cropJpeg';
 import {
   applyProposals,
+  coverHost,
+  cropProposed,
   draftFromForm,
   newSession,
   restoreSession,
@@ -13,6 +16,9 @@ import {
   type ProposedChange,
 } from './addBookAssistant';
 import { emptyForm } from './addBookRules';
+
+const croppedBlob = new Blob(['cropped']);
+vi.mock('../photos/cropJpeg', () => ({ cropToJpeg: vi.fn(() => Promise.resolve(croppedBlob)) }));
 
 type Post = (path: string, init: { bodySerializer: () => FormData }) => Promise<unknown>;
 
@@ -221,5 +227,76 @@ describe('applyProposals', () => {
 
     form.publisher = 'Ace Books';
     expect(Object.keys(stillProposed(form, applied))).toEqual(['title']);
+  });
+});
+
+describe('the conversation photos', () => {
+  it('sends the page photos until a turn sends some, then keeps sending those', async () => {
+    const session = newSession();
+    const [first, second, later] = [new Blob(['1']), new Blob(['2']), new Blob(['3'])];
+    const { POST, bodies } = client(reply('t1'), reply('t2'), reply('t3'));
+
+    await sendTurn({ POST }, session, 'no photos yet', {}, []);
+    await sendTurn({ POST }, session, 'here they are', {}, [first, second]);
+    await sendTurn({ POST }, session, 'the page cleared its photos', {}, [later]);
+
+    expect(bodies.map((body) => body.getAll('photos').length)).toEqual([0, 2, 2]);
+    expect(session.photos).toEqual([first, second]);
+  });
+
+  it('are not fixed by a turn that failed, and start over clears them', async () => {
+    const session = newSession();
+    const photo = new Blob(['1']);
+    await sendTurn(client(answer(502, {})), session, 'hi', {}, [photo]);
+    expect(session.photos).toEqual([]);
+
+    await sendTurn(client(reply('t1')), session, 'hi', {}, [photo]);
+    expect(session.photos).toEqual([photo]);
+    startOver(session);
+    expect(session.photos).toEqual([]);
+  });
+
+  it('are not kept with the draft', async () => {
+    const session = newSession();
+    await sendTurn(client(reply('t1')), session, 'hi', {}, [new Blob(['1'])]);
+    expect(toStored(session)).not.toHaveProperty('photos');
+  });
+});
+
+describe('cover and crop offers', () => {
+  const cover = { url: 'https://covers.openlibrary.org/b/id/1-M.jpg', source: { kind: 'catalogue', url: 'https://covers.openlibrary.org/b/id/1-M.jpg' } };
+  const crop = { photo: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.6, quarterTurns: 1 };
+
+  it('keeps the offers until the next turn replaces them', async () => {
+    const session = newSession();
+    const { POST } = client(answer(200, { reply: 'r', changes: [], conversation: 't1', cover, crop }), reply('t2'));
+
+    await sendTurn({ POST }, session, 'cover?', {}, []);
+    expect(session.cover).toEqual(cover);
+    expect(session.crop).toEqual(crop);
+
+    await sendTurn({ POST }, session, 'thanks', {}, []);
+    expect(session.cover).toBeNull();
+    expect(session.crop).toBeNull();
+  });
+
+  it('names a cover by its site', () => {
+    expect(coverHost(cover)).toBe('covers.openlibrary.org');
+    expect(coverHost({ ...cover, url: 'not a url' })).toBe('an unknown site');
+  });
+
+  it('crops the named conversation photo with its box and turns', async () => {
+    const session = newSession();
+    const photo = new Blob(['1']);
+    session.photos = [photo];
+
+    expect(await cropProposed(session, crop)).toBe(croppedBlob);
+    expect(cropToJpeg).toHaveBeenCalledWith(photo, { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, 1);
+  });
+
+  it('makes no crop of a photo the conversation does not hold', async () => {
+    vi.mocked(cropToJpeg).mockClear();
+    expect(await cropProposed(newSession(), crop)).toBeNull();
+    expect(cropToJpeg).not.toHaveBeenCalled();
   });
 });

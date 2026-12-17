@@ -7,6 +7,7 @@ using BookTracker.Application.Ai;
 using BookTracker.Application.Works;
 using BookTracker.Web.Services;
 using BookTracker.Web.Services.Assistant;
+using BookTracker.Web.Services.Covers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -23,6 +24,7 @@ public class AnthropicAddBookAssistantTests
 
     private readonly IDispatcher _dispatcher = Substitute.For<IDispatcher>();
     private readonly IBookLookupService _lookup = Substitute.For<IBookLookupService>();
+    private readonly ICoverImageDownloader _downloader = Substitute.For<ICoverImageDownloader>();
 
     // Answers each request with the next canned response; the last repeats.
     private sealed class ScriptedHandler(params string[] responses) : HttpMessageHandler
@@ -75,7 +77,7 @@ public class AnthropicAddBookAssistantTests
     {
         var handler = new ScriptedHandler(responses);
         var assistant = new AnthropicAddBookAssistant(
-            _dispatcher, _lookup, new AnthropicOptions { ApiKey = "k", FastModel = "fast-model" },
+            _dispatcher, _lookup, _downloader, new AnthropicOptions { ApiKey = "k", FastModel = "fast-model" },
             NullLogger<AnthropicAddBookAssistant>.Instance,
             new HttpClient(handler) { BaseAddress = new Uri("https://ai.example.test/") });
         return (assistant, handler);
@@ -84,10 +86,10 @@ public class AnthropicAddBookAssistantTests
     private static AddBookAssistantTurn Turn(IReadOnlyList<string>? photos = null, AddBookAssistantTranscript? transcript = null) =>
         new("What is this book?", photos ?? [Photo], new AddBookDraft(Title: "Dun"), transcript);
 
-    private void CatalogueFinds(string title) =>
+    private void CatalogueFinds(string title, string? coverUrl = null) =>
         _lookup.SearchEditionsAsync(Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<BookCandidateHints?>(), Arg.Any<CancellationToken>())
             .Returns(new EditionSearchResult(
-                [new BookSearchCandidate("/works/OL1W", title, "Frank Herbert", 1965, 1, null, null, EditionKey: "/books/OL2M", Isbn: "9780441013593")],
+                [new BookSearchCandidate("/works/OL1W", title, "Frank Herbert", 1965, 1, coverUrl, null, EditionKey: "/books/OL2M", Isbn: "9780441013593")],
                 ["Open Library"], []));
 
     private static TranscriptBlock LastToolResult(AddBookAssistantReply reply) =>
@@ -178,7 +180,7 @@ public class AnthropicAddBookAssistantTests
     [Fact]
     public void Factory_GivesAnAssistantOnlyWhenAnthropicIsConfigured()
     {
-        AddBookAssistantFactory Factory(string key) => new(_dispatcher, _lookup,
+        AddBookAssistantFactory Factory(string key) => new(_dispatcher, _lookup, _downloader,
             Options.Create(new AIOptions { Anthropic = new AnthropicOptions { ApiKey = key } }), NullLoggerFactory.Instance);
 
         Assert.Null(Factory("").Create());
@@ -438,5 +440,120 @@ public class AnthropicAddBookAssistantTests
         Assert.Empty(reply.Changes);
         Assert.True(LastToolResult(reply).IsError);
         Assert.Contains("was not returned by a web search", LastToolResult(reply).Text);
+    }
+
+    private const string CoverUrl = "https://covers.openlibrary.org/b/id/42-M.jpg";
+
+    [Fact]
+    public async Task CatalogueCover_IsDownloadedThenOffered_AndStaysCitableOnTheNextTurn()
+    {
+        CatalogueFinds("Dune", CoverUrl);
+        _downloader.DownloadAsync(CoverUrl, Arg.Any<CancellationToken>()).Returns(new DownloadedCover([1, 2, 3], "image/jpeg"));
+        var (assistant, handler) = Create(
+            Response(ToolUse("t1", "search_catalogues", new { title = "Dune" })),
+            Response(ToolUse("t2", "propose_cover", new { url = CoverUrl })),
+            Response(Text("Here is a cover.")),
+            Response(ToolUse("t3", "propose_cover", new { url = CoverUrl })),
+            Response(Text("Same cover again.")));
+
+        var first = await assistant.RunTurnAsync(Turn());
+
+        Assert.Contains($"\"coverUrl\":\"{CoverUrl}\"", first.Transcript.Messages.SelectMany(m => m.Blocks).First(b => b.Kind == TranscriptBlock.ToolResultKind).Text);
+        Assert.Equal(new ProposedCover(CoverUrl, new FieldSource("catalogue", Url: CoverUrl)), first.Cover);
+        var restored = JsonSerializer.Deserialize<AddBookAssistantTranscript>(JsonSerializer.Serialize(first.Transcript))!;
+        Assert.Equal([CoverUrl], restored.CoverUrls!);
+
+        var second = await assistant.RunTurnAsync(Turn(transcript: restored));
+
+        Assert.Equal(CoverUrl, second.Cover!.Url);
+        Assert.Contains("Catalogue cover URLs from earlier turns", handler.RequestBodies[3]);
+        await _downloader.Received(2).DownloadAsync(CoverUrl, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("https://evil.example/cover.jpg", false, "was not returned")]
+    [InlineData("http://example.org/cover.jpg", true, "scheme is not https")]
+    [InlineData("https://10.0.0.1/cover.jpg", true, "host is not a DNS name")]
+    public async Task CoverUrl_NotReturnedOrRefusedByThePolicy_IsRefusedBeforeAnyDownload(string url, bool returnedBySearch, string reason)
+    {
+        var search = returnedBySearch ? new[] { WebSearch("s1"), WebResults("s1", url, "Cover") } : [];
+        var (assistant, _) = Create(
+            Response([.. search, ToolUse("t1", "propose_cover", new { url })]),
+            Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Null(reply.Cover);
+        Assert.True(LastToolResult(reply).IsError);
+        Assert.Contains(reason, LastToolResult(reply).Text);
+        Assert.Empty(_downloader.ReceivedCalls());
+    }
+
+    // The downloader holds the address, type and size rules and answers null on
+    // any of them: a host resolving to a private address, a page that is not an
+    // image, an image over 10 MiB.
+    [Theory]
+    [InlineData("https://intranet.example/cover.jpg")]
+    [InlineData("https://example.org/dune.html")]
+    [InlineData("https://example.org/huge.jpg")]
+    public async Task CoverTheDownloaderRefuses_IsNotOffered(string url)
+    {
+        _downloader.DownloadAsync(url, Arg.Any<CancellationToken>()).Returns((DownloadedCover?)null);
+        var (assistant, _) = Create(
+            Response(WebSearch("s1"), WebResults("s1", url, "Cover"), ToolUse("t1", "propose_cover", new { url })),
+            Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Null(reply.Cover);
+        Assert.True(LastToolResult(reply).IsError);
+        Assert.Contains("did not download", LastToolResult(reply).Text);
+        await _downloader.Received(1).DownloadAsync(url, Arg.Any<CancellationToken>());
+    }
+
+    private static object Crop(int photo, double x, double y, double w, double h, object? quarterTurns = null) =>
+        quarterTurns is null
+            ? new { photo, box = new { x, y, w, h } }
+            : new { photo, box = new { x, y, w, h }, quarterTurns };
+
+    [Fact]
+    public async Task Crop_IsOffered_AndALaterCropInTheTurnReplacesIt()
+    {
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_crop", Crop(1, 0, 0, 1, 1))),
+            Response(ToolUse("t2", "propose_crop", Crop(2, 0.7, 0.2, 0.3, 0.8, 1))),
+            Response(Text("Cropped.")));
+
+        var reply = await assistant.RunTurnAsync(Turn([Photo, SecondPhoto]));
+
+        Assert.Equal(new ProposedCrop(2, 0.7, 0.2, 0.3, 0.8, 1), reply.Crop);
+        Assert.False(LastToolResult(reply).IsError);
+    }
+
+    public static TheoryData<object, string> BadCrops => new()
+    {
+        { Crop(2, 0, 0, 1, 1), "photo 2 is not one of the 1 photos" },
+        { Crop(0, 0, 0, 1, 1), "photo 0 is not one of the 1 photos" },
+        { Crop(1, -0.1, 0, 0.5, 0.5), "each a fraction from 0 to 1" },
+        { Crop(1, 0, 0, 1.2, 0.5), "each a fraction from 0 to 1" },
+        { new { photo = 1, box = new { x = 0, y = 0, w = 1 } }, "each a fraction from 0 to 1" },
+        { Crop(1, 0, 0, 0.05, 0.5), "at least 0.1" },
+        { Crop(1, 0.6, 0, 0.5, 0.5), "within the photo" },
+        { Crop(1, 0, 0.8, 0.5, 0.3), "within the photo" },
+        { Crop(1, 0, 0, 1, 1, 4), "quarterTurns" },
+        { Crop(1, 0, 0, 1, 1, 1.5), "quarterTurns" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BadCrops))]
+    public async Task BadCrop_IsRefusedAsAToolError(object input, string reason)
+    {
+        var (assistant, _) = Create(Response(ToolUse("t1", "propose_crop", input)), Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Null(reply.Crop);
+        Assert.True(LastToolResult(reply).IsError);
+        Assert.Contains(reason, LastToolResult(reply).Text);
     }
 }

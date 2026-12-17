@@ -222,6 +222,18 @@ function useProposals() {
   assistantOpen.value = false;
 }
 
+// A yes puts the cover where the lookup's found cover goes, and the crop where
+// the user's own cropped cover photo goes, so save treats each as it already does.
+function useProposedCover() {
+  if (assistant.cover) form.coverUrl = assistant.cover.url;
+  assistant.cover = null;
+}
+
+function useProposedCrop(blob: Blob) {
+  croppedCover(blob);
+  assistant.crop = null;
+}
+
 async function restartConversation() {
   startOver(assistant);
   await clearDraft(assistantDraftKey);
@@ -1654,6 +1666,10 @@ async function addCopy(match: ExistingBookMatch) {
         @send="askAssistant"
         @retry="assistant.unsent !== null && askAssistant(assistant.unsent)"
         @use="useProposals"
+        @use-cover="useProposedCover"
+        @drop-cover="assistant.cover = null"
+        @use-crop="useProposedCrop"
+        @drop-crop="assistant.crop = null"
         @restart="restartConversation"
         @change="choseLookupPhotos"
         @captured="(blob: Blob) => addLookupPhotos([blob])"

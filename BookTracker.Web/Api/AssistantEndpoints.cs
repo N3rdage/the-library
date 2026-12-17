@@ -126,7 +126,8 @@ public static class AssistantEndpoints
                 detail: "AI request failed: " + ex.Message);
         }
 
-        return Results.Ok(new AddBookAssistantTurnResponse(reply.Reply, reply.Changes, protector.Protect(reply.Transcript)));
+        return Results.Ok(new AddBookAssistantTurnResponse(
+            reply.Reply, reply.Changes, protector.Protect(reply.Transcript), reply.Cover, reply.Crop));
     }
 }
 
@@ -139,6 +140,8 @@ public sealed record AddBookAssistantTurnForm(
     string Message, string? Draft = null, string? Conversation = null, IFormFileCollection? Photos = null);
 
 /// <summary><see cref="Conversation"/> is opaque: send it back with the next turn.
-/// It lasts two hours.</summary>
+/// It lasts two hours. <see cref="Cover"/> and <see cref="Crop"/> are the turn's
+/// offers, each null when it made none; neither is applied until the person takes it.</summary>
 public sealed record AddBookAssistantTurnResponse(
-    string Reply, IReadOnlyList<ProposedFieldChange> Changes, string Conversation);
+    string Reply, IReadOnlyList<ProposedFieldChange> Changes, string Conversation,
+    ProposedCover? Cover = null, ProposedCrop? Crop = null);

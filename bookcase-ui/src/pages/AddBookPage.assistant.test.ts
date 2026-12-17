@@ -4,8 +4,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AddBookPage from './AddBookPage.vue';
 import { assistantDraftKey } from './addBookAssistant';
-import { loadDraft } from '../drafts/draftStore';
+import { deleteDB } from 'idb';
+import { draftDatabaseName, loadDraft } from '../drafts/draftStore';
+import { cropToJpeg } from '../photos/cropJpeg';
 import { createBookcaseVuetify } from '../theme/vuetify';
+
+vi.mock('../photos/resizeJpeg', () => ({ resizeToJpeg: vi.fn((file: Blob) => Promise.resolve(file)) }));
+vi.mock('../photos/cropJpeg', () => ({ cropToJpeg: vi.fn(() => new Response('cropped photo').blob()) }));
 
 enableAutoUnmount(afterEach);
 
@@ -85,5 +90,77 @@ describe('the Ask the assistant button', () => {
 
     await page.get('[data-test="title"] input').setValue('Dune Messiah');
     expect(page.get('[data-test="title"]').classes()).not.toContain('add__proposed');
+  });
+
+  describe('a cover and a crop offer', () => {
+    // A yes saves the form's draft, which the next page would restore.
+    afterEach(() => deleteDB(draftDatabaseName));
+
+    const coverUrl = 'https://covers.openlibrary.org/b/id/1-M.jpg';
+    const turn = answer(200, {
+      reply: 'Here is a cover, and a crop of your photo.',
+      changes: [],
+      conversation: 'token-1',
+      cover: { url: coverUrl, source: { kind: 'catalogue', url: coverUrl } },
+      crop: { photo: 1, x: 0.1, y: 0.1, w: 0.8, h: 0.8, quarterTurns: 1 },
+    });
+
+    async function offered() {
+      URL.createObjectURL = () => 'blob:offer';
+      URL.revokeObjectURL = () => undefined;
+      const fake = fakeClient(['Anthropic'], turn);
+      const page = await mountPage(fake.client);
+      await page.get('[data-test="ask-assistant"]').trigger('click');
+      await vi.waitFor(() => expect(document.querySelector('[data-test="assistant-photos"]')).not.toBeNull());
+      const photos = document.querySelector('[data-test="assistant-photos"]') as HTMLInputElement;
+      Object.defineProperty(photos, 'files', { value: [new File(['jpeg'], 'front.jpg')], configurable: true });
+      photos.dispatchEvent(new Event('change'));
+      await flushPromises();
+      const input = document.querySelector('[data-test="assistant-input"] textarea') as HTMLTextAreaElement;
+      input.value = 'Find a cover';
+      input.dispatchEvent(new Event('input'));
+      await flushPromises();
+      (document.querySelector('[data-test="assistant-send"]') as HTMLElement).click();
+      await vi.waitFor(() => expect(document.querySelector('[data-test="assistant-crop"]')).not.toBeNull());
+      return { page, fake };
+    }
+
+    it('shows the cover with its site, and a yes makes it the found cover', async () => {
+      const { page } = await offered();
+      expect(document.querySelector('[data-test="assistant-cover"] img')?.getAttribute('src')).toBe(coverUrl);
+      expect(document.querySelector('[data-test="assistant-cover-host"]')?.textContent).toBe('covers.openlibrary.org');
+      expect(page.find('[data-test="found-cover"]').exists()).toBe(false);
+
+      (document.querySelector('[data-test="assistant-cover-yes"]') as HTMLElement).click();
+      await flushPromises();
+
+      expect(page.get('[data-test="found-cover"] img').attributes('src')).toBe(coverUrl);
+      expect(document.querySelector('[data-test="assistant-cover"]')).toBeNull();
+    });
+
+    it('crops the conversation photo, and a yes makes it the cover photo', async () => {
+      const { page } = await offered();
+      expect(cropToJpeg).toHaveBeenLastCalledWith(expect.any(Blob), { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, 1);
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(false);
+
+      (document.querySelector('[data-test="assistant-crop-yes"]') as HTMLElement).click();
+      await flushPromises();
+
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(true);
+      expect(document.querySelector('[data-test="assistant-crop"]')).toBeNull();
+    });
+
+    it('drops an offer on no, leaving the form as it was', async () => {
+      const { page } = await offered();
+
+      (document.querySelector('[data-test="assistant-cover-no"]') as HTMLElement).click();
+      (document.querySelector('[data-test="assistant-crop-no"]') as HTMLElement).click();
+      await flushPromises();
+
+      expect(document.querySelector('[data-test="assistant-cover"]')).toBeNull();
+      expect(document.querySelector('[data-test="assistant-crop"]')).toBeNull();
+      expect(page.find('[data-test="found-cover"]').exists()).toBe(false);
+      expect(page.find('[data-test="remove-cover"]').exists()).toBe(false);
+    });
   });
 });

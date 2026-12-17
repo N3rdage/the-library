@@ -1,10 +1,14 @@
 import type { ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import { problemText } from '../api/problemText';
+import type { QuarterTurns } from '../photos/cropBox';
+import { cropToJpeg } from '../photos/cropJpeg';
 import { formats, type AddBookForm } from './addBookRules';
 
 type Schemas = components['schemas'];
 export type ProposedChange = Schemas['ProposedFieldChange'];
+export type ProposedCover = Schemas['ProposedCover'];
+export type ProposedCrop = Schemas['ProposedCrop'];
 type Client = Pick<ApiClient, 'POST'>;
 
 // Mirrors the AddBookDraft record in BookTracker.Web/Services/Assistant/IAddBookAssistant.cs,
@@ -39,6 +43,13 @@ export interface AssistantSession {
   conversation: string | null;
   // The last reply's proposed changes, until they are used or the next turn.
   proposals: ProposedChange[];
+  // The last reply's cover and crop offers, each until taken, dropped or the next turn.
+  cover: ProposedCover | null;
+  crop: ProposedCrop | null;
+  // The photos the conversation reads, fixed by the first turn that sends any. The
+  // page clears its own once a photo lookup is applied, and a crop names one of
+  // these. Kept in memory only, never with the draft.
+  photos: Blob[];
   sending: boolean;
   problem: { kind: ProblemKind; text: string } | null;
   // The words of a turn that failed, kept so Retry can send them again.
@@ -48,7 +59,18 @@ export interface AssistantSession {
 }
 
 export function newSession(): AssistantSession {
-  return { messages: [], conversation: null, proposals: [], sending: false, problem: null, unsent: null, available: true };
+  return {
+    messages: [],
+    conversation: null,
+    proposals: [],
+    cover: null,
+    crop: null,
+    photos: [],
+    sending: false,
+    problem: null,
+    unsent: null,
+    available: true,
+  };
 }
 
 // What is kept with the form's draft: the words and the token, not the proposals.
@@ -103,18 +125,20 @@ function fail(session: AssistantSession, kind: ProblemKind, text: string, unsent
 
 // One turn. The words join the conversation only when the server answered, so a
 // failed turn leaves nothing half-said: Retry sends the same words again.
+// `pagePhotos` are the page's lookup photos, sent until the conversation has its own.
 export async function sendTurn(
   client: Client,
   session: AssistantSession,
   message: string,
   draft: AddBookDraft,
-  photos: Blob[],
+  pagePhotos: Blob[],
 ): Promise<boolean> {
   const text = message.trim();
   if (session.sending || text === '' || text.length > maxMessageLength) return false;
   session.sending = true;
   session.problem = null;
   session.unsent = null;
+  const photos = session.photos.length > 0 ? session.photos : [...pagePhotos];
   try {
     const { data, error, response } = await client.POST('/api/assistant/add-book/turns', {
       body: { message: text },
@@ -124,6 +148,9 @@ export async function sendTurn(
       session.messages.push({ role: 'you', text }, { role: 'assistant', text: data.reply });
       session.conversation = data.conversation;
       session.proposals = data.changes;
+      session.cover = data.cover ?? null;
+      session.crop = data.crop ?? null;
+      session.photos = photos;
       return true;
     }
     if (response.status === 503) session.available = false;
@@ -149,6 +176,23 @@ function webHost(url: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+const quarterTurns: QuarterTurns[] = [0, 1, 2, 3];
+
+// The site a proposed cover comes from, shown as plain text beside it.
+export function coverHost(cover: ProposedCover): string {
+  return webHost(cover.url) ?? 'an unknown site';
+}
+
+// The proposed crop of one of the conversation's photos, made in the browser with
+// the same code as the crop dialog; null when the photo is not here (after a reload).
+export async function cropProposed(session: AssistantSession, crop: ProposedCrop): Promise<Blob | null> {
+  const photo = session.photos[Number(crop.photo) - 1];
+  if (!photo) return null;
+  const turns = quarterTurns.find((turn) => turn === Number(crop.quarterTurns)) ?? 0;
+  const box = { x: Number(crop.x), y: Number(crop.y), w: Number(crop.w), h: Number(crop.h) };
+  return cropToJpeg(photo, box, turns);
 }
 
 // Where a change came from, in the words of its chip. Both are plain text.
