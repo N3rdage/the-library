@@ -57,6 +57,28 @@ export function cropRect(box: CropBox, naturalWidth: number, naturalHeight: numb
   return { sx, sy, sw, sh, width, height };
 }
 
+export const maxStraighten = 15;
+
+export interface Placement {
+  scale: number;
+  dx: number;
+  dy: number;
+}
+
+// Where the whole photo sits when only the cropped region is drawn. The photo is
+// turned about its own centre first and the box is read from that turned frame,
+// which is the frame the dialog shows (the stage keeps the photo's size and
+// clips what turns outside it). In the drawn region's coordinates, centred on
+// the region and scaled to the output, the photo's centre is at (dx, dy) in
+// source pixels, and `scale` maps source pixels to output pixels.
+export function placePhoto(rect: CropRect, naturalWidth: number, naturalHeight: number): Placement {
+  return {
+    scale: rect.width / rect.sw,
+    dx: naturalWidth / 2 - (rect.sx + rect.sw / 2),
+    dy: naturalHeight / 2 - (rect.sy + rect.sh / 2),
+  };
+}
+
 export type QuarterTurns = 0 | 1 | 2 | 3;
 
 export interface TurnedCanvas {
