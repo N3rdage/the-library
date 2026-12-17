@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropRect, fullBox, minFraction, moveBox, resizeBox, turnedCanvas } from './cropBox';
+import { cropRect, fullBox, minFraction, moveBox, placePhoto, resizeBox, turnedCanvas } from './cropBox';
 
 describe('moveBox', () => {
   const start = { x: 0.2, y: 0.3, w: 0.5, h: 0.4 };
@@ -55,6 +55,25 @@ describe('cropRect', () => {
   it('is never empty or outside the image', () => {
     const rect = cropRect({ x: 1, y: 1, w: 0, h: 0 }, 50, 40, 1600);
     expect(rect).toEqual({ sx: 49, sy: 39, sw: 1, sh: 1, width: 1, height: 1 });
+  });
+});
+
+describe('placePhoto', () => {
+  it('keeps the photo centre at the region centre when the box is the whole photo', () => {
+    const rect = cropRect(fullBox(), 400, 200, 1600);
+    expect(placePhoto(rect, 400, 200)).toEqual({ scale: 1, dx: 0, dy: 0 });
+  });
+
+  it('offsets the photo centre from the box centre, scaled to the output', () => {
+    const rect = cropRect({ x: 0.5, y: 0, w: 0.5, h: 1 }, 4000, 2000, 1600);
+    // The 2000 x 2000 region is drawn at 1600, and the photo centre lies 1000 source pixels left of it.
+    expect(rect.width).toBe(1600);
+    expect(placePhoto(rect, 4000, 2000)).toEqual({ scale: 0.8, dx: -1000, dy: 0 });
+  });
+
+  it('puts the photo centre at the bottom-right of a top-left quarter box', () => {
+    const rect = cropRect({ x: 0, y: 0, w: 0.5, h: 0.5 }, 400, 200, 1600);
+    expect(placePhoto(rect, 400, 200)).toEqual({ scale: 1, dx: 100, dy: 50 });
   });
 });
 

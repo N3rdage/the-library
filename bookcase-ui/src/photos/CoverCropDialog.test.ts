@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { VSlider } from 'vuetify/components';
 import CoverCropDialog from './CoverCropDialog.vue';
 import { cropToJpeg } from './cropJpeg';
 import { flattenToJpeg } from './flattenJpeg';
@@ -73,7 +74,7 @@ describe('CoverCropDialog', () => {
     await page.get('[data-test="crop-use"]').trigger('click');
     await flushPromises();
 
-    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: expect.closeTo(0.8), h: expect.closeTo(0.8) }, 0);
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: expect.closeTo(0.8), h: expect.closeTo(0.8) }, 0, 0);
     expect(page.emitted('cropped')).toEqual([[croppedBlob]]);
     expect(page.emitted('update:modelValue')).toEqual([[false]]);
   });
@@ -95,7 +96,7 @@ describe('CoverCropDialog', () => {
     await page.get('[data-test="crop-use"]').trigger('click');
     await flushPromises();
 
-    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, 3);
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0.1, y: 0.2, w: 0.5, h: 0.4 }, 3, 0);
   });
 
   it('pulls a given box inside the image and above the minimum size', () => {
@@ -110,6 +111,53 @@ describe('CoverCropDialog', () => {
     expect(style(page)).toContain('width: 50%');
     expect(style(page)).toContain('height: 10%');
     expect(page.text()).not.toContain('turned upright');
+  });
+
+  it('turns the photo with the straighten slider and crops with that angle', async () => {
+    const source = new Blob(['photo']);
+    const page = open(source);
+    expect(page.get('[data-test="crop-straighten-value"]').text()).toBe('0°');
+
+    page.getComponent(VSlider).vm.$emit('update:modelValue', 2.5);
+    await flushPromises();
+
+    expect(page.get('[data-test="crop-straighten-value"]').text()).toBe('2.5°');
+    expect(page.get('[data-test="crop-image"]').attributes('style')).toContain('rotate(2.5deg)');
+
+    await page.get('[data-test="crop-use"]').trigger('click');
+    await flushPromises();
+
+    expect(cropToJpeg).toHaveBeenCalledWith(source, { x: 0, y: 0, w: 1, h: 1 }, 0, 2.5);
+  });
+
+  it('allows fifteen degrees either way in half degree steps', () => {
+    const slider = open().getComponent(VSlider);
+
+    expect(slider.props()).toMatchObject({ min: -15, max: 15, step: 0.5 });
+  });
+
+  it('resets the slider with Reset and when reopened', async () => {
+    const page = open();
+    page.getComponent(VSlider).vm.$emit('update:modelValue', -4);
+    await flushPromises();
+
+    await page.get('[data-test="crop-straighten-reset"]').trigger('click');
+    expect(page.get('[data-test="crop-straighten-value"]').text()).toBe('0°');
+
+    page.getComponent(VSlider).vm.$emit('update:modelValue', 7);
+    await flushPromises();
+    await page.setProps({ modelValue: false });
+    await page.setProps({ modelValue: true });
+    expect(page.get('[data-test="crop-straighten-value"]').text()).toBe('0°');
+  });
+
+  it('opens the assistant box unturned, and hides the slider in Four corners', async () => {
+    const page = open(new Blob(['photo']), { x: 0.1, y: 0.2, w: 0.5, h: 0.4 });
+    expect(page.get('[data-test="crop-image"]').attributes('style')).toContain('rotate(0deg)');
+
+    await page.get('[data-test="crop-mode-corners"]').trigger('click');
+
+    expect(page.findComponent(VSlider).exists()).toBe(false);
   });
 
   it('closes on Cancel and emits nothing', async () => {

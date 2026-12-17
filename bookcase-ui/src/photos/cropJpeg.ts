@@ -1,4 +1,4 @@
-import { cropRect, turnedCanvas, type CropBox, type QuarterTurns } from './cropBox';
+import { cropRect, placePhoto, turnedCanvas, type CropBox, type QuarterTurns } from './cropBox';
 import { maxEdge } from './resizeJpeg';
 
 const jpegQuality = 0.85;
@@ -16,11 +16,19 @@ export function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
 // Draws the boxed region of the photo as a JPEG within the same limits as
 // resizeToJpeg. The bitmap is read with its EXIF orientation applied, the same
 // way the crop dialog shows it, so the box lands on what the user saw. Quarter
-// turns rotate the cropped region clockwise after the crop.
-export async function cropToJpeg(source: Blob, box: CropBox, quarterTurns: QuarterTurns = 0): Promise<Blob> {
+// turns rotate the cropped region clockwise after the crop. A straighten angle
+// (degrees, clockwise) turns the photo about its centre before the box is cut
+// from it; the corners that turn in are filled white.
+export async function cropToJpeg(
+  source: Blob,
+  box: CropBox,
+  quarterTurns: QuarterTurns = 0,
+  straightenDegrees = 0,
+): Promise<Blob> {
   const bitmap = await createImageBitmap(source, { imageOrientation: 'from-image' });
   try {
-    const { sx, sy, sw, sh, width, height } = cropRect(box, bitmap.width, bitmap.height, maxEdge);
+    const rect = cropRect(box, bitmap.width, bitmap.height, maxEdge);
+    const { width, height } = rect;
     const turned = turnedCanvas(width, height, quarterTurns);
     const canvas = document.createElement('canvas');
     canvas.width = turned.width;
@@ -32,7 +40,11 @@ export async function cropToJpeg(source: Blob, box: CropBox, quarterTurns: Quart
     context.fillRect(0, 0, turned.width, turned.height);
     context.translate(turned.width / 2, turned.height / 2);
     context.rotate(turned.angle);
-    context.drawImage(bitmap, sx, sy, sw, sh, -width / 2, -height / 2, width, height);
+    const { scale, dx, dy } = placePhoto(rect, bitmap.width, bitmap.height);
+    context.scale(scale, scale);
+    context.translate(dx, dy);
+    context.rotate((straightenDegrees * Math.PI) / 180);
+    context.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
     return await canvasToJpeg(canvas);
   } finally {
     bitmap.close();

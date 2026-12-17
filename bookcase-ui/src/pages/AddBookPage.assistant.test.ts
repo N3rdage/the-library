@@ -259,7 +259,7 @@ describe('the Ask the assistant button', () => {
       (document.querySelector('[data-test="crop-use"]') as HTMLElement).click();
       await flushPromises();
 
-      expect(cropToJpeg).toHaveBeenCalledWith(expect.any(Blob), { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, 1);
+      expect(cropToJpeg).toHaveBeenCalledWith(expect.any(Blob), { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, 1, 0);
       expect(page.find('[data-test="remove-cover"]').exists()).toBe(true);
       expect(document.querySelector('[data-test="assistant-crop"]')).toBeNull();
     });

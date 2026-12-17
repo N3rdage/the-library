@@ -7,7 +7,7 @@ import { maxEdge } from './resizeJpeg';
 function stubCanvas(naturalWidth: number, naturalHeight: number) {
   const close = vi.fn();
   vi.stubGlobal('createImageBitmap', vi.fn(() => Promise.resolve({ width: naturalWidth, height: naturalHeight, close })));
-  const context = { fillStyle: '', fillRect: vi.fn(), translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
+  const context = { fillStyle: '', fillRect: vi.fn(), translate: vi.fn(), rotate: vi.fn(), scale: vi.fn(), drawImage: vi.fn() };
   const canvas = {
     width: 0,
     height: 0,
@@ -34,7 +34,8 @@ describe('cropToJpeg', () => {
 
     expect([canvas.width, canvas.height]).toEqual([200, 200]);
     expect(context.rotate).toHaveBeenCalledWith(0);
-    expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), 200, 0, 200, 200, -100, -100, 200, 200);
+    expect(context.translate).toHaveBeenLastCalledWith(-100, 0);
+    expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), -200, -100);
     expect(close).toHaveBeenCalled();
   });
 
@@ -46,7 +47,26 @@ describe('cropToJpeg', () => {
     expect([canvas.width, canvas.height]).toEqual([200, 400]);
     expect(context.translate).toHaveBeenCalledWith(100, 200);
     expect(context.rotate).toHaveBeenCalledWith(Math.PI / 2);
-    expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 400, 200, -200, -100, 400, 200);
+    expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), -200, -100);
+  });
+
+  it('turns the photo about its centre by the straighten angle before cutting the box', async () => {
+    const { context } = stubCanvas(400, 200);
+
+    await cropToJpeg(new Blob(['photo']), { x: 0, y: 0, w: 1, h: 1 }, 0, 10);
+
+    expect(context.rotate).toHaveBeenNthCalledWith(1, 0);
+    expect(context.rotate).toHaveBeenNthCalledWith(2, (10 * Math.PI) / 180);
+    expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), -200, -100);
+  });
+
+  it('applies the quarter turns before the straighten, in the crop frame', async () => {
+    const { context } = stubCanvas(400, 200);
+
+    await cropToJpeg(new Blob(['photo']), { x: 0, y: 0, w: 1, h: 1 }, 1, -5);
+
+    expect(context.rotate).toHaveBeenNthCalledWith(1, Math.PI / 2);
+    expect(context.rotate).toHaveBeenNthCalledWith(2, (-5 * Math.PI) / 180);
   });
 
   it('keeps the long edge within the same limit when turned', async () => {
