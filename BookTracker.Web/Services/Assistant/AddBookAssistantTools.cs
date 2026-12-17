@@ -2,24 +2,33 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookTracker.Application;
 using BookTracker.Application.Works;
+using BookTracker.Web.Services.Covers;
 
 namespace BookTracker.Web.Services.Assistant;
 
 /// <summary>The assistant's fixed tool list, run on the server. Every tool reads;
 /// none writes. A tool's answer goes back to the model as data.</summary>
-internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatcher dispatcher)
+internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatcher dispatcher, ICoverImageDownloader downloader)
 {
     public const string SearchCatalogues = "search_catalogues";
     public const string LookupIsbn = "lookup_isbn";
     public const string FindOwned = "find_owned";
     public const string ProposeFields = "propose_fields";
+    public const string ProposeCover = "propose_cover";
+    public const string ProposeCrop = "propose_crop";
 
     // Enough for the model to pick a printing without flooding its context.
     private const int MaxSearchResults = 8;
 
+    // The smallest box side, as the crop dialog allows (minFraction in cropBox.ts).
+    internal const double MinCropFraction = 0.1;
+
+    // Fractions that sum to the edge (0.7 + 0.3) can land a hair past 1 in doubles.
+    private const double EdgeTolerance = 1e-9;
+
     public static readonly IReadOnlyList<(string Name, string Description, string Schema)> Definitions =
     [
-        (SearchCatalogues, "Search Open Library, Google Books and Trove for editions by title and/or author. Each result has an id to cite in propose_fields.",
+        (SearchCatalogues, "Search Open Library, Google Books and Trove for editions by title and/or author. Each result has an id to cite in propose_fields, and may have a coverUrl to offer with propose_cover.",
             """{"type":"object","properties":{"title":{"type":"string"},"author":{"type":"string"}}}"""),
         (LookupIsbn, "Look up one ISBN in the catalogues. A found result has an id to cite in propose_fields.",
             """{"type":"object","properties":{"isbn":{"type":"string"}},"required":["isbn"]}"""),
@@ -32,6 +41,14 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
               "value":{"type":"string"},
               "source":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["photo","catalogue","web","asked"]},"photo":{"type":"integer"},"resultId":{"type":"string"},"url":{"type":"string"}}}}}}}}
             """),
+        (ProposeCover, "Offer a cover image: the exact coverUrl of a catalogue result, or the exact url of a web search result that is an image. The server downloads it first and refuses what it cannot use.",
+            """{"type":"object","required":["url"],"properties":{"url":{"type":"string"}}}"""),
+        (ProposeCrop, "Offer a crop of one of the person's photos to stand as the cover: box is fractions {x,y,w,h} of the photo as shown, w and h at least 0.1; quarterTurns (0-3) turns the crop clockwise.",
+            """
+            {"type":"object","required":["photo","box"],"properties":{"photo":{"type":"integer"},
+              "box":{"type":"object","required":["x","y","w","h"],"properties":{"x":{"type":"number"},"y":{"type":"number"},"w":{"type":"number"},"h":{"type":"number"}}},
+              "quarterTurns":{"type":"integer","enum":[0,1,2,3]}}}
+            """),
     ];
 
     public Task<ToolOutcome> RunAsync(string name, JsonNode? input, AssistantTurnState state, CancellationToken ct) => name switch
@@ -40,6 +57,8 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
         LookupIsbn => LookupIsbnAsync(input, state, ct),
         FindOwned => FindOwnedAsync(input, ct),
         ProposeFields => Task.FromResult(Propose(input, state)),
+        ProposeCover => ProposeCoverAsync(input, state, ct),
+        ProposeCrop => Task.FromResult(ProposeCropOf(input, state)),
         _ => Task.FromResult(ToolOutcome.Error($"Unknown tool '{name}'; nothing ran.")),
     };
 
@@ -62,6 +81,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             format = c.Format,
             edition = c.EditionStatement,
             isbn = c.Isbn,
+            coverUrl = state.SawCover(c.CoverUrl),
         }).ToList();
         return ToolOutcome.Ok(new { results, failedCatalogues = found.FailedCatalogues });
     }
@@ -89,6 +109,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
                 format = r.Format?.ToString(),
                 series = r.Series,
                 seriesNumber = r.SeriesNumberRaw ?? r.SeriesNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                coverUrl = state.SawCover(r.CoverUrl),
             },
         });
     }
@@ -162,11 +183,59 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
         }
     }
 
+    // Three checks, all of which must pass: the conversation returned the URL, the
+    // mirror's URL policy allows it, and it downloads as an allowed image (the
+    // downloader holds the address, redirect, type and size rules).
+    private async Task<ToolOutcome> ProposeCoverAsync(JsonNode? input, AssistantTurnState state, CancellationToken ct)
+    {
+        var url = Str(input, "url");
+        if (url is null) return ToolOutcome.Error("Give the 'url' of the cover.");
+        var kind = state.CoverUrls.Contains(url) ? FieldSource.CatalogueKind
+            : state.WebResultUrls.Contains(url) ? FieldSource.WebKind
+            : null;
+        if (kind is null)
+            return ToolOutcome.Error($"Refused: url '{url}' was not returned as a catalogue coverUrl or a web search result in this conversation.");
+        if (CoverFetchPolicy.Validate(url) is { } why)
+            return ToolOutcome.Error($"Refused: the cover cannot be fetched ({why}).");
+        if (await downloader.DownloadAsync(url, ct) is null)
+            return ToolOutcome.Error("Refused: the cover did not download as a JPEG, PNG, GIF or WebP image of at most 10 MiB from a public address.");
+
+        state.Offer(new ProposedCover(url, new FieldSource(kind, Url: url)));
+        return new ToolOutcome("Accepted: the cover is offered to the person.", false);
+    }
+
+    private static ToolOutcome ProposeCropOf(JsonNode? input, AssistantTurnState state)
+    {
+        var photo = Int(input, "photo") ?? 0;
+        if (photo < 1 || photo > state.PhotoCount)
+            return ToolOutcome.Error($"Refused: photo {photo} is not one of the {state.PhotoCount} photos this turn.");
+
+        var box = (input as JsonObject)?["box"];
+        double?[] sides = [Dbl(box, "x"), Dbl(box, "y"), Dbl(box, "w"), Dbl(box, "h")];
+        if (sides.Any(s => s is not (>= 0.0 and <= 1.0)))
+            return ToolOutcome.Error("Refused: box needs x, y, w and h, each a fraction from 0 to 1.");
+        var (x, y, w, h) = (sides[0]!.Value, sides[1]!.Value, sides[2]!.Value, sides[3]!.Value);
+        if (w < MinCropFraction || h < MinCropFraction)
+            return ToolOutcome.Error($"Refused: w and h must each be at least {MinCropFraction}.");
+        if (x + w > 1 + EdgeTolerance || y + h > 1 + EdgeTolerance)
+            return ToolOutcome.Error("Refused: the box must lie within the photo (x + w and y + h at most 1).");
+
+        var turns = (input as JsonObject)?["quarterTurns"] is null ? 0 : Int(input, "quarterTurns");
+        if (turns is not (>= 0 and <= 3))
+            return ToolOutcome.Error("Refused: quarterTurns must be a whole number from 0 to 3.");
+
+        state.Offer(new ProposedCrop(photo, x, y, w, h, turns.Value));
+        return new ToolOutcome("Accepted: the crop is offered to the person.", false);
+    }
+
     private static string? Str(JsonNode? node, string name) =>
         node is JsonObject o && o[name] is JsonValue v && !string.IsNullOrWhiteSpace(v.ToString()) ? v.ToString().Trim() : null;
 
     private static int? Int(JsonNode? node, string name) =>
         node is JsonObject o && o[name] is JsonValue v && v.TryGetValue<int>(out var n) ? n : null;
+
+    private static double? Dbl(JsonNode? node, string name) =>
+        node is JsonObject o && o[name] is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
 
     private static string CleanIsbn(string? isbn) =>
         new string((isbn ?? "").Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
@@ -179,18 +248,37 @@ internal sealed record ToolOutcome(string Content, bool IsError)
 }
 
 /// <summary>What one turn's tools share: the photo count, the catalogue result
-/// ids cited and web search result URLs returned so far in the conversation, and
-/// the changes accepted this turn.</summary>
-internal sealed class AssistantTurnState(int photoCount, IEnumerable<string> citedIds, IEnumerable<string> webResultUrls)
+/// ids cited, web search result URLs and catalogue cover URLs returned so far in
+/// the conversation, and the changes, cover and crop accepted this turn.</summary>
+internal sealed class AssistantTurnState(
+    int photoCount, IEnumerable<string> citedIds, IEnumerable<string> webResultUrls, IEnumerable<string> coverUrls)
 {
     private readonly List<string> _cited = [.. citedIds];
     private readonly List<string> _webUrls = [.. webResultUrls];
+    private readonly List<string> _coverUrls = [.. coverUrls];
     private readonly List<ProposedFieldChange> _accepted = [];
 
     public int PhotoCount => photoCount;
     public IReadOnlyList<string> CitedIds => _cited;
     public IReadOnlyList<string> WebResultUrls => _webUrls;
+    public IReadOnlyList<string> CoverUrls => _coverUrls;
     public IReadOnlyList<ProposedFieldChange> Accepted => _accepted;
+
+    // A later offer in the turn replaces the earlier one.
+    public ProposedCover? Cover { get; private set; }
+    public ProposedCrop? Crop { get; private set; }
+
+    public void Offer(ProposedCover cover) => Cover = cover;
+    public void Offer(ProposedCrop crop) => Crop = crop;
+
+    // Records a catalogue result's cover URL as citable and hands it back for the result.
+    public string? SawCover(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        url = url.Trim();
+        if (!_coverUrls.Contains(url)) _coverUrls.Add(url);
+        return url;
+    }
 
     // Ids count up across the whole conversation, so one id never names two results.
     public string Cite()

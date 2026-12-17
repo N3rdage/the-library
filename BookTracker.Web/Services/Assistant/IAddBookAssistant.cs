@@ -39,7 +39,20 @@ public sealed record AddBookDraft(
 public sealed record AddBookAssistantReply(
     string Reply,
     IReadOnlyList<ProposedFieldChange> Changes,
-    AddBookAssistantTranscript Transcript);
+    AddBookAssistantTranscript Transcript,
+    ProposedCover? Cover = null,
+    ProposedCrop? Crop = null);
+
+/// <summary>A cover image to use, offered only once the server has downloaded it
+/// under the cover mirror's rules. <see cref="Url"/> is a cover URL a catalogue
+/// tool returned (<c>catalogue</c>) or a web search result URL (<c>web</c>).</summary>
+public sealed record ProposedCover(string Url, FieldSource Source);
+
+/// <summary>A crop of one of this turn's photos (1-based <see cref="Photo"/>) to
+/// stand as the cover: the box is fractions of the photo as displayed (EXIF
+/// orientation applied), and <see cref="QuarterTurns"/> clockwise quarter turns
+/// (0 to 3) are applied after the crop.</summary>
+public sealed record ProposedCrop(int Photo, double X, double Y, double W, double H, int QuarterTurns);
 
 /// <summary>A proposed value and where it came from: <c>photo</c> (with
 /// <see cref="FieldSource.Photo"/>, 1-based), <c>catalogue</c> (with the
@@ -58,13 +71,15 @@ public sealed record FieldSource(string Kind, int? Photo = null, string? ResultI
 
 /// <summary>The conversation so far: text, tool calls and tool results only (never
 /// images, and never the provider's web search blocks, which live only within the
-/// turn that ran them), the ids of every catalogue result returned and the URLs of
-/// every web search result returned, so a later turn can check what a proposal cites
-/// and tell the model which earlier URLs it can still cite.</summary>
+/// turn that ran them), the ids of every catalogue result returned, the URLs of
+/// every web search result returned and the cover URLs catalogue results carried,
+/// so a later turn can check what a proposal cites and tell the model which
+/// earlier URLs it can still cite.</summary>
 public sealed record AddBookAssistantTranscript(
     IReadOnlyList<TranscriptMessage> Messages,
     IReadOnlyList<string> CatalogueResultIds,
-    IReadOnlyList<string>? WebResultUrls = null);
+    IReadOnlyList<string>? WebResultUrls = null,
+    IReadOnlyList<string>? CoverUrls = null);
 
 public sealed record TranscriptMessage(string Role, IReadOnlyList<TranscriptBlock> Blocks)
 {

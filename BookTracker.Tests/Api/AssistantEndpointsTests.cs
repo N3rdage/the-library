@@ -8,6 +8,7 @@ using BookTracker.Web;
 using BookTracker.Web.Api;
 using BookTracker.Web.Services;
 using BookTracker.Web.Services.Assistant;
+using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
@@ -30,6 +31,7 @@ namespace BookTracker.Tests.Api;
 public class AssistantEndpointsTests
 {
     private const string Route = "/api/assistant/add-book/turns";
+    private const string CoverUrl = "https://covers.openlibrary.org/b/id/1-M.jpg";
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
 
     private readonly IAddBookAssistant _assistant = Substitute.For<IAddBookAssistant>();
@@ -41,7 +43,9 @@ public class AssistantEndpointsTests
             .Returns(call => new AddBookAssistantReply(
                 "Is it the Ace paperback?",
                 [new ProposedFieldChange("title", "Dune", new FieldSource(FieldSource.AskedKind))],
-                AddBookConversationProtectorTests.Transcript));
+                AddBookConversationProtectorTests.Transcript,
+                new ProposedCover(CoverUrl, new FieldSource(FieldSource.CatalogueKind, Url: CoverUrl)),
+                new ProposedCrop(1, 0.1, 0.2, 0.5, 0.6, 1)));
     }
 
     private async Task<WebApplication> StartAsync(string environment = "Production", bool configured = true)
@@ -58,7 +62,8 @@ public class AssistantEndpointsTests
         builder.Services.AddSingleton(_keys);
         builder.Services.AddSingleton<AddBookConversationProtector>();
         var factory = Substitute.For<AddBookAssistantFactory>(
-            Substitute.For<IDispatcher>(), Substitute.For<IBookLookupService>(), Options.Create(new AIOptions()), NullLoggerFactory.Instance);
+            Substitute.For<IDispatcher>(), Substitute.For<IBookLookupService>(), Substitute.For<ICoverImageDownloader>(),
+            Options.Create(new AIOptions()), NullLoggerFactory.Instance);
         factory.Create().Returns(configured ? _assistant : null);
         builder.Services.AddSingleton(factory);
 
@@ -111,6 +116,8 @@ public class AssistantEndpointsTests
 
         Assert.Equal("Is it the Ace paperback?", body.Reply);
         Assert.Equal("Dune", Assert.Single(body.Changes).Value);
+        Assert.Equal(CoverUrl, body.Cover!.Url);
+        Assert.Equal(new ProposedCrop(1, 0.1, 0.2, 0.5, 0.6, 1), body.Crop);
         Assert.True(app.Services.GetRequiredService<AddBookConversationProtector>().TryUnprotect(body.Conversation, out var transcript));
         Assert.Equal(["r1"], transcript.CatalogueResultIds);
         await _assistant.Received(1).RunTurnAsync(

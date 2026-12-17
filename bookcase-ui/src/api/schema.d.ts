@@ -2042,6 +2042,8 @@ export interface components {
             reply: string;
             changes: components["schemas"]["ProposedFieldChange"][];
             conversation: string;
+            cover?: null | components["schemas"]["ProposedCover"];
+            crop?: null | components["schemas"]["ProposedCrop"];
         };
         AddBookSetRequest: {
             /** Format: int32 */
@@ -3089,6 +3091,24 @@ export interface components {
             status?: null | number | string;
             detail?: null | string;
             instance?: null | string;
+        };
+        ProposedCover: {
+            url: string;
+            source: components["schemas"]["FieldSource"];
+        };
+        ProposedCrop: {
+            /** Format: int32 */
+            photo: number | string;
+            /** Format: double */
+            x: number | string;
+            /** Format: double */
+            y: number | string;
+            /** Format: double */
+            w: number | string;
+            /** Format: double */
+            h: number | string;
+            /** Format: int32 */
+            quarterTurns: number | string;
         };
         ProposedFieldChange: {
             field: string;
