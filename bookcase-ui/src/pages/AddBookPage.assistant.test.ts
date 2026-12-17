@@ -150,6 +150,52 @@ describe('the Ask the assistant button', () => {
       expect(document.querySelector('[data-test="assistant-crop"]')).toBeNull();
     });
 
+    describe('a set offer', () => {
+      const setTurn = answer(200, {
+        reply: 'These look like a set.',
+        changes: [],
+        conversation: 'token-2',
+        set: { seriesName: 'Minerva Library', first: 2, last: 7, source: { kind: 'photo', photo: 1 } },
+      });
+
+      async function setOffered() {
+        const page = await mountPage(fakeClient(['Anthropic'], setTurn).client);
+        await page.get('[data-test="ask-assistant"]').trigger('click');
+        await vi.waitFor(() => expect(document.querySelector('[data-test="assistant-input"] textarea')).not.toBeNull());
+        const input = document.querySelector('[data-test="assistant-input"] textarea') as HTMLTextAreaElement;
+        input.value = 'Volumes 2 to 7?';
+        input.dispatchEvent(new Event('input'));
+        await flushPromises();
+        (document.querySelector('[data-test="assistant-send"]') as HTMLElement).click();
+        await vi.waitFor(() => expect(document.querySelector('[data-test="assistant-set"]')).not.toBeNull());
+        return page;
+      }
+
+      it('shows the set with its source, and the button opens Add a set filled in', async () => {
+        const page = await setOffered();
+        expect(document.querySelector('[data-test="assistant-set-summary"]')?.textContent).toBe('Volumes 2 to 7 of Minerva Library');
+        expect(document.querySelector('[data-test="assistant-set-source"]')?.textContent).toBe('photo 1');
+        const router = page.vm.$router;
+        const push = vi.spyOn(router, 'push');
+
+        (document.querySelector('[data-test="assistant-set-open"]') as HTMLElement).click();
+        await flushPromises();
+
+        expect(push).toHaveBeenCalledWith({ path: '/series/add-set', query: { seriesName: 'Minerva Library', range: '2-7' } });
+      });
+
+      it('drops the set on no', async () => {
+        const page = await setOffered();
+        const push = vi.spyOn(page.vm.$router, 'push');
+
+        (document.querySelector('[data-test="assistant-set-no"]') as HTMLElement).click();
+        await flushPromises();
+
+        expect(document.querySelector('[data-test="assistant-set"]')).toBeNull();
+        expect(push).not.toHaveBeenCalled();
+      });
+    });
+
     it('drops an offer on no, leaving the form as it was', async () => {
       const { page } = await offered();
 

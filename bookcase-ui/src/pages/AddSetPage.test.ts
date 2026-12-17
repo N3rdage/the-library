@@ -77,6 +77,41 @@ describe('AddSetPage', () => {
     expect(page.get('[data-test="confirm"]').attributes('disabled')).toBeDefined();
   });
 
+  it('fills an existing series by name (any case) and the range from the query', async () => {
+    const post = vi.fn().mockResolvedValue(answer(200, preview));
+    const { page } = await mountPage({ post }, '/series/add-set?seriesName=%20comics%20&range=2-7');
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/book-sets/preview', { body: { seriesId: 5, seriesName: null, range: '2-7' } });
+    expect((page.get('[data-test="range"] input').element as HTMLInputElement).value).toBe('2-7');
+  });
+
+  it('puts an unknown series name in as a new series', async () => {
+    const post = vi.fn().mockResolvedValue(answer(200, preview));
+    await mountPage({ post }, '/series/add-set?seriesName=Minerva%20Library&range=3');
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/api/book-sets/preview', {
+      body: { seriesId: null, seriesName: 'Minerva Library', range: '3' },
+    });
+  });
+
+  it('ignores repeated query values and prefers seriesId', async () => {
+    const post = vi.fn().mockResolvedValue(answer(200, preview));
+    await mountPage({ post }, '/series/add-set?seriesName=A&seriesName=B&range=1&range=2');
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+    expect(post).not.toHaveBeenCalled();
+
+    const other = vi.fn().mockResolvedValue(answer(200, preview));
+    await mountPage({ post: other }, '/series/add-set?seriesId=5&seriesName=Other&range=4');
+    await vi.advanceTimersByTimeAsync(300);
+    await flushPromises();
+    expect(other).toHaveBeenCalledWith('/api/book-sets/preview', { body: { seriesId: 5, seriesName: null, range: '4' } });
+  });
+
   it('says a set cannot be added when the series list does not load', async () => {
     const get = vi.fn().mockImplementation((path: string) =>
       Promise.resolve(path === '/api/series/options' ? answer(500) : answer(200, [])),

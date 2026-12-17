@@ -58,6 +58,11 @@ const canAdd = computed(
     !totalProblem.value,
 );
 
+// A query value only when it is one string; an array or nothing is ignored.
+function queryText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function api(): ApiClient {
   return props.client ?? getApiClient();
 }
@@ -75,7 +80,21 @@ async function loadOptions() {
   if (match) {
     form.seriesId = Number(match.id);
     form.seriesName = match.name;
+  } else {
+    // From the Add book assistant: an existing series by name, else a new one.
+    const name = queryText(route.query.seriesName);
+    if (name) {
+      const named = seriesOptions.value.find((option) => option.name.trim().toLowerCase() === name.toLowerCase());
+      if (named) {
+        form.seriesId = Number(named.id);
+        form.seriesName = named.name;
+      } else {
+        form.seriesName = name;
+      }
+    }
   }
+  const range = queryText(route.query.range);
+  if (range) form.range = range;
   try {
     const { data } = await api().GET('/api/publishers/options');
     if (data) publisherOptions.value = data.map((option) => option.name);

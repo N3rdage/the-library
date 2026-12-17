@@ -7,6 +7,7 @@ import {
   cropProposed,
   fieldLabel,
   maxMessageLength,
+  setSummary,
   sourceDetail,
   sourceLabel,
   type AssistantSession,
@@ -26,6 +27,8 @@ const emit = defineEmits<{
   dropCover: [];
   useCrop: [cropped: Blob];
   dropCrop: [];
+  openSet: [];
+  dropSet: [];
   restart: [];
   retry: [];
   change: [event: Event];
@@ -188,6 +191,33 @@ function send() {
             variant="text"
             data-test="assistant-crop-no"
             @click="emit('dropCrop')"
+          >
+            No
+          </v-btn>
+        </div>
+
+        <div
+          v-if="session.set"
+          class="sheet__offer"
+          data-test="assistant-set"
+        >
+          <span>
+            <span data-test="assistant-set-summary">{{ setSummary(session.set) }}</span>,
+            from <span data-test="assistant-set-source">{{ sourceLabel(session.set) }}</span>.
+            Add them as a set? Nothing is saved until you save there.
+          </span>
+          <v-btn
+            variant="text"
+            color="primary"
+            data-test="assistant-set-open"
+            @click="emit('openSet')"
+          >
+            Open Add a set
+          </v-btn>
+          <v-btn
+            variant="text"
+            data-test="assistant-set-no"
+            @click="emit('dropSet')"
           >
             No
           </v-btn>

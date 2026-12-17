@@ -68,6 +68,7 @@ import {
   newSession,
   restoreSession,
   sendTurn,
+  setLocation,
   startOver,
   stillProposed,
   toStored,
@@ -227,6 +228,15 @@ function useProposals() {
 function useProposedCover() {
   if (assistant.cover) form.coverUrl = assistant.cover.url;
   assistant.cover = null;
+}
+
+// Opens Add a set filled in. The draft is kept, and nothing is saved there until
+// the person presses its own button.
+async function openProposedSet() {
+  if (!assistant.set) return;
+  const where = setLocation(assistant.set);
+  assistant.set = null;
+  await router.push(where);
 }
 
 function useProposedCrop(blob: Blob) {
@@ -1670,6 +1680,8 @@ async function addCopy(match: ExistingBookMatch) {
         @drop-cover="assistant.cover = null"
         @use-crop="useProposedCrop"
         @drop-crop="assistant.crop = null"
+        @open-set="openProposedSet"
+        @drop-set="assistant.set = null"
         @restart="restartConversation"
         @change="choseLookupPhotos"
         @captured="(blob: Blob) => addLookupPhotos([blob])"
