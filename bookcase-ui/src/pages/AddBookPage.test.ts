@@ -388,6 +388,37 @@ describe('AddBookPage', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('says beside Save what a refused save is missing and moves to the first field', async () => {
+    const page = await mountWithDraft(fakeClient(vi.fn()), { authors: [], title: 'Dune' });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    await save(page, () => expect(page.get('[data-test="refusal"]').text()).toContain('Enter an author.'));
+
+    expect(page.get('[data-test="refusal"]').attributes('role')).toBe('alert');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Authors');
+    expect(focus).toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it('lists a server refusal beside Save, general messages included', async () => {
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { 'edition.isbn': ['The ISBN is wrong.'], '': ['Something else.'] } }));
+    const page = await mountWithDraft(fakeClient(post));
+
+    await save(page, () => expect(page.get('[data-test="refusal"]').text()).toContain('Something else.'));
+  });
+
+  it('shows the cover photo that will be saved and revokes its URL when it goes', async () => {
+    await saveDraft(photosKey, { lookup: [], cover: await storedCover() });
+    const page = await mountWithDraft(fakeClient(vi.fn()));
+    await settle(() => expect(page.find('[data-test="cover-preview"]').exists()).toBe(true));
+    const url = page.get('[data-test="cover-preview"] img').attributes('src');
+
+    await page.get('[data-test="remove-cover"]').trigger('click');
+
+    await settle(() => expect(page.find('[data-test="cover-preview"]').exists()).toBe(false));
+    expect(revokeObjectURL).toHaveBeenCalledWith(url);
+  });
+
   it('says there is no signal and keeps the draft when the request fails', async () => {
     const post = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     const page = await mountWithDraft(fakeClient(post));
