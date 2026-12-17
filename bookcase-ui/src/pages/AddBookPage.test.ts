@@ -61,10 +61,11 @@ interface PickerLists {
 // `get` the lookups. A null `lists` is no signal at all.
 function fakeClient(post: ReturnType<typeof vi.fn>, get = vi.fn(), lists: PickerLists | null = { series: [], genres: [] }) {
   const GET = (path: string, init?: unknown) => {
-    const listed = ['/api/series/options', '/api/genres/options', '/api/publishers/options'];
+    const listed = ['/api/ai/providers', '/api/series/options', '/api/genres/options', '/api/publishers/options'];
     if (!listed.includes(path)) return get(path, init) as unknown;
     if (!lists) return Promise.reject(new TypeError('offline'));
-    const byPath: Record<string, unknown[]> = {
+    const byPath: Record<string, unknown> = {
+      '/api/ai/providers': { providers: [], defaultProvider: null },
       '/api/series/options': lists.series,
       '/api/genres/options': lists.genres,
       '/api/publishers/options': lists.publishers ?? [],

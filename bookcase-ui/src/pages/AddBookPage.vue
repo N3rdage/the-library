@@ -55,11 +55,25 @@ import {
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import CoverCropDialog from '../photos/CoverCropDialog.vue';
+import AddBookAssistantSheet from './AddBookAssistantSheet.vue';
 import CandidateRow from './CandidateRow.vue';
 import CollectionRows from './CollectionRows.vue';
 import DialogTitle from './DialogTitle.vue';
 import GenrePicker from './GenrePicker.vue';
 import SeriesPicker from './SeriesPicker.vue';
+import {
+  applyProposals,
+  assistantDraftKey,
+  draftFromForm,
+  newSession,
+  restoreSession,
+  sendTurn,
+  startOver,
+  stillProposed,
+  toStored,
+  type Applied,
+  type StoredConversation,
+} from './addBookAssistant';
 import { appHref } from './appLinks';
 import { mdiOpenInNew } from '../theme/icons';
 import { formPageDefaults } from '../theme/vuetify';
@@ -165,6 +179,14 @@ let latestPlaceholderAsk = 0;
 // The same guard for the photo re-rank: only the newest request may answer.
 let latestRerank = 0;
 
+// The Add book assistant: shown when Anthropic is a provider and the route has not
+// answered 503. `proposed` holds the fields it filled that the user has not touched.
+const assistant = reactive(newSession());
+const assistantOpen = ref(false);
+const anthropicAvailable = ref(false);
+const proposed = ref<Applied>({});
+const assistantShown = computed(() => anthropicAvailable.value && assistant.available);
+
 const blankDraft = draftJson(emptyForm());
 let lastSeen = blankDraft;
 
@@ -179,6 +201,31 @@ watch(form, () => {
   // The parsed copy holds no reactive proxies, which IndexedDB cannot store.
   void (now === blankDraft ? clearDraft(draftKey) : saveDraft(draftKey, JSON.parse(now)));
 });
+
+watch(form, () => (proposed.value = stillProposed(form, proposed.value)), { deep: true });
+
+function isProposed(field: string): boolean {
+  return field in proposed.value;
+}
+
+async function saveConversation() {
+  await (assistant.messages.length === 0 ? clearDraft(assistantDraftKey) : saveDraft(assistantDraftKey, toStored(assistant)));
+}
+
+async function askAssistant(message: string) {
+  if (await sendTurn(api(), assistant, message, draftFromForm(form), photos.value.lookup)) await saveConversation();
+}
+
+function useProposals() {
+  proposed.value = { ...proposed.value, ...applyProposals(form, assistant.proposals) };
+  assistant.proposals = [];
+  assistantOpen.value = false;
+}
+
+async function restartConversation() {
+  startOver(assistant);
+  await clearDraft(assistantDraftKey);
+}
 
 // One object URL per staged photo, made when it is added and revoked when it goes.
 const thumbnails = shallowRef<{ blob: Blob; url: string }[]>([]);
@@ -202,6 +249,12 @@ watch(photos, (now) => {
 
 // The pickers are optional: without a signal they stay disabled and Save works.
 async function loadOptions() {
+  try {
+    const { data } = await api().GET('/api/ai/providers');
+    anthropicAvailable.value = data?.providers.includes('Anthropic') ?? false;
+  } catch {
+    anthropicAvailable.value = false;
+  }
   try {
     const { data } = await api().GET('/api/series/options');
     if (data) seriesOptions.value = data;
@@ -236,6 +289,7 @@ async function restoreDrafts() {
       await clearDraft(photosKey);
     } else photos.value = restored.photos;
   }
+  restoreSession(assistant, (await loadDraft<StoredConversation>(assistantDraftKey))?.value);
   const draft = await loadDraft<AddBookForm>(draftKey);
   // Typing that beat the load stays; the watcher saves it as the draft.
   if (!draft || draftJson(form) !== blankDraft) return;
@@ -291,6 +345,8 @@ function clearMessages() {
 async function discard() {
   await clearDraft(draftKey);
   await clearDraft(photosKey);
+  await restartConversation();
+  proposed.value = {};
   photos.value = noPhotos;
   yearAnswer.value = '';
   formatAnswer.value = null;
@@ -796,6 +852,15 @@ async function addCopy(match: ExistingBookMatch) {
         >
           Adding a numbered set? Add a set
         </v-btn>
+        <v-btn
+          v-if="assistantShown"
+          variant="outlined"
+          color="primary"
+          data-test="ask-assistant"
+          @click="assistantOpen = true"
+        >
+          Ask the assistant
+        </v-btn>
         <HelpButton
           title="Help: adding a book"
           @click="helping = true"
@@ -1191,6 +1256,7 @@ async function addCopy(match: ExistingBookMatch) {
                   :label="field.label"
                   :hint="field.hint"
                   persistent-hint
+                  :class="{ add__proposed: isProposed('authors') }"
                   :error-messages="fieldErrors.authors"
                   data-test="authors"
                 />
@@ -1240,6 +1306,7 @@ async function addCopy(match: ExistingBookMatch) {
                 :label="field.label"
                 :hint="field.hint"
                 persistent-hint
+                :class="{ add__proposed: isProposed('publisher') }"
                 :error-messages="fieldErrors.publisher"
                 data-test="publisher"
               />
@@ -1249,6 +1316,7 @@ async function addCopy(match: ExistingBookMatch) {
                 :label="field.label"
                 :hint="field.hint"
                 :persistent-hint="field.hint !== undefined"
+                :class="{ add__proposed: isProposed(field.key) }"
                 :error-messages="fieldErrors[field.key]"
                 :data-test="field.key"
               />
@@ -1276,6 +1344,7 @@ async function addCopy(match: ExistingBookMatch) {
                 v-model="form.format"
                 :items="formatItems"
                 label="Format"
+                :class="{ add__proposed: isProposed('format') }"
                 :error-messages="fieldErrors.format"
                 data-test="format"
               />
@@ -1415,7 +1484,10 @@ async function addCopy(match: ExistingBookMatch) {
             </v-chip>
           </div>
         </v-card>
-        <v-card class="bc-section">
+        <v-card
+          class="bc-section"
+          :class="{ add__proposed: isProposed('seriesName') || isProposed('seriesOrder') }"
+        >
           <h2 class="bc-section-title">
             Series / collection
           </h2>
@@ -1474,6 +1546,7 @@ async function addCopy(match: ExistingBookMatch) {
               <v-textarea
                 v-model="form.notes"
                 label="Notes"
+                :class="{ add__proposed: isProposed('notes') }"
                 :error-messages="fieldErrors.notes"
                 data-test="notes"
               />
@@ -1573,6 +1646,19 @@ async function addCopy(match: ExistingBookMatch) {
         </v-card>
       </v-dialog>
 
+      <add-book-assistant-sheet
+        v-if="assistantShown"
+        v-model="assistantOpen"
+        :session="assistant"
+        :photo-count="photos.lookup.length"
+        @send="askAssistant"
+        @retry="assistant.unsent !== null && askAssistant(assistant.unsent)"
+        @use="useProposals"
+        @restart="restartConversation"
+        @change="choseLookupPhotos"
+        @captured="(blob: Blob) => addLookupPhotos([blob])"
+      />
+
       <isbn-scan-dialog
         v-if="scanning"
         @isbn="scanned"
@@ -1653,6 +1739,13 @@ async function addCopy(match: ExistingBookMatch) {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+/* A field the assistant filled in stays outlined until it is touched. */
+.add__proposed {
+  outline: 2px solid var(--bc-color-brass);
+  outline-offset: 2px;
+  border-radius: 8px;
 }
 
 .add__alert {
