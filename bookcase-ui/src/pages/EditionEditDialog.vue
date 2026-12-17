@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
+import RefusalNotice from './RefusalNotice.vue';
+import { focusField, serverRefusal, showRefusal, withServerRefusal, type FieldsRoot, type Refusal } from './refusal';
 import type { components } from '../api/schema';
 import { conditions, formats, normaliseIsbn } from './addBookRules';
 import { formFromLookup } from './lookupMapping';
@@ -11,7 +13,6 @@ import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import CoverCropDialog from '../photos/CoverCropDialog.vue';
 import { uploadEditionCoverAfterSave } from './photoLookup';
 
-type Problem = components['schemas']['HttpValidationProblemDetails'];
 type BookFormat = components['schemas']['BookFormat'];
 type BookCondition = components['schemas']['BookCondition'];
 
@@ -88,11 +89,23 @@ function acceptableCover(url: string): boolean {
 const coverError = computed(() => (acceptableCover(coverUrl.value) ? undefined : coverMessage));
 const canSave = computed(() => ready.value && !loading.value && !saving.value && coverError.value === undefined);
 
-function problemText(body: unknown, fallback: string): string {
-  const problem = body as Problem | undefined;
-  const first = problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined;
-  return first ?? problem?.detail ?? fallback;
-}
+const fieldsEl = ref<FieldsRoot>(null);
+const refusedAt = ref<Refusal | null>(null);
+const serverFields = {
+  isbn: { label: 'ISBN', target: 'edition-isbn' },
+  format: { label: 'Format', target: 'edition-format' },
+  publisher: { label: 'Publisher', target: 'edition-publisher' },
+  dateprinted: { label: 'Date printed', target: 'edition-date' },
+  coverurl: { label: 'Cover image URL', target: 'edition-cover' },
+};
+// Why Save is off, or what the server refused, beside the button.
+const refusals = computed(() =>
+  withServerRefusal(
+    [{ label: 'Cover image URL', message: coverError.value ?? '', target: 'edition-cover' }],
+    error.value,
+    refusedAt.value,
+  ),
+);
 
 async function load() {
   loading.value = true;
@@ -179,6 +192,7 @@ async function save() {
   if (!canSave.value) return;
   saving.value = true;
   error.value = '';
+  refusedAt.value = null;
   const fields = {
     isbn: isbn.value.trim() === '' ? null : isbn.value.trim(),
     format: format.value,
@@ -200,13 +214,15 @@ async function save() {
       open.value = false;
       emit('saved', warning ?? undefined);
     } else {
-      error.value = problemText(body, `Could not save the edition. The server answered ${response.status}.`);
+      refusedAt.value = serverRefusal(body, `Could not save the edition. The server answered ${response.status}.`, serverFields);
+      error.value = refusedAt.value.message;
     }
   } catch {
     error.value = 'Could not save the edition. Check your connection and try again.';
   } finally {
     saving.value = false;
   }
+  await showRefusal(fieldsEl.value, refusals.value);
 }
 </script>
 
@@ -220,16 +236,7 @@ async function save() {
       <DialogTitle @close="open = false">
         {{ isNew ? 'Add edition' : 'Edit edition' }}
       </DialogTitle>
-      <v-card-text>
-        <v-alert
-          v-if="error"
-          type="error"
-          density="compact"
-          class="mb-4"
-          data-test="dialog-error"
-        >
-          {{ error }}
-        </v-alert>
+      <v-card-text ref="fieldsEl">
         <div class="d-flex ga-2 align-start">
           <v-text-field
             v-model="isbn"
@@ -321,6 +328,12 @@ async function save() {
           data-test="edition-condition"
         />
       </v-card-text>
+      <RefusalNotice
+        class="px-6"
+        :items="refusals"
+        data-test="dialog-error"
+        @go-to="focusField(fieldsEl, $event)"
+      />
       <v-card-actions>
         <v-spacer />
         <v-btn

@@ -107,4 +107,26 @@ describe('BookEditDialog', () => {
     expect(page.get('[data-test="dialog-error"]').text()).toContain('Cover URL must be https.');
     expect(page.emitted('saved')).toBeUndefined();
   });
+
+  it('says beside Save what the server refused and moves to that field', async () => {
+    const { page } = await open(vi.fn().mockResolvedValue(answer(400, { errors: { coverUrl: ['Cover URL must be https.'] } })));
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    await page.get('[data-test="edit-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').attributes('role')).toBe('alert');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Cover image URL');
+    expect(focus).toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it('says beside the disabled Save why it is off', async () => {
+    const { page } = await open();
+
+    await input(page, 'edit-title').setValue('  ');
+
+    expect(page.get('[data-test="dialog-error"]').text()).toContain('Title is required.');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Title');
+  });
 });

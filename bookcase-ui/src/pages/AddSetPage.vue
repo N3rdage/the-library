@@ -21,6 +21,8 @@ import {
 } from './addSet';
 import { typeItems } from './seriesEdit';
 import type { SeriesPickerOption } from './pickerItems';
+import RefusalNotice from './RefusalNotice.vue';
+import { focusField, withServerRefusal, type FieldsRoot } from './refusal';
 import SeriesPicker from './SeriesPicker.vue';
 
 // `client` lets tests stand in for the server.
@@ -57,6 +59,27 @@ const canAdd = computed(
     !coverProblem.value &&
     !totalProblem.value,
 );
+
+const formEl = ref<FieldsRoot>(null);
+// Why Add is off, or what the server refused, beside the button.
+const refusals = computed(() => {
+  const series = hasSeries(form);
+  let rangeMessage = '';
+  if (series && count.value === 0 && !previewing.value && !previewProblem.value) {
+    rangeMessage = form.range.trim() === '' ? 'Enter the volumes you own, such as 1-22.' : 'Those volumes add no new books.';
+  }
+  return withServerRefusal(
+    [
+      { label: 'Series', message: series ? '' : 'Pick a series, or type a name for a new one.', target: 'series' },
+      { label: 'Total volumes', message: totalProblem.value ?? '', target: 'total' },
+      { label: 'Author or editor', message: form.contributors.length > 0 ? '' : 'Add at least one author or editor.', target: 'contributor-name' },
+      { label: 'Cover web address', message: coverProblem.value ?? '', target: 'cover-url' },
+      { label: 'Volumes you own', message: rangeMessage, target: 'range' },
+    ],
+    error.value,
+    null,
+  );
+});
 
 // A query value only when it is one string; an array or nothing is ignored.
 function queryText(value: unknown): string {
@@ -174,18 +197,10 @@ async function add() {
     </p>
 
     <v-form
+      ref="formEl"
       data-test="form"
       @submit.prevent="add"
     >
-      <v-alert
-        v-if="error"
-        type="error"
-        class="mb-4"
-        data-test="error"
-      >
-        {{ error }}
-      </v-alert>
-
       <series-picker
         v-model:series-order="orderUnused"
         :series-id="form.seriesId"
@@ -327,6 +342,11 @@ async function add() {
         </template>
       </div>
 
+      <RefusalNotice
+        :items="refusals"
+        data-test="error"
+        @go-to="focusField(formEl, $event)"
+      />
       <v-btn
         type="submit"
         color="primary"

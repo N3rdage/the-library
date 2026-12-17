@@ -2,11 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
+import RefusalNotice from './RefusalNotice.vue';
+import { focusField, serverRefusal, showRefusal, withServerRefusal, type FieldsRoot, type Refusal } from './refusal';
 import type { components } from '../api/schema';
 import { conditions } from './addBookRules';
 import { splitWords } from './bookDetailFormat';
 
-type Problem = components['schemas']['HttpValidationProblemDetails'];
 type BookCondition = components['schemas']['BookCondition'];
 
 // Add or edit a copy, as the Blazor CopyFormDialog does: with no copyId it adds
@@ -37,11 +38,18 @@ function api(): ApiClient {
 const labelError = computed(() => (label.value.trim().length > labelMaxLength ? `At most ${labelMaxLength} characters.` : undefined));
 const canSave = computed(() => ready.value && !loading.value && !saving.value && labelError.value === undefined);
 
-function problemText(body: unknown, fallback: string): string {
-  const problem = body as Problem | undefined;
-  const first = problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined;
-  return first ?? problem?.detail ?? fallback;
-}
+const fieldsEl = ref<FieldsRoot>(null);
+const refusedAt = ref<Refusal | null>(null);
+const serverFields = {
+  condition: { label: 'Condition', target: 'copy-condition' },
+  dateacquired: { label: 'Date acquired', target: 'copy-date' },
+  label: { label: 'Label', target: 'copy-label' },
+  notes: { label: 'Notes', target: 'copy-notes' },
+};
+// Why Save is off, or what the server refused, beside the button.
+const refusals = computed(() =>
+  withServerRefusal([{ label: 'Label', message: labelError.value ?? '', target: 'copy-label' }], error.value, refusedAt.value),
+);
 
 // A new copy was acquired today unless the user says otherwise, as in Blazor.
 function today(): string {
@@ -93,6 +101,7 @@ async function save() {
   if (!canSave.value) return;
   saving.value = true;
   error.value = '';
+  refusedAt.value = null;
   const fields = {
     condition: condition.value,
     dateAcquired: blankToNull(dateAcquired.value),
@@ -108,13 +117,15 @@ async function save() {
       open.value = false;
       emit('saved');
     } else {
-      error.value = problemText(body, `Could not save the copy. The server answered ${response.status}.`);
+      refusedAt.value = serverRefusal(body, `Could not save the copy. The server answered ${response.status}.`, serverFields);
+      error.value = refusedAt.value.message;
     }
   } catch {
     error.value = 'Could not save the copy. Check your connection and try again.';
   } finally {
     saving.value = false;
   }
+  await showRefusal(fieldsEl.value, refusals.value);
 }
 </script>
 
@@ -128,16 +139,7 @@ async function save() {
       <DialogTitle @close="open = false">
         {{ isNew ? 'Add copy' : 'Edit copy' }}
       </DialogTitle>
-      <v-card-text>
-        <v-alert
-          v-if="error"
-          type="error"
-          density="compact"
-          class="mb-4"
-          data-test="dialog-error"
-        >
-          {{ error }}
-        </v-alert>
+      <v-card-text ref="fieldsEl">
         <v-select
           v-model="condition"
           :items="conditionItems"
@@ -169,6 +171,12 @@ async function save() {
           data-test="copy-notes"
         />
       </v-card-text>
+      <RefusalNotice
+        class="px-6"
+        :items="refusals"
+        data-test="dialog-error"
+        @go-to="focusField(fieldsEl, $event)"
+      />
       <v-card-actions>
         <v-spacer />
         <v-btn

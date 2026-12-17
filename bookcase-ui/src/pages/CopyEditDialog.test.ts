@@ -80,6 +80,30 @@ describe('CopyEditDialog add', () => {
     expect(page.emitted('saved')).toBeUndefined();
   });
 
+  it('says beside Save what the server refused and moves to that field', async () => {
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { label: ['That label is taken.'] } }));
+    const { page } = await open({ post });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    await page.get('[data-test="copy-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').attributes('role')).toBe('alert');
+    expect(page.get('[data-test="dialog-error"]').text()).toContain('That label is taken.');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Label');
+    expect(focus).toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it('says beside the disabled Save why it is off', async () => {
+    const { page } = await open();
+
+    await field(page, 'copy-label').setValue('x'.repeat(51));
+
+    expect(page.get('[data-test="dialog-error"]').text()).toContain('At most 50 characters.');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Label');
+  });
+
   it('refuses a label over the limit until it is shortened', async () => {
     const { page, post } = await open();
 

@@ -2,11 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
+import RefusalNotice from './RefusalNotice.vue';
+import { focusField, serverRefusal, showRefusal, withServerRefusal, type FieldsRoot, type Refusal } from './refusal';
 import type { components } from '../api/schema';
 
 type SeriesOption = components['schemas']['SeriesPickerOption'];
 type Category = components['schemas']['BookCategory'];
-type Problem = components['schemas']['HttpValidationProblemDetails'];
 
 // Edit book details: what the Blazor BookEditDialog edits. The server is the
 // authority on every rule; the checks here only keep Save from a sure refusal.
@@ -51,6 +52,26 @@ const coverError = computed(() => {
 
 const canSave = computed(() => !loading.value && !saving.value && title.value.trim() !== '' && coverError.value === '');
 
+const fieldsEl = ref<FieldsRoot>(null);
+const refusedAt = ref<Refusal | null>(null);
+const serverFields = {
+  title: { label: 'Title', target: 'edit-title' },
+  coverurl: { label: 'Cover image URL', target: 'edit-cover' },
+  seriesorder: { label: 'Order / position', target: 'edit-order' },
+  synopsis: { label: 'Synopsis', target: 'edit-synopsis' },
+};
+// Why Save is off, or what the server refused, beside the button.
+const refusals = computed(() =>
+  withServerRefusal(
+    [
+      { label: 'Title', message: title.value.trim() === '' ? 'Title is required.' : '', target: 'edit-title' },
+      { label: 'Cover image URL', message: coverError.value, target: 'edit-cover' },
+    ],
+    error.value,
+    refusedAt.value,
+  ),
+);
+
 // Switching series resets the order (it belonged to the previous series);
 // picking the same one again leaves it.
 function onSeriesChange(value: number | null) {
@@ -58,12 +79,6 @@ function onSeriesChange(value: number | null) {
   if (next === seriesId.value) return;
   seriesId.value = next;
   seriesOrder.value = '';
-}
-
-function problemText(body: unknown, fallback: string): string {
-  const problem = body as Problem | undefined;
-  const first = problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined;
-  return first ?? problem?.detail ?? fallback;
 }
 
 async function load() {
@@ -101,6 +116,7 @@ async function save() {
   if (!canSave.value) return;
   saving.value = true;
   error.value = '';
+  refusedAt.value = null;
   try {
     const { error: body, response } = await api().PUT('/api/books/{bookId}', {
       params: { path: { bookId: props.bookId } },
@@ -117,13 +133,15 @@ async function save() {
       open.value = false;
       emit('saved');
     } else {
-      error.value = problemText(body, `Could not save the details. The server answered ${response.status}.`);
+      refusedAt.value = serverRefusal(body, `Could not save the details. The server answered ${response.status}.`, serverFields);
+      error.value = refusedAt.value.message;
     }
   } catch {
     error.value = 'Could not save the details. Check your connection and try again.';
   } finally {
     saving.value = false;
   }
+  await showRefusal(fieldsEl.value, refusals.value);
 }
 </script>
 
@@ -137,16 +155,7 @@ async function save() {
       <DialogTitle @close="open = false">
         Edit book details
       </DialogTitle>
-      <v-card-text>
-        <v-alert
-          v-if="error"
-          type="error"
-          density="compact"
-          class="mb-4"
-          data-test="dialog-error"
-        >
-          {{ error }}
-        </v-alert>
+      <v-card-text ref="fieldsEl">
         <v-text-field
           v-model="title"
           label="Title"
@@ -193,6 +202,12 @@ async function save() {
           data-test="edit-synopsis"
         />
       </v-card-text>
+      <RefusalNotice
+        class="px-6"
+        :items="refusals"
+        data-test="dialog-error"
+        @go-to="focusField(fieldsEl, $event)"
+      />
       <v-card-actions>
         <v-spacer />
         <v-btn

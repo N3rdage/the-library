@@ -170,6 +170,16 @@ async function accept(row: BulkRow, followUp = false): Promise<boolean> {
   return saved;
 }
 
+// A failed row can be far down the grid, so after Accept all the first one is
+// scrolled into view and the actions say how many are left unsaved.
+const grid = ref<{ $el: HTMLElement } | null>(null);
+const acceptedAll = ref(false);
+const failedCount = computed(() => rows.value.filter((row) => row.error).length);
+
+function showFirstFailure() {
+  grid.value?.$el.querySelector<HTMLElement>('[data-test="row-error"]')?.scrollIntoView?.({ block: 'center' });
+}
+
 async function acceptEverything() {
   accepting.value = true;
   try {
@@ -177,6 +187,9 @@ async function acceptEverything() {
   } finally {
     accepting.value = false;
   }
+  acceptedAll.value = true;
+  await nextTick();
+  showFirstFailure();
 }
 
 function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
@@ -307,6 +320,7 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
 
       <v-card
         v-if="rows.length > 0"
+        ref="grid"
         class="bc-section"
       >
         <div class="bulk__header">
@@ -324,6 +338,22 @@ function genresOf(row: BulkRow): { name: string; ai: boolean }[] {
           >
             Accept all
           </v-btn>
+          <p
+            v-if="acceptedAll && failedCount > 0"
+            class="text-error"
+            role="alert"
+            data-test="accept-failed"
+          >
+            {{ failedCount === 1 ? '1 row was not saved.' : `${failedCount} rows were not saved.` }}
+            <v-btn
+              variant="text"
+              size="small"
+              data-test="go-to-failed"
+              @click="showFirstFailure"
+            >
+              Go to {{ failedCount === 1 ? 'it' : 'the first' }}
+            </v-btn>
+          </p>
         </div>
 
         <v-table v-if="mdAndUp">

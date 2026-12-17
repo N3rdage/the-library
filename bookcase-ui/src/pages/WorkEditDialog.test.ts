@@ -134,4 +134,26 @@ describe('WorkEditDialog', () => {
 
     expect(page.get('[data-test="dialog-error"]').text()).toContain('read that date');
   });
+
+  it('says beside Save what the server refused and moves to that field', async () => {
+    const { page } = await open(vi.fn().mockResolvedValue(answer(400, { errors: { firstPublished: ['Couldn\'t read that date.'] } })));
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    await page.get('[data-test="work-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').attributes('role')).toBe('alert');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to First published');
+    expect(focus).toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it('says beside the disabled Save why it is off', async () => {
+    const { page } = await open();
+
+    await input(page, 'work-title').setValue('  ');
+
+    expect(page.get('[data-test="dialog-error"]').text()).toContain('Title is required.');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Title');
+  });
 });
