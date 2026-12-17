@@ -1,18 +1,31 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import { mdiClose } from '../theme/icons';
-import { fieldLabel, maxMessageLength, sourceDetail, sourceLabel, type AssistantSession } from './addBookAssistant';
+import {
+  coverHost,
+  cropProposed,
+  fieldLabel,
+  maxMessageLength,
+  sourceDetail,
+  sourceLabel,
+  type AssistantSession,
+} from './addBookAssistant';
 import { maxPhotos } from './photoLookup';
 
 // The conversation, the photos it reads and the changes it proposes. The sheet
 // saves nothing: "Use these" hands the proposals to the page, which puts them in
-// the form, and the form's own Save stays the only save.
-defineProps<{ session: AssistantSession; photoCount: number }>();
+// the form, a yes to a cover or a crop hands it to the page's cover section, and
+// the form's own Save stays the only save.
+const props = defineProps<{ session: AssistantSession; photoCount: number }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{
   send: [message: string];
   use: [];
+  useCover: [];
+  dropCover: [];
+  useCrop: [cropped: Blob];
+  dropCrop: [];
   restart: [];
   retry: [];
   change: [event: Event];
@@ -20,6 +33,31 @@ const emit = defineEmits<{
 }>();
 
 const draft = ref('');
+
+// The crop's preview, made in the browser from the conversation's photo. A
+// later offer replaces it; one that cannot be made is not shown.
+const cropped = shallowRef<{ blob: Blob; url: string } | null>(null);
+let latestCrop = 0;
+
+function dropPreview() {
+  if (cropped.value) URL.revokeObjectURL(cropped.value.url);
+  cropped.value = null;
+}
+
+watch(
+  () => props.session.crop,
+  async (crop) => {
+    const run = ++latestCrop;
+    dropPreview();
+    if (!crop) return;
+    const blob = await cropProposed(props.session, crop).catch(() => null);
+    if (run !== latestCrop || !blob) return;
+    cropped.value = { blob, url: URL.createObjectURL(blob) };
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(dropPreview);
 
 function send() {
   const message = draft.value;
@@ -100,6 +138,60 @@ function send() {
             </v-menu>
           </li>
         </ul>
+
+        <div
+          v-if="session.cover"
+          class="sheet__offer"
+          data-test="assistant-cover"
+        >
+          <img
+            :src="session.cover.url"
+            alt="Cover the assistant found"
+          >
+          <span>A cover from <span data-test="assistant-cover-host">{{ coverHost(session.cover) }}</span>. Use it?</span>
+          <v-btn
+            variant="text"
+            color="primary"
+            data-test="assistant-cover-yes"
+            @click="emit('useCover')"
+          >
+            Yes
+          </v-btn>
+          <v-btn
+            variant="text"
+            data-test="assistant-cover-no"
+            @click="emit('dropCover')"
+          >
+            No
+          </v-btn>
+        </div>
+
+        <div
+          v-if="session.crop && cropped"
+          class="sheet__offer"
+          data-test="assistant-crop"
+        >
+          <img
+            :src="cropped.url"
+            alt="Crop of your photo"
+          >
+          <span>This crop of photo {{ session.crop.photo }} as the cover photo?</span>
+          <v-btn
+            variant="text"
+            color="primary"
+            data-test="assistant-crop-yes"
+            @click="emit('useCrop', cropped.blob)"
+          >
+            Yes
+          </v-btn>
+          <v-btn
+            variant="text"
+            data-test="assistant-crop-no"
+            @click="emit('dropCrop')"
+          >
+            No
+          </v-btn>
+        </div>
 
         <v-alert
           v-if="session.problem"
@@ -191,6 +283,20 @@ function send() {
 
 .sheet__field {
   font-weight: 700;
+}
+
+.sheet__offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-8);
+  margin-bottom: var(--bc-space-8);
+}
+
+.sheet__offer img {
+  max-width: 96px;
+  max-height: 144px;
+  object-fit: contain;
 }
 
 .sheet__actions {
