@@ -10165,6 +10165,12 @@
               "null",
               "string"
             ]
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

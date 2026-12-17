@@ -2811,6 +2811,7 @@ export interface components {
             /** Format: int32 */
             photo?: null | number | string;
             resultId?: null | string;
+            url?: null | string;
         };
         FillPlaceholderRequest: {
             title: null | string;
