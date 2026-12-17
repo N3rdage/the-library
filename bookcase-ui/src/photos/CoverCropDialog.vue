@@ -3,12 +3,15 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import DialogTitle from '../pages/DialogTitle.vue';
 import { fullBox, minFraction, moveBox, resizeBox, type CropBox, type QuarterTurns } from './cropBox';
 import { cropToJpeg } from './cropJpeg';
+import { flattenToJpeg } from './flattenJpeg';
+import { moveCorner, quadFromBox, type Quad } from './quad';
 
 // Crops a chosen cover photo to the part worth keeping, as the Blazor
 // CoverPhotoPicker does. The box is held as fractions of the displayed image,
 // so it follows the image when the layout resizes. Cancel emits nothing: the
 // caller keeps whatever it had before. A caller that already has a box in mind
-// (the assistant) passes it, and the turns to apply after cropping.
+// (the assistant) passes it, and the turns to apply after cropping. Four
+// corners mode flattens a photo taken at an angle instead of cutting a rectangle.
 const props = defineProps<{ source: Blob | null; initialBox?: CropBox; quarterTurns?: QuarterTurns }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ cropped: [blob: Blob] }>();
@@ -22,12 +25,24 @@ interface Drag {
   height: number;
 }
 
+interface CornerDrag {
+  index: number;
+  x: number;
+  y: number;
+  start: Quad;
+  width: number;
+  height: number;
+}
+
 const url = ref('');
+const mode = ref<'rect' | 'corners'>('rect');
 const box = ref<CropBox>(fullBox());
+const quad = ref<Quad>(quadFromBox(fullBox()));
 const image = ref<HTMLImageElement | null>(null);
 const working = ref(false);
 const error = ref('');
 let drag: Drag | null = null;
+let cornerDrag: CornerDrag | null = null;
 
 function forgetUrl() {
   if (url.value) URL.revokeObjectURL(url.value);
@@ -51,6 +66,7 @@ function startBox(): CropBox {
 
 function restart() {
   box.value = startBox();
+  mode.value = 'rect';
   error.value = '';
 }
 
@@ -67,6 +83,11 @@ watch(
 // Reopening on the same photo starts again from the given box.
 watch(open, (isOpen) => {
   if (isOpen) restart();
+});
+
+// Four corners start where the rectangle's corners are.
+watch(mode, (now) => {
+  if (now === 'corners') quad.value = quadFromBox(box.value);
 });
 
 onBeforeUnmount(forgetUrl);
@@ -98,12 +119,44 @@ function release() {
   drag = null;
 }
 
+function pressCorner(event: PointerEvent, index: number) {
+  if (!image.value) return;
+  const rect = image.value.getBoundingClientRect();
+  cornerDrag = {
+    index,
+    x: event.clientX,
+    y: event.clientY,
+    start: quad.value,
+    width: rect.width,
+    height: rect.height,
+  };
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  event.preventDefault();
+}
+
+function dragCorner(event: PointerEvent) {
+  if (!cornerDrag) return;
+  const dx = (event.clientX - cornerDrag.x) / cornerDrag.width;
+  const dy = (event.clientY - cornerDrag.y) / cornerDrag.height;
+  quad.value = moveCorner(cornerDrag.start, cornerDrag.index, dx, dy);
+}
+
+function releaseCorner() {
+  cornerDrag = null;
+}
+
 async function use() {
   if (!props.source || working.value) return;
   working.value = true;
   error.value = '';
   try {
-    emit('cropped', await cropToJpeg(props.source, box.value, props.quarterTurns ?? 0));
+    const turns = props.quarterTurns ?? 0;
+    emit(
+      'cropped',
+      mode.value === 'corners'
+        ? await flattenToJpeg(props.source, quad.value, turns)
+        : await cropToJpeg(props.source, box.value, turns),
+    );
     open.value = false;
   } catch {
     error.value = 'That photo could not be cropped. Try again, or cancel and choose another.';
@@ -127,8 +180,32 @@ async function use() {
         Crop the cover
       </DialogTitle>
       <v-card-text>
+        <v-btn-toggle
+          v-model="mode"
+          mandatory
+          density="compact"
+          class="mb-3"
+        >
+          <v-btn
+            value="rect"
+            data-test="crop-mode-rect"
+          >
+            Rectangle
+          </v-btn>
+          <v-btn
+            value="corners"
+            data-test="crop-mode-corners"
+          >
+            Four corners
+          </v-btn>
+        </v-btn-toggle>
         <p class="text-body-medium mb-4">
-          Drag the box to move it, and its corner to resize it. Only what is inside the box is kept.
+          <template v-if="mode === 'corners'">
+            Drag each corner onto a corner of the book. The cover is flattened to a rectangle.
+          </template>
+          <template v-else>
+            Drag the box to move it, and its corner to resize it. Only what is inside the box is kept.
+          </template>
           <template v-if="quarterTurns">
             The crop is turned upright after.
           </template>
@@ -143,7 +220,10 @@ async function use() {
           {{ error }}
         </v-alert>
         <div class="crop-wrap">
-          <div class="crop-stage">
+          <div
+            class="crop-stage"
+            :class="{ 'crop-stage--corners': mode === 'corners' }"
+          >
             <img
               ref="image"
               :src="url"
@@ -152,7 +232,40 @@ async function use() {
               draggable="false"
               data-test="crop-image"
             >
+            <template v-if="mode === 'corners'">
+              <svg
+                class="crop-quad"
+                viewBox="0 0 1 1"
+                preserveAspectRatio="none"
+              >
+                <path
+                  :d="`M0 0H1V1H0Z M${quad.map((p) => `${p.x} ${p.y}`).join(' L')} Z`"
+                  fill="rgb(0 0 0 / 55%)"
+                  fill-rule="evenodd"
+                />
+                <polygon
+                  :points="quad.map((p) => `${p.x},${p.y}`).join(' ')"
+                  fill="none"
+                  stroke="#fff"
+                  stroke-width="2"
+                  vector-effect="non-scaling-stroke"
+                />
+              </svg>
+              <div
+                v-for="(point, index) in quad"
+                :key="index"
+                class="crop-corner"
+                :style="{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }"
+                data-test="crop-corner"
+                :data-corner="index"
+                @pointerdown="pressCorner($event, index)"
+                @pointermove="dragCorner"
+                @pointerup="releaseCorner"
+                @pointercancel="releaseCorner"
+              />
+            </template>
             <div
+              v-else
               class="crop-box"
               :style="{
                 left: `${box.x * 100}%`,
@@ -212,10 +325,43 @@ async function use() {
   user-select: none;
 }
 
+/* The corner handles sit on the image's edge, so they must not be clipped. */
+.crop-stage--corners {
+  overflow: visible;
+}
+
 .crop-image {
   display: block;
   max-width: 100%;
   max-height: 70vh;
+}
+
+.crop-quad {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* A 44px touch target centred on its point, with a smaller visible circle. */
+.crop-corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  cursor: move;
+  touch-action: none;
+}
+
+.crop-corner::after {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 2px solid #333;
+  border-radius: 50%;
 }
 
 /* The huge shadow shades everything outside the box; the stage clips it. */

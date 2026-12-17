@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import CoverCropDialog from './CoverCropDialog.vue';
 import { cropToJpeg } from './cropJpeg';
+import { flattenToJpeg } from './flattenJpeg';
 import type { CropBox } from './cropBox';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 const croppedBlob = new Blob(['cropped photo']);
 
 vi.mock('./cropJpeg', () => ({ cropToJpeg: vi.fn(() => Promise.resolve(croppedBlob)) }));
+vi.mock('./flattenJpeg', () => ({ flattenToJpeg: vi.fn(() => Promise.resolve(croppedBlob)) }));
 
 enableAutoUnmount(afterEach);
 
@@ -20,6 +22,7 @@ beforeEach(() => {
   revoked = [];
   created = 0;
   vi.mocked(cropToJpeg).mockClear();
+  vi.mocked(flattenToJpeg).mockClear();
   URL.createObjectURL = () => `blob:crop-${++created}`;
   URL.revokeObjectURL = (url: string) => void revoked.push(url);
 });
@@ -179,6 +182,79 @@ describe('CoverCropDialog', () => {
     expect(style(page)).toContain('left: 0%');
     expect(style(page)).toContain('width: 100%');
     expect(style(page)).toContain('height: 100%');
+  });
+
+  describe('four corners', () => {
+    const corner = (page: ReturnType<typeof open>, index: number) => page.get(`[data-corner="${index}"]`);
+
+    async function toCorners(page: ReturnType<typeof open>) {
+      await page.get('[data-test="crop-mode-corners"]').trigger('click');
+      await flushPromises();
+      for (const handle of page.findAll('[data-test="crop-corner"]')) handle.element.setPointerCapture = vi.fn();
+    }
+
+    it('opens in Rectangle mode with a toggle for the other', () => {
+      const page = open();
+
+      expect(page.find('[data-test="crop-mode-rect"]').exists()).toBe(true);
+      expect(page.find('[data-test="crop-mode-corners"]').exists()).toBe(true);
+      expect(page.find('[data-test="crop-box"]').exists()).toBe(true);
+      expect(page.findAll('[data-test="crop-corner"]')).toHaveLength(0);
+      expect(page.text()).toContain('Drag the box to move it');
+    });
+
+    it('shows four handles at the box corners instead of the box', async () => {
+      const page = open(new Blob(['photo']), { x: 0.1, y: 0.2, w: 0.5, h: 0.4 });
+      await toCorners(page);
+
+      expect(page.find('[data-test="crop-box"]').exists()).toBe(false);
+      expect(page.findAll('[data-test="crop-corner"]')).toHaveLength(4);
+      expect(corner(page, 0).attributes('style')).toContain('left: 10%');
+      expect(corner(page, 2).attributes('style')).toContain('left: 60%');
+      expect(corner(page, 2).attributes('style')).toContain('top: 60%');
+      expect(page.text()).toContain('Drag each corner onto a corner of the book.');
+    });
+
+    it('moves only the dragged corner', async () => {
+      const page = open(new Blob(['photo']), { x: 0.2, y: 0.2, w: 0.6, h: 0.6 });
+      await toCorners(page);
+
+      await drag(page, 'crop-corner', 20, 10);
+
+      expect(corner(page, 0).attributes('style')).toContain('left: 30%');
+      expect(corner(page, 0).attributes('style')).toContain('top: 30%');
+      expect(corner(page, 1).attributes('style')).toContain('left: 80%');
+    });
+
+    it('flattens the corners when used, then closes', async () => {
+      const source = new Blob(['photo']);
+      const page = open(source);
+      await toCorners(page);
+
+      await page.get('[data-test="crop-use"]').trigger('click');
+      await flushPromises();
+
+      expect(flattenToJpeg).toHaveBeenCalledWith(source, [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+        { x: 0, y: 1 },
+      ], 0);
+      expect(cropToJpeg).not.toHaveBeenCalled();
+      expect(page.emitted('cropped')).toEqual([[croppedBlob]]);
+      expect(page.emitted('update:modelValue')).toEqual([[false]]);
+    });
+
+    it('is back in Rectangle mode when reopened', async () => {
+      const page = open();
+      await toCorners(page);
+
+      await page.setProps({ modelValue: false });
+      await page.setProps({ modelValue: true });
+
+      expect(page.find('[data-test="crop-box"]').exists()).toBe(true);
+      expect(page.findAll('[data-test="crop-corner"]')).toHaveLength(0);
+    });
   });
 
   it('starts over with the whole image for a new photo, and lets go of the old preview', async () => {
