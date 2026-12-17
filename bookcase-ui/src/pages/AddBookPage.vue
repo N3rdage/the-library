@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import HelpButton from './HelpButton.vue';
@@ -26,6 +26,7 @@ import {
   type AddBookForm,
   type Contributor,
   type FieldErrors,
+  type FormField,
   type RowErrors,
   type WorkSearchResult,
 } from './addBookRules';
@@ -307,7 +308,84 @@ watch(
   { immediate: true },
 );
 
-onBeforeUnmount(() => thumbnails.value.forEach(({ url }) => URL.revokeObjectURL(url)));
+// The cover photo that will be saved, shown whichever way it arrived; one object
+// URL per blob, revoked when the blob changes or goes.
+const coverPreview = shallowRef<string | null>(null);
+
+watch(
+  () => photos.value.cover,
+  (blob) => {
+    if (coverPreview.value) URL.revokeObjectURL(coverPreview.value);
+    coverPreview.value = blob ? URL.createObjectURL(blob) : null;
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  thumbnails.value.forEach(({ url }) => URL.revokeObjectURL(url));
+  if (coverPreview.value) URL.revokeObjectURL(coverPreview.value);
+});
+
+const formEl = ref<HTMLFormElement | null>(null);
+// Each field that can carry a message, in form order: its name in the summary and
+// the data-test of its input ('' where the field is part of a picker).
+const fieldTargets: [FormField, string, string][] = [
+  ['title', 'Title', 'title'],
+  ['workTitle', 'Work title', 'workTitle'],
+  ['subtitle', 'Subtitle', 'subtitle'],
+  ['authors', 'Authors', 'authors'],
+  ['isbn', 'ISBN', 'isbn'],
+  ['publisher', 'Publisher', 'publisher'],
+  ['firstPublished', 'First published', 'firstPublished'],
+  ['datePrinted', 'Date printed', 'datePrinted'],
+  ['editionNumber', 'Edition number', 'editionNumber'],
+  ['synopsis', 'Synopsis', 'synopsis'],
+  ['format', 'Format', 'format'],
+  ['category', 'Category', 'category'],
+  ['coverUrl', 'Default cover URL', 'default-cover-url'],
+  ['editionCoverUrl', 'Edition cover URL', 'edition-cover-url'],
+  ['genreIds', 'Genres', ''],
+  ['seriesName', 'Series', ''],
+  ['seriesOrder', 'Series order', ''],
+  ['status', 'Status', 'status'],
+  ['rating', 'Rating', 'rating'],
+  ['copyCondition', 'Condition', 'copyCondition'],
+  ['notes', 'Notes', 'notes'],
+];
+
+// What a refused save or fill-in tells the user beside the Save button.
+const refusals = computed(() => {
+  const found: { key: string; label: string | null; message: string }[] = [];
+  for (const [key, label] of fieldTargets) {
+    const message = fieldErrors.value[key];
+    if (message) found.push({ key, label, message });
+  }
+  Object.values(rowErrors.value).forEach((row) =>
+    Object.values(row).forEach((message) => found.push({ key: 'row', label: 'the works', message })),
+  );
+  generalErrors.value.forEach((message) => found.push({ key: 'general', label: null, message }));
+  return found;
+});
+
+function focusField(key: string) {
+  const target = fieldTargets.find(([name]) => name === key)?.[2];
+  const root = formEl.value;
+  if (!root) return;
+  const field =
+    (target ? root.querySelector<HTMLElement>(`[data-test="${target}"]`) : null) ??
+    root.querySelector<HTMLElement>('.v-input--error');
+  if (!field) return;
+  if (typeof field.scrollIntoView === 'function') field.scrollIntoView({ block: 'center' });
+  const control = field.matches('input, textarea') ? field : field.querySelector<HTMLElement>('input, textarea, [tabindex]');
+  control?.focus({ preventScroll: true });
+}
+
+// The first field in error, in form order, takes the scroll and the focus.
+async function showRefusal() {
+  await nextTick();
+  const first = refusals.value.find((refusal) => refusal.label !== null);
+  if (first) focusField(first.key);
+}
 
 watch(photos, (now) => {
   const empty = now.lookup.length === 0 && now.cover === null;
@@ -810,6 +888,7 @@ async function fillIn(volume: PlaceholderVolume) {
     const placed = placeServerErrors((error as Problem).errors, form.rows);
     fieldErrors.value = placed.fields;
     generalErrors.value = placed.general;
+    await showRefusal();
   } else if (response.status === 409) {
     notice.value = { kind: 'error', text: (error as Problem).detail ?? 'The placeholder could not be filled in.' };
     if (request.isbn) await findExisting(request.isbn);
@@ -835,11 +914,13 @@ async function save() {
   const invalid = validateForm(form);
   if (Object.keys(invalid).length > 0) {
     fieldErrors.value = invalid;
+    await showRefusal();
     return;
   }
   const filling = fillingPlaceholder.value ? placeholder.value : null;
   if (filling && form.isbn.trim() === '') {
     fieldErrors.value = { isbn: 'Enter the ISBN to fill in the placeholder.' };
+    await showRefusal();
     return;
   }
   busy.value = true;
@@ -864,6 +945,7 @@ async function save() {
       fieldErrors.value = placed.fields;
       rowErrors.value = placed.rows;
       generalErrors.value = placed.general;
+      await showRefusal();
     } else if (response.status === 409) {
       notice.value = { kind: 'error', text: (error as Problem).detail ?? 'The book could not be saved.' };
       if (request.edition?.isbn) await findExisting(request.edition.isbn);
@@ -1156,9 +1238,17 @@ async function addCopy(match: ExistingBookMatch) {
       </v-list>
 
       <form
+        ref="formEl"
         novalidate
         @submit.prevent="save"
       >
+        <p
+          v-if="Object.keys(proposed).length > 0"
+          class="add__proposed-note"
+          data-test="proposed-note"
+        >
+          Fields tinted gold were filled in by the assistant. The tint clears when you edit the field.
+        </p>
         <v-card class="bc-section">
           <h2 class="bc-section-title">
             Find the book
@@ -1465,6 +1555,17 @@ async function addCopy(match: ExistingBookMatch) {
               Remove cover photo
             </v-btn>
           </div>
+          <figure
+            v-if="coverPreview"
+            class="add__found-cover"
+            data-test="cover-preview"
+          >
+            <img
+              :src="coverPreview"
+              alt="The cover photo that will be saved"
+            >
+            <figcaption>The cover photo that will be saved</figcaption>
+          </figure>
           <div
             v-if="form.coverUrl"
             class="add__photos"
@@ -1626,6 +1727,31 @@ async function addCopy(match: ExistingBookMatch) {
             </v-col>
           </v-row>
         </v-card>
+        <div
+          v-if="refusals.length > 0"
+          class="add__refusal"
+          role="alert"
+          data-test="refusal"
+        >
+          <p>Not saved yet:</p>
+          <ul>
+            <li
+              v-for="(refusal, index) in refusals"
+              :key="index"
+            >
+              {{ refusal.message }}
+              <v-btn
+                v-if="refusal.label"
+                variant="text"
+                size="small"
+                data-test="go-to-field"
+                @click="focusField(refusal.key)"
+              >
+                Go to {{ refusal.label }}
+              </v-btn>
+            </li>
+          </ul>
+        </div>
         <div
           class="add__actions"
           data-test="actions"
@@ -1862,11 +1988,22 @@ async function addCopy(match: ExistingBookMatch) {
   align-items: center;
 }
 
-/* A field the assistant filled in stays outlined until it is touched. */
-.add__proposed {
-  outline: 2px solid var(--bc-color-brass);
-  outline-offset: 2px;
-  border-radius: 8px;
+/* A field the assistant filled in is tinted inside its own box until it is touched. */
+.add__proposed :deep(.v-field) {
+  background-color: color-mix(in srgb, var(--bc-color-brass) 18%, transparent);
+}
+
+.add__proposed-note {
+  margin-bottom: var(--bc-space-16);
+}
+
+.add__refusal {
+  margin-bottom: var(--bc-space-16);
+  color: rgb(var(--v-theme-error));
+}
+
+.add__refusal ul {
+  padding-left: var(--bc-space-16);
 }
 
 .add__alert {
