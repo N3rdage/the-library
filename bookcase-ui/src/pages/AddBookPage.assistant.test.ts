@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AddBookPage from './AddBookPage.vue';
 import addBookPageSource from './AddBookPage.vue?raw';
@@ -91,6 +91,72 @@ describe('the Ask the assistant button', () => {
 
     await page.get('[data-test="title"] input').setValue('Dune Messiah');
     expect(page.get('[data-test="title"]').classes()).not.toContain('add__proposed');
+  });
+
+  describe('waiting proposals', () => {
+    beforeEach(() => deleteDB(draftDatabaseName));
+    afterEach(() => deleteDB(draftDatabaseName));
+
+    const turn = answer(200, {
+      reply: 'Is it the Ace paperback?',
+      changes: [
+        { field: 'title', value: 'Dune', source: { kind: 'asked' } },
+        { field: 'publisher', value: 'Ace', source: { kind: 'asked' } },
+      ],
+      conversation: 'token-1',
+    });
+    const titles = () => [...document.querySelectorAll('[data-test="assistant-change"]')].map((li) => li.textContent);
+
+    async function proposed() {
+      const page = await mountPage(fakeClient(['Anthropic'], turn).client);
+      await page.get('[data-test="ask-assistant"]').trigger('click');
+      await vi.waitFor(() => expect(document.querySelector('[data-test="assistant-input"] textarea')).not.toBeNull());
+      const input = document.querySelector('[data-test="assistant-input"] textarea') as HTMLTextAreaElement;
+      input.value = 'Dune';
+      input.dispatchEvent(new Event('input'));
+      await flushPromises();
+      (document.querySelector('[data-test="assistant-send"]') as HTMLElement).click();
+      await vi.waitFor(() => expect(document.querySelectorAll('[data-test="assistant-change"]')).toHaveLength(2));
+      return page;
+    }
+
+    const storedFields = async () =>
+      (await loadDraft<{ proposals: { field: string }[] }>(assistantDraftKey))?.value.proposals.map((change) => change.field);
+
+    it('dismisses one proposal, and keeps what is left with the draft', async () => {
+      await proposed();
+      expect(document.querySelector('[data-test="assistant-dismiss"]')?.getAttribute('aria-label')).toBe('Dismiss Title');
+
+      (document.querySelector('[data-test="assistant-dismiss"]') as HTMLElement).click();
+      await flushPromises();
+
+      expect(titles()).toHaveLength(1);
+      expect(titles()[0]).toContain('Publisher');
+      expect(document.querySelector('[data-test="assistant-use"]')).not.toBeNull();
+      await vi.waitFor(async () => expect(await storedFields()).toEqual(['publisher']));
+    });
+
+    it('dismisses all of them', async () => {
+      await proposed();
+
+      (document.querySelector('[data-test="assistant-dismiss-all"]') as HTMLElement).click();
+      await flushPromises();
+
+      expect(document.querySelector('[data-test="assistant-changes"]')).toBeNull();
+      expect(document.querySelector('[data-test="assistant-use"]')).toBeNull();
+      await vi.waitFor(async () => expect(await storedFields()).toEqual([]));
+    });
+
+    it('brings the waiting proposals back when the page is opened again', async () => {
+      const first = await proposed();
+      await vi.waitFor(async () => expect(await storedFields()).toEqual(['title', 'publisher']));
+      first.unmount();
+
+      const page = await mountPage(fakeClient(['Anthropic'], turn).client);
+      await page.get('[data-test="ask-assistant"]').trigger('click');
+      await vi.waitFor(() => expect(document.querySelectorAll('[data-test="assistant-change"]')).toHaveLength(2));
+      expect(document.querySelector('[data-test="assistant-use"]')).not.toBeNull();
+    });
   });
 
   describe('a cover and a crop offer', () => {

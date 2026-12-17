@@ -42,12 +42,14 @@ export interface AssistantSession {
   messages: ChatMessage[];
   // The token the last turn returned; null before the first turn and after a restart.
   conversation: string | null;
-  // The last reply's proposed changes, until they are used or the next turn.
+  // The proposed changes still waiting, one per field, until used, dismissed or
+  // replaced by a later proposal for the same field.
   proposals: ProposedChange[];
-  // The last reply's cover and crop offers, each until taken, dropped or the next turn.
+  // The cover and crop offers still waiting, each until taken, dropped or replaced
+  // by a later offer.
   cover: ProposedCover | null;
   crop: ProposedCrop | null;
-  // The last reply's offer to open Add a set, until taken, dropped or the next turn.
+  // The offer to open Add a set still waiting, until taken, dropped or replaced.
   set: ProposedSet | null;
   // The photos the conversation reads, fixed by the first turn that sends any. The
   // page clears its own once a photo lookup is applied, and a crop names one of
@@ -77,19 +79,48 @@ export function newSession(): AssistantSession {
   };
 }
 
-// What is kept with the form's draft: the words and the token, not the proposals.
+// What is kept with the form's draft: the words, the token and the proposals and
+// offers still waiting. The crop is not kept, because the photos it names are held
+// in memory only. A draft stored before the waiting ones were kept lacks them.
 export interface StoredConversation {
   messages: ChatMessage[];
   conversation: string | null;
+  proposals?: ProposedChange[];
+  cover?: ProposedCover | null;
+  set?: ProposedSet | null;
 }
 
+// Plain deep copies: IndexedDB cannot store the reactive proxies a session holds.
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
 export function toStored(session: AssistantSession): StoredConversation {
-  return { messages: session.messages.map((message) => ({ ...message })), conversation: session.conversation };
+  return {
+    messages: session.messages.map((message) => ({ ...message })),
+    conversation: session.conversation,
+    proposals: plain(session.proposals),
+    cover: session.cover ? plain(session.cover) : null,
+    set: session.set ? plain(session.set) : null,
+  };
 }
 
 export function restoreSession(session: AssistantSession, stored: StoredConversation | undefined) {
   session.messages = stored?.messages ?? [];
   session.conversation = stored?.conversation ?? null;
+  session.proposals = stored?.proposals ?? [];
+  session.cover = stored?.cover ?? null;
+  session.set = stored?.set ?? null;
+}
+
+// A new proposal for a field replaces the waiting one in place; a new field is
+// added at the end. Within one reply the last for a field wins.
+export function mergeProposals(waiting: ProposedChange[], incoming: ProposedChange[]): ProposedChange[] {
+  const merged = [...waiting];
+  for (const change of incoming) {
+    const index = merged.findIndex((candidate) => candidate.field === change.field);
+    if (index >= 0) merged[index] = change;
+    else merged.push(change);
+  }
+  return merged;
 }
 
 export function startOver(session: AssistantSession) {
@@ -151,10 +182,10 @@ export async function sendTurn(
     if (data) {
       session.messages.push({ role: 'you', text }, { role: 'assistant', text: data.reply });
       session.conversation = data.conversation;
-      session.proposals = data.changes;
-      session.cover = data.cover ?? null;
-      session.crop = data.crop ?? null;
-      session.set = data.set ?? null;
+      session.proposals = mergeProposals(session.proposals, data.changes);
+      session.cover = data.cover ?? session.cover;
+      session.crop = data.crop ?? session.crop;
+      session.set = data.set ?? session.set;
       session.photos = photos;
       return true;
     }

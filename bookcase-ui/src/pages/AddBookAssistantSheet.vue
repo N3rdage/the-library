@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import { mdiClose } from '../theme/icons';
 import {
@@ -23,6 +23,8 @@ const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{
   send: [message: string];
   use: [];
+  dismiss: [field: string];
+  dismissAll: [];
   useCover: [];
   dropCover: [];
   useCrop: [cropped: Blob];
@@ -36,6 +38,11 @@ const emit = defineEmits<{
 }>();
 
 const draft = ref('');
+
+// Anything the assistant has proposed that has not been used, dismissed or replaced.
+const waiting = computed(
+  () => props.session.proposals.length > 0 || props.session.cover !== null || props.session.crop !== null || props.session.set !== null,
+);
 
 // The crop's preview, made in the browser from the conversation's photo. A
 // later offer replaces it; one that cannot be made is not shown.
@@ -111,6 +118,43 @@ function send() {
           <strong>{{ message.role === 'you' ? 'You' : 'Assistant' }}:</strong> {{ message.text }}
         </p>
 
+        <v-alert
+          v-if="session.problem"
+          :type="session.problem.kind === 'rate' ? 'warning' : 'error'"
+          class="mt-2"
+          data-test="assistant-problem"
+        >
+          {{ session.problem.text }}
+          <template #append>
+            <v-btn
+              v-if="session.problem.kind === 'expired'"
+              variant="text"
+              data-test="assistant-restart"
+              @click="emit('restart')"
+            >
+              Start a new conversation
+            </v-btn>
+            <v-btn
+              v-else-if="session.unsent !== null"
+              variant="text"
+              data-test="assistant-retry"
+              @click="emit('retry')"
+            >
+              Retry
+            </v-btn>
+          </template>
+        </v-alert>
+      </v-card-text>
+
+      <div
+        v-if="waiting"
+        class="sheet__waiting"
+        data-test="assistant-waiting"
+      >
+        <h3 class="sheet__waiting-title">
+          Waiting for you
+        </h3>
+
         <ul
           v-if="session.proposals.length > 0"
           class="sheet__changes"
@@ -139,8 +183,37 @@ function send() {
                 </v-card-text>
               </v-card>
             </v-menu>
+            <v-btn
+              :icon="mdiClose"
+              size="x-small"
+              variant="text"
+              :aria-label="`Dismiss ${fieldLabel(change.field)}`"
+              data-test="assistant-dismiss"
+              @click="emit('dismiss', change.field)"
+            />
           </li>
         </ul>
+
+        <div
+          v-if="session.proposals.length > 0"
+          class="sheet__bulk"
+        >
+          <v-btn
+            color="primary"
+            variant="flat"
+            data-test="assistant-use"
+            @click="emit('use')"
+          >
+            Use these
+          </v-btn>
+          <v-btn
+            variant="text"
+            data-test="assistant-dismiss-all"
+            @click="emit('dismissAll')"
+          >
+            Dismiss all
+          </v-btn>
+        </div>
 
         <div
           v-if="session.cover"
@@ -222,44 +295,9 @@ function send() {
             No
           </v-btn>
         </div>
+      </div>
 
-        <v-alert
-          v-if="session.problem"
-          :type="session.problem.kind === 'rate' ? 'warning' : 'error'"
-          class="mt-2"
-          data-test="assistant-problem"
-        >
-          {{ session.problem.text }}
-          <template #append>
-            <v-btn
-              v-if="session.problem.kind === 'expired'"
-              variant="text"
-              data-test="assistant-restart"
-              @click="emit('restart')"
-            >
-              Start a new conversation
-            </v-btn>
-            <v-btn
-              v-else-if="session.unsent !== null"
-              variant="text"
-              data-test="assistant-retry"
-              @click="emit('retry')"
-            >
-              Retry
-            </v-btn>
-          </template>
-        </v-alert>
-      </v-card-text>
       <v-card-actions class="sheet__actions">
-        <v-btn
-          v-if="session.proposals.length > 0"
-          color="primary"
-          variant="flat"
-          data-test="assistant-use"
-          @click="emit('use')"
-        >
-          Use these
-        </v-btn>
         <v-btn
           v-if="session.messages.length > 0"
           variant="text"
@@ -307,8 +345,31 @@ function send() {
   overflow-wrap: anywhere;
 }
 
+/* Pinned between the scrolling conversation and the input, so what is waiting
+   (and Use these) is in view without scrolling. */
+.sheet__waiting {
+  flex: 0 0 auto;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: var(--bc-space-8) var(--bc-space-16);
+  border-top: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+.sheet__waiting-title {
+  font-size: 1rem;
+  margin-bottom: var(--bc-space-8);
+}
+
+.sheet__bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bc-space-8);
+  margin-bottom: var(--bc-space-8);
+}
+
 .sheet__changes {
   padding-left: var(--bc-space-16);
+  margin-bottom: var(--bc-space-8);
 }
 
 .sheet__field {
