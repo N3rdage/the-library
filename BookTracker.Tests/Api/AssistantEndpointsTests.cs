@@ -45,7 +45,8 @@ public class AssistantEndpointsTests
                 [new ProposedFieldChange("title", "Dune", new FieldSource(FieldSource.AskedKind))],
                 AddBookConversationProtectorTests.Transcript,
                 new ProposedCover(CoverUrl, new FieldSource(FieldSource.CatalogueKind, Url: CoverUrl)),
-                new ProposedCrop(1, 0.1, 0.2, 0.5, 0.6, 1)));
+                new ProposedCrop(1, 0.1, 0.2, 0.5, 0.6, 1),
+                new ProposedSet("Minerva Library", 2, 7, new FieldSource(FieldSource.PhotoKind, Photo: 1))));
     }
 
     private async Task<WebApplication> StartAsync(string environment = "Production", bool configured = true)
@@ -118,6 +119,7 @@ public class AssistantEndpointsTests
         Assert.Equal("Dune", Assert.Single(body.Changes).Value);
         Assert.Equal(CoverUrl, body.Cover!.Url);
         Assert.Equal(new ProposedCrop(1, 0.1, 0.2, 0.5, 0.6, 1), body.Crop);
+        Assert.Equal(new ProposedSet("Minerva Library", 2, 7, new FieldSource(FieldSource.PhotoKind, Photo: 1)), body.Set);
         Assert.True(app.Services.GetRequiredService<AddBookConversationProtector>().TryUnprotect(body.Conversation, out var transcript));
         Assert.Equal(["r1"], transcript.CatalogueResultIds);
         await _assistant.Received(1).RunTurnAsync(

@@ -6350,6 +6350,16 @@
                 "$ref": "#/components/schemas/ProposedCrop"
               }
             ]
+          },
+          "set": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposedSet"
+              }
+            ]
           }
         }
       },
@@ -11646,6 +11656,39 @@
           },
           "value": {
             "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FieldSource"
+          }
+        }
+      },
+      "ProposedSet": {
+        "required": [
+          "seriesName",
+          "first",
+          "last",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "seriesName": {
+            "type": "string"
+          },
+          "first": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "last": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           },
           "source": {
             "$ref": "#/components/schemas/FieldSource"

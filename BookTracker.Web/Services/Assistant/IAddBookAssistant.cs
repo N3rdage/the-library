@@ -41,7 +41,8 @@ public sealed record AddBookAssistantReply(
     IReadOnlyList<ProposedFieldChange> Changes,
     AddBookAssistantTranscript Transcript,
     ProposedCover? Cover = null,
-    ProposedCrop? Crop = null);
+    ProposedCrop? Crop = null,
+    ProposedSet? Set = null);
 
 /// <summary>A cover image to use, offered only once the server has downloaded it
 /// under the cover mirror's rules. <see cref="Url"/> is a cover URL a catalogue
@@ -53,6 +54,10 @@ public sealed record ProposedCover(string Url, FieldSource Source);
 /// orientation applied), and <see cref="QuarterTurns"/> clockwise quarter turns
 /// (0 to 3) are applied after the crop.</summary>
 public sealed record ProposedCrop(int Photo, double X, double Y, double W, double H, int QuarterTurns);
+
+/// <summary>A run of volumes of one series to open in Add a set, with the source it
+/// rests on. Nothing is saved until the person saves in the form.</summary>
+public sealed record ProposedSet(string SeriesName, int First, int Last, FieldSource Source);
 
 /// <summary>A proposed value and where it came from: <c>photo</c> (with
 /// <see cref="FieldSource.Photo"/>, 1-based), <c>catalogue</c> (with the

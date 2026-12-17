@@ -28,7 +28,7 @@ public sealed class AnthropicAddBookAssistant(
 
     internal const string SystemPrompt = """
         You help one person fill in the Add book form for a book they are holding.
-        You can search catalogues, look up an ISBN, check whether the library already owns the book, search the web (at most 3 searches a turn), propose form field values with propose_fields, offer a cover image with propose_cover and offer a crop of a photo with propose_crop.
+        You can search catalogues, look up an ISBN, check whether the library already owns the book, search the web (at most 3 searches a turn), propose form field values with propose_fields, offer a cover image with propose_cover and offer a crop of a photo with propose_crop and offer to open Add a set for several volumes of one series with propose_set.
         You never save anything; you only propose, and the person decides.
 
         Rules:
@@ -40,6 +40,7 @@ public sealed class AnthropicAddBookAssistant(
         - "authors" takes names separated by "; ". "datePrinted" is a year or a yyyy-MM-dd date.
         - Offer a cover only from the exact coverUrl of a catalogue result or the exact url of a web search result returned in this conversation, never a URL you made up or changed.
         - When a photo shows the front cover, offer a crop of it with propose_crop (turned upright with quarterTurns if needed) so it can stand as the cover.
+        - When the photos or the person describe several volumes of one series, offer them as a set with propose_set rather than as one book.
         - Check find_owned before proposing, so the person knows when they already own the book.
         - Keep replies short and plain.
         """;
@@ -134,7 +135,7 @@ public sealed class AnthropicAddBookAssistant(
 
         return new AddBookAssistantReply(reply, state.Accepted,
             new AddBookAssistantTranscript(history, state.CitedIds, state.WebResultUrls, state.CoverUrls),
-            state.Cover, state.Crop);
+            state.Cover, state.Crop, state.Set);
     }
 
     private static List<TranscriptBlock> NewUserBlocks(
