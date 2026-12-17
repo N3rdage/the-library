@@ -181,6 +181,42 @@ public class AnthropicAddBookAssistantTests
     }
 
     [Fact]
+    public async Task CallsPastTheCapInOneResponse_AreAnsweredNotRun()
+    {
+        CatalogueFinds("Dune");
+        var (assistant, _) = Create(
+            Response(Enumerable.Range(1, 4).Select(n => ToolUse($"a{n}", "search_catalogues", new { title = "Dune" })).ToArray()),
+            Response(Enumerable.Range(1, 4).Select(n => ToolUse($"b{n}", "search_catalogues", new { title = "Dune" })).ToArray()));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        var results = reply.Transcript.Messages.SelectMany(m => m.Blocks)
+            .Where(b => b.Kind == TranscriptBlock.ToolResultKind).ToList();
+        Assert.Equal(8, results.Count);
+        Assert.All(results.Take(6), r => Assert.False(r.IsError));
+        Assert.All(results.Skip(6), r =>
+        {
+            Assert.True(r.IsError);
+            Assert.Contains("Not run", r.Text);
+        });
+        Assert.Equal(["b3", "b4"], results.Skip(6).Select(r => r.ToolUseId));
+        Assert.Equal(6, _lookup.ReceivedCalls().Count());
+        Assert.Equal(2, assistant.CallCount);
+        Assert.Equal(AnthropicAddBookAssistant.ToolLimitReply, reply.Reply);
+    }
+
+    [Fact]
+    public async Task AResponseWithNeitherTextNorToolCall_GetsAFixedReply()
+    {
+        var (assistant, _) = Create(Response());
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Equal(AnthropicAddBookAssistant.EmptyReply, reply.Reply);
+        Assert.Empty(reply.Changes);
+    }
+
+    [Fact]
     public async Task Transcript_HoldsNoImages_RoundTrips_AndPhotosAreRebuiltEachTurn()
     {
         var (assistant, handler) = Create(Response(Text("Which edition is it?")));
