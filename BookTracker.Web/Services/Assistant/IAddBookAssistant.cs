@@ -57,8 +57,10 @@ public sealed record FieldSource(string Kind, int? Photo = null, string? ResultI
 }
 
 /// <summary>The conversation so far: text, tool calls and tool results only (never
-/// images), the ids of every catalogue result returned and the URLs of every web
-/// search result returned, so a later turn can check what a proposal cites.</summary>
+/// images, and never the provider's web search blocks, which live only within the
+/// turn that ran them), the ids of every catalogue result returned and the URLs of
+/// every web search result returned, so a later turn can check what a proposal cites
+/// and tell the model which earlier URLs it can still cite.</summary>
 public sealed record AddBookAssistantTranscript(
     IReadOnlyList<TranscriptMessage> Messages,
     IReadOnlyList<string> CatalogueResultIds,
@@ -72,9 +74,8 @@ public sealed record TranscriptMessage(string Role, IReadOnlyList<TranscriptBloc
 
 /// <summary><see cref="Kind"/> is <c>text</c>, <c>photos</c> (the <c>[photo n]</c>
 /// markers standing where the images went), <c>tool_use</c> (<see cref="Json"/>
-/// holds the input), <c>tool_result</c>, or a block the provider ran itself,
-/// <c>server_tool_use</c> or <c>web_search_tool_result</c>, kept whole as the
-/// provider's JSON in <see cref="Json"/> so it can be sent back unchanged.</summary>
+/// holds the input) or <c>tool_result</c>. Blocks the provider runs itself (its
+/// web search calls and results) are never transcript blocks.</summary>
 public sealed record TranscriptBlock(
     string Kind,
     string? Text = null,
@@ -87,6 +88,4 @@ public sealed record TranscriptBlock(
     public const string PhotosKind = "photos";
     public const string ToolUseKind = "tool_use";
     public const string ToolResultKind = "tool_result";
-    public const string ServerToolUseKind = "server_tool_use";
-    public const string WebSearchResultKind = "web_search_tool_result";
 }
