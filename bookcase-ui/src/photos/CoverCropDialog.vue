@@ -49,18 +49,24 @@ function startBox(): CropBox {
   };
 }
 
-function start() {
-  forgetUrl();
+function restart() {
   box.value = startBox();
   error.value = '';
-  if (props.source) url.value = URL.createObjectURL(props.source);
 }
 
-watch(() => props.source, start, { immediate: true });
+watch(
+  () => props.source,
+  (source) => {
+    forgetUrl();
+    restart();
+    if (source) url.value = URL.createObjectURL(source);
+  },
+  { immediate: true },
+);
 
 // Reopening on the same photo starts again from the given box.
 watch(open, (isOpen) => {
-  if (isOpen) start();
+  if (isOpen) restart();
 });
 
 onBeforeUnmount(forgetUrl);
