@@ -101,7 +101,7 @@ const serverFields = {
 // Why Save is off, or what the server refused, beside the button.
 const refusals = computed(() =>
   withServerRefusal(
-    [{ label: 'Cover image URL', message: coverError.value ?? '', target: 'edition-cover' }],
+    ready.value ? [{ label: 'Cover image URL', message: coverError.value ?? '', target: 'edition-cover' }] : [],
     error.value,
     refusedAt.value,
   ),

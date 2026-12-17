@@ -48,7 +48,11 @@ const serverFields = {
 };
 // Why Save is off, or what the server refused, beside the button.
 const refusals = computed(() =>
-  withServerRefusal([{ label: 'Label', message: labelError.value ?? '', target: 'copy-label' }], error.value, refusedAt.value),
+  withServerRefusal(
+    ready.value ? [{ label: 'Label', message: labelError.value ?? '', target: 'copy-label' }] : [],
+    error.value,
+    refusedAt.value,
+  ),
 );
 
 // A new copy was acquired today unless the user says otherwise, as in Blazor.

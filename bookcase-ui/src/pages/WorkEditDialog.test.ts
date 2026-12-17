@@ -156,4 +156,27 @@ describe('WorkEditDialog', () => {
     expect(page.get('[data-test="dialog-error"]').text()).toContain('Title is required.');
     expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Title');
   });
+
+  it('blames no field while the work is loading', async () => {
+    const get = vi.fn(() => new Promise(() => {}));
+    const page = mount(WorkEditDialog, {
+      props: { workId: 3, modelValue: true, client: { GET: get, PUT: vi.fn() } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+
+    expect(page.find('[data-test="dialog-error"]').exists()).toBe(false);
+  });
+
+  it('shows only the load error when the work is gone', async () => {
+    const get = vi.fn((path: string) => Promise.resolve(path === '/api/genres/options' ? answer(200, []) : answer(404, {})));
+    const page = mount(WorkEditDialog, {
+      props: { workId: 3, modelValue: true, client: { GET: get, PUT: vi.fn() } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').text()).toBe('Work not found.');
+    expect(page.find('[data-test="go-to-field"]').exists()).toBe(false);
+  });
 });

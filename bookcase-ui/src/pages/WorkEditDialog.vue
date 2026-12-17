@@ -24,6 +24,8 @@ const roles: Role[] = ['Editor', 'Translator', 'Illustrator', 'Adaptor', 'Compil
 const maxSuggestions = 10;
 
 const loading = ref(false);
+// True once the work has loaded; until then no field is blamed for anything.
+const ready = ref(false);
 const saving = ref(false);
 const error = ref('');
 const title = ref('');
@@ -56,7 +58,7 @@ const serverFields = {
 // Why Save is off, or what the server refused, beside the button.
 const refusals = computed(() =>
   withServerRefusal(
-    [{ label: 'Title', message: title.value.trim() === '' ? 'Title is required.' : '', target: 'work-title' }],
+    ready.value ? [{ label: 'Title', message: title.value.trim() === '' ? 'Title is required.' : '', target: 'work-title' }] : [],
     error.value,
     refusedAt.value,
   ),
@@ -85,6 +87,7 @@ function addContributor() {
 
 async function load() {
   loading.value = true;
+  ready.value = false;
   error.value = '';
   try {
     const [form, genres] = await Promise.all([
@@ -104,6 +107,7 @@ async function load() {
     synopsis.value = form.data.synopsis ?? '';
     genreOptions.value = genres?.data ?? [];
     genresUnavailable.value = !genres?.data;
+    ready.value = true;
   } catch {
     error.value = 'Could not reach the server. Check your connection and try again.';
   } finally {

@@ -22,6 +22,8 @@ const categories: { title: string; value: Category }[] = [
 ];
 
 const loading = ref(false);
+// True once the book has loaded; until then no field is blamed for anything.
+const ready = ref(false);
 const saving = ref(false);
 const error = ref('');
 const title = ref('');
@@ -63,10 +65,12 @@ const serverFields = {
 // Why Save is off, or what the server refused, beside the button.
 const refusals = computed(() =>
   withServerRefusal(
-    [
-      { label: 'Title', message: title.value.trim() === '' ? 'Title is required.' : '', target: 'edit-title' },
-      { label: 'Cover image URL', message: coverError.value, target: 'edit-cover' },
-    ],
+    ready.value
+      ? [
+          { label: 'Title', message: title.value.trim() === '' ? 'Title is required.' : '', target: 'edit-title' },
+          { label: 'Cover image URL', message: coverError.value, target: 'edit-cover' },
+        ]
+      : [],
     error.value,
     refusedAt.value,
   ),
@@ -83,6 +87,7 @@ function onSeriesChange(value: number | null) {
 
 async function load() {
   loading.value = true;
+  ready.value = false;
   error.value = '';
   try {
     const [form, series] = await Promise.all([
@@ -101,6 +106,7 @@ async function load() {
     seriesOrder.value = form.data.seriesOrder ?? '';
     synopsis.value = form.data.synopsis ?? '';
     seriesOptions.value = series.data ?? [];
+    ready.value = true;
   } catch {
     error.value = 'Could not reach the server. Check your connection and try again.';
   } finally {

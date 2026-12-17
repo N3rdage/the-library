@@ -149,6 +149,7 @@ describe('CopyEditDialog edit', () => {
     const { page } = await open({ copyId: 4, formAnswer: answer(404, {}) });
 
     expect(page.get('[data-test="dialog-error"]').text()).toBe('Copy not found.');
+    expect(page.find('[data-test="go-to-field"]').exists()).toBe(false);
     expect(page.get('[data-test="copy-save"]').attributes('disabled')).toBeDefined();
   });
 });

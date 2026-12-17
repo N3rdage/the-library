@@ -373,6 +373,7 @@ describe('EditionEditDialog edit', () => {
     await flushPromises();
 
     expect(page.get('[data-test="dialog-error"]').text()).toBe('Edition not found.');
+    expect(page.find('[data-test="go-to-field"]').exists()).toBe(false);
     expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeDefined();
   });
 });
