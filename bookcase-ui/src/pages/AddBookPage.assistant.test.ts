@@ -229,12 +229,14 @@ describe('the header on a phone', () => {
   it('wraps the rows and lets a button label wrap', () => {
     const rule = (selector: string) => {
       const start = addBookPageSource.indexOf(`\n${selector} {`);
+      expect(start, `no rule for ${selector}`).toBeGreaterThan(-1);
       return addBookPageSource.slice(start, addBookPageSource.indexOf('}', start));
     };
     expect(rule('.add__header')).toContain('flex-wrap: wrap');
     expect(rule('.add__heading')).toContain('flex: 1 0 100%');
     expect(rule('.add__tools')).toContain('flex-wrap: wrap');
     expect(rule('.add__tools :deep(.v-btn)')).toContain('max-width: 100%');
-    expect(rule('.add__tools :deep(.v-btn)')).toContain('white-space: normal');
+    // Vuetify sets nowrap on the label element, not on the button itself.
+    expect(rule('.add__tools :deep(.v-btn__content)')).toContain('white-space: normal');
   });
 });

@@ -1729,10 +1729,14 @@ async function addCopy(match: ExistingBookMatch) {
   max-width: 100%;
 }
 
+/* Vuetify keeps a button's label on one line (on .v-btn__content); here a long label wraps instead. */
 .add__tools :deep(.v-btn) {
   max-width: 100%;
   height: auto;
   min-height: 36px;
+}
+
+.add__tools :deep(.v-btn__content) {
   white-space: normal;
 }
 
