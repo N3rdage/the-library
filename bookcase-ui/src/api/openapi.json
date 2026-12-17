@@ -6308,6 +6308,12 @@
                 "$ref": "#/components/schemas/IFormFileCollection"
               }
             ]
+          },
+          "waiting": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

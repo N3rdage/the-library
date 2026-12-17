@@ -181,6 +181,32 @@ public class AssistantEndpointsTests
     }
 
     [Fact]
+    public async Task TheWaitingProposals_ReachTheAssistant()
+    {
+        await using var app = await StartAsync();
+
+        await ReadAsync(await app.GetTestClient().SendAsync(Turn(
+            extra: [("waiting", """{"fields":[{"field":"publisher","value":"Ace"}],"cover":true}""")])));
+
+        var turn = (AddBookAssistantTurn)_assistant.ReceivedCalls().Single().GetArguments()[0]!;
+        Assert.Equal(new WaitingField("publisher", "Ace"), Assert.Single(turn.Waiting!.Fields!));
+        Assert.True(turn.Waiting.Cover);
+        Assert.False(turn.Waiting.Crop);
+    }
+
+    [Fact]
+    public async Task WaitingThatIsNotJson_IsA400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Turn(extra: [("waiting", "{nope")]));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("\"waiting\"", await response.Content.ReadAsStringAsync());
+        Assert.Empty(_assistant.ReceivedCalls());
+    }
+
+    [Fact]
     public async Task FivePhotos_AreA400_BeforeTheAssistantRuns()
     {
         await using var app = await StartAsync();

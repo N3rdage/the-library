@@ -3,7 +3,7 @@ import type { components } from '../api/schema';
 import { problemText } from '../api/problemText';
 import type { QuarterTurns } from '../photos/cropBox';
 import { cropToJpeg } from '../photos/cropJpeg';
-import { formats, type AddBookForm } from './addBookRules';
+import { formatItems, formats, type AddBookForm } from './addBookRules';
 
 type Schemas = components['schemas'];
 export type ProposedChange = Schemas['ProposedFieldChange'];
@@ -144,10 +144,35 @@ export function draftFromForm(form: AddBookForm): AddBookDraft {
   };
 }
 
-export function turnBody(message: string, draft: AddBookDraft, conversation: string | null, photos: Blob[]): FormData {
+// Mirrors the AddBookWaiting record in IAddBookAssistant.cs: what sits under "Waiting
+// for you", sent with each turn so the assistant knows what the person sees.
+export interface AddBookWaiting {
+  fields: { field: string; value: string }[];
+  cover: boolean;
+  crop: boolean;
+  set: boolean;
+}
+
+export function waitingFromSession(session: AssistantSession): AddBookWaiting {
+  return {
+    fields: session.proposals.map(({ field, value }) => ({ field, value })),
+    cover: session.cover !== null,
+    crop: session.crop !== null,
+    set: session.set !== null,
+  };
+}
+
+export function turnBody(
+  message: string,
+  draft: AddBookDraft,
+  conversation: string | null,
+  photos: Blob[],
+  waiting: AddBookWaiting,
+): FormData {
   const data = new FormData();
   data.append('message', message);
   data.append('draft', JSON.stringify(draft));
+  data.append('waiting', JSON.stringify(waiting));
   if (conversation) data.append('conversation', conversation);
   photos.forEach((photo, index) => data.append('photos', photo, `photos-${index + 1}.jpg`));
   return data;
@@ -177,7 +202,7 @@ export async function sendTurn(
   try {
     const { data, error, response } = await client.POST('/api/assistant/add-book/turns', {
       body: { message: text },
-      bodySerializer: () => turnBody(text, draft, session.conversation, photos),
+      bodySerializer: () => turnBody(text, draft, session.conversation, photos, waitingFromSession(session)),
     });
     if (data) {
       session.messages.push({ role: 'you', text }, { role: 'assistant', text: data.reply });
@@ -280,6 +305,63 @@ const fieldLabels: Record<string, string> = {
 
 export function fieldLabel(field: string): string {
   return fieldLabels[field] ?? field;
+}
+
+// A proposal's value as the person reads it: a format by its title, the rest as sent.
+export function proposalValue(change: { field: string; value: string }): string {
+  if (change.field !== 'format') return change.value;
+  return formatItems.find((item) => item.value === change.value)?.title ?? change.value;
+}
+
+export interface Span {
+  text: string;
+  bold: boolean;
+}
+
+export type ReplyBlock = { kind: 'para'; spans: Span[] } | { kind: 'list'; items: Span[][] };
+
+// Emphasis and "- " lists only, as data: no HTML is read, so markup stays
+// literal text. Heading markers at a line start are dropped; a stray "**" stays.
+function spansOf(line: string): Span[] {
+  const spans: Span[] = [];
+  const parts = line.split('**');
+  // An odd count of markers leaves the last one unmatched: it stays as text.
+  const pairedParts = parts.length % 2 === 1 ? parts.length : parts.length - 1;
+  let plain = '';
+  parts.forEach((part, index) => {
+    if (index >= pairedParts) {
+      plain += `**${part}`;
+      return;
+    }
+    if (index % 2 === 0) {
+      plain += part;
+      return;
+    }
+    if (plain !== '') spans.push({ text: plain, bold: false });
+    plain = '';
+    if (part !== '') spans.push({ text: part, bold: true });
+  });
+  if (plain !== '') spans.push({ text: plain, bold: false });
+  return spans;
+}
+
+export function replyBlocks(text: string): ReplyBlock[] {
+  const blocks: ReplyBlock[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (line === '') continue;
+    const bullet = /^(?:[-*•])\s+(.*)$/.exec(line);
+    if (bullet) {
+      const last = blocks[blocks.length - 1];
+      const item = spansOf(bullet[1] ?? '');
+      if (last?.kind === 'list') last.items.push(item);
+      else blocks.push({ kind: 'list', items: [item] });
+      continue;
+    }
+    const spans = spansOf(line.replace(/^#+\s*/, ''));
+    if (spans.length > 0) blocks.push({ kind: 'para', spans });
+  }
+  return blocks;
 }
 
 // The form fields a proposal fills, each with the value as the form holds it.

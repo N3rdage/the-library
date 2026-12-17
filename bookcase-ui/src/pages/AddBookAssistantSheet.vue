@@ -7,6 +7,8 @@ import {
   cropProposed,
   fieldLabel,
   maxMessageLength,
+  proposalValue,
+  replyBlocks,
   setSummary,
   sourceDetail,
   sourceLabel,
@@ -109,14 +111,57 @@ function send() {
           <span data-test="assistant-photo-count">{{ photoCount }} of {{ maxPhotos }} photos</span>
         </div>
 
-        <p
+        <div
           v-for="(message, index) in session.messages"
           :key="index"
           :class="['sheet__message', `sheet__message--${message.role}`]"
           data-test="assistant-message"
         >
-          <strong>{{ message.role === 'you' ? 'You' : 'Assistant' }}:</strong> {{ message.text }}
-        </p>
+          <strong>{{ message.role === 'you' ? 'You' : 'Assistant' }}:</strong>
+          <template v-if="message.role === 'you'">
+            {{ message.text }}
+          </template>
+          <template v-else>
+            <template
+              v-for="(block, blockIndex) in replyBlocks(message.text)"
+              :key="blockIndex"
+            >
+              <ul
+                v-if="block.kind === 'list'"
+                class="sheet__reply-list"
+              >
+                <li
+                  v-for="(item, itemIndex) in block.items"
+                  :key="itemIndex"
+                >
+                  <template
+                    v-for="(span, spanIndex) in item"
+                    :key="spanIndex"
+                  >
+                    <strong v-if="span.bold">{{ span.text }}</strong>
+                    <template v-else>
+                      {{ span.text }}
+                    </template>
+                  </template>
+                </li>
+              </ul>
+              <p
+                v-else
+                class="sheet__reply-para"
+              >
+                <template
+                  v-for="(span, spanIndex) in block.spans"
+                  :key="spanIndex"
+                >
+                  <strong v-if="span.bold">{{ span.text }}</strong>
+                  <template v-else>
+                    {{ span.text }}
+                  </template>
+                </template>
+              </p>
+            </template>
+          </template>
+        </div>
 
         <v-alert
           v-if="session.problem"
@@ -166,7 +211,7 @@ function send() {
             data-test="assistant-change"
           >
             <span class="sheet__field">{{ fieldLabel(change.field) }}:</span>
-            {{ change.value }}
+            {{ proposalValue(change) }}
             <v-menu>
               <template #activator="{ props: activator }">
                 <v-chip
@@ -343,6 +388,10 @@ function send() {
 .sheet__message {
   margin-bottom: var(--bc-space-8);
   overflow-wrap: anywhere;
+}
+
+.sheet__reply-list {
+  padding-left: var(--bc-space-16);
 }
 
 /* Pinned between the scrolling conversation and the input, so what is waiting

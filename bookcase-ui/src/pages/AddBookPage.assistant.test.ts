@@ -93,6 +93,31 @@ describe('the Ask the assistant button', () => {
     expect(page.get('[data-test="title"]').classes()).not.toContain('add__proposed');
   });
 
+  it('renders the reply\'s bold as a strong element, never as asterisks, and shows a format by its title', async () => {
+    const turn = answer(200, {
+      reply: 'I proposed **Hardcover** <b>x</b>.\n- one\n- **two**',
+      changes: [{ field: 'format', value: 'TradePaperback', source: { kind: 'asked' } }],
+      conversation: 'token-1',
+    });
+    const page = await mountPage(fakeClient(['Anthropic'], turn).client);
+    await page.get('[data-test="ask-assistant"]').trigger('click');
+    await vi.waitFor(() => expect(document.querySelector('[data-test="assistant-input"]')).not.toBeNull());
+    const input = document.querySelector('[data-test="assistant-input"] textarea') as HTMLTextAreaElement;
+    input.value = 'Format?';
+    input.dispatchEvent(new Event('input'));
+    await flushPromises();
+    (document.querySelector('[data-test="assistant-send"]') as HTMLElement).click();
+
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-test="assistant-message"]').length).toBe(2));
+    const message = document.querySelectorAll('[data-test="assistant-message"]')[1] as HTMLElement;
+    expect([...message.querySelectorAll('strong')].map((strong) => strong.textContent)).toEqual(['Assistant:', 'Hardcover', 'two']);
+    expect(message.textContent).not.toContain('**');
+    expect(message.textContent).toContain('<b>x</b>');
+    expect(message.querySelector('b')).toBeNull();
+    expect(message.querySelectorAll('li').length).toBe(2);
+    expect(document.querySelector('[data-test="assistant-change"]')?.textContent).toContain('Trade Paperback');
+  });
+
   describe('waiting proposals', () => {
     beforeEach(() => deleteDB(draftDatabaseName));
     afterEach(() => deleteDB(draftDatabaseName));
