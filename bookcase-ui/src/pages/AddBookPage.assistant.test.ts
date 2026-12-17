@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import AddBookPage from './AddBookPage.vue';
+import addBookPageSource from './AddBookPage.vue?raw';
 import { assistantDraftKey } from './addBookAssistant';
 import { deleteDB } from 'idb';
 import { draftDatabaseName, loadDraft } from '../drafts/draftStore';
@@ -208,5 +209,34 @@ describe('the Ask the assistant button', () => {
       expect(page.find('[data-test="found-cover"]').exists()).toBe(false);
       expect(page.find('[data-test="remove-cover"]').exists()).toBe(false);
     });
+  });
+});
+
+// jsdom does no layout, so this cannot measure the header at 360 px. It guards the structure and the
+// rules that keep it from overflowing: the title in a row of its own, the actions in a wrapping row,
+// and a button whose label wraps rather than pushing past the viewport.
+describe('the header on a phone', () => {
+  it('puts the title in its own row and the actions in a separate row', async () => {
+    const page = await mountPage(fakeClient(['Anthropic'], undefined).client);
+    const heading = page.get('.add__heading');
+    const tools = page.get('.add__tools');
+    expect(heading.get('h1').text()).toBe('Add a book');
+    expect(heading.find('[data-test="add-set-link"]').exists()).toBe(false);
+    expect(tools.find('[data-test="add-set-link"]').exists()).toBe(true);
+    expect(tools.find('[data-test="ask-assistant"]').exists()).toBe(true);
+  });
+
+  it('wraps the rows and lets a button label wrap', () => {
+    const rule = (selector: string) => {
+      const start = addBookPageSource.indexOf(`\n${selector} {`);
+      expect(start, `no rule for ${selector}`).toBeGreaterThan(-1);
+      return addBookPageSource.slice(start, addBookPageSource.indexOf('}', start));
+    };
+    expect(rule('.add__header')).toContain('flex-wrap: wrap');
+    expect(rule('.add__heading')).toContain('flex: 1 0 100%');
+    expect(rule('.add__tools')).toContain('flex-wrap: wrap');
+    expect(rule('.add__tools :deep(.v-btn)')).toContain('max-width: 100%');
+    // Vuetify sets nowrap on the label element, not on the button itself.
+    expect(rule('.add__tools :deep(.v-btn__content)')).toContain('white-space: normal');
   });
 });
