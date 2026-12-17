@@ -43,23 +43,26 @@ public sealed record AddBookAssistantReply(
 
 /// <summary>A proposed value and where it came from: <c>photo</c> (with
 /// <see cref="FieldSource.Photo"/>, 1-based), <c>catalogue</c> (with the
-/// <see cref="FieldSource.ResultId"/> a catalogue tool returned) or <c>asked</c>
-/// (the user's own words).</summary>
+/// <see cref="FieldSource.ResultId"/> a catalogue tool returned), <c>web</c> (with
+/// the <see cref="FieldSource.Url"/> of a web search result returned in the
+/// conversation) or <c>asked</c> (the user's own words).</summary>
 public sealed record ProposedFieldChange(string Field, string Value, FieldSource Source);
 
-public sealed record FieldSource(string Kind, int? Photo = null, string? ResultId = null)
+public sealed record FieldSource(string Kind, int? Photo = null, string? ResultId = null, string? Url = null)
 {
     public const string PhotoKind = "photo";
     public const string CatalogueKind = "catalogue";
+    public const string WebKind = "web";
     public const string AskedKind = "asked";
 }
 
 /// <summary>The conversation so far: text, tool calls and tool results only (never
-/// images), and the ids of every catalogue result returned, so a later turn can
-/// check what a proposal cites.</summary>
+/// images), the ids of every catalogue result returned and the URLs of every web
+/// search result returned, so a later turn can check what a proposal cites.</summary>
 public sealed record AddBookAssistantTranscript(
     IReadOnlyList<TranscriptMessage> Messages,
-    IReadOnlyList<string> CatalogueResultIds);
+    IReadOnlyList<string> CatalogueResultIds,
+    IReadOnlyList<string>? WebResultUrls = null);
 
 public sealed record TranscriptMessage(string Role, IReadOnlyList<TranscriptBlock> Blocks)
 {
@@ -69,7 +72,9 @@ public sealed record TranscriptMessage(string Role, IReadOnlyList<TranscriptBloc
 
 /// <summary><see cref="Kind"/> is <c>text</c>, <c>photos</c> (the <c>[photo n]</c>
 /// markers standing where the images went), <c>tool_use</c> (<see cref="Json"/>
-/// holds the input) or <c>tool_result</c>.</summary>
+/// holds the input), <c>tool_result</c>, or a block the provider ran itself,
+/// <c>server_tool_use</c> or <c>web_search_tool_result</c>, kept whole as the
+/// provider's JSON in <see cref="Json"/> so it can be sent back unchanged.</summary>
 public sealed record TranscriptBlock(
     string Kind,
     string? Text = null,
@@ -82,4 +87,6 @@ public sealed record TranscriptBlock(
     public const string PhotosKind = "photos";
     public const string ToolUseKind = "tool_use";
     public const string ToolResultKind = "tool_result";
+    public const string ServerToolUseKind = "server_tool_use";
+    public const string WebSearchResultKind = "web_search_tool_result";
 }
