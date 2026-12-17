@@ -11,7 +11,7 @@ public class AddBookAssistantFactory(
     IOptions<AIOptions> options,
     ILoggerFactory loggerFactory)
 {
-    public IAddBookAssistant? Create() =>
+    public virtual IAddBookAssistant? Create() =>
         string.IsNullOrEmpty(options.Value.Anthropic.ApiKey)
             ? null
             : new AnthropicAddBookAssistant(dispatcher, lookup, options.Value.Anthropic, loggerFactory.CreateLogger<AnthropicAddBookAssistant>());

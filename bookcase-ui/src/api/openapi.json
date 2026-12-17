@@ -1976,6 +1976,76 @@
         }
       }
     },
+    "/api/assistant/add-book/turns": {
+      "post": {
+        "tags": [
+          "AssistantEndpoints"
+        ],
+        "operationId": "RunAddBookAssistantTurn",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBookAssistantTurnForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddBookAssistantTurnResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/{bookId}": {
       "get": {
         "tags": [
@@ -6208,6 +6278,61 @@
           }
         }
       },
+      "AddBookAssistantTurnForm": {
+        "required": [
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "draft": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "conversation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "photos": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IFormFileCollection"
+              }
+            ]
+          }
+        }
+      },
+      "AddBookAssistantTurnResponse": {
+        "required": [
+          "reply",
+          "changes",
+          "conversation"
+        ],
+        "type": "object",
+        "properties": {
+          "reply": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposedFieldChange"
+            }
+          },
+          "conversation": {
+            "type": "string"
+          }
+        }
+      },
       "AddBookSetRequest": {
         "required": [
           "seriesId",
@@ -10017,6 +10142,32 @@
           }
         }
       },
+      "FieldSource": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "photo": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "resultId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "FillPlaceholderRequest": {
         "required": [
           "title",
@@ -10397,7 +10548,10 @@
         "format": "binary"
       },
       "IFormFileCollection": {
-        "type": "array",
+        "type": [
+          "null",
+          "array"
+        ],
         "items": {
           "$ref": "#/components/schemas/IFormFile"
         }
@@ -11374,6 +11528,25 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProposedFieldChange": {
+        "required": [
+          "field",
+          "value",
+          "source"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FieldSource"
           }
         }
       },
@@ -13863,6 +14036,9 @@
   "tags": [
     {
       "name": "AiEndpoints"
+    },
+    {
+      "name": "AssistantEndpoints"
     },
     {
       "name": "AuthorEndpoints"

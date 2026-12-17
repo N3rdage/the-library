@@ -18,6 +18,7 @@ public sealed class AnthropicAddBookAssistant(
 {
     internal const int MaxToolCallsPerTurn = 6;
     internal const string ToolLimitReply = "I've used all my lookups for this turn. Tell me what to try next, or fill in what you know.";
+    internal const string EmptyReply = "I have nothing to add yet. Tell me more about the book, or fill in what you know.";
     private const string Operation = "AddBookAssistant";
 
     internal const string SystemPrompt = """
@@ -74,7 +75,12 @@ public sealed class AnthropicAddBookAssistant(
             if (text.Length > 0) reply = text;
 
             var uses = response.Content.OfType<ToolUseContent>().ToList();
-            if (uses.Count == 0) break;
+            if (uses.Count == 0)
+            {
+                // A response with neither text nor a tool call still owes the person an answer.
+                if (reply.Length == 0) reply = EmptyReply;
+                break;
+            }
 
             // Every tool_use needs its tool_result, so calls past the cap are answered without running.
             var results = new List<TranscriptBlock>();

@@ -688,6 +688,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/add-book/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RunAddBookAssistantTurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/{bookId}": {
         parameters: {
             query?: never;
@@ -2016,6 +2032,17 @@ export interface components {
         AcceptTidyProposalsRequest: {
             ids: null | (number | string)[];
         };
+        AddBookAssistantTurnForm: {
+            message: string;
+            draft?: null | string;
+            conversation?: null | string;
+            photos?: null | components["schemas"]["IFormFileCollection"];
+        };
+        AddBookAssistantTurnResponse: {
+            reply: string;
+            changes: components["schemas"]["ProposedFieldChange"][];
+            conversation: string;
+        };
         AddBookSetRequest: {
             /** Format: int32 */
             seriesId: null | number | string;
@@ -2779,6 +2806,12 @@ export interface components {
             datePrintedPrecision: components["schemas"]["DatePrecision"];
             format: components["schemas"]["BookFormat"];
         };
+        FieldSource: {
+            kind: string;
+            /** Format: int32 */
+            photo?: null | number | string;
+            resultId?: null | string;
+        };
         FillPlaceholderRequest: {
             title: null | string;
             workTitle: null | string;
@@ -2860,7 +2893,7 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
-        IFormFileCollection: components["schemas"]["IFormFile"][];
+        IFormFileCollection: null | components["schemas"]["IFormFile"][];
         IsbnLookupResponse: {
             existing: null | components["schemas"]["ExistingBookMatch"];
             match: null | components["schemas"]["BookLookupResult"];
@@ -3055,6 +3088,11 @@ export interface components {
             status?: null | number | string;
             detail?: null | string;
             instance?: null | string;
+        };
+        ProposedFieldChange: {
+            field: string;
+            value: string;
+            source: components["schemas"]["FieldSource"];
         };
         PublisherDetail: {
             editions: components["schemas"]["EditionRow"][];
@@ -5024,6 +5062,66 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    RunAddBookAssistantTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AddBookAssistantTurnForm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddBookAssistantTurnResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

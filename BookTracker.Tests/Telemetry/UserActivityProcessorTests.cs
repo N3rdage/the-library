@@ -219,5 +219,7 @@ public class UserActivityProcessorTests
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         Assert.Equal(paths.Order(), UserActivityProcessor.EasyAuthExcludedPaths.Order());
+        // The Add book assistant spends money on every turn; Easy Auth must sign it in.
+        Assert.DoesNotContain(paths, p => p.StartsWith("/api/assistant", StringComparison.OrdinalIgnoreCase));
     }
 }
