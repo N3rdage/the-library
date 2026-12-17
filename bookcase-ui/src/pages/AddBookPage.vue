@@ -863,30 +863,34 @@ async function addCopy(match: ExistingBookMatch) {
   <v-defaults-provider :defaults="formPageDefaults">
     <v-container class="add">
       <div class="add__header">
-        <h1 class="bc-page-title">
-          Add a book
-        </h1>
-        <v-btn
-          to="/series/add-set"
-          variant="text"
-          size="small"
-          data-test="add-set-link"
-        >
-          Adding a numbered set? Add a set
-        </v-btn>
-        <v-btn
-          v-if="assistantShown"
-          variant="outlined"
-          color="primary"
-          data-test="ask-assistant"
-          @click="assistantOpen = true"
-        >
-          Ask the assistant
-        </v-btn>
-        <HelpButton
-          title="Help: adding a book"
-          @click="helping = true"
-        />
+        <div class="add__heading">
+          <h1 class="bc-page-title">
+            Add a book
+          </h1>
+          <HelpButton
+            title="Help: adding a book"
+            @click="helping = true"
+          />
+        </div>
+        <div class="add__tools">
+          <v-btn
+            to="/series/add-set"
+            variant="text"
+            size="small"
+            data-test="add-set-link"
+          >
+            Adding a numbered set? Add a set
+          </v-btn>
+          <v-btn
+            v-if="assistantShown"
+            variant="outlined"
+            color="primary"
+            data-test="ask-assistant"
+            @click="assistantOpen = true"
+          >
+            Ask the assistant
+          </v-btn>
+        </div>
       </div>
 
       <v-alert
@@ -1702,10 +1706,34 @@ async function addCopy(match: ExistingBookMatch) {
   padding: var(--bc-space-20);
 }
 
+/* On a phone the title (with its help icon) takes a row and the actions wrap beneath it. */
 .add__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--bc-space-8);
+}
+
+.add__heading {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: var(--bc-space-8);
+}
+
+.add__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bc-space-8);
+  max-width: 100%;
+}
+
+.add__tools :deep(.v-btn) {
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
 }
 
 .add__help {
@@ -1734,6 +1762,10 @@ async function addCopy(match: ExistingBookMatch) {
 }
 
 @media (min-width: 768px) {
+  .add__heading {
+    flex: 0 1 auto;
+  }
+
   .add__save,
   .add__cancel {
     width: auto;
