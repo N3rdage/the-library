@@ -8,6 +8,8 @@ import {
   draftFromForm,
   mergeProposals,
   newSession,
+  proposalValue,
+  replyBlocks,
   restoreSession,
   sendTurn,
   setLocation,
@@ -17,6 +19,8 @@ import {
   startOver,
   stillProposed,
   toStored,
+  turnBody,
+  waitingFromSession,
   type ProposedChange,
 } from './addBookAssistant';
 import { emptyForm } from './addBookRules';
@@ -46,6 +50,82 @@ function client(...answers: unknown[]) {
 }
 
 const asked = (field: string, value: string): ProposedChange => ({ field, value, source: { kind: 'asked' } });
+
+describe('replyBlocks', () => {
+  it('makes bold spans, and leaves a stray ** as text', () => {
+    expect(replyBlocks('Try **Hardcover** now, or **maybe')).toEqual([
+      {
+        kind: 'para',
+        spans: [
+          { text: 'Try ', bold: false },
+          { text: 'Hardcover', bold: true },
+          { text: ' now, or **maybe', bold: false },
+        ],
+      },
+    ]);
+  });
+
+  it('groups "- ", "* " and bullet lines into one list', () => {
+    expect(replyBlocks('Proposed:\n- **Title** Dune\n* Ace\n• 1965\nDone')).toEqual([
+      { kind: 'para', spans: [{ text: 'Proposed:', bold: false }] },
+      {
+        kind: 'list',
+        items: [
+          [{ text: 'Title', bold: true }, { text: ' Dune', bold: false }],
+          [{ text: 'Ace', bold: false }],
+          [{ text: '1965', bold: false }],
+        ],
+      },
+      { kind: 'para', spans: [{ text: 'Done', bold: false }] },
+    ]);
+  });
+
+  it('drops heading markers and keeps HTML as literal text', () => {
+    expect(replyBlocks('## Title\n<b>x</b>')).toEqual([
+      { kind: 'para', spans: [{ text: 'Title', bold: false }] },
+      { kind: 'para', spans: [{ text: '<b>x</b>', bold: false }] },
+    ]);
+  });
+});
+
+describe('waiting', () => {
+  it('waitingFromSession lists the proposals and the open offers', () => {
+    const session = newSession();
+    expect(waitingFromSession(session)).toEqual({ fields: [], cover: false, crop: false, set: false });
+
+    session.proposals = [asked('format', 'TradePaperback')];
+    session.cover = { url: 'https://x.test/c.jpg', source: { kind: 'web' } };
+    session.set = { seriesName: 'S', first: 1, last: 2, source: { kind: 'asked' } };
+    expect(waitingFromSession(session)).toEqual({
+      fields: [{ field: 'format', value: 'TradePaperback' }],
+      cover: true,
+      crop: false,
+      set: true,
+    });
+  });
+
+  it('turnBody carries it as JSON, and sendTurn sends the session\'s', async () => {
+    const waiting = { fields: [{ field: 'title', value: 'Dune' }], cover: false, crop: true, set: false };
+    expect(JSON.parse(turnBody('hi', {}, null, [], waiting).get('waiting') as string)).toEqual(waiting);
+
+    const session = newSession();
+    session.proposals = [asked('title', 'Dune')];
+    const { POST, bodies } = client(reply('t1'));
+    await sendTurn({ POST }, session, 'hi', {}, []);
+    expect(JSON.parse(bodies[0]?.get('waiting') as string)).toEqual({
+      fields: [{ field: 'title', value: 'Dune' }],
+      cover: false,
+      crop: false,
+      set: false,
+    });
+  });
+
+  it('proposalValue shows a format by its title and anything else as sent', () => {
+    expect(proposalValue(asked('format', 'TradePaperback'))).toBe('Trade Paperback');
+    expect(proposalValue(asked('format', 'Unknown'))).toBe('Unknown');
+    expect(proposalValue(asked('publisher', 'Ace'))).toBe('Ace');
+  });
+});
 
 describe('sendTurn', () => {
   it('appends the words and the reply, keeps the proposals and carries the token to the next turn', async () => {

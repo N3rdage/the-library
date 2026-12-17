@@ -2037,6 +2037,7 @@ export interface components {
             draft?: null | string;
             conversation?: null | string;
             photos?: null | components["schemas"]["IFormFileCollection"];
+            waiting?: null | string;
         };
         AddBookAssistantTurnResponse: {
             reply: string;
