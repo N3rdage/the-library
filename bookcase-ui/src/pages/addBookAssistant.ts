@@ -144,7 +144,7 @@ export function draftFromForm(form: AddBookForm): AddBookDraft {
   };
 }
 
-// Mirrors the AddBookWaiting record in the same file: what sits under "Waiting
+// Mirrors the AddBookWaiting record in IAddBookAssistant.cs: what sits under "Waiting
 // for you", sent with each turn so the assistant knows what the person sees.
 export interface AddBookWaiting {
   fields: { field: string; value: string }[];
