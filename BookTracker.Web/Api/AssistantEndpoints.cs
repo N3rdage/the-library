@@ -79,7 +79,7 @@ public static class AssistantEndpoints
         var (form, formProblem) = await ApiProblemDetails.ReadFormAsync(request, ct);
         if (formProblem is not null) return formProblem;
 
-        // Only the four named fields are read; any other field is ignored.
+        // Only the five named fields are read; any other field is ignored.
         var message = form!["message"].ToString().Trim();
         if (message.Length == 0)
             return ApiProblemDetails.Invalid("message", "Say something to the assistant.");
@@ -100,6 +100,20 @@ public static class AssistantEndpoints
             }
         }
 
+        AddBookWaiting? waiting = null;
+        var waitingJson = form["waiting"].ToString();
+        if (waitingJson.Length > 0)
+        {
+            try
+            {
+                waiting = JsonSerializer.Deserialize<AddBookWaiting>(waitingJson, jsonOptions.Value.SerializerOptions);
+            }
+            catch (JsonException)
+            {
+                return ApiProblemDetails.Invalid("waiting", "The waiting proposals must be JSON.");
+            }
+        }
+
         // The service refuses more than four photos; the count is checked here first.
         var (photos, photoProblem) = await LookupEndpoints.ReadJpegPhotosAsync(
             form, "photos", minCount: 0, BookPhotoMatcher.MaxPhotos, ct);
@@ -115,7 +129,7 @@ public static class AssistantEndpoints
         try
         {
             reply = await assistant.RunTurnAsync(
-                new AddBookAssistantTurn(message, photos!.Select(Convert.ToBase64String).ToList(), draft, transcript), ct);
+                new AddBookAssistantTurn(message, photos!.Select(Convert.ToBase64String).ToList(), draft, transcript, waiting), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -135,9 +149,11 @@ public static class AssistantEndpoints
 /// the handler reads the form itself, after the cross-site filter.
 /// <see cref="Draft"/> is the form's fields as JSON (an <c>AddBookDraft</c>);
 /// <see cref="Conversation"/> is the token the previous turn returned, absent on
-/// the first; <see cref="Photos"/> are up to four JPEGs.</summary>
+/// the first; <see cref="Waiting"/> is what waits under "Waiting for you" as JSON
+/// (an <c>AddBookWaiting</c>); <see cref="Photos"/> are up to four JPEGs.</summary>
 public sealed record AddBookAssistantTurnForm(
-    string Message, string? Draft = null, string? Conversation = null, IFormFileCollection? Photos = null);
+    string Message, string? Draft = null, string? Conversation = null, IFormFileCollection? Photos = null,
+    string? Waiting = null);
 
 /// <summary><see cref="Conversation"/> is opaque: send it back with the next turn.
 /// It lasts two hours. <see cref="Cover"/> and <see cref="Crop"/> are the turn's

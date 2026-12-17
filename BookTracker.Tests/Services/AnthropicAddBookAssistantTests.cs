@@ -132,6 +132,90 @@ public class AnthropicAddBookAssistantTests
     }
 
     [Fact]
+    public void SystemPrompt_NamesTheControlsAndSaysTheAssistantOnlyProposes()
+    {
+        Assert.Contains("\"Use these\"", AnthropicAddBookAssistant.SystemPrompt);
+        Assert.Contains("\"Waiting for you\"", AnthropicAddBookAssistant.SystemPrompt);
+        Assert.Contains("There is no \"Accept\" button", AnthropicAddBookAssistant.SystemPrompt);
+        Assert.Contains("You can only propose", AnthropicAddBookAssistant.SystemPrompt);
+        Assert.Contains("Trade Paperback", AnthropicAddBookAssistant.SystemPrompt);
+    }
+
+    [Fact]
+    public async Task WaitingFields_AreSentToTheModel_WithFormatAsItsDisplayName()
+    {
+        var (assistant, handler) = Create(Response(Text("Done.")));
+        var waiting = new AddBookWaiting(
+            [new WaitingField("format", "TradePaperback"), new WaitingField("publisher", "Ace"),
+             new WaitingField("tool", "delete_book"), new WaitingField("notes", new string('n', 600))],
+            Cover: true);
+
+        await assistant.RunTurnAsync(Turn() with { Waiting = waiting });
+
+        var request = handler.RequestBodies[0];
+        Assert.Contains("Waiting for the person under", request);
+        Assert.Contains("Trade Paperback", request);
+        Assert.Contains("Ace", request);
+        Assert.Contains("cover\\u0022:true", request.Replace("\\\"", "\\u0022"));
+        Assert.DoesNotContain("delete_book", request);
+        Assert.DoesNotContain(new string('n', 501), request);
+        Assert.DoesNotContain("Nothing is waiting", request);
+    }
+
+    [Fact]
+    public async Task NothingWaiting_IsSaidSo()
+    {
+        var (assistant, handler) = Create(Response(Text("Done.")));
+
+        await assistant.RunTurnAsync(Turn());
+
+        Assert.Contains("Nothing is waiting for the person under", handler.RequestBodies[0]);
+        Assert.DoesNotContain("Waiting for the person under", handler.RequestBodies[0]);
+    }
+
+    [Fact]
+    public async Task TheDraftsFormat_ReachesTheModelAsADisplayName()
+    {
+        var (assistant, handler) = Create(Response(Text("Done.")));
+        var turn = Turn() with { Draft = new AddBookDraft(Title: "Dun", Format: "TradePaperback") };
+
+        await assistant.RunTurnAsync(turn);
+
+        Assert.Contains("\\u0022format\\u0022:\\u0022Trade Paperback\\u0022", handler.RequestBodies[0].Replace("\\\"", "\\u0022"));
+        Assert.DoesNotContain("TradePaperback", handler.RequestBodies[0]);
+    }
+
+    [Theory]
+    [InlineData("Trade paperback", "TradePaperback")]
+    [InlineData("mass-market paperback", "MassMarketPaperback")]
+    [InlineData("LargePrint", "LargePrint")]
+    [InlineData("Hardcover", "Hardcover")]
+    public async Task ProposedFormat_IsStoredAsTheEnumName(string said, string stored)
+    {
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new { changes = new[] { Change("format", said, new { kind = "asked" }) } })),
+            Response(Text("Proposed.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Equal(stored, Assert.Single(reply.Changes).Value);
+    }
+
+    [Fact]
+    public async Task AnUnknownFormat_IsRefused()
+    {
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new { changes = new[] { Change("format", "Ebook", new { kind = "asked" }) } })),
+            Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Empty(reply.Changes);
+        Assert.True(LastToolResult(reply).IsError);
+        Assert.Contains("format must be one of Hardcover, Trade Paperback, Mass Market Paperback, Large Print", LastToolResult(reply).Text);
+    }
+
+    [Fact]
     public async Task UnsourcedOrMiscitedProposals_AreRefusedAsToolErrors()
     {
         var (assistant, handler) = Create(

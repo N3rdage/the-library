@@ -14,7 +14,17 @@ public sealed record AddBookAssistantTurn(
     string Message,
     IReadOnlyList<string> Photos,
     AddBookDraft Draft,
-    AddBookAssistantTranscript? Transcript);
+    AddBookAssistantTranscript? Transcript,
+    AddBookWaiting? Waiting = null);
+
+/// <summary>What the person sees under "Waiting for you": the field values the
+/// assistant proposed that they have neither used nor dismissed, and whether a
+/// cover, a crop or a set offer is still open.</summary>
+public sealed record AddBookWaiting(
+    IReadOnlyList<WaitingField>? Fields = null, bool Cover = false, bool Crop = false, bool Set = false);
+
+/// <summary>One waiting field value, named as <see cref="AddBookDraft"/> names fields.</summary>
+public sealed record WaitingField(string Field, string Value);
 
 /// <summary>The Add book form's fields as they stand, named as the Vue form
 /// (<c>addBookRules.ts</c>) names them.</summary>

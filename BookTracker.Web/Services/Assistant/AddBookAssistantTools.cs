@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookTracker.Application;
+using BookTracker.Application.Formatting;
 using BookTracker.Application.Series;
 using BookTracker.Application.Works;
 using BookTracker.Web.Services.Covers;
@@ -38,7 +39,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             """{"type":"object","properties":{"isbn":{"type":"string"}},"required":["isbn"]}"""),
         (FindOwned, "Check whether the library already owns this edition (by ISBN) or the work (by title and author).",
             """{"type":"object","properties":{"title":{"type":"string"},"author":{"type":"string"},"isbn":{"type":"string"}}}"""),
-        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} with the exact url of a web search result, or {kind:'asked'} for the user's own words.",
+        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} with the exact url of a web search result, or {kind:'asked'} for the user's own words. format is one of Hardcover, Trade Paperback, Mass Market Paperback, Large Print. Nothing is set: each value waits under \"Waiting for you\" until the person uses it.",
             """
             {"type":"object","required":["changes"],"properties":{"changes":{"type":"array","items":{"type":"object","required":["field","value","source"],
               "properties":{"field":{"type":"string","enum":["title","subtitle","authors","seriesName","seriesOrder","publisher","datePrinted","format","isbn","notes"]},
@@ -116,7 +117,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
                 author = r.Author,
                 publisher = r.Publisher,
                 datePrinted = r.DatePrinted,
-                format = r.Format?.ToString(),
+                format = r.Format?.DisplayName(),
                 series = r.Series,
                 seriesNumber = r.SeriesNumberRaw ?? r.SeriesNumber?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 coverUrl = state.SawCover(r.CoverUrl),
@@ -148,6 +149,11 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             var value = Str(change, "value");
             var source = (change as JsonObject)?["source"] as JsonObject;
             var why = Refusal(field, value, source, state);
+            if (why is null && field == "format")
+            {
+                if (AssistantFormats.TryFromDisplay(value!, out var enumName)) value = enumName;
+                else why = $"format must be one of {AssistantFormats.Accepted}";
+            }
             if (why is not null)
             {
                 refused.Add($"{field ?? "(no field)"}: {why}");
