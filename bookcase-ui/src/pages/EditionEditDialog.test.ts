@@ -143,6 +143,29 @@ describe('EditionEditDialog add', () => {
     expect(page.emitted('saved')).toBeUndefined();
   });
 
+  it('says beside Save what the server refused and moves to that field', async () => {
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { datePrinted: ['Could not read that date.'] } }));
+    const { page } = await open({ post });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+    await page.get('[data-test="edition-save"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').attributes('role')).toBe('alert');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Date printed');
+    expect(focus).toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it('says beside the disabled Save why it is off', async () => {
+    const { page } = await open();
+
+    await input(page, 'edition-cover').setValue('http://127.0.0.1/x.jpg');
+
+    expect(page.get('[data-test="dialog-error"]').text()).toContain('Use an https:// address');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to Cover image URL');
+  });
+
   it('refuses a cover URL the server would refuse, until it is fixed', async () => {
     const { page, post } = await open();
 
@@ -350,6 +373,7 @@ describe('EditionEditDialog edit', () => {
     await flushPromises();
 
     expect(page.get('[data-test="dialog-error"]').text()).toBe('Edition not found.');
+    expect(page.find('[data-test="go-to-field"]').exists()).toBe(false);
     expect(page.get('[data-test="edition-save"]').attributes('disabled')).toBeDefined();
   });
 });

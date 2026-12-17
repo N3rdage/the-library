@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import DialogTitle from './DialogTitle.vue';
+import RefusalNotice from './RefusalNotice.vue';
+import { focusField, serverRefusal, showRefusal, withServerRefusal, type FieldsRoot, type Refusal } from './refusal';
 import type { components } from '../api/schema';
 import GenrePicker from './GenrePicker.vue';
 import SuggestField from './SuggestField.vue';
@@ -9,7 +11,6 @@ import type { GenrePickerOption } from './pickerItems';
 
 type Role = components['schemas']['AuthorRole'];
 type Contributor = components['schemas']['ContributorInput'];
-type Problem = components['schemas']['HttpValidationProblemDetails'];
 
 // Edit work: what the Blazor WorkEditDialog edits. The server is the authority
 // on every rule; the checks here only keep Save from a sure refusal.
@@ -23,6 +24,8 @@ const roles: Role[] = ['Editor', 'Translator', 'Illustrator', 'Adaptor', 'Compil
 const maxSuggestions = 10;
 
 const loading = ref(false);
+// True once the work has loaded; until then no field is blamed for anything.
+const ready = ref(false);
 const saving = ref(false);
 const error = ref('');
 const title = ref('');
@@ -43,11 +46,23 @@ function api(): ApiClient {
 
 const canSave = computed(() => !loading.value && !saving.value && title.value.trim() !== '');
 
-function problemText(body: unknown, fallback: string): string {
-  const problem = body as Problem | undefined;
-  const first = problem?.errors ? Object.values(problem.errors)[0]?.[0] : undefined;
-  return first ?? problem?.detail ?? fallback;
-}
+const fieldsEl = ref<FieldsRoot>(null);
+const refusedAt = ref<Refusal | null>(null);
+const serverFields = {
+  title: { label: 'Title', target: 'work-title' },
+  subtitle: { label: 'Subtitle', target: 'work-subtitle' },
+  authors: { label: 'Authors', target: 'work-authors' },
+  firstpublished: { label: 'First published', target: 'work-first-published' },
+  synopsis: { label: 'Synopsis', target: 'work-synopsis-input' },
+};
+// Why Save is off, or what the server refused, beside the button.
+const refusals = computed(() =>
+  withServerRefusal(
+    ready.value ? [{ label: 'Title', message: title.value.trim() === '' ? 'Title is required.' : '', target: 'work-title' }] : [],
+    error.value,
+    refusedAt.value,
+  ),
+);
 
 // The endpoint has no search, so the author names are fetched once per open
 // dialog and matched here: names containing the text, at most ten.
@@ -72,6 +87,7 @@ function addContributor() {
 
 async function load() {
   loading.value = true;
+  ready.value = false;
   error.value = '';
   try {
     const [form, genres] = await Promise.all([
@@ -91,6 +107,7 @@ async function load() {
     synopsis.value = form.data.synopsis ?? '';
     genreOptions.value = genres?.data ?? [];
     genresUnavailable.value = !genres?.data;
+    ready.value = true;
   } catch {
     error.value = 'Could not reach the server. Check your connection and try again.';
   } finally {
@@ -108,6 +125,7 @@ async function save() {
   if (!canSave.value) return;
   saving.value = true;
   error.value = '';
+  refusedAt.value = null;
   try {
     const { error: body, response } = await api().PUT('/api/works/{workId}', {
       params: { path: { workId: props.workId } },
@@ -125,13 +143,15 @@ async function save() {
       open.value = false;
       emit('saved');
     } else {
-      error.value = problemText(body, `Could not save the work. The server answered ${response.status}.`);
+      refusedAt.value = serverRefusal(body, `Could not save the work. The server answered ${response.status}.`, serverFields);
+      error.value = refusedAt.value.message;
     }
   } catch {
     error.value = 'Could not save the work. Check your connection and try again.';
   } finally {
     saving.value = false;
   }
+  await showRefusal(fieldsEl.value, refusals.value);
 }
 </script>
 
@@ -145,16 +165,7 @@ async function save() {
       <DialogTitle @close="open = false">
         Edit work
       </DialogTitle>
-      <v-card-text>
-        <v-alert
-          v-if="error"
-          type="error"
-          density="compact"
-          class="mb-4"
-          data-test="dialog-error"
-        >
-          {{ error }}
-        </v-alert>
+      <v-card-text ref="fieldsEl">
         <v-text-field
           v-model="title"
           label="Title"
@@ -242,6 +253,12 @@ async function save() {
           data-test="work-synopsis-input"
         />
       </v-card-text>
+      <RefusalNotice
+        class="px-6"
+        :items="refusals"
+        data-test="dialog-error"
+        @go-to="focusField(fieldsEl, $event)"
+      />
       <v-card-actions>
         <v-spacer />
         <v-btn

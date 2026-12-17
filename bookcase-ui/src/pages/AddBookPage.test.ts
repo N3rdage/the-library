@@ -405,6 +405,18 @@ describe('AddBookPage', () => {
     const page = await mountWithDraft(fakeClient(post));
 
     await save(page, () => expect(page.get('[data-test="refusal"]').text()).toContain('Something else.'));
+
+    expect(page.get('[data-test="refusal"]').text()).toContain('The ISBN is wrong.');
+    expect(page.get('[data-test="go-to-field"]').text()).toBe('Go to ISBN');
+  });
+
+  it('lists the fields in the order the page shows them, the ISBN above the title', async () => {
+    const post = vi.fn().mockResolvedValue(answer(400, { errors: { title: ['Name it.'], 'edition.isbn': ['The ISBN is wrong.'] } }));
+    const page = await mountWithDraft(fakeClient(post));
+
+    await save(page, () => expect(page.get('[data-test="refusal"]').text()).toContain('Name it.'));
+
+    expect(page.findAll('[data-test="go-to-field"]').map((button) => button.text())).toEqual(['Go to ISBN', 'Go to Title']);
   });
 
   it('shows the cover photo that will be saved and revokes its URL when it goes', async () => {

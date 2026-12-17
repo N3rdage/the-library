@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import IsbnScanDialog from '../scan/IsbnScanDialog.vue';
 import HelpButton from './HelpButton.vue';
@@ -62,6 +62,8 @@ import CandidateRow from './CandidateRow.vue';
 import CollectionRows from './CollectionRows.vue';
 import DialogTitle from './DialogTitle.vue';
 import GenrePicker from './GenrePicker.vue';
+import RefusalNotice from './RefusalNotice.vue';
+import { focusField, showRefusal as showRefusalOf, type Refusal } from './refusal';
 import SeriesPicker from './SeriesPicker.vue';
 import {
   applyProposals,
@@ -330,11 +332,11 @@ const formEl = ref<HTMLFormElement | null>(null);
 // Each field that can carry a message, in form order: its name in the summary and
 // the data-test of its input ('' where the field is part of a picker).
 const fieldTargets: [FormField, string, string][] = [
+  ['isbn', 'ISBN', 'isbn'],
   ['title', 'Title', 'title'],
   ['workTitle', 'Work title', 'workTitle'],
   ['subtitle', 'Subtitle', 'subtitle'],
   ['authors', 'Authors', 'authors'],
-  ['isbn', 'ISBN', 'isbn'],
   ['publisher', 'Publisher', 'publisher'],
   ['firstPublished', 'First published', 'firstPublished'],
   ['datePrinted', 'Date printed', 'datePrinted'],
@@ -355,37 +357,19 @@ const fieldTargets: [FormField, string, string][] = [
 
 // What a refused save or fill-in tells the user beside the Save button.
 const refusals = computed(() => {
-  const found: { key: string; label: string | null; message: string }[] = [];
-  for (const [key, label] of fieldTargets) {
+  const found: Refusal[] = [];
+  for (const [key, label, target] of fieldTargets) {
     const message = fieldErrors.value[key];
-    if (message) found.push({ key, label, message });
+    if (message) found.push({ label, message, target });
   }
   Object.values(rowErrors.value).forEach((row) =>
-    Object.values(row).forEach((message) => found.push({ key: 'row', label: 'the works', message })),
+    Object.values(row).forEach((message) => found.push({ label: 'the works', message, target: null })),
   );
-  generalErrors.value.forEach((message) => found.push({ key: 'general', label: null, message }));
+  generalErrors.value.forEach((message) => found.push({ label: null, message, target: null }));
   return found;
 });
 
-function focusField(key: string) {
-  const target = fieldTargets.find(([name]) => name === key)?.[2];
-  const root = formEl.value;
-  if (!root) return;
-  const field =
-    (target ? root.querySelector<HTMLElement>(`[data-test="${target}"]`) : null) ??
-    root.querySelector<HTMLElement>('.v-input--error');
-  if (!field) return;
-  if (typeof field.scrollIntoView === 'function') field.scrollIntoView({ block: 'center' });
-  const control = field.matches('input, textarea') ? field : field.querySelector<HTMLElement>('input, textarea, [tabindex]');
-  control?.focus({ preventScroll: true });
-}
-
-// The first field in error, in form order, takes the scroll and the focus.
-async function showRefusal() {
-  await nextTick();
-  const first = refusals.value.find((refusal) => refusal.label !== null);
-  if (first) focusField(first.key);
-}
+const showRefusal = () => showRefusalOf(formEl.value, refusals.value);
 
 watch(photos, (now) => {
   const empty = now.lookup.length === 0 && now.cover === null;
@@ -1727,31 +1711,12 @@ async function addCopy(match: ExistingBookMatch) {
             </v-col>
           </v-row>
         </v-card>
-        <div
-          v-if="refusals.length > 0"
-          class="add__refusal"
-          role="alert"
+        <RefusalNotice
+          :items="refusals"
+          lead="Not saved yet:"
           data-test="refusal"
-        >
-          <p>Not saved yet:</p>
-          <ul>
-            <li
-              v-for="(refusal, index) in refusals"
-              :key="index"
-            >
-              {{ refusal.message }}
-              <v-btn
-                v-if="refusal.label"
-                variant="text"
-                size="small"
-                data-test="go-to-field"
-                @click="focusField(refusal.key)"
-              >
-                Go to {{ refusal.label }}
-              </v-btn>
-            </li>
-          </ul>
-        </div>
+          @go-to="focusField(formEl, $event)"
+        />
         <div
           class="add__actions"
           data-test="actions"
@@ -1995,15 +1960,6 @@ async function addCopy(match: ExistingBookMatch) {
 
 .add__proposed-note {
   margin-bottom: var(--bc-space-16);
-}
-
-.add__refusal {
-  margin-bottom: var(--bc-space-16);
-  color: rgb(var(--v-theme-error));
-}
-
-.add__refusal ul {
-  padding-left: var(--bc-space-16);
 }
 
 .add__alert {

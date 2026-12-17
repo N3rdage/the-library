@@ -173,6 +173,31 @@ describe('BulkAddPage', () => {
     expect(page.get('[data-test="row-error"]').text()).toBe('No.');
   });
 
+  it('scrolls the first failed row into view after Accept all and says how many were not saved', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const post = vi.fn()
+      .mockResolvedValueOnce(answer(201, { copyId: 1 }))
+      .mockResolvedValueOnce(answer(400, { detail: 'No.' }));
+    const page = await mountPage(serve({ a: dune, b: dune, c: dune }, post).client);
+    await add(page, 'a');
+    await add(page, 'b');
+    await add(page, 'c');
+    expect(page.find('[data-test="accept-failed"]').exists()).toBe(false);
+
+    await page.get('[data-test="accept-all"]').trigger('click');
+    await flushPromises();
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(page.get('[data-test="accept-failed"]').text()).toContain('1 row was not saved.');
+    expect(page.get('[data-test="accept-failed"]').attributes('role')).toBe('alert');
+
+    await page.get('[data-test="go-to-failed"]').trigger('click');
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
   it('removes a row', async () => {
     const page = await mountPage(serve({ '9780441172719': dune }).client);
     await add(page, '9780441172719');

@@ -195,6 +195,34 @@ describe('AddSetPage', () => {
     expect(page.get('[data-test="confirm"]').attributes('disabled')).toBeDefined();
   });
 
+  it('says beside Add what is missing, with a way to each field', async () => {
+    const { page } = await mountPage();
+
+    const notice = page.get('[data-test="error"]');
+    expect(notice.attributes('role')).toBe('alert');
+    expect(notice.text()).toContain('Pick a series, or type a name for a new one.');
+    expect(notice.text()).toContain('Add at least one author or editor.');
+    expect(page.findAll('[data-test="go-to-field"]').map((button) => button.text())).toEqual(['Go to Series', 'Go to Author or editor']);
+  });
+
+  it('asks for the volumes when the series is set and no new book would be added', async () => {
+    const { page } = await mountPage({}, '/series/add-set?seriesId=5');
+
+    expect(page.get('[data-test="error"]').text()).toContain('Enter the volumes you own, such as 1-22.');
+    expect(page.findAll('[data-test="go-to-field"]').map((button) => button.text())).toContain('Go to Volumes you own');
+  });
+
+  it('names a bad total and a bad cover address beside Add', async () => {
+    const { page } = await mountPage();
+
+    await page.get('[data-test="total"] input').setValue('0');
+    await page.get('[data-test="cover-url"] input').setValue('ftp://x');
+
+    const notice = page.get('[data-test="error"]');
+    expect(notice.text()).toContain('Use a whole number of 1 or more.');
+    expect(notice.text()).toContain('Use a web address starting with https://.');
+  });
+
   it('shows the server problem for an unreadable range', async () => {
     const post = vi.fn().mockResolvedValue(answer(409, undefined, { detail: 'Volumes could not be read from "x".' }));
     const { page } = await mountPage({ post }, '/series/add-set?seriesId=5');
@@ -219,6 +247,7 @@ describe('AddSetPage', () => {
     await flushPromises();
 
     expect(page.get('[data-test="error"]').text()).toContain('already exists');
+    expect(page.get('[data-test="error"]').attributes('role')).toBe('alert');
     expect(push).not.toHaveBeenCalled();
   });
 });
