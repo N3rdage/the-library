@@ -59,10 +59,11 @@ public static class ProgramSetup
     }
 
     /// <summary>
-    /// Two fixed windows, each answering 429 beyond its limit with no queueing:
+    /// Three fixed windows, each answering 429 beyond its limit with no queueing:
     /// one shared by every /api/online/* call and by the provider-calling
-    /// /api/lookups routes (see OnlineEndpoints), and one shared by the routes
-    /// that call an AI provider (see AiEndpoints).
+    /// /api/lookups routes (see OnlineEndpoints), one shared by the routes
+    /// that call an AI provider (see AiEndpoints), and one for the Add book
+    /// assistant's turns (see AssistantEndpoints).
     /// A request the /api group's filter refuses on these routes (cross-site
     /// or same-site, see ApiGroup) takes no permit: the limiter runs before
     /// the filter, so counting it would let another site use up the window.
@@ -70,25 +71,21 @@ public static class ProgramSetup
     internal static void ConfigureRateLimiter(RateLimiterOptions options)
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        options.AddPolicy(OnlineEndpoints.RateLimitPolicy, context =>
-            ApiGroup.IsRefusedOnRateLimitedRoute(context.Request)
-                ? RateLimitPartition.GetNoLimiter("refused")
-                : RateLimitPartition.GetFixedWindowLimiter("online-lookups", _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = OnlineEndpoints.PermitLimit,
-                    Window = OnlineEndpoints.RateLimitWindow,
-                    QueueLimit = 0,
-                }));
-        options.AddPolicy(AiEndpoints.RateLimitPolicy, context =>
-            ApiGroup.IsRefusedOnRateLimitedRoute(context.Request)
-                ? RateLimitPartition.GetNoLimiter("refused")
-                : RateLimitPartition.GetFixedWindowLimiter("ai-calls", _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = AiEndpoints.PermitLimit,
-                    Window = AiEndpoints.RateLimitWindow,
-                    QueueLimit = 0,
-                }));
+        AddFixedWindow(options, OnlineEndpoints.RateLimitPolicy, OnlineEndpoints.PermitLimit, OnlineEndpoints.RateLimitWindow);
+        AddFixedWindow(options, AiEndpoints.RateLimitPolicy, AiEndpoints.PermitLimit, AiEndpoints.RateLimitWindow);
+        AddFixedWindow(options, AssistantEndpoints.RateLimitPolicy, AssistantEndpoints.PermitLimit, AssistantEndpoints.RateLimitWindow);
     }
+
+    private static void AddFixedWindow(RateLimiterOptions options, string policy, int permitLimit, TimeSpan window) =>
+        options.AddPolicy(policy, context =>
+            ApiGroup.IsRefusedOnRateLimitedRoute(context.Request)
+                ? RateLimitPartition.GetNoLimiter("refused")
+                : RateLimitPartition.GetFixedWindowLimiter(policy, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = permitLimit,
+                    Window = window,
+                    QueueLimit = 0,
+                }));
 
     /// <summary>
     /// Enums cross /api as their names. Shared with ApiDocumentTests so the
@@ -260,6 +257,11 @@ public static class ProgramSetup
             return factory;
         });
         builder.Services.AddScoped<AddBookAssistantFactory>();
+        // The assistant's conversation token. Data Protection's default key
+        // ring (on App Service, under %HOME%, shared by the slot's instances)
+        // is the one Blazor Server's circuits already use.
+        builder.Services.AddDataProtection();
+        builder.Services.AddSingleton<AddBookConversationProtector>();
         builder.Services.AddScoped<IAIAssistantService>(sp =>
             sp.GetRequiredService<AIProviderFactory>().GetService());
         builder.Services.AddScoped<BookPhotoMatcher>();

@@ -264,10 +264,24 @@ public static class LookupEndpoints
     {
         var (form, formProblem) = await ApiProblemDetails.ReadFormAsync(request, ct);
         if (formProblem is not null) return (null, formProblem);
-        var photos = form!.Files.GetFiles(field);
+        return await ReadJpegPhotosAsync(form!, field, minCount: 1, maxCount, ct);
+    }
 
-        if (photos.Count == 0 || photos.Count > maxCount)
-            return (null, ApiProblemDetails.Invalid(field, maxCount == 1 ? "Send exactly one photo." : $"Send 1 to {maxCount} photos."));
+    // The photo checks on an already-read form, shared with the Add book
+    // assistant's turns (which may send none): the count, the JPEG content
+    // type, MaxPhotoBytes each, and the JPEG magic bytes.
+    internal static async Task<(List<byte[]>? Photos, IResult? Problem)> ReadJpegPhotosAsync(
+        IFormCollection form, string field, int minCount, int maxCount, CancellationToken ct)
+    {
+        var photos = form.Files.GetFiles(field);
+
+        if (photos.Count < minCount || photos.Count > maxCount)
+            return (null, ApiProblemDetails.Invalid(field, (minCount, maxCount) switch
+            {
+                (1, 1) => "Send exactly one photo.",
+                (0, _) => $"Send at most {maxCount} photos.",
+                _ => $"Send {minCount} to {maxCount} photos.",
+            }));
         if (photos.Any(p => !string.Equals(p.ContentType, JpegContentType, StringComparison.OrdinalIgnoreCase)))
             return (null, ApiProblemDetails.Invalid(field, "Photos must be JPEG images."));
         if (photos.Any(p => p.Length > MaxPhotoBytes))
