@@ -3,7 +3,7 @@
   <!--
     One-off console CLI that reads a set file (see README.md beside this
     project), validates it, plans it against the database, prints the plan and,
-    with --apply, writes it.
+    when asked to apply it, writes it.
     All database access goes through the Application layer's dispatcher.
   -->
   <PropertyGroup>
