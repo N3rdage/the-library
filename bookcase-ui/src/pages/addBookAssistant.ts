@@ -29,6 +29,8 @@ export interface AddBookDraft {
   notes?: string;
   category?: string;
   genres?: string[];
+  editionNumber?: string;
+  firstPublished?: string;
 }
 
 export const maxMessageLength = 2000;
@@ -147,7 +149,9 @@ export function draftFromForm(form: AddBookForm, genreOptions: GenrePickerOption
     isbn: form.noIsbn ? undefined : text(form.isbn),
     notes: text(form.notes),
     category: form.category,
-    genres: genres.length > 0 ? genres : undefined,
+    genres: genres.length > 0 && !form.isCollection ? genres : undefined,
+    editionNumber: text(form.editionNumber),
+    firstPublished: form.isCollection ? undefined : text(form.firstPublished),
   };
 }
 
@@ -321,6 +325,8 @@ const fieldLabels: Record<string, string> = {
   notes: 'Notes',
   category: 'Category',
   genres: 'Genres',
+  editionNumber: 'Edition number',
+  firstPublished: 'First published',
 };
 
 export function fieldLabel(field: string): string {
@@ -420,8 +426,8 @@ function applyGenres(form: AddBookForm, value: string, options: GenrePickerOptio
 
 // Copies the proposals into the form and returns what was written, so the page
 // can highlight those fields. A field the form does not have, or a format or
-// category that is not one of its own, is skipped, and so are genres when the form
-// is a collection (its genres sit on its works) or none is in the list; an ISBN
+// category that is not one of its own, is skipped, and so are the first-published
+// date and genres when the form is a collection (they sit on its works) or none is in the list; an ISBN
 // turns the form's "No ISBN" off.
 export function applyProposals(form: AddBookForm, changes: ProposedChange[], genreOptions: GenrePickerOption[] = []): Applied {
   const applied: Applied = {};
@@ -438,6 +444,8 @@ export function applyProposals(form: AddBookForm, changes: ProposedChange[], gen
       form.category = category;
     } else if (field === 'genres') {
       if (form.isCollection || !applyGenres(form, value, genreOptions)) continue;
+    } else if (field === 'firstPublished' && form.isCollection) {
+      continue;
     } else {
       (form as unknown as Record<string, unknown>)[field] = value;
       if (field === 'seriesName') form.seriesId = null;

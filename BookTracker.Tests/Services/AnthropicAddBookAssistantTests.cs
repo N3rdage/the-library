@@ -247,6 +247,43 @@ public class AnthropicAddBookAssistantTests
         Assert.Contains("category must be one of Fiction, Non-fiction", LastToolResult(reply).Text);
     }
 
+    [Theory]
+    [InlineData("editionNumber", "2")]
+    [InlineData("editionNumber", "99")]
+    [InlineData("firstPublished", "1973")]
+    [InlineData("firstPublished", "1973-10-12")]
+    [InlineData("firstPublished", "12 October 1973")]
+    public async Task AnEditionNumberOrFirstPublishedTheFormAccepts_IsProposedAsGiven(string field, string value)
+    {
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new { changes = new[] { Change(field, value, new { kind = "photo", photo = 1 }) } })),
+            Response(Text("Proposed.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        var change = Assert.Single(reply.Changes);
+        Assert.Equal(new ProposedFieldChange(field, value, new FieldSource("photo", Photo: 1)), change);
+    }
+
+    [Theory]
+    [InlineData("editionNumber", "0", "editionNumber must be a whole number from 1 to 99")]
+    [InlineData("editionNumber", "100", "editionNumber must be a whole number from 1 to 99")]
+    [InlineData("editionNumber", "Second", "editionNumber must be a whole number from 1 to 99")]
+    [InlineData("firstPublished", "sometime in the seventies", "firstPublished must be a date like")]
+    [InlineData("firstPublished", "1973-13", "firstPublished must be a date like")]
+    public async Task AnEditionNumberOrFirstPublishedTheFormRejects_IsRefused(string field, string value, string expected)
+    {
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new { changes = new[] { Change(field, value, new { kind = "asked" }) } })),
+            Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Empty(reply.Changes);
+        Assert.True(LastToolResult(reply).IsError);
+        Assert.Contains(expected, LastToolResult(reply).Text);
+    }
+
     private void LibraryHasGenres() =>
         _dispatcher.Query(Arg.Any<GetGenreOptions>(), Arg.Any<CancellationToken>()).Returns(new List<GenrePickerOption>
         {

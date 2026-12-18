@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using BookTracker.Application;
 using BookTracker.Application.Formatting;
 using BookTracker.Application.Genres;
@@ -11,7 +12,7 @@ namespace BookTracker.Web.Services.Assistant;
 
 /// <summary>The assistant's fixed tool list, run on the server. Every tool reads;
 /// none writes. A tool's answer goes back to the model as data.</summary>
-internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatcher dispatcher, ICoverImageDownloader downloader)
+internal sealed partial class AddBookAssistantTools(IBookLookupService lookup, IDispatcher dispatcher, ICoverImageDownloader downloader)
 {
     public const string SearchCatalogues = "search_catalogues";
     public const string LookupIsbn = "lookup_isbn";
@@ -40,10 +41,10 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             """{"type":"object","properties":{"isbn":{"type":"string"}},"required":["isbn"]}"""),
         (FindOwned, "Check whether the library already owns this edition (by ISBN) or the work (by title and author).",
             """{"type":"object","properties":{"title":{"type":"string"},"author":{"type":"string"},"isbn":{"type":"string"}}}"""),
-        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} with the exact url of a web search result, or {kind:'asked'} for the user's own words. format is one of Hardcover, Trade Paperback, Mass Market Paperback, Large Print. category is Fiction or Non-fiction: \"This is an atlas\" read from the title page is a fair source for Non-fiction and a Reference genre; a guess from the author's name is not. genres is names from the library's genre list given in the conversation, separated by \"; \": never invent one, a name not on the list is dropped, and a parent genre is dropped when one of its sub-genres is proposed too. Nothing is set: each value waits under \"Waiting for you\" until the person uses it.",
+        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} with the exact url of a web search result, or {kind:'asked'} for the user's own words. format is one of Hardcover, Trade Paperback, Mass Market Paperback, Large Print. category is Fiction or Non-fiction: \"This is an atlas\" read from the title page is a fair source for Non-fiction and a Reference genre; a guess from the author's name is not. genres is names from the library's genre list given in the conversation, separated by \"; \": never invent one, a name not on the list is dropped, and a parent genre is dropped when one of its sub-genres is proposed too. editionNumber is a whole number from 1 to 99 as the copyright page gives it (\"Second edition\" is 2). firstPublished is when the work was first published: 1973, 1973-10, 1973-10-12 or \"12 October 1973\". Nothing is set: each value waits under \"Waiting for you\" until the person uses it.",
             """
             {"type":"object","required":["changes"],"properties":{"changes":{"type":"array","items":{"type":"object","required":["field","value","source"],
-              "properties":{"field":{"type":"string","enum":["title","subtitle","authors","seriesName","seriesOrder","publisher","datePrinted","format","isbn","notes","category","genres"]},
+              "properties":{"field":{"type":"string","enum":["title","subtitle","authors","seriesName","seriesOrder","publisher","datePrinted","format","isbn","notes","category","genres","editionNumber","firstPublished"]},
               "value":{"type":"string"},
               "source":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["photo","catalogue","web","asked"]},"photo":{"type":"integer"},"resultId":{"type":"string"},"url":{"type":"string"}}}}}}}}
             """),
@@ -173,6 +174,10 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
                 if (resolved.Kept.Count == 0) why = "none of the names is in the library's genre list";
                 else value = resolved.Value;
             }
+            if (why is null && field == "editionNumber" && !EditionNumberShape().IsMatch(value!))
+                why = "editionNumber must be a whole number from 1 to 99";
+            if (why is null && field == "firstPublished" && PartialDateParser.TryParse(value) is null)
+                why = "firstPublished must be a date like 1973, 1973-10, 1973-10-12 or 12 October 1973";
             if (why is not null)
             {
                 refused.Add($"{field ?? "(no field)"}: {why}");
@@ -189,6 +194,10 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             ? new ToolOutcome(summary, false)
             : ToolOutcome.Error($"Refused: {string.Join("; ", refused)}. {summary}");
     }
+
+    // The Add book form's own rule (editionNumberShape in addBookRules.ts).
+    [GeneratedRegex(@"^[1-9]\d?$")]
+    private static partial Regex EditionNumberShape();
 
     private static string? Refusal(string? field, string? value, JsonNode? source, AssistantTurnState state)
     {

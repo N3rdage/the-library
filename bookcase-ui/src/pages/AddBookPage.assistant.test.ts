@@ -108,6 +108,8 @@ describe('the Ask the assistant button', () => {
         { field: 'authors', value: 'Philip Atlas', source: { kind: 'photo', photo: 1 } },
         { field: 'category', value: 'NonFiction', source: { kind: 'photo', photo: 1 } },
         { field: 'genres', value: 'Reference; Atlases', source: { kind: 'photo', photo: 1 } },
+        { field: 'editionNumber', value: '2', source: { kind: 'photo', photo: 1 } },
+        { field: 'firstPublished', value: '1973', source: { kind: 'photo', photo: 1 } },
       ],
       conversation: 'token-1',
     });
@@ -137,7 +139,7 @@ describe('the Ask the assistant button', () => {
     input.dispatchEvent(new Event('input'));
     await flushPromises();
     (document.querySelector('[data-test="assistant-send"]') as HTMLElement).click();
-    await vi.waitFor(() => expect(document.querySelectorAll('[data-test="assistant-change"]')).toHaveLength(4));
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-test="assistant-change"]')).toHaveLength(6));
     const listed = [...document.querySelectorAll('[data-test="assistant-change"]')].map((li) => li.textContent);
     expect(listed.some((text) => text?.includes('Category') && text.includes('Non-Fiction'))).toBe(true);
     expect(listed.some((text) => text?.includes('Genres') && text.includes('Reference; Atlases'))).toBe(true);
@@ -150,6 +152,10 @@ describe('the Ask the assistant button', () => {
     expect(page.get('[data-test="genres"]').text()).toContain('Atlases');
     expect(page.findAll('[data-test="genres"] .v-chip')).toHaveLength(1);
     expect(page.get('[data-test="genres"]').classes()).toContain('add__proposed');
+    expect((page.get('[data-test="editionNumber"] input').element as HTMLInputElement).value).toBe('2');
+    expect(page.get('[data-test="editionNumber"]').classes()).toContain('add__proposed');
+    expect((page.get('[data-test="firstPublished"] input').element as HTMLInputElement).value).toBe('1973');
+    expect(page.get('[data-test="firstPublished"]').classes()).toContain('add__proposed');
 
     await page.get('form').trigger('submit');
     await vi.waitFor(() => expect(POST).toHaveBeenCalledWith('/api/books', expect.anything()));

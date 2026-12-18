@@ -398,6 +398,34 @@ describe('applyProposals', () => {
     expect(draftFromForm(emptyForm(), library)).not.toHaveProperty('genres', expect.anything());
   });
 
+  it('sends the edition number and first published date in the draft, and no genres or date on a collection', () => {
+    const form = emptyForm();
+    form.genreIds = [3];
+    form.editionNumber = '2';
+    form.firstPublished = '1973';
+    expect(draftFromForm(form, library)).toMatchObject({ editionNumber: '2', firstPublished: '1973', genres: ['Fantasy'] });
+    form.isCollection = true;
+    const draft = draftFromForm(form, library);
+    expect(draft).toMatchObject({ editionNumber: '2' });
+    expect(draft.genres).toBeUndefined();
+    expect(draft.firstPublished).toBeUndefined();
+  });
+
+  it('fills the edition number, and the first published date unless the form is a collection', () => {
+    const form = emptyForm();
+    expect(applyProposals(form, [asked('editionNumber', '2'), asked('firstPublished', '1973-10')])).toEqual({
+      editionNumber: '2',
+      firstPublished: '1973-10',
+    });
+    expect(form.editionNumber).toBe('2');
+    expect(form.firstPublished).toBe('1973-10');
+
+    const collection = emptyForm();
+    collection.isCollection = true;
+    expect(applyProposals(collection, [asked('editionNumber', '3'), asked('firstPublished', '1973')])).toEqual({ editionNumber: '3' });
+    expect(collection.firstPublished).toBe('');
+  });
+
   it('keeps a field highlighted until the user changes it', () => {
     const form = emptyForm();
     const applied = applyProposals(form, [asked('title', 'Dune'), asked('publisher', 'Ace')]);

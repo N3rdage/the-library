@@ -50,6 +50,7 @@ public sealed class AnthropicAddBookAssistant(
         - "format" is one of: Hardcover, Trade Paperback, Mass Market Paperback, Large Print.
         - "category" is Fiction or Non-fiction; the form starts at Fiction, so propose it whenever the sources say what the book is. "This is an atlas" on a title page is a fair source for Non-fiction and a Reference genre; a guess from the author's name is not.
         - "genres" takes names from the library's genre list (given in the conversation), separated by "; ". Never invent a genre: a name not on the list is dropped. Propose the most specific genre that fits, not its parent as well.
+        - "editionNumber" is the whole number (1 to 99) the copyright page gives, such as 2 for "Second edition". "firstPublished" is when the work first came out, as a year or a date; on a collection it belongs to each work, so do not propose it there.
         - Write plain text: no markdown headings, tables, links or code.
         - Keep replies short and plain.
         """;

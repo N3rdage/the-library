@@ -40,11 +40,13 @@ public sealed record AddBookDraft(
     string? Isbn = null,
     string? Notes = null,
     string? Category = null,
-    IReadOnlyList<string>? Genres = null)
+    IReadOnlyList<string>? Genres = null,
+    string? EditionNumber = null,
+    string? FirstPublished = null)
 {
     public static readonly IReadOnlySet<string> FieldNames = new HashSet<string>(StringComparer.Ordinal)
     {
-        "title", "subtitle", "authors", "seriesName", "seriesOrder", "publisher", "datePrinted", "format", "isbn", "notes", "category", "genres",
+        "title", "subtitle", "authors", "seriesName", "seriesOrder", "publisher", "datePrinted", "format", "isbn", "notes", "category", "genres", "editionNumber", "firstPublished",
     };
 }
 
