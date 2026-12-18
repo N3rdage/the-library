@@ -34,8 +34,10 @@
 #   0  the plan has no conflict (and, with -Apply, it was written)
 #   1  the file has a problem or the plan has a conflict; nothing was written
 #   2  bad arguments, no connection, or the database could not be read/written
-#   Failures before the tool runs (missing file, declined confirmation) also
-#   exit 2. Azure sign-in or lookup failures throw (PowerShell exit code 1).
+#   Every failure before the tool runs (missing file, the tool does not
+#   build, declined confirmation, Azure sign-in, server lookup or firewall
+#   change) also exits 2, so 1 always means the tool read the file and wrote
+#   nothing.
 #
 # Cost / impact:
 #   - Without -Apply: read-only.
@@ -76,7 +78,17 @@ if (-not $dotnet) {
     exit 2
 }
 
-$mode = if ($Apply) { 'APPLY (writes)' } else { 'dry run (read-only)' }
+# Built before anything in Azure changes, so a compile error is not mistaken
+# for the tool's own exit code 1.
+$cliProject = Join-Path $repoRoot 'BookTracker.Tools.SetImport' 'BookTracker.Tools.SetImport.csproj'
+Write-Host "Building the set import tool..."
+& dotnet build $cliProject --configuration Release --nologo --verbosity quiet
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "The set import tool did not build (exit $LASTEXITCODE); nothing was done." -ErrorAction Continue
+    exit 2
+}
+
+$mode =if ($Apply) { 'APPLY (writes)' } else { 'dry run (read-only)' }
 Write-Host "Set file: $filePath"
 Write-Host "Target:   $Slot ($databaseName), $mode"
 
@@ -88,69 +100,79 @@ if ($Slot -eq 'production' -and $Apply) {
     }
 }
 
-# ---- Modules + sign-in -------------------------------------------------------
-$required = @('Az.Accounts','Az.Resources','Az.Sql')
-foreach ($m in $required) {
-    if (-not (Get-Module -ListAvailable -Name $m)) {
-        Write-Host "Installing $m..."
-        Install-Module $m -Scope CurrentUser -Force -AllowClobber -Repository PSGallery
+# ---- Modules, sign-in and the SQL server ------------------------------------
+try {
+    $required = @('Az.Accounts','Az.Resources','Az.Sql')
+    foreach ($m in $required) {
+        if (-not (Get-Module -ListAvailable -Name $m)) {
+            Write-Host "Installing $m..."
+            Install-Module $m -Scope CurrentUser -Force -AllowClobber -Repository PSGallery
+        }
+        Import-Module $m -ErrorAction Stop | Out-Null
     }
-    Import-Module $m -ErrorAction Stop | Out-Null
+    Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
+
+    Write-Host "Connecting to Azure ($TenantId / $SubscriptionId)..."
+    Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
+    Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
+
+    # Naming convention from resources.bicep: "<AppName>-sql-<uniqueSuffix>".
+    # Same lookup as dump-prod-to-json.ps1 / refresh-local-db.ps1.
+    $sqlServers = Get-AzSqlServer -ResourceGroupName $ResourceGroupName
+    $sqlServer = $sqlServers | Where-Object { $_.ServerName -like "$AppName-sql-*" } | Select-Object -First 1
+    if (-not $sqlServer) {
+        throw "No SQL server matching '$AppName-sql-*' found in resource group '$ResourceGroupName'."
+    }
 }
-Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
-
-Write-Host "Connecting to Azure ($TenantId / $SubscriptionId)..."
-Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
-Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
-
-# ---- Locate the SQL server ---------------------------------------------------
-# Naming convention from resources.bicep: "<AppName>-sql-<uniqueSuffix>".
-# Same lookup as dump-prod-to-json.ps1 / refresh-local-db.ps1.
-$sqlServers = Get-AzSqlServer -ResourceGroupName $ResourceGroupName
-$sqlServer = $sqlServers | Where-Object { $_.ServerName -like "$AppName-sql-*" } | Select-Object -First 1
-if (-not $sqlServer) {
-    throw "No SQL server matching '$AppName-sql-*' found in resource group '$ResourceGroupName'."
+catch {
+    Write-Error "Azure sign-in or the SQL server lookup failed; nothing was changed: $_" -ErrorAction Continue
+    exit 2
 }
 $sqlServerName = $sqlServer.ServerName
 $sqlServerFqdn = "$sqlServerName.database.windows.net"
 Write-Host "SQL: $sqlServerFqdn / $databaseName"
 
-# ---- Open temp firewall for caller's IP -------------------------------------
-$publicAccessWas = (Get-AzSqlServer -ResourceGroupName $ResourceGroupName -ServerName $sqlServerName).PublicNetworkAccess
-# Checked before the server's public access or firewall changes.
-$myIp = Get-PublicIpv4Address
-if ($publicAccessWas -ne 'Enabled') {
-    Write-Host "Temporarily enabling SQL public network access..."
-    Set-AzSqlServer -ResourceGroupName $ResourceGroupName -ServerName $sqlServerName -PublicNetworkAccess 'Enabled' | Out-Null
-}
-
+# ---- Open temp firewall, run the tool, clean up ------------------------------
+# Public access and the firewall rule change inside the try, so the finally
+# undoes whatever part of them happened, even when a step fails.
+$publicAccessWas = $sqlServer.PublicNetworkAccess
 $tempRuleName = "import-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-Write-Host "Adding temp firewall rule for $myIp ($tempRuleName)..."
-New-AzSqlServerFirewallRule `
-    -ResourceGroupName $ResourceGroupName `
-    -ServerName $sqlServerName `
-    -FirewallRuleName $tempRuleName `
-    -StartIpAddress $myIp `
-    -EndIpAddress $myIp | Out-Null
-# Server-side propagation can lag the API response (~5-10s).
-Start-Sleep -Seconds 10
-
 $exitCode = 2
 try {
+    # Checked before the server's public access or firewall changes.
+    $myIp = Get-PublicIpv4Address
+    if ($publicAccessWas -ne 'Enabled') {
+        Write-Host "Temporarily enabling SQL public network access..."
+        Set-AzSqlServer -ResourceGroupName $ResourceGroupName -ServerName $sqlServerName -PublicNetworkAccess 'Enabled' | Out-Null
+    }
+
+    Write-Host "Adding temp firewall rule for $myIp ($tempRuleName)..."
+    New-AzSqlServerFirewallRule `
+        -ResourceGroupName $ResourceGroupName `
+        -ServerName $sqlServerName `
+        -FirewallRuleName $tempRuleName `
+        -StartIpAddress $myIp `
+        -EndIpAddress $myIp | Out-Null
+    # Server-side propagation can lag the API response (~5-10s).
+    Start-Sleep -Seconds 10
+
     # AAD-auth connection string. `Active Directory Default` picks up
     # the Az PowerShell session via Azure.Identity's DefaultAzureCredential
     # chain. Same auth mode the App Service uses (app-config.bicep).
     $connStr = "Server=tcp:$sqlServerFqdn,1433;Database=$databaseName;Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;"
     $env:ConnectionStrings__DefaultConnection = $connStr
 
-    $cliProject = Join-Path $repoRoot 'BookTracker.Tools.SetImport' 'BookTracker.Tools.SetImport.csproj'
     $toolArgs = @('--file', $filePath)
     if ($Apply) { $toolArgs += '--apply' }
 
     Write-Host "Running set import..."
     Write-Host ""
-    & dotnet run --project $cliProject --configuration Release -- @toolArgs
+    & dotnet run --project $cliProject --configuration Release --no-build -- @toolArgs
     $exitCode = $LASTEXITCODE
+}
+catch {
+    Write-Error "Opening the firewall for this run failed; the tool did not run: $_" -ErrorAction Continue
+    $exitCode = 2
 }
 finally {
     # Always clean up — don't leave a stale firewall rule pointing at
