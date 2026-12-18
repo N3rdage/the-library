@@ -173,6 +173,17 @@ Direction: **prod → local only**. There is no reverse path — data flows into
 
 Flags: `-SkipExport` reuses the most recent BACPAC in `./artifacts/` (handy when iterating on import). `-SkipImport` just downloads the BACPAC.
 
+### Import a set file (staging or production)
+
+Runs `BookTracker.Tools.SetImport` against the Azure database with the same temp-firewall and AAD pattern as the dump script. Staging is the default; a dry run is the default.
+
+```powershell
+./infra/import-set.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>' -File .\my-set.json
+./infra/import-set.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>' -File .\my-set.json -Slot production -Apply
+```
+
+`-Apply` writes the plan; `-Slot production -Apply` first asks you to type the database name. The script exits with the tool's own code (0 clean or written, 1 file problem or conflict with nothing written, 2 arguments, connection or database error) after removing the firewall rule and restoring public access.
+
 ### Dump prod to JSON for Claude analysis
 
 To brainstorm shelving / categorisation / genre simplification with a Claude Project against real catalogue data:
