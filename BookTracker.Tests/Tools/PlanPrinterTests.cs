@@ -36,6 +36,38 @@ public class PlanPrinterTests
         Assert.Contains("https", text);
     }
 
+    private static readonly Dictionary<int, int> Volumes = new() { [10] = 3, [11] = 4 };
+
+    [Fact]
+    public void PrintCoverRefusals_namesARefusalAndATransientFailure()
+    {
+        var output = new StringWriter();
+        CoverRefusal[] rows =
+        [
+            new(10, CoverMirrorTarget.Edition, "https://x.test/a.jpg", CoverMirrorOutcome.PermanentRefusal, 1,
+                new DateTime(2026, 1, 2, 3, 4, 0, DateTimeKind.Utc)),
+            new(11, CoverMirrorTarget.Book, "https://x.test/b.jpg", CoverMirrorOutcome.TransientFailure, 3,
+                new DateTime(2026, 5, 6, 7, 8, 0, DateTimeKind.Utc)),
+        ];
+
+        PlanPrinter.PrintCoverRefusals(rows, Volumes, output);
+
+        var text = output.ToString();
+        Assert.Contains("Cover addresses the mirror has not taken", text);
+        Assert.Contains("  3  edition cover  https://x.test/a.jpg  refused", text);
+        Assert.Contains("  4  book cover  https://x.test/b.jpg  failing, next try 2026-05-06 07:08Z after 3 attempt(s)", text);
+    }
+
+    [Fact]
+    public void PrintCoverRefusals_withNoRows_printsNothing()
+    {
+        var output = new StringWriter();
+
+        PlanPrinter.PrintCoverRefusals([], Volumes, output);
+
+        Assert.Equal("", output.ToString());
+    }
+
     [Fact]
     public void SeriesLine_neverLowersTheExpectedCount() =>
         Assert.Equal(
