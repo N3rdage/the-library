@@ -1,0 +1,65 @@
+{
+  "series": {
+    "name": "Lantern Street Comics Library",
+    "type": "Series",
+    "expectedCount": 3,
+    "author": "Various",
+    "publisher": "Lantern Street Press",
+    "format": "Hardcover",
+    "category": "Fiction",
+    "condition": "VeryGood"
+  },
+  "volumes": [
+    {
+      "volume": 1,
+      "title": "Captain Meridian: The Glass Tide",
+      "owned": true,
+      "isbn": "978-0-00-000000-2",
+      "published": "2021-03",
+      "coverUrl": "https://covers.example.org/lantern-street/1.jpg",
+      "contributors": [
+        { "name": "Ada Fenwick", "role": "Author" },
+        { "name": "Tomas Reyes", "role": "Illustrator" }
+      ],
+      "notes": [
+        "Captain Meridian: The Glass Tide, Part One (Lantern Weekly 12-18)",
+        "Captain Meridian: The Glass Tide, Part Two (Lantern Weekly 40-46)",
+        "Short Sparks: The Last Lighthouse (Lantern Annual 1988)"
+      ]
+    },
+    {
+      "volume": 2,
+      "title": "Two Tales of the Salt Road",
+      "subtitle": "A Lantern Street Double",
+      "owned": true,
+      "condition": "Good",
+      "published": "2021-04-14",
+      "contributors": [
+        { "name": "Ada Fenwick" }
+      ],
+      "works": [
+        {
+          "title": "The Salt Road",
+          "firstPublished": 1984,
+          "contributors": [
+            { "name": "Ada Fenwick", "role": "Author" },
+            { "name": "Mina Okafor", "role": "Illustrator" }
+          ]
+        },
+        {
+          "title": "Return to the Salt Road",
+          "firstPublished": 1987
+        }
+      ]
+    },
+    {
+      "volume": 3,
+      "title": "Nightjar: Clockwork Winter",
+      "owned": false,
+      "contributors": [
+        { "name": "Rhys Calder", "role": "Author" },
+        { "name": "Lena Voss", "role": "Illustrator" }
+      ]
+    }
+  ]
+}

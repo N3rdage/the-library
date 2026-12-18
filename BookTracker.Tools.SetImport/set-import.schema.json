@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/N3rdage/the-library/BookTracker.Tools.SetImport/set-import.schema.json",
+  "title": "BookTracker set import file",
+  "description": "One set (a numbered run of books) for BookTracker.Tools.SetImport. README.md beside this file is the full contract; the rules this schema cannot express (unique volume numbers, volume no higher than expectedCount, ISBN check digits, contributors inherited by works) are checked by the tool.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["series", "volumes"],
+  "properties": {
+    "series": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "type": { "enum": ["Series", "Collection"], "default": "Series" },
+        "expectedCount": { "type": "integer", "minimum": 1 },
+        "author": { "type": "string", "maxLength": 200 },
+        "publisher": { "type": "string", "maxLength": 200 },
+        "format": {
+          "enum": ["Hardcover", "TradePaperback", "MassMarketPaperback", "LargePrint"],
+          "default": "Hardcover"
+        },
+        "category": { "enum": ["Fiction", "NonFiction"], "default": "Fiction" },
+        "condition": { "$ref": "#/$defs/condition", "default": "Good" }
+      },
+      "if": {
+        "anyOf": [
+          { "not": { "required": ["type"] } },
+          { "properties": { "type": { "const": "Series" } } }
+        ]
+      },
+      "then": { "required": ["expectedCount"] }
+    },
+    "volumes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/volume" }
+    }
+  },
+  "$defs": {
+    "condition": { "enum": ["AsNew", "Fine", "VeryGood", "Good", "Fair", "Poor"] },
+    "role": {
+      "enum": ["Author", "Editor", "Translator", "Illustrator", "Adaptor", "Compiler", "Foreword", "Contributor"],
+      "default": "Author"
+    },
+    "contributor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "role": { "$ref": "#/$defs/role" }
+      }
+    },
+    "contributors": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/contributor" }
+    },
+    "work": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "contributors": { "$ref": "#/$defs/contributors" },
+        "firstPublished": { "type": "integer", "minimum": 1, "maximum": 9999 }
+      }
+    },
+    "volume": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["volume", "title", "owned"],
+      "properties": {
+        "volume": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "owned": { "type": "boolean" },
+        "condition": { "$ref": "#/$defs/condition" },
+        "isbn": { "type": "string", "pattern": "^[0-9Xx\\- ]+$" },
+        "published": {
+          "type": "string",
+          "pattern": "^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?$"
+        },
+        "coverUrl": { "type": "string", "pattern": "^https://", "maxLength": 500 },
+        "contributors": { "$ref": "#/$defs/contributors" },
+        "works": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/work" }
+        },
+        "notes": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}
