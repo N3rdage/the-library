@@ -107,6 +107,39 @@ public class ApplySetImportHandlerTests
         Assert.Equal(2, (await BooksAsync("Asi Again Set")).Count);
     }
 
+    [Fact]
+    public async Task VolumeWithNoIsbnRetitledInTheFile_isNotOverwrittenOnASecondRun()
+    {
+        await ApplyAsync("Asi Typo Set", 2, Owned(1));
+        var before = Assert.Single(await BooksAsync("Asi Typo Set"));
+
+        var second = await ApplyAsync("Asi Typo Set", 2, Owned(1) with { Title = "Asi Volume One Corrected", Notes = "Other" });
+
+        Assert.Empty(second.Added);
+        Assert.Empty(second.Filled);
+        var after = Assert.Single(await BooksAsync("Asi Typo Set"));
+        Assert.Equal((before.Title, before.Notes, before.UpdatedAt), (after.Title, after.Notes, after.UpdatedAt));
+    }
+
+    [Fact]
+    public async Task VolumeWithNoIsbnRetitledInTheApp_isNotOverwrittenOnASecondRun()
+    {
+        await ApplyAsync("Asi Edit Set", 2, Owned(1));
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = await db.Books.SingleAsync(b => b.Series!.Name == "Asi Edit Set");
+            book.UpdateDetails("Asi Title From The App", book.Category, book.DefaultCoverArtUrl);
+            await db.SaveChangesAsync();
+        }
+        var before = Assert.Single(await BooksAsync("Asi Edit Set"));
+
+        var second = await ApplyAsync("Asi Edit Set", 2, Owned(1));
+
+        Assert.Empty(second.Filled);
+        var after = Assert.Single(await BooksAsync("Asi Edit Set"));
+        Assert.Equal(("Asi Title From The App", before.UpdatedAt), (after.Title, after.UpdatedAt));
+    }
+
     [Theory]
     [InlineData("9780000000033", "9780000000033")]
     [InlineData("0-306-40615-2", "9780306406157")]

@@ -64,15 +64,21 @@ public class PlanSetImportHandlerTests
         Assert.Equal(SetImportVolumeStatus.AlreadyThere, plan.Volumes[1].Status);
     }
 
-    // An earlier import of a volume with no ISBN leaves a placeholder-shaped book carrying
-    // the file's title; it is not filled again.
+    // A placeholder-shaped book that no longer has Add a set's title (retitled in the app,
+    // or an imported volume with no ISBN) is a real book: it is not filled.
     [Fact]
-    public async Task PlaceholderShapedBookWithTheVolumesTitle_plansAlreadyThere()
+    public async Task PlaceholderShapedBookWithAnotherTitle_plansAlreadyThere()
     {
         var seriesId = await AddSetAsync("Psi Echo Set");
         var bookId = await BookIdAsync(seriesId, 2);
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = await db.Books.SingleAsync(b => b.Id == bookId);
+            book.UpdateDetails("Psi Echo Proper Title", book.Category, book.DefaultCoverArtUrl);
+            await db.SaveChangesAsync();
+        }
 
-        var plan = await PlanAsync("Psi Echo Set", new PlanSetImportVolume(2, true, null, " psi echo set, volume 2 "));
+        var plan = await PlanAsync("Psi Echo Set", new PlanSetImportVolume(2, true, null));
 
         Assert.Equal(new SetImportVolumePlan(2, SetImportVolumeStatus.AlreadyThere, bookId, null), plan.Volumes[0]);
     }

@@ -82,7 +82,7 @@ public static class SetImportRunner
 
         var query = new PlanSetImport(
             set.Series.Name,
-            set.Volumes.Select(v => new PlanSetImportVolume(v.Volume, v.Owned, v.Isbn, v.Title)).ToList());
+            set.Volumes.Select(v => new PlanSetImportVolume(v.Volume, v.Owned, v.Isbn)).ToList());
 
         SetImportPlan plan;
         try
