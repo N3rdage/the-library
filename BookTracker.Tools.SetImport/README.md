@@ -106,7 +106,7 @@ A series renamed after Add a set leaves its placeholders planning as "already th
 
 `coverUrl` must be an `https` address; anything else fails validation. The address is saved on the book and its edition as the app saves any upstream cover, and the site's cover mirror fetches the image afterwards under its own rules (a public host, at most three redirects, JPEG, PNG, GIF or WebP, at most 10 MiB). An address the mirror refuses stays as the upstream address, matching the mirror's own rule; the tool never removes one.
 
-Before any write, the report lists the cover addresses the mirror has not taken on the books the plan found (filled or already there): the volume, whether it is the book's or the edition's cover, the address, and either "refused" or "failing, next try ..." with the attempt count. Fix or clear those in the app. A volume the run adds new has no such record yet.
+Before any write, the report lists the cover addresses the mirror has not taken on the books the plan found (filled or already there): the volume, whether it is the book's or the edition's cover, the address, and either "refused", "failing, next try ..." or, once that time has passed, "failing, due for retry" (with the attempt count), or "replaced by the file's cover" for a filled book whose volume in the file has a `coverUrl`, which `--apply` overwrites. Fix or clear those in the app. A volume the run adds new has no such record yet.
 
 ## Example
 

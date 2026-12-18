@@ -104,7 +104,8 @@ public static class SetImportRunner
                 .GroupBy(v => v.BookId!.Value)
                 .ToDictionary(g => g.Key, g => g.First().Volume);
             var refusals = await dispatcher.Query(new CoverRefusalsForBooks(volumeByBook.Keys.ToList()), ct);
-            PlanPrinter.PrintCoverRefusals(refusals, volumeByBook, output);
+            PlanPrinter.PrintCoverRefusals(
+                refusals, volumeByBook, PlanPrinter.BooksReplacedByFile(set, plan), DateTime.UtcNow, output);
         }
         catch (Exception e) when (e is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {

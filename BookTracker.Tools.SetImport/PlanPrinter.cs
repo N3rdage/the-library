@@ -1,3 +1,4 @@
+using System.Globalization;
 using BookTracker.Application.Series;
 using BookTracker.Data.Models;
 
@@ -42,9 +43,12 @@ public static class PlanPrinter
 
     /// <summary>The cover report: the addresses the mirror has not taken, one line each, or
     /// nothing when there are none. <paramref name="volumeByBook"/> maps a book id to its
-    /// volume number.</summary>
+    /// volume number; <paramref name="replacedByFile"/> holds the books whose cover the run
+    /// replaces with the file's; <paramref name="nowUtc"/> tells a retry that is due from one
+    /// still backing off.</summary>
     public static void PrintCoverRefusals(
-        IReadOnlyList<CoverRefusal> rows, IReadOnlyDictionary<int, int> volumeByBook, TextWriter output)
+        IReadOnlyList<CoverRefusal> rows, IReadOnlyDictionary<int, int> volumeByBook,
+        IReadOnlySet<int> replacedByFile, DateTime nowUtc, TextWriter output)
     {
         if (rows.Count == 0) return;
         output.WriteLine();
@@ -53,11 +57,29 @@ public static class PlanPrinter
         {
             var volume = volumeByBook.TryGetValue(r.BookId, out var n) ? $"{n,3}" : "  ?";
             var which = r.Target == CoverMirrorTarget.Book ? "book cover" : "edition cover";
-            var reason = r.Outcome == CoverMirrorOutcome.PermanentRefusal
-                ? "refused"
-                : $"failing, next try {r.NextAttemptUtc:yyyy-MM-dd HH:mm}Z after {r.Attempts} attempt(s)";
+            var reason = replacedByFile.Contains(r.BookId)
+                ? "replaced by the file's cover"
+                : r.Outcome == CoverMirrorOutcome.PermanentRefusal
+                    ? "refused"
+                    : r.NextAttemptUtc <= nowUtc
+                        ? $"failing, due for retry after {r.Attempts} attempt(s)"
+                        : $"failing, next try {r.NextAttemptUtc.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}Z after {r.Attempts} attempt(s)";
             output.WriteLine($"  {volume}  {which}  {r.Url}  {reason}");
         }
+    }
+
+    /// <summary>The books the plan fills whose volume in the file carries a cover address:
+    /// <c>--apply</c> replaces their cover.</summary>
+    public static IReadOnlySet<int> BooksReplacedByFile(SetSpec set, SetImportPlan plan)
+    {
+        var withCover = set.Volumes
+            .Where(v => !string.IsNullOrWhiteSpace(v.CoverUrl))
+            .Select(v => v.Volume)
+            .ToHashSet();
+        return plan.Volumes
+            .Where(v => v.Status == SetImportVolumeStatus.Fill && v.BookId is not null && withCover.Contains(v.Volume))
+            .Select(v => v.BookId!.Value)
+            .ToHashSet();
     }
 
     public static string SeriesLine(SeriesSpec spec, ExistingSetSeries? existing)
