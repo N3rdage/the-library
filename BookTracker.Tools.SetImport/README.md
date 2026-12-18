@@ -100,9 +100,13 @@ The Works are attached in the order given.
 
 When Add a set already made a placeholder at the volume's number, the tool fills it instead of adding a second book: the book's title, cover and notes; its one Work takes the title, subtitle and contributors of the volume's first Work (the book itself when `works` is left out), and any further `works` are added after it; its edition's ISBN, date, publisher, format and cover. A value the file leaves out (ISBN, date, publisher, cover, notes) keeps the placeholder's own. The copy, its condition, the book's status, rating and tags stay as they were.
 
+A series renamed after Add a set leaves its placeholders planning as "already there" (they are never overwritten), because a placeholder is filled only while it still has the title Add a set gave it.
+
 ## Covers
 
-`coverUrl` must be an `https` address; anything else fails validation. The address is saved on the book and its edition as the app saves any upstream cover, and the site's cover mirror fetches the image afterwards under its own rules (a public host, at most three redirects, JPEG, PNG, GIF or WebP, at most 10 MiB). An address the mirror refuses stays as the upstream address; the run does not report it.
+`coverUrl` must be an `https` address; anything else fails validation. The address is saved on the book and its edition as the app saves any upstream cover, and the site's cover mirror fetches the image afterwards under its own rules (a public host, at most three redirects, JPEG, PNG, GIF or WebP, at most 10 MiB). An address the mirror refuses stays as the upstream address, matching the mirror's own rule; the tool never removes one.
+
+Before any write, the report lists the cover addresses the mirror has not taken on the books the plan found (filled or already there): the volume, whether it is the book's or the edition's cover, the address, and either "refused" or "failing, next try ..." with the attempt count. Fix or clear those in the app. A volume the run adds new has no such record yet.
 
 ## Example
 

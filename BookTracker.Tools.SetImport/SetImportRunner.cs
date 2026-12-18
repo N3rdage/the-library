@@ -97,6 +97,21 @@ public static class SetImportRunner
 
         output.WriteLine();
         var conflict = PlanPrinter.Print(set, plan, output);
+        try
+        {
+            var volumeByBook = plan.Volumes
+                .Where(v => v.BookId is not null)
+                .GroupBy(v => v.BookId!.Value)
+                .ToDictionary(g => g.Key, g => g.First().Volume);
+            var refusals = await dispatcher.Query(new CoverRefusalsForBooks(volumeByBook.Keys.ToList()), ct);
+            PlanPrinter.PrintCoverRefusals(refusals, volumeByBook, output);
+        }
+        catch (Exception e) when (e is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
+        {
+            error.WriteLine($"Could not read the database: {e.Message}");
+            return 2;
+        }
+
         if (conflict)
         {
             error.WriteLine(apply

@@ -40,6 +40,26 @@ public static class PlanPrinter
         return plan.Volumes.Any(v => v.Status == SetImportVolumeStatus.Conflict);
     }
 
+    /// <summary>The cover report: the addresses the mirror has not taken, one line each, or
+    /// nothing when there are none. <paramref name="volumeByBook"/> maps a book id to its
+    /// volume number.</summary>
+    public static void PrintCoverRefusals(
+        IReadOnlyList<CoverRefusal> rows, IReadOnlyDictionary<int, int> volumeByBook, TextWriter output)
+    {
+        if (rows.Count == 0) return;
+        output.WriteLine();
+        output.WriteLine("Cover addresses the mirror has not taken (they stay on the book; fix or clear them in the app):");
+        foreach (var r in rows)
+        {
+            var volume = volumeByBook.TryGetValue(r.BookId, out var n) ? $"{n,3}" : "  ?";
+            var which = r.Target == CoverMirrorTarget.Book ? "book cover" : "edition cover";
+            var reason = r.Outcome == CoverMirrorOutcome.PermanentRefusal
+                ? "refused"
+                : $"failing, next try {r.NextAttemptUtc:yyyy-MM-dd HH:mm}Z after {r.Attempts} attempt(s)";
+            output.WriteLine($"  {volume}  {which}  {r.Url}  {reason}");
+        }
+    }
+
     public static string SeriesLine(SeriesSpec spec, ExistingSetSeries? existing)
     {
         if (existing is null)
