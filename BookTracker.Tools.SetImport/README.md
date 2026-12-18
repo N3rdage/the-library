@@ -11,25 +11,29 @@ The connection comes from `ConnectionStrings__DefaultConnection` in the environm
 | Flag | Meaning |
 |---|---|
 | `--file <path>` | The set file. Required. |
-| `--apply` | Write. Without it the tool only reads the file and the database and prints what it would do. This build refuses it with a message and a non-zero exit, and writes nothing. |
+| `--apply` | Write. Without it the tool only reads the file and the database and prints what it would do. With it the tool prints the plan, writes it and then prints what it wrote. |
+
+Exit codes: `0` the plan has no conflict (and, with `--apply`, it was written); `1` the file has a problem or the plan has a conflict, and nothing was written; `2` bad arguments, no connection, or the database could not be read or written.
 
 A run always does these in order, and stops at the first step that finds a problem:
 
-1. **Validate the whole file.** Every problem is reported with its volume number and field (for example `volume 12: contributors[1].role: "Artist" is not a role`). Nothing is read from or written to the database while any problem is left.
+1. **Validate the whole file.** Every problem is reported with its volume number and field (for example `volume 12: contributors[1].role: "Artist" is not a role`). Nothing is read from or written to the database while any problem is left. A value the import does not use (an `expectedCount` on a `Collection`) is reported as a warning and does not stop the run.
 2. **Plan against the database.** Each volume is one of:
    - **add**: the series holds no book at that volume number, and the volume is owned;
-   - **fill**: the series holds a placeholder that Add a set made at that volume number (one Work that no other book shares, at least one edition, and no edition with an ISBN; Add a set titles it `<series>, Volume <n>`, but the title is not part of the match), and the volume is owned;
-   - **already there**: the series holds a book at that volume number that is not a placeholder; it is left exactly as it is;
+   - **fill**: the series holds a placeholder that Add a set made at that volume number (one Work that no other book shares, at least one edition, and no edition with an ISBN, and still the title Add a set gives it, `<series>, Volume <n>`, ignoring case and surrounding spaces), and the volume is owned;
+   - **already there**: the series holds a book at that volume number that is not a placeholder, a book retitled in the app or by an earlier run (as a volume with no ISBN is left) included; it is left exactly as it is;
    - **gap**: the volume is not owned and the series holds nothing at that number; nothing is written;
    - **conflict**: the series holds two books at that number, or the volume's ISBN belongs to another book in the library.
-3. **Print the plan**: one line per volume, then the totals, the series it will create or the change it will make to an existing one, and the cover addresses it refused.
-4. **Write**, only with `--apply` and only when the plan has no conflict. A conflict writes nothing at all.
+3. **Print the plan**: one line per volume, then the totals, and the series it will create or the change it will make to an existing one.
+4. **Write**, only with `--apply` and only when the plan has no conflict. The write is one command that plans again and saves everything in one transaction, so a conflict, or any value the app's own rules refuse, writes nothing at all.
 
 A second run of the same file plans every owned volume as **already there** and writes nothing.
 
 ## Matching
 
-A volume is matched by **series name plus volume number**. The series is found by name, ignoring case and surrounding spaces; the volume number is the book's series order. Titles are never used to match, so correcting a title in the file does not add a second copy of the book; it also does not retitle a book that is already there.
+A volume is matched by **series name plus volume number**. The series is found by name, ignoring case and surrounding spaces; the volume number is the book's series order. The file's titles are never used to match, so correcting a title in the file does not add a second copy of the book; it also does not retitle a book that is already there. The only title the tool looks at is a placeholder's own: a book is filled only while it still has the title Add a set gave it.
+
+An ISBN is compared with the library's whatever hyphens or spaces either side carries, and an ISBN-10 is the same ISBN as its `978` ISBN-13.
 
 ## The file
 
@@ -41,7 +45,7 @@ UTF-8 JSON, one object with two members: `series` and `volumes`. Property names 
 |---|---|---|---|
 | `name` | string, 1 to 300 characters | yes | The series. Found by name if it exists, created if it does not. |
 | `type` | `"Series"` or `"Collection"` | no, default `"Series"` | `Series` is a numbered run with a known length. Use it for a numbered set: only a `Series` keeps an expected count, and the expected count is what makes unowned volumes show as gaps. |
-| `expectedCount` | integer, 1 or more | yes when `type` is `Series` | How many volumes the set has. When the series exists with a smaller expected count, the tool raises it to this one (and says so in the plan); it never lowers one. |
+| `expectedCount` | integer, 1 or more | yes when `type` is `Series` | How many volumes the set has. When the series exists with a smaller expected count, the tool raises it to this one (and says so in the plan); it never lowers one. An existing `Collection` keeps no count, so the plan says the file's count is not used. |
 | `author` | string, up to 200 characters | no | The series' display-only author line (for example the publisher's imprint or "Various"). Used only when the series is created. |
 | `publisher` | string, up to 200 characters | no | The publisher of every owned volume's edition, found or created by name. |
 | `format` | a `BookFormat` name | no, default `"Hardcover"` | `Hardcover`, `TradePaperback`, `MassMarketPaperback` or `LargePrint`. |
@@ -94,11 +98,11 @@ The Works are attached in the order given.
 
 ## Filling a placeholder
 
-When Add a set already made a placeholder at the volume's number, the tool fills it instead of adding a second book: the book's title, cover and notes; its one Work takes the title, subtitle and contributors of the volume's first Work (the book itself when `works` is left out), and any further `works` are added after it; its edition's ISBN, date, publisher, format and cover. The copy, its condition, the book's status, rating and tags stay as they were.
+When Add a set already made a placeholder at the volume's number, the tool fills it instead of adding a second book: the book's title, cover and notes; its one Work takes the title, subtitle and contributors of the volume's first Work (the book itself when `works` is left out), and any further `works` are added after it; its edition's ISBN, date, publisher, format and cover. A value the file leaves out (ISBN, date, publisher, cover, notes) keeps the placeholder's own. The copy, its condition, the book's status, rating and tags stay as they were.
 
 ## Covers
 
-`coverUrl` must be an `https` address; anything else fails validation. The image itself is fetched under the same rules as the site's cover mirror (a public host, at most three redirects, JPEG, PNG, GIF or WebP, at most 10 MiB). An address those rules refuse is left off the book, which is saved without a cover, and the address is listed in the run's report so it can be fixed in the file and filled in by hand.
+`coverUrl` must be an `https` address; anything else fails validation. The address is saved on the book and its edition as the app saves any upstream cover, and the site's cover mirror fetches the image afterwards under its own rules (a public host, at most three redirects, JPEG, PNG, GIF or WebP, at most 10 MiB). An address the mirror refuses stays as the upstream address; the run does not report it.
 
 ## Example
 

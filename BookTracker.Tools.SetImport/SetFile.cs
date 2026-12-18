@@ -38,10 +38,13 @@ public sealed record WorkSpec(
     int? FirstPublished);
 
 /// <summary>The outcome of reading a file: the set when there is no problem, otherwise
-/// every problem found, each naming its volume and field.</summary>
+/// every problem found, each naming its volume and field. Warnings name a value the
+/// file gives that the import does not use; they do not stop it.</summary>
 public sealed record SetParseResult(SetSpec? Set, IReadOnlyList<string> Problems)
 {
     public bool IsValid => Set is not null && Problems.Count == 0;
+
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 // What System.Text.Json reads: everything nullable, enum-valued fields as strings, so a

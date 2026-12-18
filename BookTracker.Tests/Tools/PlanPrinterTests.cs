@@ -43,14 +43,29 @@ public class PlanPrinterTests
             PlanPrinter.SeriesLine(Spec(5), new ExistingSetSeries(1, "Test Set", SeriesType.Series, 9)));
 
     [Fact]
-    public async Task Run_applyIsRefused()
+    public void SeriesLine_saysASeriesFileLeavesACollectionsCountAlone() =>
+        Assert.Equal(
+            "Uses existing series \"Test Set\" (Collection), which is a Collection, so the file's expected count is not used.",
+            PlanPrinter.SeriesLine(Spec(5), new ExistingSetSeries(1, "Test Set", SeriesType.Collection, null)));
+
+    [Fact]
+    public void Written_namesWhatWasWritten() =>
+        Assert.Equal(
+            "Wrote: created series \"Test Set\"; added 2 volume(s) (1, 3); filled 0 placeholder(s).",
+            SetImportRunner.Written("Test Set", new SetImportResult(7, true, null, [1, 3], [])));
+
+    [Fact]
+    public async Task Run_applyWithoutConnection_validatesThenFailsWritingNothing()
     {
+        var path = Path.Combine(AppContext.BaseDirectory, "Tools", "example-set.json");
+        var output = new StringWriter();
         var error = new StringWriter();
 
-        var code = await SetImportRunner.RunAsync(["--file", "x.json", "--apply"], new StringWriter(), error, null);
+        var code = await SetImportRunner.RunAsync(["--file", path, "--apply"], output, error, null);
 
         Assert.Equal(2, code);
-        Assert.Contains("--apply", error.ToString());
+        Assert.Contains("valid (3 volumes)", output.ToString());
+        Assert.DoesNotContain("Wrote:", output.ToString());
     }
 
     [Fact]

@@ -64,6 +64,25 @@ public class PlanSetImportHandlerTests
         Assert.Equal(SetImportVolumeStatus.AlreadyThere, plan.Volumes[1].Status);
     }
 
+    // A placeholder-shaped book that no longer has Add a set's title (retitled in the app,
+    // or an imported volume with no ISBN) is a real book: it is not filled.
+    [Fact]
+    public async Task PlaceholderShapedBookWithAnotherTitle_plansAlreadyThere()
+    {
+        var seriesId = await AddSetAsync("Psi Echo Set");
+        var bookId = await BookIdAsync(seriesId, 2);
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = await db.Books.SingleAsync(b => b.Id == bookId);
+            book.UpdateDetails("Psi Echo Proper Title", book.Category, book.DefaultCoverArtUrl);
+            await db.SaveChangesAsync();
+        }
+
+        var plan = await PlanAsync("Psi Echo Set", new PlanSetImportVolume(2, true, null));
+
+        Assert.Equal(new SetImportVolumePlan(2, SetImportVolumeStatus.AlreadyThere, bookId, null), plan.Volumes[0]);
+    }
+
     [Fact]
     public async Task BookWithAnIsbnAtTheOrder_plansAlreadyThere()
     {
@@ -111,6 +130,24 @@ public class PlanSetImportHandlerTests
 
         Assert.Equal(SetImportVolumeStatus.Conflict, plan.Volumes[0].Status);
         Assert.Equal(SetImportVolumeStatus.Conflict, plan.Volumes[1].Status);
+    }
+
+    [Theory]
+    [InlineData("978-0-306-40615-7", "9780306406157")]
+    [InlineData("0306406152", "9780306406157")]
+    [InlineData("9780306406157", "0-306-40615-2")]
+    public async Task IsbnStoredInAnotherForm_isStillMatched(string stored, string inFile)
+    {
+        await AddSetAsync("Psi Forms Set");
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Books.Add(TestBooks.Book("Psi Forms Owner", editions: [TestEditions.Edition(isbn: stored)]));
+            await db.SaveChangesAsync();
+        }
+
+        var plan = await PlanAsync("Psi Forms Set", new PlanSetImportVolume(1, true, IsbnForms.Normalise(inFile)));
+
+        Assert.Equal(SetImportVolumeStatus.Conflict, plan.Volumes[0].Status);
     }
 
     [Fact]

@@ -3,10 +3,6 @@ namespace BookTracker.Tools.SetImport;
 /// <summary>ISBN-10 and ISBN-13 check-digit rules for the set file.</summary>
 public static class IsbnCheck
 {
-    /// <summary>Removes hyphens and spaces and upper-cases a trailing X.</summary>
-    public static string Normalise(string isbn) =>
-        new string(isbn.Where(c => c is not ('-' or ' ')).ToArray()).ToUpperInvariant();
-
     /// <summary>True when the text, already normalised, is a valid ISBN-10 or ISBN-13.</summary>
     public static bool IsValid(string normalised) => normalised.Length switch
     {

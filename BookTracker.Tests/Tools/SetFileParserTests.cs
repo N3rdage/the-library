@@ -120,6 +120,17 @@ public class SetFileParserTests
 
         var collection = Parse(Volume(number: 6), """{ "name": "S", "type": "Collection" }""");
         Assert.Empty(collection.Problems);
+        Assert.Empty(collection.Warnings);
+    }
+
+    [Fact]
+    public void CollectionWithExpectedCount_isValidWithAWarning()
+    {
+        var result = Parse(Volume(), """{ "name": "S", "type": "Collection", "expectedCount": 4 }""");
+
+        Assert.True(result.IsValid);
+        Assert.Null(result.Set!.Series.ExpectedCount);
+        Assert.Contains(result.Warnings, w => w.StartsWith("series: expectedCount: 4 is not used", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -217,6 +228,12 @@ public class SetFileParserTests
     public void SameIsbnOnTwoVolumes_isRejected() =>
         AssertProblem(
             Parse(Volume(""", "isbn": "9780000000002" """) + "," + Volume(""", "isbn": "978-0-00-000000-2" """, 2)),
+            "volume 2: isbn:");
+
+    [Fact]
+    public void Isbn10AndItsIsbn13OnTwoVolumes_isRejected() =>
+        AssertProblem(
+            Parse(Volume(""", "isbn": "0-306-40615-2" """) + "," + Volume(""", "isbn": "9780306406157" """, 2)),
             "volume 2: isbn:");
 
     [Theory]

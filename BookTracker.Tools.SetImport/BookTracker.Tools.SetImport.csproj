@@ -2,7 +2,8 @@
 
   <!--
     One-off console CLI that reads a set file (see README.md beside this
-    project), validates it, plans it against the database and prints the plan.
+    project), validates it, plans it against the database, prints the plan and,
+    when asked to apply it, writes it.
     All database access goes through the Application layer's dispatcher.
   -->
   <PropertyGroup>
