@@ -88,7 +88,7 @@ if ($LASTEXITCODE -ne 0) {
     exit 2
 }
 
-$mode =if ($Apply) { 'APPLY (writes)' } else { 'dry run (read-only)' }
+$mode = if ($Apply) { 'APPLY (writes)' } else { 'dry run (read-only)' }
 Write-Host "Set file: $filePath"
 Write-Host "Target:   $Slot ($databaseName), $mode"
 
