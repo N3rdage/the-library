@@ -15,6 +15,14 @@ The connection comes from `ConnectionStrings__DefaultConnection` in the environm
 
 Exit codes: `0` the plan has no conflict (and, with `--apply`, it was written); `1` the file has a problem or the plan has a conflict, and nothing was written; `2` bad arguments, no connection, or the database could not be read or written.
 
+### Running it against Azure
+
+`infra/import-set.ps1` wraps the tool for the Azure databases: it opens a temporary firewall rule, sets `ConnectionStrings__DefaultConnection` with AAD sign-in, runs the tool and cleans up. It targets staging (`booktracker-staging`) by default and does a dry run unless given `-Apply`; `-Slot production -Apply` asks you to type the database name first. It exits with the tool's exit code.
+
+```powershell
+./infra/import-set.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>' -File .\my-set.json -Slot staging -Apply
+```
+
 A run always does these in order, and stops at the first step that finds a problem:
 
 1. **Validate the whole file.** Every problem is reported with its volume number and field (for example `volume 12: contributors[1].role: "Artist" is not a role`). Nothing is read from or written to the database while any problem is left. A value the import does not use (an `expectedCount` on a `Collection`) is reported as a warning and does not stop the run.
