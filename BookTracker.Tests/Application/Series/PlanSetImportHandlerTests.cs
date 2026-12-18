@@ -113,6 +113,24 @@ public class PlanSetImportHandlerTests
         Assert.Equal(SetImportVolumeStatus.Conflict, plan.Volumes[1].Status);
     }
 
+    [Theory]
+    [InlineData("978-0-306-40615-7", "9780306406157")]
+    [InlineData("0306406152", "9780306406157")]
+    [InlineData("9780306406157", "0-306-40615-2")]
+    public async Task IsbnStoredInAnotherForm_isStillMatched(string stored, string inFile)
+    {
+        await AddSetAsync("Psi Forms Set");
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Books.Add(TestBooks.Book("Psi Forms Owner", editions: [TestEditions.Edition(isbn: stored)]));
+            await db.SaveChangesAsync();
+        }
+
+        var plan = await PlanAsync("Psi Forms Set", new PlanSetImportVolume(1, true, IsbnForms.Normalise(inFile)));
+
+        Assert.Equal(SetImportVolumeStatus.Conflict, plan.Volumes[0].Status);
+    }
+
     [Fact]
     public async Task IsbnOwnedByTheSlotsOwnBook_plansAlreadyThere()
     {
