@@ -58,7 +58,7 @@ public sealed class ApplySetImportHandler(IDbContextFactory<BookTrackerDbContext
         var spec = command.Series;
 
         var plan = await PlanSetImportHandler.PlanAsync(db, new PlanSetImport(
-            spec.Name, command.Volumes.Select(v => new PlanSetImportVolume(v.Volume, v.Owned, v.Isbn)).ToList()), ct);
+            spec.Name, command.Volumes.Select(v => new PlanSetImportVolume(v.Volume, v.Owned, v.Isbn, v.Title)).ToList()), ct);
         var conflicts = plan.Volumes.Where(v => v.Status == SetImportVolumeStatus.Conflict).ToList();
         if (conflicts.Count > 0)
             throw new DomainRuleException(

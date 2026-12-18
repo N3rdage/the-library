@@ -8,8 +8,10 @@ namespace BookTracker.Application.Series;
 /// <summary>Plans a set import without writing: finds the series by name (ignoring case
 /// and surrounding spaces) and says, per volume, what an import would do. A volume is
 /// Add (owned, nothing at that order), Fill (owned, the one book there is a placeholder
-/// as <see cref="FindPlaceholderVolume"/> defines it), AlreadyThere (one other book
-/// there, or an unowned volume over a placeholder; never removed), Gap (unowned, nothing
+/// as <see cref="FindPlaceholderVolume"/> defines it and does not already carry the
+/// volume's title), AlreadyThere (one other book there, a placeholder-shaped book that
+/// already carries the volume's title, as an earlier import of a volume with no ISBN
+/// leaves it, or an unowned volume over a placeholder; never removed), Gap (unowned, nothing
 /// there) or Conflict (two or more books at that order, or the ISBN belongs to an edition
 /// of a book other than the one at that slot, a deleted book included). ISBNs match
 /// whatever hyphens or spaces the stored one carries, and an ISBN-10 matches its
@@ -17,9 +19,9 @@ namespace BookTracker.Application.Series;
 public sealed record PlanSetImport(string SeriesName, IReadOnlyList<PlanSetImportVolume> Volumes)
     : IQuery<SetImportPlan>;
 
-/// <summary>One volume of the file: its number, whether it is owned, and its ISBN
-/// already normalised (digits and a trailing X), or null.</summary>
-public sealed record PlanSetImportVolume(int Volume, bool Owned, string? Isbn);
+/// <summary>One volume of the file: its number, whether it is owned, its ISBN already
+/// normalised (digits and a trailing X) or null, and its title.</summary>
+public sealed record PlanSetImportVolume(int Volume, bool Owned, string? Isbn, string? Title = null);
 
 public enum SetImportVolumeStatus { Add, Fill, AlreadyThere, Gap, Conflict }
 
@@ -35,7 +37,7 @@ public sealed record SetImportVolumePlan(
 public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<PlanSetImport, SetImportPlan>
 {
-    private sealed record SlotBook(int Id, int Order, bool IsPlaceholder);
+    private sealed record SlotBook(int Id, int Order, string Title, bool IsPlaceholder);
 
     private sealed record IsbnOwner(string Isbn, int BookId);
 
@@ -68,6 +70,7 @@ public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext>
                 .Select(b => new SlotBook(
                     b.Id,
                     b.SeriesOrder!.Value,
+                    b.Title,
                     b.Works.Count == 1
                         && b.Editions.Any()
                         && !b.Editions.Any(e => e.Isbn != null)
@@ -107,7 +110,7 @@ public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext>
                     $"ISBN {v.Isbn} already belongs to another book in the library");
 
             if (slot is not null)
-                return v.Owned && slot.IsPlaceholder
+                return v.Owned && slot.IsPlaceholder && !SameTitle(slot.Title, v.Title)
                     ? new SetImportVolumePlan(v.Volume, SetImportVolumeStatus.Fill, slot.Id, null)
                     : new SetImportVolumePlan(v.Volume, SetImportVolumeStatus.AlreadyThere, slot.Id, null);
 
@@ -117,4 +120,7 @@ public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext>
 
         return new SetImportPlan(series, plans);
     }
+
+    private static bool SameTitle(string stored, string? file) =>
+        file is not null && string.Equals(stored.Trim(), file.Trim(), StringComparison.OrdinalIgnoreCase);
 }
