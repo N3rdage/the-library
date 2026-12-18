@@ -356,6 +356,48 @@ describe('applyProposals', () => {
     expect(form.format).toBe('TradePaperback');
   });
 
+  const library = [
+    { id: 1, name: 'Reference', parentGenreId: null, parentName: null },
+    { id: 2, name: 'Atlases', parentGenreId: 1, parentName: 'Reference' },
+    { id: 3, name: 'Fantasy', parentGenreId: null, parentName: null },
+  ];
+
+  it('sets the category, and skips one the form does not have', () => {
+    const form = emptyForm();
+    expect(Object.keys(applyProposals(form, [asked('category', 'NonFiction')]))).toEqual(['category']);
+    expect(form.category).toBe('NonFiction');
+    expect(applyProposals(form, [asked('category', 'Atlas')])).toEqual({});
+    expect(form.category).toBe('NonFiction');
+    expect(proposalValue(asked('category', 'NonFiction'))).toBe('Non-Fiction');
+  });
+
+  it('adds proposed genres by name to the ones picked, never a parent beside its sub-genre', () => {
+    const form = emptyForm();
+    form.genreIds = [3];
+    const applied = applyProposals(form, [asked('genres', 'reference; Atlases; Space Opera')], library);
+    expect(form.genreIds).toEqual([3, 2]);
+    expect(applied).toEqual({ genres: '3; 2' });
+
+    form.genreIds = [2];
+    applyProposals(form, [asked('genres', 'Reference')], library);
+    expect(form.genreIds).toEqual([2]);
+  });
+
+  it('skips genres that are not in the list, and on a collection', () => {
+    const form = emptyForm();
+    expect(applyProposals(form, [asked('genres', 'Space Opera')], library)).toEqual({});
+    form.isCollection = true;
+    expect(applyProposals(form, [asked('genres', 'Fantasy')], library)).toEqual({});
+    expect(form.genreIds).toEqual([]);
+  });
+
+  it('sends the category and the genre names in the draft', () => {
+    const form = emptyForm();
+    form.genreIds = [3, 2];
+    expect(draftFromForm(form, library)).toMatchObject({ category: 'Fiction', genres: ['Atlases', 'Fantasy'] });
+    expect(draftFromForm(emptyForm(), library)).not.toHaveProperty('genres', expect.anything());
+  });
+
   it('keeps a field highlighted until the user changes it', () => {
     const form = emptyForm();
     const applied = applyProposals(form, [asked('title', 'Dune'), asked('publisher', 'Ace')]);

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using BookTracker.Application;
 using BookTracker.Application.Ai;
+using BookTracker.Application.Genres;
 using BookTracker.Application.Works;
 using BookTracker.Web.Services;
 using BookTracker.Web.Services.Assistant;
@@ -215,6 +216,96 @@ public class AnthropicAddBookAssistantTests
         Assert.Contains("format must be one of Hardcover, Trade Paperback, Mass Market Paperback, Large Print", LastToolResult(reply).Text);
     }
 
+    [Theory]
+    [InlineData("Non-fiction", "NonFiction")]
+    [InlineData("non fiction", "NonFiction")]
+    [InlineData("NonFiction", "NonFiction")]
+    [InlineData("fiction", "Fiction")]
+    public async Task ProposedCategory_IsStoredAsTheEnumName(string said, string stored)
+    {
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new { changes = new[] { Change("category", said, new { kind = "photo", photo = 1 }) } })),
+            Response(Text("Proposed.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        var change = Assert.Single(reply.Changes);
+        Assert.Equal(new ProposedFieldChange("category", stored, new FieldSource("photo", Photo: 1)), change);
+    }
+
+    [Fact]
+    public async Task AnUnknownCategory_IsRefused()
+    {
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new { changes = new[] { Change("category", "Atlas", new { kind = "asked" }) } })),
+            Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Empty(reply.Changes);
+        Assert.True(LastToolResult(reply).IsError);
+        Assert.Contains("category must be one of Fiction, Non-fiction", LastToolResult(reply).Text);
+    }
+
+    private void LibraryHasGenres() =>
+        _dispatcher.Query(Arg.Any<GetGenreOptions>(), Arg.Any<CancellationToken>()).Returns(new List<GenrePickerOption>
+        {
+            new(1, "Reference", null, null),
+            new(2, "Atlases", 1, "Reference"),
+            new(3, "Fantasy", null, null),
+        });
+
+    [Fact]
+    public async Task ProposedGenres_KeepTheLibrarysOwnNames_AndDropTheRest()
+    {
+        LibraryHasGenres();
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new
+            {
+                changes = new[] { Change("genres", "reference; Space Opera; Atlases; reference", new { kind = "photo", photo = 1 }) },
+            })),
+            Response(Text("Proposed.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Equal(new ProposedFieldChange("genres", "Atlases", new FieldSource("photo", Photo: 1)), Assert.Single(reply.Changes));
+        var result = LastToolResult(reply);
+        Assert.False(result.IsError);
+        Assert.Contains("not in the library's genre list, so dropped: Space Opera", result.Text);
+        Assert.Contains("a sub-genre of each is also proposed: Reference", result.Text);
+    }
+
+    [Fact]
+    public async Task GenresNoneOfWhichAreInTheLibrary_AreRefused()
+    {
+        LibraryHasGenres();
+        var (assistant, _) = Create(
+            Response(ToolUse("t1", "propose_fields", new { changes = new[] { Change("genres", "Space Opera", new { kind = "asked" }) } })),
+            Response(Text("Sorry.")));
+
+        var reply = await assistant.RunTurnAsync(Turn());
+
+        Assert.Empty(reply.Changes);
+        var result = LastToolResult(reply);
+        Assert.True(result.IsError);
+        Assert.Contains("genres: none of the names is in the library's genre list", result.Text);
+        Assert.Contains("dropped: Space Opera", result.Text);
+    }
+
+    [Fact]
+    public async Task TheFirstTurnGivesTheModelTheLibrarysGenreList_AndLaterTurnsDoNot()
+    {
+        LibraryHasGenres();
+        var (assistant, handler) = Create(Response(Text("Hello.")));
+
+        var first = await assistant.RunTurnAsync(Turn());
+        await assistant.RunTurnAsync(Turn(transcript: first.Transcript));
+
+        Assert.Contains("genre list", handler.RequestBodies[0]);
+        Assert.Contains("Atlases", handler.RequestBodies[0]);
+        await _dispatcher.Received(1).Query(Arg.Any<GetGenreOptions>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task UnsourcedOrMiscitedProposals_AreRefusedAsToolErrors()
     {
@@ -378,8 +469,10 @@ public class AnthropicAddBookAssistantTests
         Assert.Contains("\"encrypted_content\":\"enc-s1\"", handler.RequestBodies[1]);
         Assert.Contains("\"query\":\"Dune Frank Herbert\"", handler.RequestBodies[1]);
         Assert.Empty(_lookup.ReceivedCalls());
-        Assert.All(_dispatcher.ReceivedCalls(), call => Assert.IsType<RecordAiUsage>(call.GetArguments()[0]));
-        Assert.Equal(2, _dispatcher.ReceivedCalls().Count());
+        var dispatched = _dispatcher.ReceivedCalls().Select(c => c.GetArguments()[0]).ToList();
+        Assert.Single(dispatched.OfType<GetGenreOptions>());
+        Assert.Equal(2, dispatched.OfType<RecordAiUsage>().Count());
+        Assert.Equal(3, dispatched.Count);
     }
 
     [Fact]

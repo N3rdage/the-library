@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BookTracker.Application;
 using BookTracker.Application.Formatting;
+using BookTracker.Application.Genres;
 using BookTracker.Application.Series;
 using BookTracker.Application.Works;
 using BookTracker.Web.Services.Covers;
@@ -39,10 +40,10 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             """{"type":"object","properties":{"isbn":{"type":"string"}},"required":["isbn"]}"""),
         (FindOwned, "Check whether the library already owns this edition (by ISBN) or the work (by title and author).",
             """{"type":"object","properties":{"title":{"type":"string"},"author":{"type":"string"},"isbn":{"type":"string"}}}"""),
-        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} with the exact url of a web search result, or {kind:'asked'} for the user's own words. format is one of Hardcover, Trade Paperback, Mass Market Paperback, Large Print. Nothing is set: each value waits under \"Waiting for you\" until the person uses it.",
+        (ProposeFields, "Propose values for Add book form fields. Every change needs a source: {kind:'photo',photo:n}, {kind:'catalogue',resultId:'...'}, {kind:'web',url:'...'} with the exact url of a web search result, or {kind:'asked'} for the user's own words. format is one of Hardcover, Trade Paperback, Mass Market Paperback, Large Print. category is Fiction or Non-fiction: \"This is an atlas\" read from the title page is a fair source for Non-fiction and a Reference genre; a guess from the author's name is not. genres is names from the library's genre list given in the conversation, separated by \"; \": never invent one, a name not on the list is dropped, and a parent genre is dropped when one of its sub-genres is proposed too. Nothing is set: each value waits under \"Waiting for you\" until the person uses it.",
             """
             {"type":"object","required":["changes"],"properties":{"changes":{"type":"array","items":{"type":"object","required":["field","value","source"],
-              "properties":{"field":{"type":"string","enum":["title","subtitle","authors","seriesName","seriesOrder","publisher","datePrinted","format","isbn","notes"]},
+              "properties":{"field":{"type":"string","enum":["title","subtitle","authors","seriesName","seriesOrder","publisher","datePrinted","format","isbn","notes","category","genres"]},
               "value":{"type":"string"},
               "source":{"type":"object","required":["kind"],"properties":{"kind":{"type":"string","enum":["photo","catalogue","web","asked"]},"photo":{"type":"integer"},"resultId":{"type":"string"},"url":{"type":"string"}}}}}}}}
             """),
@@ -66,7 +67,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
         SearchCatalogues => SearchAsync(input, state, ct),
         LookupIsbn => LookupIsbnAsync(input, state, ct),
         FindOwned => FindOwnedAsync(input, ct),
-        ProposeFields => Task.FromResult(Propose(input, state)),
+        ProposeFields => ProposeAsync(input, state, ct),
         ProposeCover => ProposeCoverAsync(input, state, ct),
         ProposeCrop => Task.FromResult(ProposeCropOf(input, state)),
         ProposeSet => Task.FromResult(ProposeSetOf(input, state)),
@@ -137,12 +138,14 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             : ToolOutcome.Ok(new { owned = true, bookId = owned.BookId, title = owned.BookTitle, sameEdition = owned.SameEdition });
     }
 
-    private static ToolOutcome Propose(JsonNode? input, AssistantTurnState state)
+    private async Task<ToolOutcome> ProposeAsync(JsonNode? input, AssistantTurnState state, CancellationToken ct)
     {
         if ((input as JsonObject)?["changes"] is not JsonArray changes) return ToolOutcome.Error("Give a 'changes' array.");
 
         var accepted = new List<string>();
         var refused = new List<string>();
+        var notes = new List<string>();
+        IReadOnlyList<GenrePickerOption>? library = null;
         foreach (var change in changes)
         {
             var field = Str(change, "field");
@@ -153,6 +156,22 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
             {
                 if (AssistantFormats.TryFromDisplay(value!, out var enumName)) value = enumName;
                 else why = $"format must be one of {AssistantFormats.Accepted}";
+            }
+            if (why is null && field == "category")
+            {
+                if (AssistantCategories.TryFromDisplay(value!, out var categoryName)) value = categoryName;
+                else why = $"category must be one of {AssistantCategories.Accepted}";
+            }
+            if (why is null && field == "genres")
+            {
+                library ??= await dispatcher.Query(new GetGenreOptions(), ct);
+                var resolved = AssistantGenres.Resolve(value!, library);
+                if (resolved.Unknown.Count > 0)
+                    notes.Add($"not in the library's genre list, so dropped: {string.Join(", ", resolved.Unknown)}");
+                if (resolved.ImpliedByChild.Count > 0)
+                    notes.Add($"dropped because a sub-genre of each is also proposed: {string.Join(", ", resolved.ImpliedByChild)}");
+                if (resolved.Kept.Count == 0) why = "none of the names is in the library's genre list";
+                else value = resolved.Value;
             }
             if (why is not null)
             {
@@ -165,6 +184,7 @@ internal sealed class AddBookAssistantTools(IBookLookupService lookup, IDispatch
         }
 
         var summary = $"Accepted: {(accepted.Count == 0 ? "none" : string.Join(", ", accepted))}.";
+        if (notes.Count > 0) summary += $" Genres {string.Join("; ", notes)}.";
         return refused.Count == 0
             ? new ToolOutcome(summary, false)
             : ToolOutcome.Error($"Refused: {string.Join("; ", refused)}. {summary}");

@@ -218,11 +218,11 @@ async function saveConversation() {
 }
 
 async function askAssistant(message: string) {
-  if (await sendTurn(api(), assistant, message, draftFromForm(form), photos.value.lookup)) await saveConversation();
+  if (await sendTurn(api(), assistant, message, draftFromForm(form, genreOptions.value), photos.value.lookup)) await saveConversation();
 }
 
 async function useProposals() {
-  proposed.value = { ...proposed.value, ...applyProposals(form, assistant.proposals) };
+  proposed.value = { ...proposed.value, ...applyProposals(form, assistant.proposals, genreOptions.value) };
   assistant.proposals = [];
   assistantOpen.value = false;
   await saveConversation();
@@ -1502,6 +1502,7 @@ async function addCopy(match: ExistingBookMatch) {
             >
               <v-select
                 v-model="form.category"
+                :class="{ add__proposed: isProposed('category') }"
                 :items="categoryItems"
                 label="Category"
                 :error-messages="fieldErrors.category"
@@ -1618,6 +1619,7 @@ async function addCopy(match: ExistingBookMatch) {
           </h2>
           <genre-picker
             v-model="form.genreIds"
+            :class="{ add__proposed: isProposed('genres') }"
             :options="genreOptions"
             :unavailable="genresUnavailable"
             :error="fieldErrors.genreIds"
