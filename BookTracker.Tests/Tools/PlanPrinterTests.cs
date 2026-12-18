@@ -49,7 +49,7 @@ public class PlanPrinterTests
     public void PrintCoverRefusals_formatsTheNextTryInvariantly()
     {
         var saved = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        CultureInfo.CurrentCulture = new CultureInfo("th-TH");
         try
         {
             var output = new StringWriter();
