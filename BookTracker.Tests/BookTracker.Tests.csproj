@@ -47,6 +47,12 @@
     <ProjectReference Include="..\BookTracker.Web\BookTracker.Web.csproj" />
     <ProjectReference Include="..\BookTracker.Application\BookTracker.Application.csproj" />
     <ProjectReference Include="..\BookTracker.Data\BookTracker.Data.csproj" />
+    <ProjectReference Include="..\BookTracker.Tools.SetImport\BookTracker.Tools.SetImport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The made-up set the SetImport tool's README describes; the tests check it validates. -->
+    <None Include="..\BookTracker.Tools.SetImport\example-set.json" Link="Tools\example-set.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

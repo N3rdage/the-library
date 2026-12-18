@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    One-off console CLI that reads a set file (see README.md beside this
+    project), validates it, plans it against the database and prints the plan.
+    All database access goes through the Application layer's dispatcher.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BookTracker.Tools.SetImport</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BookTracker.Application\BookTracker.Application.csproj" />
+    <ProjectReference Include="..\BookTracker.Data\BookTracker.Data.csproj" />
+  </ItemGroup>
+
+</Project>
