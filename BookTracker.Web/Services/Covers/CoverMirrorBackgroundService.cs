@@ -18,7 +18,9 @@ namespace BookTracker.Web.Services.Covers;
 // type, over the size cap, undecodable image) is not retried while the row
 // keeps that URL; a changed URL makes the row due again at once. A successful
 // mirror deletes the state row, and each tick sweeps state rows whose Edition
-// or Book is gone.
+// or Book is gone. A URL shared by several rows that fails is downloaded once
+// per tick; the other rows holding it get the same outcome recorded, each with
+// its own backoff.
 //
 // Idempotent and safe to run on every instance — IsManagedUrl gates work
 // per row so a row mirrored by one tick won't re-process on the next.
@@ -105,10 +107,19 @@ public class CoverMirrorBackgroundService(
         // (a numbered set) is downloaded once and applied to all of them.
         var handledUrls = new HashSet<string>(StringComparer.Ordinal);
 
+        // URLs whose download failed this tick, with the failure status: the other
+        // rows holding the same URL get that outcome without another download.
+        var failedUrls = new Dictionary<string, CoverMirrorStatus>(StringComparer.Ordinal);
+
         foreach (var item in unmirroredEditions)
         {
             if (ct.IsCancellationRequested) return;
             if (handledUrls.Contains(item.Url)) continue;
+            if (failedUrls.TryGetValue(item.Url, out var failedStatus))
+            {
+                await RecordUnsuccessfulAsync(db, CoverMirrorTarget.Edition, item, failedStatus, nowUtc, ct);
+                continue;
+            }
 
             var result = await coverStorage.MirrorFromUrlAsync(item.Url, $"editions/{item.Id}", ct);
             if (result.Status == CoverMirrorStatus.Mirrored)
@@ -132,6 +143,8 @@ public class CoverMirrorBackgroundService(
             }
             else
             {
+                if (result.Status is CoverMirrorStatus.TransientFailure or CoverMirrorStatus.PermanentRefusal)
+                    failedUrls[item.Url] = result.Status;
                 await RecordUnsuccessfulAsync(db, CoverMirrorTarget.Edition, item, result.Status, nowUtc, ct);
             }
         }
@@ -147,6 +160,11 @@ public class CoverMirrorBackgroundService(
         {
             if (ct.IsCancellationRequested) return;
             if (handledUrls.Contains(item.Url)) continue;
+            if (failedUrls.TryGetValue(item.Url, out var failedStatus))
+            {
+                await RecordUnsuccessfulAsync(db, CoverMirrorTarget.Book, item, failedStatus, nowUtc, ct);
+                continue;
+            }
 
             var result = await coverStorage.MirrorFromUrlAsync(item.Url, $"books/{item.Id}", ct);
             if (result.Status == CoverMirrorStatus.Mirrored)
@@ -169,6 +187,8 @@ public class CoverMirrorBackgroundService(
             }
             else
             {
+                if (result.Status is CoverMirrorStatus.TransientFailure or CoverMirrorStatus.PermanentRefusal)
+                    failedUrls[item.Url] = result.Status;
                 await RecordUnsuccessfulAsync(db, CoverMirrorTarget.Book, item, result.Status, nowUtc, ct);
             }
         }

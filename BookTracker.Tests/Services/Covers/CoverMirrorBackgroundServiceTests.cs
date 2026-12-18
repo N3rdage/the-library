@@ -143,6 +143,53 @@ public class CoverMirrorBackgroundServiceTests
         Assert.Equal(BlobUrl, (await check.Books.SingleAsync(b => b.Id == bookId)).DefaultCoverArtUrl);
     }
 
+    [Theory]
+    [InlineData(CoverMirrorStatus.TransientFailure, CoverMirrorOutcome.TransientFailure)]
+    [InlineData(CoverMirrorStatus.PermanentRefusal, CoverMirrorOutcome.PermanentRefusal)]
+    public async Task OneUrlSharedByManyRows_ThatFails_IsDownloadedOnce_AndRecordedForAll(
+        CoverMirrorStatus status, CoverMirrorOutcome expected)
+    {
+        int bookId;
+        List<int> editionIds;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var editions = new[]
+            {
+                TestEditions.Edition(isbn: null, coverUrl: UpstreamUrl),
+                TestEditions.Edition(isbn: null, coverUrl: UpstreamUrl),
+                TestEditions.Edition(isbn: null, coverUrl: UpstreamUrl),
+            };
+            var book = TestBooks.Book("Set, Volume 1", coverUrl: UpstreamUrl, editions: editions);
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+            bookId = book.Id;
+            editionIds = editions.Select(e => e.Id).ToList();
+        }
+        _storage.MirrorFromUrlAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new CoverMirrorResult(UpstreamUrl, status));
+
+        await RunTickAsync();
+
+        await _storage.Received(1).MirrorFromUrlAsync(
+            Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        await using var check = _factory.CreateDbContext();
+        var states = await check.CoverMirrorStates.ToListAsync();
+        Assert.Equal(4, states.Count);
+        Assert.All(states, s =>
+        {
+            Assert.Equal(expected, s.LastOutcome);
+            Assert.Equal(UpstreamUrl, s.Url);
+            Assert.Equal(1, s.Attempts);
+        });
+        Assert.Equal(
+            editionIds.OrderBy(i => i),
+            states.Where(s => s.Target == CoverMirrorTarget.Edition).Select(s => s.TargetId).OrderBy(i => i));
+        Assert.Equal(bookId, Assert.Single(states, s => s.Target == CoverMirrorTarget.Book).TargetId);
+        var stored = await check.Editions.Where(e => editionIds.Contains(e.Id)).ToListAsync();
+        Assert.All(stored, e => Assert.Equal(UpstreamUrl, e.CoverUrl));
+        Assert.Equal(UpstreamUrl, (await check.Books.SingleAsync(b => b.Id == bookId)).DefaultCoverArtUrl);
+    }
+
     private void MirrorReturnsBlobAfter(Func<Task> duringDownload) =>
         _storage.MirrorFromUrlAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(async _ =>
