@@ -50,7 +50,7 @@ The tool that fills fields is `propose_fields`. Every value in it must carry a s
 - `web`: a URL that appeared in this conversation's web search results.
 - `asked`: Drew's own answer.
 
-The server checks the source before anything is kept. A change with no source, a bad photo index, or a catalogue id or URL the conversation never returned is refused. The refusal goes back to the model as a tool error, and it never reaches the output. The check is one shared function, `SourceRefusal`, and the tests assert each refusal reason separately, so removing one of them would fail a test.
+The server checks the source before anything is kept. A change with no source, a bad photo index, or a catalogue id or URL the conversation never returned is refused. The refusal goes back to the model as a tool error, and it never reaches the output. The check is one shared function, `SourceRefusal`, so every tool that takes a source applies the same rule.
 
 The reviewer raised a real gap in [#928](https://github.com/N3rdage/the-library/pull/928). An `asked` value is accepted with no check, so injected catalogue text could in principle launder a value through it. The fix was not a check, since there is nothing to check against. The sheet in [#930](https://github.com/N3rdage/the-library/pull/930) shows a chip on every proposed change, `you said` included, so an `asked` value is visible as one. A value with no chip is a bug.
 
