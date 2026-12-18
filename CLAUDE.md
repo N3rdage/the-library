@@ -19,7 +19,7 @@ AI features (Anthropic / Azure OpenAI / Microsoft Foundry) live in Bookcase.
 
 ## Architecture
 
-Ten projects: nine in the solution (`BookTracker.slnx`, the new XML solution format) plus `BookTracker.Mobile`, which sits outside it on purpose:
+Nine projects: eight in the solution (`BookTracker.slnx`, the new XML solution format) plus `BookTracker.Mobile`, which sits outside it on purpose:
 
 - **`BookTracker.Web\`** — Blazor Web App host (Bookcase). Owns `Program.cs`, `ProgramSetup.cs`, `appsettings*.json`, Razor components under `Components\` (`App.razor`, `Routes.razor`, `Layout\MainLayout.razor`, pages under `Components\Pages\`), services under `Services\`, and Minimal API endpoints under `Api\`. The whole app is rendered with `@rendermode="InteractiveServer"` set globally via `<Routes>` in `App.razor` — no per-page render-mode attributes. Uses net9+ `MapStaticAssets()` pipeline.
 - **`BookTracker.Data\`** — Class library holding `BookTrackerDbContext`, entities in `Models\` (rich aggregates — invariants live on the entity), EF migrations in `Migrations\`, and the `BookUpdatedAtInterceptor` under `Interceptors\`. EF tooling (`Microsoft.EntityFrameworkCore.Tools`) lives here, so migrations run against this project with `BookTracker.Web` as the startup project (so config + connection string resolve).
@@ -29,7 +29,6 @@ Ten projects: nine in the solution (`BookTracker.slnx`, the new XML solution for
 - **`BookTracker.Mobile.Cache\`** — sqlite-net-pcl-backed `CatalogCache` library, pure `net11.0`. Exposes `ICatalogCache` with `InitAsync` / `PopulateAsync` / `ApplyDeltaAsync` / `WipeAsync` / `LookupByIsbn` / `LookupByAuthor` / `SearchAuthors` / `GetAliasNames` / `SearchBooksByTitle` / `GetSeriesGaps` / `GetBookEnrichedDetail` / `EnsureCoverCached` / `GetMeta` / `PopulateWishlistAsync` / `GetWishlistAsync` / `MarkBoughtLocallyAsync` / `UnmarkBoughtLocallyAsync` / `IsWishlistedIsbnAsync`. Pure-net11 so it tests cleanly without the MAUI runtime.
 - **`BookTracker.Mobile.Cache.Tests\`** + **`BookTracker.Tests\`** — xUnit test projects (see Tests section below).
 - **`BookTracker.Tools.SnapshotDump\`** — Console `Exe` (not part of the running app) that dumps the full catalog to a JSON snapshot for offline analysis. Reads `ConnectionStrings__DefaultConnection` from the environment; `--out <path>` / `--source <label>` flags; driven by `infra\dump-prod-to-json.ps1`.
-- **`BookTracker.Tools.SetImport\`** — Console `Exe` (not part of the running app) that imports a set file (a partwork or run of volumes, each with its own title, creators and contents) through the Application layer's commands. Dry run by default: it validates the whole file, plans against the database and prints the plan; `--apply` is refused in this build. Reads `ConnectionStrings__DefaultConnection` from the environment; the file's contract is its `README.md`.
 
 Beside the solution, not a .NET project:
 
