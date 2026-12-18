@@ -18,7 +18,7 @@ A run always does these in order, and stops at the first step that finds a probl
 1. **Validate the whole file.** Every problem is reported with its volume number and field (for example `volume 12: contributors[1].role: "Artist" is not a role`). Nothing is read from or written to the database while any problem is left.
 2. **Plan against the database.** Each volume is one of:
    - **add**: the series holds no book at that volume number, and the volume is owned;
-   - **fill**: the series holds a placeholder that Add a set made at that volume number (titled `<series>, Volume <n>`, one Work that no other book shares, no edition with an ISBN), and the volume is owned;
+   - **fill**: the series holds a placeholder that Add a set made at that volume number (one Work that no other book shares, at least one edition, and no edition with an ISBN; Add a set titles it `<series>, Volume <n>`, but the title is not part of the match), and the volume is owned;
    - **already there**: the series holds a book at that volume number that is not a placeholder; it is left exactly as it is;
    - **gap**: the volume is not owned and the series holds nothing at that number; nothing is written;
    - **conflict**: the series holds two books at that number, or the volume's ISBN belongs to another book in the library.
