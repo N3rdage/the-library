@@ -3,7 +3,8 @@ import type { components } from '../api/schema';
 import { problemText } from '../api/problemText';
 import type { CropBox, QuarterTurns } from '../photos/cropBox';
 import { cropToJpeg } from '../photos/cropJpeg';
-import { formatItems, formats, type AddBookForm } from './addBookRules';
+import { categories, categoryItems, formatItems, formats, type AddBookForm } from './addBookRules';
+import type { GenrePickerOption } from './pickerItems';
 
 type Schemas = components['schemas'];
 export type ProposedChange = Schemas['ProposedFieldChange'];
@@ -26,6 +27,10 @@ export interface AddBookDraft {
   format?: string;
   isbn?: string;
   notes?: string;
+  category?: string;
+  genres?: string[];
+  editionNumber?: string;
+  firstPublished?: string;
 }
 
 export const maxMessageLength = 2000;
@@ -127,9 +132,11 @@ export function startOver(session: AssistantSession) {
   Object.assign(session, newSession(), { available: session.available });
 }
 
-// Blank fields are left out: the server reads a missing field as blank.
-export function draftFromForm(form: AddBookForm): AddBookDraft {
+// Blank fields are left out: the server reads a missing field as blank. The genres
+// go by name, as the assistant knows the library's list.
+export function draftFromForm(form: AddBookForm, genreOptions: GenrePickerOption[] = []): AddBookDraft {
   const text = (value: string) => (value.trim() === '' ? undefined : value);
+  const genres = genreOptions.filter((option) => form.genreIds.includes(Number(option.id))).map((option) => option.name);
   return {
     title: text(form.title),
     subtitle: text(form.subtitle),
@@ -141,6 +148,10 @@ export function draftFromForm(form: AddBookForm): AddBookDraft {
     format: form.format,
     isbn: form.noIsbn ? undefined : text(form.isbn),
     notes: text(form.notes),
+    category: form.category,
+    genres: genres.length > 0 && !form.isCollection ? genres : undefined,
+    editionNumber: text(form.editionNumber),
+    firstPublished: form.isCollection ? undefined : text(form.firstPublished),
   };
 }
 
@@ -312,14 +323,19 @@ const fieldLabels: Record<string, string> = {
   format: 'Format',
   isbn: 'ISBN',
   notes: 'Notes',
+  category: 'Category',
+  genres: 'Genres',
+  editionNumber: 'Edition number',
+  firstPublished: 'First published',
 };
 
 export function fieldLabel(field: string): string {
   return fieldLabels[field] ?? field;
 }
 
-// A proposal's value as the person reads it: a format by its title, the rest as sent.
+// A proposal's value as the person reads it: a format or category by its title, the rest as sent.
 export function proposalValue(change: { field: string; value: string }): string {
+  if (change.field === 'category') return categoryItems.find((item) => item.value === change.value)?.title ?? change.value;
   if (change.field !== 'format') return change.value;
   return formatItems.find((item) => item.value === change.value)?.title ?? change.value;
 }
@@ -379,14 +395,41 @@ export function replyBlocks(text: string): ReplyBlock[] {
 export type Applied = Record<string, string>;
 
 function formValue(form: AddBookForm, field: string): string {
-  const value = (form as unknown as Record<string, unknown>)[field];
+  const value = (form as unknown as Record<string, unknown>)[field === 'genres' ? 'genreIds' : field];
   return Array.isArray(value) ? value.join('; ') : String(value);
 }
 
+// The picked genres with any that another pick descends from taken out: a parent
+// genre is not carried beside its own sub-genre.
+function withoutAncestors(ids: number[], options: GenrePickerOption[]): number[] {
+  const parentOf = new Map(options.map((option) => [Number(option.id), option.parentGenreId === null ? null : Number(option.parentGenreId)]));
+  const ancestors = new Set<number>();
+  for (const id of ids) {
+    const seen = new Set([id]);
+    for (let parent = parentOf.get(id) ?? null; parent !== null && !seen.has(parent); parent = parentOf.get(parent) ?? null) {
+      seen.add(parent);
+      ancestors.add(parent);
+    }
+  }
+  return ids.filter((id) => !ancestors.has(id));
+}
+
+// The proposed genre names that are in the library's list join the genres picked;
+// a name that is not there is left out.
+function applyGenres(form: AddBookForm, value: string, options: GenrePickerOption[]): boolean {
+  const names = value.split(';').map((name) => name.trim().toLowerCase()).filter((name) => name !== '');
+  const proposedIds = options.filter((option) => names.includes(option.name.toLowerCase())).map((option) => Number(option.id));
+  if (proposedIds.length === 0) return false;
+  form.genreIds = withoutAncestors([...new Set([...form.genreIds, ...proposedIds])], options);
+  return true;
+}
+
 // Copies the proposals into the form and returns what was written, so the page
-// can highlight those fields. A field the form does not have, or a format that
-// is not one of its own, is skipped; an ISBN turns the form's "No ISBN" off.
-export function applyProposals(form: AddBookForm, changes: ProposedChange[]): Applied {
+// can highlight those fields. A field the form does not have, or a format or
+// category that is not one of its own, is skipped, and so are the first-published
+// date and genres when the form is a collection (they sit on its works) or none is in the list; an ISBN
+// turns the form's "No ISBN" off.
+export function applyProposals(form: AddBookForm, changes: ProposedChange[], genreOptions: GenrePickerOption[] = []): Applied {
   const applied: Applied = {};
   for (const { field, value } of changes) {
     if (!(field in fieldLabels)) continue;
@@ -395,6 +438,14 @@ export function applyProposals(form: AddBookForm, changes: ProposedChange[]): Ap
       const format = formats.find((candidate) => candidate === value);
       if (!format) continue;
       form.format = format;
+    } else if (field === 'category') {
+      const category = categories.find((candidate) => candidate === value);
+      if (!category) continue;
+      form.category = category;
+    } else if (field === 'genres') {
+      if (form.isCollection || !applyGenres(form, value, genreOptions)) continue;
+    } else if (field === 'firstPublished' && form.isCollection) {
+      continue;
     } else {
       (form as unknown as Record<string, unknown>)[field] = value;
       if (field === 'seriesName') form.seriesId = null;

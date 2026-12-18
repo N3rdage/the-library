@@ -95,6 +95,74 @@ describe('the Ask the assistant button', () => {
     expect(page.find('[data-test="proposed-note"]').exists()).toBe(false);
   });
 
+  it('fills the category and genres on Use these, tints them, and saves them', async () => {
+    const genres = [
+      { id: 1, name: 'Reference', parentGenreId: null, parentName: null },
+      { id: 2, name: 'Atlases', parentGenreId: 1, parentName: 'Reference' },
+      { id: 3, name: 'Fantasy', parentGenreId: null, parentName: null },
+    ];
+    const turn = answer(200, {
+      reply: 'It is an atlas.',
+      changes: [
+        { field: 'title', value: 'World Atlas', source: { kind: 'photo', photo: 1 } },
+        { field: 'authors', value: 'Philip Atlas', source: { kind: 'photo', photo: 1 } },
+        { field: 'category', value: 'NonFiction', source: { kind: 'photo', photo: 1 } },
+        { field: 'genres', value: 'Reference; Atlases', source: { kind: 'photo', photo: 1 } },
+        { field: 'editionNumber', value: '2', source: { kind: 'photo', photo: 1 } },
+        { field: 'firstPublished', value: '1973', source: { kind: 'photo', photo: 1 } },
+      ],
+      conversation: 'token-1',
+    });
+    const GET = vi.fn((path: string) =>
+      Promise.resolve(
+        path === '/api/ai/providers'
+          ? answer(200, { providers: ['Anthropic'], defaultProvider: null })
+          : answer(200, path === '/api/genres/options' ? genres : []),
+      ),
+    );
+    const POST = vi.fn((path: string) => Promise.resolve(path === '/api/books' ? answer(201, { bookId: 7 }) : turn));
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ name: 'book-detail', path: '/books/:id', component: { template: '<div />' } }],
+    });
+    const page = mount(AddBookPage, {
+      props: { client: { GET, POST } as never },
+      attachTo: document.body,
+      global: { plugins: [router, createBookcaseVuetify()] },
+    });
+    await flushPromises();
+
+    await page.get('[data-test="ask-assistant"]').trigger('click');
+    await vi.waitFor(() => expect(document.querySelector('[data-test="assistant-input"]')).not.toBeNull());
+    const input = document.querySelector('[data-test="assistant-input"] textarea') as HTMLTextAreaElement;
+    input.value = 'What is this?';
+    input.dispatchEvent(new Event('input'));
+    await flushPromises();
+    (document.querySelector('[data-test="assistant-send"]') as HTMLElement).click();
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-test="assistant-change"]')).toHaveLength(6));
+    const listed = [...document.querySelectorAll('[data-test="assistant-change"]')].map((li) => li.textContent);
+    expect(listed.some((text) => text?.includes('Category') && text.includes('Non-Fiction'))).toBe(true);
+    expect(listed.some((text) => text?.includes('Genres') && text.includes('Reference; Atlases'))).toBe(true);
+
+    (document.querySelector('[data-test="assistant-use"]') as HTMLElement).click();
+    await flushPromises();
+
+    expect(page.get('[data-test="category"]').text()).toContain('Non-Fiction');
+    expect(page.get('[data-test="category"]').classes()).toContain('add__proposed');
+    expect(page.get('[data-test="genres"]').text()).toContain('Atlases');
+    expect(page.findAll('[data-test="genres"] .v-chip')).toHaveLength(1);
+    expect(page.get('[data-test="genres"]').classes()).toContain('add__proposed');
+    expect((page.get('[data-test="editionNumber"] input').element as HTMLInputElement).value).toBe('2');
+    expect(page.get('[data-test="editionNumber"]').classes()).toContain('add__proposed');
+    expect((page.get('[data-test="firstPublished"] input').element as HTMLInputElement).value).toBe('1973');
+    expect(page.get('[data-test="firstPublished"]').classes()).toContain('add__proposed');
+
+    await page.get('form').trigger('submit');
+    await vi.waitFor(() => expect(POST).toHaveBeenCalledWith('/api/books', expect.anything()));
+    const body = (POST.mock.calls.find(([path]) => path === '/api/books') as unknown as [string, { body: unknown }])[1].body;
+    expect(body).toMatchObject({ category: 'NonFiction', work: { genreIds: [2] } });
+  });
+
   it('renders the reply\'s bold as a strong element, never as asterisks, and shows a format by its title', async () => {
     const turn = answer(200, {
       reply: 'I proposed **Hardcover** <b>x</b>.\n- one\n- **two**',
