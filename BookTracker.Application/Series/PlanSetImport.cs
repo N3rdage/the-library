@@ -1,3 +1,4 @@
+using BookTracker.Application.Books;
 using BookTracker.Data;
 using BookTracker.Data.Models;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,9 @@ namespace BookTracker.Application.Series;
 /// as <see cref="FindPlaceholderVolume"/> defines it), AlreadyThere (one other book
 /// there, or an unowned volume over a placeholder; never removed), Gap (unowned, nothing
 /// there) or Conflict (two or more books at that order, or the ISBN belongs to an edition
-/// of a book other than the one at that slot, a deleted book included).</summary>
+/// of a book other than the one at that slot, a deleted book included). ISBNs match
+/// whatever hyphens or spaces the stored one carries, and an ISBN-10 matches its
+/// ISBN-13.</summary>
 public sealed record PlanSetImport(string SeriesName, IReadOnlyList<PlanSetImportVolume> Volumes)
     : IQuery<SetImportPlan>;
 
@@ -39,7 +42,14 @@ public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext>
     public async Task<SetImportPlan> HandleAsync(PlanSetImport query, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await PlanAsync(db, query, ct);
+    }
 
+    /// <summary>The plan read through the caller's context, so the apply command plans
+    /// and writes through one.</summary>
+    internal static async Task<SetImportPlan> PlanAsync(
+        BookTrackerDbContext db, PlanSetImport query, CancellationToken ct)
+    {
         var wanted = query.SeriesName.Trim().ToLower();
         var series = await db.Series
             .AsNoTracking()
@@ -67,7 +77,7 @@ public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext>
 
         var isbns = query.Volumes
             .Where(v => v.Owned && !string.IsNullOrEmpty(v.Isbn))
-            .Select(v => v.Isbn!)
+            .SelectMany(v => IsbnForms.Variants(v.Isbn!))
             .Distinct()
             .ToList();
         var owners = isbns.Count == 0
@@ -75,12 +85,12 @@ public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext>
             : await db.Editions
                 .IgnoreQueryFilters()
                 .AsNoTracking()
-                .Where(e => e.Isbn != null && isbns.Contains(e.Isbn))
+                .Where(e => e.Isbn != null && isbns.Contains(e.Isbn.Replace("-", "").Replace(" ", "").ToUpper()))
                 .Select(e => new IsbnOwner(e.Isbn!, e.BookId))
                 .ToListAsync(ct);
 
         var slotsByOrder = slots.ToLookup(s => s.Order);
-        var ownerByIsbn = owners.GroupBy(o => o.Isbn).ToDictionary(g => g.Key, g => g.First());
+        var ownerByIsbn = owners.GroupBy(o => IsbnForms.Key(o.Isbn)).ToDictionary(g => g.Key, g => g.First());
 
         var plans = query.Volumes.OrderBy(v => v.Volume).Select(v =>
         {
@@ -91,7 +101,7 @@ public sealed class PlanSetImportHandler(IDbContextFactory<BookTrackerDbContext>
 
             var slot = here.FirstOrDefault();
             if (v.Owned && v.Isbn is not null
-                && ownerByIsbn.TryGetValue(v.Isbn, out var owner)
+                && ownerByIsbn.TryGetValue(IsbnForms.Key(v.Isbn), out var owner)
                 && (slot is null || owner.BookId != slot.Id))
                 return new SetImportVolumePlan(v.Volume, SetImportVolumeStatus.Conflict, null,
                     $"ISBN {v.Isbn} already belongs to another book in the library");

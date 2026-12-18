@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BookTracker.Application.Books;
 using BookTracker.Data.Models;
 
 namespace BookTracker.Tools.SetImport;
@@ -62,8 +63,13 @@ public static partial class SetFileParser
 
         return problems.Count > 0 || series is null
             ? new SetParseResult(null, problems)
-            : new SetParseResult(new SetSpec(series, volumes), problems);
+            : new SetParseResult(new SetSpec(series, volumes), problems) { Warnings = Warnings(raw.Series!) };
     }
+
+    private static List<string> Warnings(RawSeries series) =>
+        series.Type == nameof(SeriesType.Collection) && series.ExpectedCount is not null
+            ? [$"series: expectedCount: {series.ExpectedCount} is not used, because only a Series keeps an expected count"]
+            : [];
 
     private static string FirstLine(string message) => message.Split('\n')[0].Trim();
 
@@ -151,9 +157,9 @@ public static partial class SetFileParser
             var isbn = ValidateIsbn(v.Isbn, Add);
             if (isbn is not null)
             {
-                if (seenIsbns.TryGetValue(isbn, out var first))
+                if (seenIsbns.TryGetValue(IsbnForms.Key(isbn), out var first))
                     Add("isbn", $"\"{v.Isbn}\" is also the ISBN of volume {first}");
-                else if (number is int num) seenIsbns[isbn] = num;
+                else if (number is int num) seenIsbns[IsbnForms.Key(isbn)] = num;
             }
 
             var published = ValidatePublished(v.Published, Add);
@@ -237,7 +243,7 @@ public static partial class SetFileParser
     private static string? ValidateIsbn(string? raw, Action<string, string> add)
     {
         if (raw is null) return null;
-        var normalised = IsbnCheck.Normalise(raw);
+        var normalised = IsbnForms.Normalise(raw);
         if (!IsbnCheck.IsValid(normalised))
         {
             add("isbn", $"\"{raw}\" is not a valid ISBN-10 or ISBN-13 (length or check digit)");

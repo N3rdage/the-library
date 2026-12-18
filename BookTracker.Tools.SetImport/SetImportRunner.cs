@@ -8,15 +8,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BookTracker.Tools.SetImport;
 
-/// <summary>The tool's run: arguments, validate, plan, print. Exit codes: 0 plan printed
-/// with no conflict; 1 the file has problems or the plan has a conflict; 2 bad arguments,
-/// a refused flag or no connection.</summary>
+/// <summary>The tool's run: arguments, validate, plan, print, and with --apply write.
+/// Exit codes: 0 plan printed (and with --apply written) with no conflict; 1 the file has
+/// problems or the plan has a conflict, and nothing was written; 2 bad arguments or no
+/// connection.</summary>
 public static class SetImportRunner
 {
     public const string Usage =
-        "Usage: dotnet run --project BookTracker.Tools.SetImport -- --file <path>\n"
+        "Usage: dotnet run --project BookTracker.Tools.SetImport -- --file <path> [--apply]\n"
         + "Reads ConnectionStrings__DefaultConnection from the environment. Without a connection the\n"
-        + "file is still validated. --apply (writing) is not available in this build.";
+        + "file is still validated. Without --apply nothing is written.";
 
     public static async Task<int> RunAsync(
         string[] args, TextWriter output, TextWriter error, string? connectionString, CancellationToken ct = default)
@@ -49,12 +50,6 @@ public static class SetImportRunner
             error.WriteLine(Usage);
             return 2;
         }
-        if (apply)
-        {
-            error.WriteLine("--apply is not available in this build: it only reads the file and the database. Nothing was written.");
-            return 2;
-        }
-
         var parsed = SetFileParser.ParseFile(file);
         if (!parsed.IsValid)
         {
@@ -64,6 +59,7 @@ public static class SetImportRunner
         }
         var set = parsed.Set!;
         output.WriteLine($"{file}: valid ({set.Volumes.Count} volumes).");
+        foreach (var warning in parsed.Warnings) output.WriteLine($"  warning: {warning}");
 
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -103,9 +99,44 @@ public static class SetImportRunner
         var conflict = PlanPrinter.Print(set, plan, output);
         if (conflict)
         {
-            error.WriteLine("The plan has a conflict; nothing would be written.");
+            error.WriteLine(apply
+                ? "The plan has a conflict; nothing was written."
+                : "The plan has a conflict; nothing would be written.");
             return 1;
         }
+        if (!apply) return 0;
+
+        SetImportResult result;
+        try
+        {
+            result = await dispatcher.Send(ApplyMapping.ToCommand(set), ct);
+        }
+        catch (DomainRuleException e)
+        {
+            error.WriteLine($"{e.Message} Nothing was written.");
+            return 1;
+        }
+        catch (Exception e) when (e is Microsoft.Data.SqlClient.SqlException or DbUpdateException)
+        {
+            error.WriteLine($"Could not write to the database: {e.Message} Nothing was written.");
+            return 2;
+        }
+
+        output.WriteLine();
+        output.WriteLine(Written(set.Series.Name, result));
         return 0;
     }
+
+    public static string Written(string seriesName, SetImportResult result)
+    {
+        var parts = new List<string>();
+        if (result.SeriesCreated) parts.Add($"created series \"{seriesName}\"");
+        if (result.ExpectedCountRaisedTo is int count) parts.Add($"set the expected count to {count}");
+        parts.Add($"added {result.Added.Count} volume(s){Numbers(result.Added)}");
+        parts.Add($"filled {result.Filled.Count} placeholder(s){Numbers(result.Filled)}");
+        return "Wrote: " + string.Join("; ", parts) + ".";
+    }
+
+    private static string Numbers(IReadOnlyList<int> volumes) =>
+        volumes.Count == 0 ? "" : $" ({string.Join(", ", volumes)})";
 }

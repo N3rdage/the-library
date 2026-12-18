@@ -35,7 +35,7 @@ public static class PlanPrinter
 
         output.WriteLine();
         output.WriteLine(SeriesLine(set.Series, plan.Series));
-        output.WriteLine("Cover addresses are only checked for https here; fetch-time refusal is reported by --apply, which is not built yet.");
+        output.WriteLine("Cover addresses are only checked for https here; the cover mirror fetches them after they are saved.");
 
         return plan.Volumes.Any(v => v.Status == SetImportVolumeStatus.Conflict);
     }
@@ -57,6 +57,8 @@ public static class PlanPrinter
             line += existing.ExpectedCount is int from
                 ? $", raising expected count from {from} to {want}"
                 : $", setting expected count to {want}";
+        else if (spec.Type == SeriesType.Series && existing.Type == SeriesType.Collection)
+            line += ", which is a Collection, so the file's expected count is not used";
         return line + ".";
     }
 }
