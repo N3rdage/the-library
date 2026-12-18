@@ -11,7 +11,7 @@ The connection comes from `ConnectionStrings__DefaultConnection` in the environm
 | Flag | Meaning |
 |---|---|
 | `--file <path>` | The set file. Required. |
-| `--apply` | Write. Without it the tool only reads the file and the database and prints what it would do. |
+| `--apply` | Write. Without it the tool only reads the file and the database and prints what it would do. This build refuses it with a message and a non-zero exit, and writes nothing. |
 
 A run always does these in order, and stops at the first step that finds a problem:
 

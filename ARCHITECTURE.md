@@ -28,6 +28,8 @@ BookTracker.slnx
   BookTracker.Mobile.Cache.Tests/  xUnit tests for the cache, no MAUI runtime needed
   BookTracker.Tests/               xUnit tests for Web — real SQL via Testcontainers
   BookTracker.Tools.SnapshotDump/  Console tool that dumps the catalog to a JSON snapshot
+  BookTracker.Tools.SetImport/     Console tool that imports a set file through the Application
+                                   layer's commands (dry run by default)
 
 Outside the solution:
   BookTracker.Mobile/              .NET MAUI Android app (Bookshelf) — net11.0-android;
