@@ -22,6 +22,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 
 namespace BookTracker.Tests.Api;
 
@@ -204,6 +205,34 @@ public class AssistantEndpointsTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("\"waiting\"", await response.Content.ReadAsStringAsync());
         Assert.Empty(_assistant.ReceivedCalls());
+    }
+
+    [Fact]
+    public async Task ADraftOverTheCap_IsA400_BeforeTheAssistantRuns()
+    {
+        await using var app = await StartAsync();
+        var draft = "{\"notes\":\"" + new string('x', AssistantEndpoints.MaxDraftLength) + "\"}";
+
+        var response = await app.GetTestClient().SendAsync(Turn(draft: draft));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("\"draft\"", await response.Content.ReadAsStringAsync());
+        Assert.Empty(_assistant.ReceivedCalls());
+    }
+
+    [Fact]
+    public async Task AFailingAssistant_Is_A502_WithAFixedDetail_NotTheProviderText()
+    {
+        _assistant.RunTurnAsync(Arg.Any<AddBookAssistantTurn>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("401 invalid key sk-ant-secret-123"));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Turn());
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("The assistant could not answer; try again.", body);
+        Assert.DoesNotContain("sk-ant-secret-123", body);
     }
 
     [Fact]
