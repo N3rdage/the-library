@@ -168,7 +168,7 @@ public class AiAssistantEndpointsTests
     }
 
     [Fact]
-    public async Task Advice_aiFailure_is502WithTheMessage()
+    public async Task Advice_aiFailure_is502WithAFixedDetail()
     {
         await using var app = await StartAsync();
         _ai.AssessBookAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
@@ -177,7 +177,20 @@ public class AiAssistantEndpointsTests
         var response = await PostAsync(app, "/api/ai/advice", new { query = "Mort" });
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Equal("AI request failed: rate limited", (await ReadAsync(response)).GetProperty("detail").GetString());
+        Assert.Equal("The AI provider could not answer; try again.", (await ReadAsync(response)).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task Advice_aiFailure_doesNotLeakTheProviderText()
+    {
+        await using var app = await StartAsync();
+        _ai.AssessBookAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("401 invalid key sk-ant-api03-SECRET"));
+
+        var response = await PostAsync(app, "/api/ai/advice", new { query = "Mort" });
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.DoesNotContain("sk-ant-api03-SECRET", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -230,7 +243,7 @@ public class AiAssistantEndpointsTests
         var response = await PostAsync(app, "/api/ai/shopping-suggestions");
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Equal("AI request failed: boom", (await ReadAsync(response)).GetProperty("detail").GetString());
+        Assert.Equal("The AI provider could not answer; try again.", (await ReadAsync(response)).GetProperty("detail").GetString());
     }
 
     [Fact]
