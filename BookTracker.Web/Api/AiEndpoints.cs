@@ -108,6 +108,7 @@ public static class AiEndpoints
     internal static async Task<IResult> AssessBookAsync(
         HttpContext context,
         [FromServices] AIProviderFactory aiFactory,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken ct,
         [FromQuery] AIProvider? provider = null)
     {
@@ -119,14 +120,15 @@ public static class AiEndpoints
         if (query.Length > MaxAdviceQueryLength)
             return ApiProblemDetails.Invalid("query", $"Use at most {MaxAdviceQueryLength} characters.");
 
-        return await CallAiAsync(aiFactory, provider, service => service.AssessBookAsync(query, ct));
+        return await CallAiAsync(aiFactory, provider, Log(loggerFactory), service => service.AssessBookAsync(query, ct));
     }
 
     internal static Task<IResult> SuggestShoppingListAsync(
         [FromServices] AIProviderFactory aiFactory,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken ct,
         [FromQuery] AIProvider? provider = null) =>
-        CallAiAsync(aiFactory, provider, service => service.SuggestShoppingListAsync(ct));
+        CallAiAsync(aiFactory, provider, Log(loggerFactory), service => service.SuggestShoppingListAsync(ct));
 
     // A recommendation already on the wishlist (same title and author) is not added twice.
     internal static async Task<IResult> AddRecommendationToWishlistAsync(
@@ -162,6 +164,7 @@ public static class AiEndpoints
         int bookId,
         IDispatcher dispatcher,
         [FromServices] AIProviderFactory aiFactory,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken ct,
         [FromQuery] AIProvider? provider = null)
     {
@@ -173,7 +176,7 @@ public static class AiEndpoints
                 title: "Not found",
                 detail: "That book is not in the genre cleanup list.");
 
-        return await CallAiAsync(aiFactory, provider, service =>
+        return await CallAiAsync(aiFactory, provider, Log(loggerFactory), service =>
             service.SuggestGenresAsync(book.Title, book.Author, book.Subtitle, book.CurrentGenres, ct));
     }
 
@@ -205,9 +208,10 @@ public static class AiEndpoints
 
     internal static Task<IResult> SuggestCollectionsAsync(
         [FromServices] AIProviderFactory aiFactory,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken ct,
         [FromQuery] AIProvider? provider = null) =>
-        CallAiAsync(aiFactory, provider, service => service.SuggestCollectionsAsync(ct));
+        CallAiAsync(aiFactory, provider, Log(loggerFactory), service => service.SuggestCollectionsAsync(ct));
 
     // A type other than "Series" makes a Collection, as the Blazor page does. A blank
     // or clashing name is a 400 here rather than the 409 other endpoints give a rule.
@@ -247,10 +251,14 @@ public static class AiEndpoints
         }
     }
 
+    private static ILogger Log(ILoggerFactory loggerFactory) =>
+        loggerFactory.CreateLogger("BookTracker.Web.Api.AiEndpoints");
+
     // No provider is a 503, an unavailable chosen one a 400, and a failing call
-    // a 502 worded like the Blazor page's error.
+    // a 502 with a fixed detail: the provider's exception text (which can carry
+    // SDK or request details) goes to the log, never to the client.
     private static async Task<IResult> CallAiAsync<T>(
-        AIProviderFactory aiFactory, AIProvider? provider, Func<IAIAssistantService, Task<T>> call)
+        AIProviderFactory aiFactory, AIProvider? provider, ILogger logger, Func<IAIAssistantService, Task<T>> call)
     {
         if (aiFactory.AvailableProviders.Count == 0)
             return Results.Problem(
@@ -265,10 +273,11 @@ public static class AiEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            logger.LogWarning(ex, "AI request failed");
             return Results.Problem(
                 statusCode: StatusCodes.Status502BadGateway,
                 title: "AI request failed",
-                detail: "AI request failed: " + ex.Message);
+                detail: "The AI provider could not answer; try again.");
         }
     }
 }

@@ -164,7 +164,7 @@ public class AiGenreCollectionEndpointsTests
         var response = await PostAsync(app, "/api/ai/genre-cleanup/7/suggestion");
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Equal("AI request failed: boom", (await ReadAsync(response)).GetProperty("detail").GetString());
+        Assert.Equal("The AI provider could not answer; try again.", (await ReadAsync(response)).GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public class AiGenreCollectionEndpointsTests
         var response = await PostAsync(app, "/api/ai/collection-suggestions");
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-        Assert.Equal("AI request failed: boom", (await ReadAsync(response)).GetProperty("detail").GetString());
+        Assert.Equal("The AI provider could not answer; try again.", (await ReadAsync(response)).GetProperty("detail").GetString());
     }
 
     [Theory]
