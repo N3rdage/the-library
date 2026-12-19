@@ -23,6 +23,9 @@ public static class AssistantEndpoints
     public static readonly TimeSpan RateLimitWindow = TimeSpan.FromMinutes(1);
 
     internal const int MaxMessageLength = 2000;
+    // The draft is sent to the model and carried in the conversation token, so it is capped on its own.
+    // Fourteen short fields come to well under 1 KiB; 16 KiB leaves room for long notes and many authors.
+    internal const int MaxDraftLength = 16 * 1024;
     internal const int MaxConversationLength = 1024 * 1024;
     internal const long MaxTurnRequestBytes = LookupEndpoints.MaxPhotoRequestBytes + 2 * 1024 * 1024;
 
@@ -88,6 +91,8 @@ public static class AssistantEndpoints
 
         var draft = new AddBookDraft();
         var draftJson = form["draft"].ToString();
+        if (draftJson.Length > MaxDraftLength)
+            return ApiProblemDetails.Invalid("draft", $"Use at most {MaxDraftLength} characters.");
         if (draftJson.Length > 0)
         {
             try
@@ -137,7 +142,7 @@ public static class AssistantEndpoints
             return Results.Problem(
                 statusCode: StatusCodes.Status502BadGateway,
                 title: "AI request failed",
-                detail: "AI request failed: " + ex.Message);
+                detail: "The assistant could not answer; try again.");
         }
 
         return Results.Ok(new AddBookAssistantTurnResponse(
