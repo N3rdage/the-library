@@ -211,6 +211,44 @@ public class EditionImageHandlersTests
     }
 
     [Fact]
+    public async Task DeleteBook_withAnImageOfACopy_tombstonesTheBook_andDropsTheImages()
+    {
+        var (bookId, editionId, copyId, _) = await SeedAsync();
+        await Add(editionId, "https://blob/a.jpg", copyId);
+        await Add(editionId, "https://blob/b.jpg");
+
+        await new DeleteBookHandler(_factory).HandleAsync(new DeleteBook(bookId));
+
+        await using var db = _factory.CreateDbContext();
+        Assert.NotNull((await db.Books.IgnoreQueryFilters().SingleAsync(b => b.Id == bookId)).DeletedAt);
+        Assert.Empty(await ImagesAsync(editionId));
+    }
+
+    [Fact]
+    public async Task DeleteSeries_withDeleteBooks_andAnImageOfACopy_tombstonesTheBook_andDropsTheImages()
+    {
+        int seriesId, bookId, editionId;
+        await using (var db = _factory.CreateDbContext())
+        {
+            var series = TestSeries.Series("Dune Chronicles");
+            var copy = TestEditions.Copy();
+            var edition = TestEditions.Edition(copies: [copy]);
+            var book = TestBooks.Book("Dune", series: series, seriesOrder: 1, editions: [edition]);
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+            (seriesId, bookId, editionId) = (series.Id, book.Id, edition.Id);
+            await Add(editionId, "https://blob/a.jpg", copy.Id);
+        }
+
+        await new BookTracker.Application.Series.DeleteSeriesHandler(_factory).HandleAsync(
+            new BookTracker.Application.Series.DeleteSeries(seriesId, DeleteBooks: true));
+
+        await using var check = _factory.CreateDbContext();
+        Assert.NotNull((await check.Books.IgnoreQueryFilters().SingleAsync(b => b.Id == bookId)).DeletedAt);
+        Assert.Empty(await ImagesAsync(editionId));
+    }
+
+    [Fact]
     public async Task EachImageCommand_bumpsBookUpdatedAt()
     {
         var (bookId, editionId, _, _) = await SeedAsync();

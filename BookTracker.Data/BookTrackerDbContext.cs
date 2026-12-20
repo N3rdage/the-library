@@ -120,7 +120,10 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
         // Edition, so a database SET NULL on the Copy FK would be a second
         // cascade path from Edition, which SQL Server refuses; the FK is
         // ClientSetNull instead, and Edition.RemoveCopy clears CopyId on the
-        // edition's images before the copy is deleted.
+        // edition's images before the copy is deleted. So any code path that
+        // deletes a Copy row through EF must load the edition's Images
+        // (DeleteCopy and BookDeletion.WithDeleteGraph do); otherwise SQL Server
+        // refuses the copy delete.
         modelBuilder.Entity<EditionImage>()
             .HasOne(i => i.Edition)
             .WithMany(e => e.Images)
