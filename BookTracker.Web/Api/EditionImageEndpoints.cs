@@ -34,6 +34,10 @@ public static class EditionImageEndpoints
             .WithName("RemoveEditionImage")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPost("/editions/{editionId:int}/images/{imageId:int}/cover", UseAsCoverAsync)
+            .WithName("UseEditionImageAsCover")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapPut("/editions/{editionId:int}/images/{imageId:int}", RelabelAsync)
             .Accepts<RelabelEditionImageRequest>("application/json")
             .WithName("RelabelEditionImage")
@@ -122,7 +126,8 @@ public static class EditionImageEndpoints
         return TypedResults.Created((string?)null, new UploadEditionImageResponse(imageId, upload.NewUrl!));
     }
 
-    // The row goes first; a blob that cannot be deleted is only logged.
+    // The row goes first; a blob that cannot be deleted is only logged. No
+    // delete when the URL is still a cover (the command returns null).
     internal static async Task<IResult> RemoveAsync(
         int editionId,
         int imageId,
@@ -131,7 +136,15 @@ public static class EditionImageEndpoints
         CancellationToken ct)
     {
         var url = await dispatcher.Send(new RemoveEditionImage(editionId, imageId), ct);
-        await storage.DeleteAsync(url, CancellationToken.None);
+        if (url is not null)
+            await storage.DeleteAsync(url, CancellationToken.None);
+        return Results.NoContent();
+    }
+
+    internal static async Task<IResult> UseAsCoverAsync(
+        int editionId, int imageId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        await dispatcher.Send(new UseEditionImageAsCover(editionId, imageId), ct);
         return Results.NoContent();
     }
 

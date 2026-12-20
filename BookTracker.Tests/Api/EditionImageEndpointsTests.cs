@@ -240,6 +240,42 @@ public class EditionImageEndpointsTests
     }
 
     [Fact]
+    public async Task Remove_whenTheUrlIsStillACover_deletesNoBlob()
+    {
+        await using var app = await StartAsync();
+        _dispatcher.Send(Arg.Any<RemoveEditionImage>(), Arg.Any<CancellationToken>()).Returns((string?)null);
+
+        var response = await app.GetTestClient().SendAsync(Api(HttpMethod.Delete, "/api/editions/7/images/41"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _storage.DidNotReceiveWithAnyArgs().DeleteAsync(default, default);
+    }
+
+    [Fact]
+    public async Task UseAsCover_dispatchesTheCommand_andAnswers204()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Api(HttpMethod.Post, "/api/editions/7/images/41/cover"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<UseEditionImageAsCover>(c => c.EditionId == 7 && c.ImageId == 41), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UseAsCover_ofAMissingImage_is404()
+    {
+        await using var app = await StartAsync();
+        _dispatcher.Send(Arg.Any<UseEditionImageAsCover>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new NotFoundException("Image 41 not found on edition 7."));
+
+        var response = await app.GetTestClient().SendAsync(Api(HttpMethod.Post, "/api/editions/7/images/41/cover"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Relabel_dispatchesTheCommand()
     {
         await using var app = await StartAsync();

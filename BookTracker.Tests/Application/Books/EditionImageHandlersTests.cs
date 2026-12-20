@@ -107,6 +107,63 @@ public class EditionImageHandlersTests
     }
 
     [Fact]
+    public async Task RemoveEditionImage_returnsNull_whenTheUrlIsTheEditionsCover()
+    {
+        var (_, editionId, _, _) = await SeedAsync();
+        var a = await Add(editionId, "https://blob/a.jpg");
+        await new UseEditionImageAsCoverHandler(_factory).HandleAsync(new UseEditionImageAsCover(editionId, a));
+
+        var url = await new RemoveEditionImageHandler(_factory).HandleAsync(new RemoveEditionImage(editionId, a));
+
+        Assert.Null(url);
+        Assert.Empty(await ImagesAsync(editionId));
+    }
+
+    [Fact]
+    public async Task RemoveEditionImage_returnsNull_whenTheUrlIsABooksDefaultCover()
+    {
+        var (bookId, editionId, _, _) = await SeedAsync();
+        var a = await Add(editionId, "https://blob/a.jpg");
+        await using (var db = _factory.CreateDbContext())
+        {
+            var book = await db.Books.SingleAsync(b => b.Id == bookId);
+            book.SetCover("https://blob/a.jpg");
+            await db.SaveChangesAsync();
+        }
+
+        var url = await new RemoveEditionImageHandler(_factory).HandleAsync(new RemoveEditionImage(editionId, a));
+
+        Assert.Null(url);
+    }
+
+    [Fact]
+    public async Task UseEditionImageAsCover_setsTheCoverAsUserSupplied_andKeepsTheImage()
+    {
+        var (_, editionId, _, _) = await SeedAsync();
+        await Add(editionId, "https://blob/a.jpg");
+        var b = await Add(editionId, "https://blob/b.jpg");
+
+        await new UseEditionImageAsCoverHandler(_factory).HandleAsync(new UseEditionImageAsCover(editionId, b));
+
+        await using var db = _factory.CreateDbContext();
+        var edition = await db.Editions.SingleAsync(e => e.Id == editionId);
+        Assert.Equal("https://blob/b.jpg", edition.CoverUrl);
+        Assert.True(edition.IsUserSupplied);
+        Assert.Equal(2, (await ImagesAsync(editionId)).Count);
+    }
+
+    [Fact]
+    public async Task UseEditionImageAsCover_missingImageOrEdition_throwsNotFound()
+    {
+        var (_, editionId, _, _) = await SeedAsync();
+
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            new UseEditionImageAsCoverHandler(_factory).HandleAsync(new UseEditionImageAsCover(editionId, 424242)));
+        await Assert.ThrowsAsync<NotFoundException>(() =>
+            new UseEditionImageAsCoverHandler(_factory).HandleAsync(new UseEditionImageAsCover(424242, 1)));
+    }
+
+    [Fact]
     public async Task RemoveEditionImage_missingImage_throwsNotFound()
     {
         var (_, editionId, _, _) = await SeedAsync();
