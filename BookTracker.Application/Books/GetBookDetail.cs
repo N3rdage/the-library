@@ -58,7 +58,14 @@ public record EditionDetail(
     string? CoverUrl,
     bool IsUserSupplied,
     IReadOnlyList<CopyDetail> Copies,
-    int? EditionNumber = null);
+    int? EditionNumber = null,
+    // The edition's photos in the order to show them.
+    IReadOnlyList<EditionImageDetail>? Images = null)
+{
+    public IReadOnlyList<EditionImageDetail> Images { get; init; } = Images ?? [];
+}
+
+public record EditionImageDetail(int Id, EditionImageKind Kind, string? Caption, int? CopyId, string Url, int SortOrder);
 
 public record CopyDetail(
     int Id, BookCondition Condition, DateTime? DateAcquired, string? Notes,
@@ -145,6 +152,7 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                     e.CoverUrl,
                     e.IsUserSupplied,
                     e.EditionNumber,
+                    Images = e.Images.Select(i => new { i.Id, i.Kind, i.Caption, i.CopyId, i.Url, i.SortOrder }).ToList(),
                     Copies = e.Copies.Select(c => new
                     {
                         c.Id,
@@ -212,7 +220,12 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                             : new CopyLoanDetail(c.OpenLoan.Id, c.OpenLoan.BorrowerName, c.OpenLoan.LentOn, c.OpenLoan.DueOn),
                         c.Disposition, c.RemovedOn, c.RemovalNote, c.Label))
                     .ToList(),
-                e.EditionNumber))
+                e.EditionNumber,
+                e.Images
+                    .OrderBy(i => i.SortOrder)
+                    .ThenBy(i => i.Id)
+                    .Select(i => new EditionImageDetail(i.Id, i.Kind, i.Caption, i.CopyId, i.Url, i.SortOrder))
+                    .ToList()))
             .ToList();
 
         var tags = book.Tags
