@@ -3390,6 +3390,7 @@ export interface components {
             /** Format: int32 */
             year: null | number | string;
             formats: components["schemas"]["BookFormat"][];
+            illustrators: string[];
         };
         SeriesPagePerson: {
             name: string;

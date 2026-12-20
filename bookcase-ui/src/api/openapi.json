@@ -12964,7 +12964,8 @@
           "seriesOrderDisplay",
           "coverUrl",
           "year",
-          "formats"
+          "formats",
+          "illustrators"
         ],
         "type": "object",
         "properties": {
@@ -13022,6 +13023,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BookFormat"
+            }
+          },
+          "illustrators": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }

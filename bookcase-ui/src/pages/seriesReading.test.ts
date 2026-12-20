@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { formatsText, mergeRows, metaText, ownedText, paragraphs, yearSpan, type PageBook } from './seriesReading';
+import { formatsText, illustratedByText, mergeRows, metaText, ownedText, paragraphs, yearSpan, type PageBook } from './seriesReading';
 
 function book(id: number, order: number | null, title = `Book ${id}`): PageBook {
-  return { id, title, subtitle: null, author: 'A. Writer', seriesOrder: order, seriesOrderDisplay: null, coverUrl: null, year: null, formats: [] };
+  return { id, title, subtitle: null, author: 'A. Writer', seriesOrder: order, seriesOrderDisplay: null, coverUrl: null, year: null, formats: [], illustrators: [] };
 }
 
 describe('mergeRows', () => {
@@ -50,5 +50,10 @@ describe('row text', () => {
   it('joins the year and formats that are known', () => {
     expect(metaText({ ...book(1, 1), year: 1999, formats: ['LargePrint'] })).toBe('1999 · Large print');
     expect(metaText(book(1, 1))).toBe('');
+  });
+
+  it('names the illustrators, or nothing without any', () => {
+    expect(illustratedByText(['A. Drawer', 'B. Inker'])).toBe('illustrated by A. Drawer, B. Inker');
+    expect(illustratedByText([])).toBe('');
   });
 });

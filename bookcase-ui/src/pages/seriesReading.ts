@@ -11,6 +11,7 @@ export interface PageBook extends SeriesBook {
   coverUrl: string | null;
   year: number | null;
   formats: string[];
+  illustrators: string[];
 }
 
 export type SeriesRow = { kind: 'book'; book: PageBook } | { kind: 'gap'; order: number };
@@ -27,6 +28,7 @@ export function toPageBook(row: SeriesPageBook): PageBook {
     coverUrl: row.coverUrl,
     year: row.year === null ? null : Number(row.year),
     formats: row.formats,
+    illustrators: row.illustrators,
   };
 }
 
@@ -70,6 +72,11 @@ export function formatsText(formats: readonly string[]): string {
 /** The second line of a book row: year then formats, whichever are known. */
 export function metaText(book: PageBook): string {
   return [book.year === null ? '' : String(book.year), formatsText(book.formats)].filter((p) => p !== '').join(' · ');
+}
+
+/** "illustrated by A, B" for a book with illustrators; blank when it has none. */
+export function illustratedByText(illustrators: readonly string[]): string {
+  return illustrators.length === 0 ? '' : `illustrated by ${illustrators.join(', ')}`;
 }
 
 /** Splits a description on blank lines into paragraphs; single line breaks stay inside one. */
