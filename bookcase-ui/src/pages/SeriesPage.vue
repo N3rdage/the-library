@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import BookCover from './BookCover.vue';
-import { bookOrder, mergeRows, metaText, toHeader, toPageBook, type PageHeader, type SeriesRow } from './seriesReading';
+import { orderLabel } from './seriesBooks';
+import { mergeRows, metaText, toHeader, toPageBook, type PageHeader, type SeriesRow } from './seriesReading';
 
 // `id` is the route's :id; `client` lets tests stand in for the server.
 const props = defineProps<{ id: string; client?: ApiClient }>();
@@ -187,7 +188,7 @@ watch(() => props.id, load, { immediate: true });
                 class="series-page__book-title"
                 data-test="book-title"
               >
-                {{ bookOrder(row.book) ? `#${bookOrder(row.book)} ` : '' }}{{ row.book.title }}
+                {{ orderLabel(row.book) ? `#${orderLabel(row.book)} ` : '' }}{{ row.book.title }}
               </span>
               <span
                 v-if="row.book.author"

@@ -1,7 +1,7 @@
 // Pure logic for the series reading page.
 import type { components } from '../api/schema';
 import { splitWords } from './bookDetailFormat';
-import { orderLabel, sortBooks, type SeriesBook } from './seriesBooks';
+import { sortBooks, type SeriesBook } from './seriesBooks';
 
 type SeriesPageBook = components['schemas']['SeriesPageBook'];
 type SeriesPage = components['schemas']['SeriesPage'];
@@ -48,11 +48,6 @@ export function mergeRows(books: readonly PageBook[], missingOrders: readonly nu
   }
   for (const order of queue) rows.push({ kind: 'gap', order });
   return rows;
-}
-
-/** The order label of a row: the display label, else the whole number, else blank. */
-export function bookOrder(book: PageBook): string {
-  return orderLabel(book);
 }
 
 /** "N owned of M", or "N owned" when the expected count is unknown. */
