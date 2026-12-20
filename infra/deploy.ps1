@@ -63,6 +63,7 @@ foreach ($m in $required) {
     Import-Module $m -ErrorAction Stop
 }
 Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'SqlFirewallCleanup.psm1') -Force
 
 Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
 
@@ -342,6 +343,14 @@ finally {
         Write-Host "  Restoring SQL public network access to '$publicAccessWas'..."
         Set-AzSqlServer -ResourceGroupName $rgName -ServerName $sqlServerResourceName -PublicNetworkAccess $publicAccessWas -ErrorAction SilentlyContinue | Out-Null
     }
+
+    # Read the state back; the clean-up above ran with errors silenced.
+    $cleanupOk = Confirm-SqlFirewallCleanup -ResourceGroupName $rgName -ServerName $sqlServerResourceName -RuleName $tempRuleName -ExpectedPublicAccess $publicAccessWas
+}
+
+if (-not $cleanupOk) {
+    Write-Error "The deployment steps ended, but the SQL firewall clean-up could not be confirmed. Run the commands printed above by hand." -ErrorAction Continue
+    exit 3
 }
 
 Write-Host ""

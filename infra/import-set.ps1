@@ -107,6 +107,7 @@ try {
         Import-Module $m -ErrorAction Stop | Out-Null
     }
     Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot 'SqlFirewallCleanup.psm1') -Force
 
     Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
 
@@ -202,7 +203,12 @@ finally {
     }
 
     Remove-Item Env:\ConnectionStrings__DefaultConnection -ErrorAction SilentlyContinue
+
+    # Read the state back; the clean-up above ran with errors silenced.
+    $cleanupOk = Confirm-SqlFirewallCleanup -ResourceGroupName $ResourceGroupName -ServerName $sqlServerName -RuleName $tempRuleName -ExpectedPublicAccess $publicAccessWas
 }
+
+if (-not $cleanupOk -and $exitCode -eq 0) { $exitCode = 3 }
 
 Write-Host ""
 switch ($exitCode) {
@@ -212,6 +218,7 @@ switch ($exitCode) {
     }
     1 { Write-Host "The set file has a problem or the plan has a conflict. Nothing was written." }
     2 { Write-Host "The tool could not run: bad arguments, no connection, or the database could not be read or written." }
+    3 { Write-Host "The tool finished, but the SQL firewall clean-up could not be confirmed. Run the commands printed above by hand." }
     default { Write-Host "The tool exited with unexpected code $exitCode." }
 }
 exit $exitCode

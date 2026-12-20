@@ -157,7 +157,7 @@ What it does:
 1. Signs in to Azure, locates the prod SQL server (`booktracker-sql-<suffix>` in `<resource-group>`).
 2. Temporarily enables SQL public network access + opens a firewall rule for the caller's IP (same pattern `deploy.ps1` uses).
 3. Runs `SqlPackage /a:Export` with AAD auth; lands the `.bacpac` in `./artifacts/` (gitignored).
-4. Restores the firewall state in `finally` even if the export aborts.
+4. Restores the firewall state in `finally` even if the export aborts, then reads the server's rules and public access back; `deploy.ps1`, `dump-prod-to-json.ps1`, `refresh-local-db.ps1`, `grant-ci-db-owner.ps1` and `import-set.ps1` all do this check (`infra/SqlFirewallCleanup.psm1`, tested by `infra/tests/SqlFirewallCleanup.Tests.ps1`, for local runs only), and when the clean-up did not hold, or could not be confirmed, they print the exact commands to run by hand and exit non-zero.
 5. Prompts before clobbering the local DB (skip with `-Force` on re-runs).
 6. Drops the local `BookTracker` DB and `SqlPackage /a:Import`s the BACPAC into the `booktracker-db` container on `localhost:1433`.
 
