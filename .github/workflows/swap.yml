@@ -31,17 +31,13 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          # Both SDKs while the apps move from .NET 10 to .NET 11; with no global.json the
-          # newest one builds, and the 10 runtime stays for the net10.0 targets and dotnet-ef.
-          dotnet-version: |
-            10.0.x
-            11.0.x
+          dotnet-version: 11.0.x
 
       - name: Install dotnet-ef
         # Required for `dotnet ef migrations bundle` below. Fresh GH
-        # runners don't have it preinstalled. Pinned to 10.0.7 to match
-        # the .NET runtime version.
-        run: dotnet tool install --global dotnet-ef --version 10.0.7
+        # runners don't have it preinstalled. Pinned to 11.0.1 to match
+        # the EF Core packages in BookTracker.Data.
+        run: dotnet tool install --global dotnet-ef --version 11.0.1
 
       - name: Restore
         run: dotnet restore BookTracker.slnx

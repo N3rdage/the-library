@@ -10,10 +10,14 @@ namespace BookTracker.Application.Books;
 internal static class BookDeletion
 {
     /// <summary>The graph a delete needs: Copies and their Loans (so SoftDelete can
-    /// refuse while a copy is lent out), Tags, and BookWorks with each Work's own
-    /// BookWorks so RemoveFrom can ref-count it across its other books.</summary>
+    /// refuse while a copy is lent out), each Edition's Images (the image→copy
+    /// foreign key has no database action, so EF must see the images to delete
+    /// them with the edition before it deletes the copies), Tags, and BookWorks
+    /// with each Work's own BookWorks so RemoveFrom can ref-count it across its
+    /// other books.</summary>
     public static IQueryable<Book> WithDeleteGraph(IQueryable<Book> books) => books
         .Include(b => b.Editions).ThenInclude(e => e.Copies).ThenInclude(c => c.Loans)
+        .Include(b => b.Editions).ThenInclude(e => e.Images)
         .Include(b => b.Tags)
         .Include(b => b.BookWorks).ThenInclude(bw => bw.Work).ThenInclude(w => w.BookWorks);
 

@@ -11,6 +11,9 @@ namespace BookTracker.Data.Models;
 // reach it. Id stays public for EF and the tests' in-memory graphs.
 public class Edition
 {
+    /// <summary>The most images one edition can have.</summary>
+    public const int MaxImages = 12;
+
     // EF materialisation.
     private Edition() { }
 
@@ -109,7 +112,93 @@ public class Edition
     {
         var copy = _copies.FirstOrDefault(c => c.Id == copyId);
         if (copy is not null) _copies.Remove(copy);
+        foreach (var image in _images.Where(i => i.CopyId == copyId))
+            image.ClearCopy();
         return _copies.Count == 0;
+    }
+
+    /// <summary>The edition's photos, unordered (sort by
+    /// <see cref="EditionImage.SortOrder"/>). Written only through <see cref="AddImage"/>, <see cref="RemoveImage"/>,
+    /// <see cref="RelabelImage"/> and <see cref="ReorderImages"/> (and cleared of a
+    /// removed copy by <see cref="RemoveCopy"/>); callers must load it, and
+    /// <see cref="Copies"/> when naming a copy, so the checks see the real set.</summary>
+    public IReadOnlyCollection<EditionImage> Images => _images;
+    private readonly List<EditionImage> _images = [];
+
+    /// <summary>Adds a photo at the end of the order, of kind
+    /// <paramref name="kind"/>, at <paramref name="url"/>, with an optional
+    /// caption (trimmed, blank stored as null) and an optional copy of this
+    /// edition it shows. Throws when the edition already has
+    /// <see cref="MaxImages"/> images, the URL is blank or too long, the caption
+    /// is too long, the kind is not defined, or the copy is not one of this
+    /// edition's. Returns the new image.</summary>
+    public EditionImage AddImage(EditionImageKind kind, string url, string? caption, int? copyId, DateTime addedAt)
+    {
+        if (_images.Count >= MaxImages)
+            throw new DomainRuleException($"An edition can have at most {MaxImages} images.");
+        if (string.IsNullOrWhiteSpace(url))
+            throw new DomainRuleException("The image URL is required.");
+        var trimmedUrl = url.Trim();
+        if (trimmedUrl.Length > Book.CoverUrlMaxLength)
+            throw new DomainRuleException($"The image URL must be at most {Book.CoverUrlMaxLength} characters.");
+        var checkedCaption = CheckedImageLabel(kind, caption, copyId);
+
+        var sortOrder = _images.Count == 0 ? 0 : _images.Max(i => i.SortOrder) + 1;
+        var image = new EditionImage(kind, checkedCaption, trimmedUrl, copyId, sortOrder, addedAt);
+        _images.Add(image);
+        return image;
+    }
+
+    /// <summary>Removes image <paramref name="imageId"/> and closes the gap in
+    /// the order. Throws when it is not one of this edition's images. Returns
+    /// the removed image (its URL names the blob to delete).</summary>
+    public EditionImage RemoveImage(int imageId)
+    {
+        var image = FindImage(imageId);
+        _images.Remove(image);
+        var position = 0;
+        foreach (var remaining in _images.OrderBy(i => i.SortOrder))
+            remaining.MoveTo(position++);
+        return image;
+    }
+
+    /// <summary>Sets image <paramref name="imageId"/>'s kind, caption (trimmed,
+    /// blank stored as null) and copy. Throws when the image is not this
+    /// edition's, or on the same checks as <see cref="AddImage"/>.</summary>
+    public EditionImage RelabelImage(int imageId, EditionImageKind kind, string? caption, int? copyId)
+    {
+        var image = FindImage(imageId);
+        image.Relabel(kind, CheckedImageLabel(kind, caption, copyId), copyId);
+        return image;
+    }
+
+    /// <summary>Puts the images in the order of <paramref name="orderedIds"/>.
+    /// Throws unless it names every image of this edition exactly once.</summary>
+    public void ReorderImages(IReadOnlyList<int> orderedIds)
+    {
+        if (orderedIds.Count != _images.Count
+            || orderedIds.Distinct().Count() != orderedIds.Count
+            || orderedIds.Any(id => _images.All(i => i.Id != id)))
+            throw new DomainRuleException("The new order must list each of the edition's images exactly once.");
+
+        for (var position = 0; position < orderedIds.Count; position++)
+            _images.First(i => i.Id == orderedIds[position]).MoveTo(position);
+    }
+
+    private EditionImage FindImage(int imageId) =>
+        _images.FirstOrDefault(i => i.Id == imageId)
+        ?? throw new DomainRuleException("That image isn't part of this edition.");
+
+    private string? CheckedImageLabel(EditionImageKind kind, string? caption, int? copyId)
+    {
+        if (!Enum.IsDefined(kind))
+            throw new DomainRuleException("Choose what the image shows.");
+        var trimmed = caption.TrimToNull();
+        if (trimmed?.Length > EditionImage.CaptionMaxLength)
+            throw new DomainRuleException($"The caption must be at most {EditionImage.CaptionMaxLength} characters.");
+        if (copyId is not null && _copies.All(c => c.Id != copyId))
+            throw new DomainRuleException("That copy isn't part of this edition.");
+        return trimmed;
     }
 
     public void UpdateDetails(

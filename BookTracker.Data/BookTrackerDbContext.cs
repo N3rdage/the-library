@@ -9,6 +9,7 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
     public DbSet<Book> Books => Set<Book>();
     public DbSet<Edition> Editions => Set<Edition>();
     public DbSet<Copy> Copies => Set<Copy>();
+    public DbSet<EditionImage> EditionImages => Set<EditionImage>();
     public DbSet<Genre> Genres => Set<Genre>();
     public DbSet<Publisher> Publishers => Set<Publisher>();
     public DbSet<Series> Series => Set<Series>();
@@ -112,6 +113,35 @@ public class BookTrackerDbContext(DbContextOptions<BookTrackerDbContext> options
         modelBuilder.Entity<Edition>()
             .Navigation(e => e.Copies)
             .HasField("_copies")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+        // EditionImage: part of the Book aggregate through Edition, so it goes
+        // when the Edition goes. Its optional Copy is a copy of the same
+        // Edition, so a database SET NULL on the Copy FK would be a second
+        // cascade path from Edition, which SQL Server refuses; the FK is
+        // ClientSetNull instead, and Edition.RemoveCopy clears CopyId on the
+        // edition's images before the copy is deleted. So any code path that
+        // deletes a Copy row through EF must load the edition's Images
+        // (DeleteCopy and BookDeletion.WithDeleteGraph do); otherwise SQL Server
+        // refuses the copy delete.
+        modelBuilder.Entity<EditionImage>()
+            .HasOne(i => i.Edition)
+            .WithMany(e => e.Images)
+            .HasForeignKey(i => i.EditionId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<EditionImage>()
+            .HasOne(i => i.Copy)
+            .WithMany()
+            .HasForeignKey(i => i.CopyId)
+            .OnDelete(DeleteBehavior.ClientSetNull);
+        modelBuilder.Entity<EditionImage>()
+            .Property(i => i.AddedAt)
+            .HasConversion(new ValueConverter<DateTime, DateTime>(
+                v => v,
+                v => DateTime.SpecifyKind(v, DateTimeKind.Utc)));
+        modelBuilder.Entity<Edition>()
+            .Navigation(e => e.Images)
+            .HasField("_images")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Loan: part of the Book aggregate through Copy, so it goes when the

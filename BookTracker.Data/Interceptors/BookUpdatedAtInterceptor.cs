@@ -8,7 +8,7 @@ namespace BookTracker.Data.Interceptors;
 /// <summary>
 /// EF Core SaveChangesInterceptor that bumps <see cref="Book.UpdatedAt"/>
 /// whenever any entity in the Book aggregate is added, modified, or
-/// deleted. Aggregate = Book itself + Edition + Copy + Loan + Work +
+/// deleted. Aggregate = Book itself + Edition + EditionImage + Copy + Loan + Work +
 /// WorkAuthor + the BookWork join (with its Order) + the BookTag join.
 ///
 /// Drives the <c>GET /api/catalog-snapshot?since=&lt;token&gt;</c> delta
@@ -23,6 +23,7 @@ namespace BookTracker.Data.Interceptors;
 ///   tracked navigation, or by BookId if the nav isn't loaded).
 /// - <see cref="Copy"/> change → bump Copy.Edition.Book.
 /// - <see cref="Loan"/> change (lend / return) → bump Loan.Copy.Edition.Book.
+/// - <see cref="EditionImage"/> change → bump EditionImage.Edition.Book.
 /// - <see cref="Work"/> change (or skip-nav add/remove on Work.Books) →
 ///   bump every Book the Work is attached to.
 /// - <see cref="WorkAuthor"/> change → bump every Book of the parent
@@ -109,6 +110,9 @@ public class BookUpdatedAtInterceptor : SaveChangesInterceptor
                 case Copy copy:
                     AddOwningBookForCopy(context, copy, entry, booksToBump);
                     break;
+                case EditionImage image:
+                    AddOwningBookForImage(context, image, booksToBump);
+                    break;
                 case Loan loan:
                     AddOwningBookForLoan(context, loan, booksToBump);
                     break;
@@ -170,6 +174,18 @@ public class BookUpdatedAtInterceptor : SaveChangesInterceptor
             ?? context.Set<Book>().Local.FirstOrDefault(b => b.Id == edition.BookId)
             ?? context.Set<Book>().Find(edition.BookId);
         if (book is not null) sink.Add(book);
+    }
+
+    private static void AddOwningBookForImage(DbContext context, EditionImage image, HashSet<Book> sink)
+    {
+        // EditionImage → Edition, then the Edition walk. Adding an image leaves
+        // the Edition Unchanged, so the Edition case alone misses it.
+        var edition = image.Edition
+            ?? context.Set<Edition>().Local.FirstOrDefault(e => e.Id == image.EditionId)
+            ?? context.Set<Edition>().Find(image.EditionId);
+        if (edition is null) return;
+
+        AddOwningBookForEdition(context, edition, context.Entry(edition), sink);
     }
 
     private static void AddOwningBookForLoan(DbContext context, Loan loan, HashSet<Book> sink)
