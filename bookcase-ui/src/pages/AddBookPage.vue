@@ -880,17 +880,20 @@ watch(() => [form.seriesId, form.seriesOrder, form.isCollection, form.noIsbn], a
 // shown and the draft kept; "Dismiss" goes back to adding a new book.
 async function fillIn(volume: PlaceholderVolume) {
   const request = toFillRequest(form);
-  const cover = photos.value.cover;
+  const { cover, kept } = photos.value;
   const { error, response } = await api().POST('/api/books/{bookId}/fill-placeholder', {
     params: { path: { bookId: Number(volume.bookId) } },
     body: request,
   });
   if (response.ok) {
     const another = addAnother.value;
-    await finish(another ? 'Filled in. Ready for the next book.' : 'Filled in.', Number(volume.bookId));
+    // Filling a placeholder uploads no lookup photos, so say so rather than drop
+    // the ones ticked to keep silently.
+    const unused = kept.length > 0 ? ' The photos ticked to keep were not kept; add them from the book if you want them.' : '';
+    await finish(`${another ? 'Filled in. Ready for the next book.' : 'Filled in.'}${unused}`, Number(volume.bookId));
     const warning = await uploadCoverAfterSave(api(), Number(volume.bookId), cover);
     if (warning) notice.value = { kind: 'error', text: warning };
-    else if (!another) await router.push({ name: 'book-detail', params: { id: Number(volume.bookId) } });
+    else if (!another && !unused) await router.push({ name: 'book-detail', params: { id: Number(volume.bookId) } });
   } else if (response.status === 400) {
     const placed = placeServerErrors((error as Problem).errors, form.rows);
     fieldErrors.value = placed.fields;

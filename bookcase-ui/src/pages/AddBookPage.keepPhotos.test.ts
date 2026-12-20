@@ -153,6 +153,35 @@ describe('AddBookPage keeping lookup photos', () => {
     expect(imageCalls(post)[0]![1].body.kind).toBe('Front');
   });
 
+  it('says the ticked photos were not kept when the save fills a placeholder', async () => {
+    const { client, post, get } = setup();
+    const placeholder = { bookId: 31, title: 'Dune Chronicles, Volume 12', order: 12 };
+    get.mockImplementation((path: string) =>
+      Promise.resolve(path === '/api/series/{seriesId}/placeholder' ? answer(200, placeholder) : answer(200, [])),
+    );
+    await saveDraft(key, {
+      ...emptyForm(),
+      title: 'Dune',
+      authors: ['Frank Herbert'],
+      isbn: '9780441172719',
+      seriesId: 4,
+      seriesOrder: '12',
+    });
+    await saveDraft(photosKey, { cover: null, kept: [], lookup: [await storedPhoto('a')] });
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ name: 'book-detail', path: '/books/:id', component: { template: '<div />' } }] });
+    const page = mount(AddBookPage, { props: { client }, global: { plugins: [router, createBookcaseVuetify()] } });
+    await settle(() => expect(page.find('[data-test="keep-photos"]').exists()).toBe(true));
+    await page.get('[data-test="keep-photo-tick"] input').setValue(true);
+    await settle(() => expect(page.find('[data-test="fill-placeholder"]').exists()).toBe(true));
+
+    await page.get('[data-test="fill-placeholder"]').trigger('click');
+    await save(page, () => expect(post).toHaveBeenCalledWith('/api/books/{bookId}/fill-placeholder', expect.anything()));
+    await settle(() => expect(noticeText(page)).toContain('The photos ticked to keep were not kept'));
+
+    expect(imageCalls(post)).toEqual([]);
+    expect(router.currentRoute.value.name).toBeUndefined();
+  });
+
   it('restores a draft saved before photos could be kept', async () => {
     const { client } = setup();
     await saveDraft(key, { ...emptyForm(), title: 'Dune', authors: ['Frank Herbert'] });
