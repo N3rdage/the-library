@@ -62,8 +62,9 @@ public class Series
     // --- Aggregate behaviour -------------------------------------------------
     // Series is a thin aggregate: no shared m2m, no ref-count lifecycle (Book
     // owns the Book↔Series link via Book.AssignToSeries/ClearSeries). Its
-    // invariants are the description's text rule and the ExpectedCount/Type pairing below — a target count only
-    // means anything for an ordered Series, never a loose Collection. Cross-row
+    // invariants are the description's text rule and the ExpectedCount/Type
+    // pairing below — a target count only means anything for an ordered
+    // Series, never a loose Collection. Cross-row
     // rules the entity can't see (name uniqueness) live in the handlers.
     // Deletion is FK-driven (Book.SeriesId is ON DELETE SET NULL), so there's no
     // delete method here. See docs/BACKEND-REFACTOR-DESIGN.md.
