@@ -42,6 +42,32 @@ jobs:
         if: steps.filter.outputs.code == 'false'
         run: echo "Docs/config-only change — no build or test needed; reporting green for the required check."
 
+      # The operator scripts under infra/ run nowhere else before a person runs them: the
+      # agent's container has no PowerShell. So every one is parsed here, and infra/tests
+      # (Pester 5, Azure mocked; no sign-in and no secret) is run. The runner's own pwsh and
+      # Pester are used; nothing is installed.
+      - name: PowerShell (parse infra/, run its Pester tests)
+        if: steps.filter.outputs.code != 'false'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bad = 0
+          Get-ChildItem ./infra -Recurse -Include *.ps1, *.psm1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($e in $errors) { $bad++; Write-Host "::error file=$($_.FullName),line=$($e.Extent.StartLineNumber)::$($e.Message)" }
+          }
+          if ($bad -gt 0) { throw "PowerShell parse errors under infra/: $bad" }
+          Import-Module Pester -MinimumVersion 5.0
+          $config = New-PesterConfiguration
+          $config.Run.Path = './infra/tests'
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'Detailed'
+          $result = Invoke-Pester -Configuration $config
+          if ($result.FailedCount -gt 0 -or $result.TotalCount -eq 0) {
+            throw "Pester: $($result.FailedCount) failed of $($result.TotalCount)"
+          }
+
       # The Vue front end (docs/ADR-vue-front-end.md) is built before the .NET build, so its
       # files are in BookTracker.Web/wwwroot/app/ when the web project is built and tested.
       # Skipped while bookcase-ui/ does not exist.
