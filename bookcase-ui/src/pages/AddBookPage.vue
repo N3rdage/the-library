@@ -892,7 +892,7 @@ async function fillIn(volume: PlaceholderVolume) {
     const unused = kept.length > 0 ? ' The photos ticked to keep were not kept; add them from the book if you want them.' : '';
     await finish(`${another ? 'Filled in. Ready for the next book.' : 'Filled in.'}${unused}`, Number(volume.bookId));
     const warning = await uploadCoverAfterSave(api(), Number(volume.bookId), cover);
-    if (warning) notice.value = { kind: 'error', text: warning };
+    if (warning) notice.value = { kind: 'error', text: `${warning}${unused}` };
     else if (!another && !unused) await router.push({ name: 'book-detail', params: { id: Number(volume.bookId) } });
   } else if (response.status === 400) {
     const placed = placeServerErrors((error as Problem).errors, form.rows);
