@@ -40,6 +40,7 @@ export const sizes = {
   coverWidth: '40px',
   coverHeight: '56px',
   coverColumn: '60px',
+  imageThumb: '88px',
 } as const;
 
 export function cssCustomProperties(): Record<string, string> {
@@ -50,6 +51,7 @@ export function cssCustomProperties(): Record<string, string> {
     '--bc-cover-width': sizes.coverWidth,
     '--bc-cover-height': sizes.coverHeight,
     '--bc-cover-column': sizes.coverColumn,
+    '--bc-image-thumb': sizes.imageThumb,
   };
   for (const [name, value] of Object.entries(palette)) {
     properties[`--bc-color-${kebab(name)}`] = value;
