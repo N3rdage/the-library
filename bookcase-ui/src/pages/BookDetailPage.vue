@@ -66,12 +66,19 @@ function ownedNumber(copies: CopyDetail[], copy: CopyDetail): number {
   return copies.filter(isOwned).indexOf(copy) + 1;
 }
 
-// The copies an image can be tied to: the owned ones, under the numbers the page shows.
+// The copies an image can be tied to: the owned ones, under the numbers the page
+// shows, then the removed ones, which have no number but stay named so an image
+// still tied to one does not show a raw id.
 function imageCopies(copies: CopyDetail[]): { value: number; title: string }[] {
-  return copies.filter(isOwned).map((copy) => ({
+  const owned = copies.filter(isOwned).map((copy) => ({
     value: Number(copy.id),
     title: `Copy ${ownedNumber(copies, copy)}${copy.label ? ` (${copy.label})` : ''}`,
   }));
+  const removed = copies.filter((copy) => !isOwned(copy)).map((copy) => ({
+    value: Number(copy.id),
+    title: `Copy (removed${copy.label ? `, ${copy.label}` : ''})`,
+  }));
+  return [...owned, ...removed];
 }
 
 function singleSubtitle(book: BookDetail): string | null | undefined {
@@ -546,12 +553,17 @@ async function deleteBook() {
   }
 }
 
+// How many refreshes are in flight; the images strip waits for them to finish
+// before it lets another move be worked out from the order on screen.
+const refreshing = ref(0);
+
 // A refresh after an edit keeps the page showing. Every load, the retry after a
 // failed one included, keeps notes typed since the last save, and keeps notes
 // saved while it was in flight: the server's older text must not replace them.
 async function load(refresh = false) {
   if (!refresh) state.value = { status: 'loading' };
   const savesAtStart = notesSavesDone;
+  if (refresh) refreshing.value++;
   try {
     const client = props.client ?? getApiClient();
     const { data, response } = await client.GET('/api/books/{bookId}', {
@@ -571,6 +583,8 @@ async function load(refresh = false) {
     else state.value = { status: 'failed', message: `The server answered ${response.status}.` };
   } catch {
     state.value = { status: 'failed', message: 'Could not reach the server. Check your connection and try again.' };
+  } finally {
+    if (refresh) refreshing.value--;
   }
 }
 
@@ -1094,6 +1108,7 @@ onMounted(() => load());
               :edition-id="Number(edition.id)"
               :images="edition.images"
               :copies="imageCopies(edition.copies)"
+              :reloading="refreshing > 0"
               :client="client"
               @changed="load(true)"
             />

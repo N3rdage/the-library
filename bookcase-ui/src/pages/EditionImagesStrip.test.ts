@@ -221,6 +221,19 @@ describe('EditionImagesStrip', () => {
     expect(page.emitted('changed')).toHaveLength(2);
   });
 
+  it('keeps the move buttons disabled while the parent reloads', async () => {
+    const { page } = mountStrip([image(1, 1), image(2, 2), image(3, 3)]);
+    await page.get('[data-test="manage-images"]').trigger('click');
+    const moves = () => page.findAll('[data-test="image-left"], [data-test="image-right"]');
+    expect(moves().some((button) => button.attributes('disabled') === undefined)).toBe(true);
+
+    await page.setProps({ reloading: true });
+    expect(moves().every((button) => button.attributes('disabled') !== undefined)).toBe(true);
+
+    await page.setProps({ reloading: false });
+    expect(page.findAll('[data-test="image-right"]')[0]!.attributes('disabled')).toBeUndefined();
+  });
+
   it('shows the refusal when a move is refused', async () => {
     const put = vi.fn().mockResolvedValue(answer(409, { detail: 'The order must name every image.' }));
     const { page } = mountStrip([image(1, 1), image(2, 2)], { PUT: put });

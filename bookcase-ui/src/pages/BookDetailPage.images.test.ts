@@ -71,6 +71,53 @@ describe('BookDetailPage edition images', () => {
     expect(bookLoads(get)).toBe(before + 1);
   });
 
+  it('keeps the move buttons disabled until the reload after a move has finished', async () => {
+    const reload = Promise.withResolvers<ReturnType<typeof answer>>();
+    const get = vi.fn().mockResolvedValueOnce(answer(200, book)).mockReturnValueOnce(reload.promise);
+    const put = vi.fn().mockResolvedValue(answer(204, undefined));
+    const page = mount(BookDetailPage, {
+      props: { id: '9', client: { GET: get, PUT: put } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+    await page.get('[data-test="manage-images"]').trigger('click');
+
+    await page.get('[data-test="image-right"]').trigger('click');
+    await flushPromises();
+
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(page.get('[data-test="image-left"]').attributes('disabled')).toBeDefined();
+    expect(page.get('[data-test="image-right"]').attributes('disabled')).toBeDefined();
+
+    reload.resolve(answer(200, book));
+    await flushPromises();
+
+    expect(page.get('[data-test="image-right"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('names a removed copy in the copy picker of an image tied to it', async () => {
+    const removed = { ...copy, id: 32, label: 'signed', disposition: 'Sold' };
+    const tied = {
+      ...book,
+      editions: [{
+        ...book.editions[0]!,
+        copies: [{ ...copy, label: null }, removed],
+        images: [{ id: 1, kind: 'Front', caption: null, copyId: 32, url: 'https://img.example/1.jpg', sortOrder: 1 }],
+      }],
+    };
+    const page = mount(BookDetailPage, {
+      props: { id: '9', client: { GET: vi.fn().mockResolvedValue(answer(200, tied)) } as never },
+      global: { plugins: [createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+    await page.get('[data-test="manage-images"]').trigger('click');
+    await page.get('[data-test="image-edit"]').trigger('click');
+    await flushPromises();
+
+    expect(page.text()).toContain('Copy (removed, signed)');
+    expect(page.text()).not.toMatch(/\b32\b/);
+  });
+
   it('offers an edition with no images the Add image button', async () => {
     const bare = { ...book, editions: [{ ...book.editions[0]!, images: undefined }] };
     const page = mount(BookDetailPage, {
