@@ -13,7 +13,8 @@
 
     For local, interactive runs only. The error text names the resource group and server,
     so a script that a workflow runs must not call this: the names would land in a public
-    log. infra/tests/SqlFirewallCleanup.Tests.ps1 exercises the pure part.
+    log. infra/tests/SqlFirewallCleanup.Tests.ps1 exercises both functions, with the Az
+    calls mocked.
 #>
 
 function ConvertTo-SingleQuotedLiteral {
@@ -23,8 +24,8 @@ function ConvertTo-SingleQuotedLiteral {
 }
 
 function Get-SqlFirewallCleanupCommands {
-    # Pure: no Azure calls. Returns the commands to run by hand (an empty array when the
-    # observed state is clean). When -ReadFailed is set the observed values are ignored and
+    # Pure: no Azure calls. Writes the commands to run by hand to the pipeline, one string
+    # each (nothing when the observed state is clean); callers wrap the call in @(...). When -ReadFailed is set the observed values are ignored and
     # the commands for everything the script may have changed are returned.
     param(
         [Parameter(Mandatory)] [string] $ResourceGroupName,
@@ -61,7 +62,7 @@ function Get-SqlFirewallCleanupCommands {
         }
     }
 
-    , $commands
+    $commands
 }
 
 function Confirm-SqlFirewallCleanup {
