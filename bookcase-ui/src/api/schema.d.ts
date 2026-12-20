@@ -202,6 +202,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series/{seriesId}/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSeriesPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{seriesId}/book-candidates": {
         parameters: {
             query?: never;
@@ -3270,6 +3286,45 @@ export interface components {
             id: number | string;
             name: string;
         };
+        SeriesPage: {
+            /** Format: int32 */
+            id: number | string;
+            name: string;
+            author: null | string;
+            type: components["schemas"]["SeriesType"];
+            /** Format: int32 */
+            expectedCount: null | number | string;
+            description: null | string;
+            /** Format: int32 */
+            ownedCount: number | string;
+            missingOrders: (number | string)[];
+            publisher: null | string;
+            /** Format: int32 */
+            firstYear: null | number | string;
+            /** Format: int32 */
+            lastYear: null | number | string;
+            topPeople: components["schemas"]["SeriesPagePerson"][];
+            books: components["schemas"]["SeriesPageBook"][];
+        };
+        SeriesPageBook: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            subtitle: null | string;
+            author: string;
+            /** Format: int32 */
+            seriesOrder: null | number | string;
+            seriesOrderDisplay: null | string;
+            coverUrl: null | string;
+            /** Format: int32 */
+            year: null | number | string;
+            formats: components["schemas"]["BookFormat"][];
+        };
+        SeriesPagePerson: {
+            name: string;
+            /** Format: int32 */
+            bookCount: number | string;
+        };
         SeriesPickerOption: {
             /** Format: int32 */
             id: number | string;
@@ -4017,6 +4072,37 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSeriesPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seriesId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

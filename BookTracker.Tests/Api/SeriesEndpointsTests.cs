@@ -54,11 +54,14 @@ public class SeriesEndpointsTests
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>();
 
-    private static async Task AssertBadRequestProblemAsync(HttpResponseMessage response)
+    private static async Task AssertBadRequestProblemAsync(HttpResponseMessage response, string? field = null)
     {
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(400, (await ReadAsync(response)).GetProperty("status").GetInt32());
+        var problem = await ReadAsync(response);
+        Assert.Equal(400, problem.GetProperty("status").GetInt32());
+        if (field is not null)
+            Assert.Equal(1, problem.GetProperty("errors").GetProperty(field).GetArrayLength());
     }
 
     [Fact]
@@ -276,6 +279,75 @@ public class SeriesEndpointsTests
 
         await AssertBadRequestProblemAsync(response);
         await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withATooLongDescription_is400OnDescription()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = "Foundation", type = "Series", description = new string('d', SynopsisRules.MaxLength + 1) }));
+
+        await AssertBadRequestProblemAsync(response, "description");
+        await _dispatcher.DidNotReceive().Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Create_withADescriptionAtTheLimitAfterTrimming_isAccepted()
+    {
+        _dispatcher.Send(Arg.Any<CreateSeries>(), Arg.Any<CancellationToken>()).Returns(12);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Post, "/api/series",
+            new { name = "Foundation", type = "Series", description = "  " + new string('d', SynopsisRules.MaxLength) + "  " }));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Update_withATooLongDescription_is400OnDescription()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Put, "/api/series/4",
+            new { name = "Foundation", type = "Series", description = new string('d', SynopsisRules.MaxLength + 1) }));
+
+        await AssertBadRequestProblemAsync(response, "description");
+        await _dispatcher.DidNotReceive().Send(Arg.Any<UpdateSeries>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Page_returnsTheReadModel()
+    {
+        var page = new SeriesPage(
+            4, "Foundation", "Isaac Asimov", SeriesType.Series, 3, null, 1, [2, 3], "Gnome Press", 1951, 1951,
+            [new SeriesPagePerson("Isaac Asimov", 1)],
+            [new SeriesPageBook(9, "Foundation", null, "Isaac Asimov", 1, null, "https://covers/f.jpg", 1951,
+                [BookFormat.Hardcover])]);
+        _dispatcher.Query(Arg.Any<GetSeriesPage>(), Arg.Any<CancellationToken>()).Returns(page);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series/4/page"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await ReadAsync(response);
+        Assert.Equal("Foundation", json.GetProperty("name").GetString());
+        Assert.Equal(2, json.GetProperty("missingOrders")[0].GetInt32());
+        Assert.Equal("Hardcover", json.GetProperty("books")[0].GetProperty("formats")[0].GetString());
+        await _dispatcher.Received(1).Query(Arg.Is<GetSeriesPage>(q => q.SeriesId == 4), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Page_ofAMissingSeries_is404Problem()
+    {
+        _dispatcher.Query(Arg.Any<GetSeriesPage>(), Arg.Any<CancellationToken>()).Returns((SeriesPage?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(Send(HttpMethod.Get, "/api/series/99/page"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("That series was not found.", (await ReadAsync(response)).GetProperty("detail").GetString());
     }
 
     [Fact]

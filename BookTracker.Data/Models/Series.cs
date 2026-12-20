@@ -84,10 +84,12 @@ public class Series
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainRuleException("Series name is required.");
+        // Checked before any field is written, so a refused description leaves the series as it was.
+        var normalisedDescription = SynopsisRules.NormaliseText(description, "A series description");
         Name = name.Trim();
         Author = author.TrimToNull();
         Type = type;
         ExpectedCount = type == SeriesType.Series ? expectedCount : null;
-        Description = SynopsisRules.NormaliseText(description, "A series description");
+        Description = normalisedDescription;
     }
 }
