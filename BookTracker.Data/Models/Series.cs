@@ -47,6 +47,9 @@ public class Series
     /// <summary>Expected number of works in a Series. Null for Collections or unknown.</summary>
     public int? ExpectedCount { get; private set; }
 
+    /// <summary>Plain text by the synopsis text rule: line endings as <c>\n</c>,
+    /// trimmed, blank as null, at most <see cref="SynopsisRules.MaxLength"/>
+    /// characters. The rule holds on writes; the column itself is unbounded.</summary>
     public string? Description { get; private set; }
 
     // Series membership lives on the Book — the Book is installment N of a
@@ -58,8 +61,8 @@ public class Series
 
     // --- Aggregate behaviour -------------------------------------------------
     // Series is a thin aggregate: no shared m2m, no ref-count lifecycle (Book
-    // owns the Book↔Series link via Book.AssignToSeries/ClearSeries). Its one
-    // invariant is the ExpectedCount/Type pairing below — a target count only
+    // owns the Book↔Series link via Book.AssignToSeries/ClearSeries). Its
+    // invariants are the description's text rule and the ExpectedCount/Type pairing below — a target count only
     // means anything for an ordered Series, never a loose Collection. Cross-row
     // rules the entity can't see (name uniqueness) live in the handlers.
     // Deletion is FK-driven (Book.SeriesId is ON DELETE SET NULL), so there's no
@@ -85,6 +88,6 @@ public class Series
         Author = author.TrimToNull();
         Type = type;
         ExpectedCount = type == SeriesType.Series ? expectedCount : null;
-        Description = description.TrimToNull();
+        Description = SynopsisRules.NormaliseText(description, "A series description");
     }
 }

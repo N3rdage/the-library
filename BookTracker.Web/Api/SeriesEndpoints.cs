@@ -21,6 +21,10 @@ public static class SeriesEndpoints
             .WithName("GetSeries")
             .Produces<SeriesDetail>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapGet("/series/{seriesId:int}/page", PageAsync)
+            .WithName("GetSeriesPage")
+            .Produces<SeriesPage>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapPost("/series", CreateAsync)
             .Accepts<SaveSeriesRequest>("application/json")
             .WithName("CreateSeries")
@@ -89,6 +93,13 @@ public static class SeriesEndpoints
             ? Results.Problem(
                 statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: "That series was not found.")
             : Results.Ok(detail);
+    }
+
+    // The reading page: the series' header facts and its books with covers.
+    internal static async Task<IResult> PageAsync(int seriesId, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var page = await dispatcher.Query(new GetSeriesPage(seriesId), ct);
+        return page is null ? SeriesNotFound() : Results.Ok(page);
     }
 
     internal static async Task<IResult> CreateAsync(HttpContext context, IDispatcher dispatcher, CancellationToken ct)
@@ -192,7 +203,9 @@ public static class SeriesEndpoints
     private static IResult BookNotFound() => Results.Problem(
         statusCode: StatusCodes.Status404NotFound, title: "Not found", detail: "That book was not found.");
 
-    // The aggregate trims name and author, so the column limits apply to the trimmed values.
+    // The aggregate trims name, author and description, so the limits apply to
+    // the trimmed values: the column limits for name and author, the synopsis
+    // limit for the description.
     private static async Task<(SaveSeriesRequest? Request, IResult? Problem)> ReadValidAsync(
         HttpContext context, CancellationToken ct)
     {
@@ -208,7 +221,8 @@ public static class SeriesEndpoints
             return (null, ApiProblemDetails.Invalid("expectedCount", "The expected count must be 1 or more."));
         if (ApiProblemDetails.FirstTooLong(
                 ("name", request.Name, 300),
-                ("author", request.Author, 200)) is { } tooLong)
+                ("author", request.Author, 200),
+                ("description", request.Description, SynopsisRules.MaxLength)) is { } tooLong)
             return (null, tooLong);
         return (request, null);
     }

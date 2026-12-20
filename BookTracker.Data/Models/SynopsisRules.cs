@@ -9,13 +9,23 @@ public static class SynopsisRules
 
     internal static (string? Text, SynopsisSource Source) Normalise(string? text, SynopsisSource source)
     {
-        var trimmed = NormaliseLineEndings(text).TrimToNull();
+        var trimmed = NormaliseText(text, "A synopsis");
         if (trimmed is null) return (null, SynopsisSource.None);
-        if (trimmed.Length > MaxLength)
-            throw new DomainRuleException($"A synopsis can be at most {MaxLength} characters.");
         if (source == SynopsisSource.None)
             throw new DomainRuleException("A synopsis needs to say where it came from.");
         return (trimmed, source);
+    }
+
+    /// <summary>The text with line endings as <c>\n</c>, trimmed, blank as null.
+    /// Throws when the result is longer than <see cref="MaxLength"/>;
+    /// <paramref name="subject"/> names the text in that message. A series
+    /// description is held to this rule too.</summary>
+    internal static string? NormaliseText(string? text, string subject)
+    {
+        var trimmed = NormaliseLineEndings(text).TrimToNull();
+        if (trimmed?.Length > MaxLength)
+            throw new DomainRuleException($"{subject} can be at most {MaxLength} characters.");
+        return trimmed;
     }
 
     /// <summary>True when <paramref name="text"/>, with line endings normalised
