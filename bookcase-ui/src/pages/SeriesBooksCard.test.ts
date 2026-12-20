@@ -7,6 +7,11 @@ import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
 import type { SeriesBook } from './seriesBooks';
 
+// Registered before the auto-unmount, so it runs after it: after hooks run in
+// reverse order, and an open menu still reads the stubbed globals as it unmounts.
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 enableAutoUnmount(afterEach);
 
 type Mock = ReturnType<typeof vi.fn>;
@@ -43,6 +48,9 @@ async function mountCard(
   calls: { get?: Mock; post?: Mock; put?: Mock; del?: Mock } = {},
   initialBooks: SeriesBook[] = initial,
 ) {
+  // jsdom has no visualViewport or ResizeObserver, which a Vuetify menu reads when it opens and closes.
+  vi.stubGlobal('visualViewport', { width: 1024, height: 768, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   const router = makeRouter();
   await router.push('/series/5');
   const client = { GET: calls.get, POST: calls.post, PUT: calls.put, DELETE: calls.del } as unknown as ApiClient;
@@ -62,6 +70,16 @@ function at<T>(items: T[], index: number): T {
 }
 
 const nth = (card: ReturnType<typeof mount>, selector: string, index: number) => at(card.findAll(selector), index);
+
+// Vuetify teleports a menu's list to the body, so it is found there, not in the wrapper.
+const overlay = (test: string) => document.body.querySelector<HTMLElement>(`[data-test="${test}"]`);
+
+async function removeFromMenu(card: ReturnType<typeof mount>, index: number) {
+  await nth(card, '[data-test="row-menu"]', index).trigger('click');
+  await flushPromises();
+  overlay('remove')?.click();
+  await flushPromises();
+}
 
 const titles =(card: ReturnType<typeof mount>) => card.findAll('[data-test="title"]').map((t) => t.text());
 
@@ -113,11 +131,11 @@ describe('SeriesBooksCard', () => {
     expect(card.get('[data-test="title"]').attributes('href')).toContain('/books/1');
   });
 
-  it('keeps Remove in a narrow right-hand column and titles as plain palette links', async () => {
+  it('keeps the row menu in a narrow right-hand column and titles as plain palette links', async () => {
     const card = await mountCard();
 
     expect(card.get('[data-test="actions-column"]').classes()).toContain('series-books__actions');
-    expect(card.get('[data-test="remove"]').element.closest('td')?.classList).toContain('series-books__actions');
+    expect(card.get('[data-test="row-menu"]').element.closest('td')?.classList).toContain('series-books__actions');
     // base.css colours every <a> with no v- class in the palette's leather.
     expect(card.get('[data-test="title"]').classes().some((c) => c.startsWith('v-'))).toBe(false);
   });
@@ -248,8 +266,7 @@ describe('SeriesBooksCard', () => {
     const del = vi.fn().mockResolvedValue(answer(204));
     const card = await mountCard({ del });
 
-    await nth(card, '[data-test="remove"]', 1).trigger('click');
-    await flushPromises();
+    await removeFromMenu(card, 1);
 
     expect(del).toHaveBeenCalledWith('/api/series/{seriesId}/books/{bookId}', { params: { path: { seriesId: 5, bookId: 2 } } });
     expect(titles(card)).toEqual(['First', 'Third']);
@@ -257,12 +274,33 @@ describe('SeriesBooksCard', () => {
     expect(card.emitted('count')).toEqual([[2]]);
   });
 
+  it('labels each row menu button with its book and offers Remove from series', async () => {
+    const card = await mountCard();
+
+    expect(card.findAll('[data-test="row-menu"]').map((b) => b.attributes('aria-label'))).toEqual([
+      'Actions for First',
+      'Actions for Second',
+      'Actions for Third',
+    ]);
+    expect(overlay('remove')).toBeNull();
+    await nth(card, '[data-test="row-menu"]', 0).trigger('click');
+    await flushPromises();
+    expect(overlay('remove')?.textContent).toContain('Remove from series');
+  });
+
+  it('puts the author under the title for a phone and keeps the Author column for wide screens', async () => {
+    const card = await mountCard();
+
+    expect(card.findAll('[data-test="byline"]').map((a) => a.text())).toEqual(['Author 1', 'Author 2', 'Author 3']);
+    expect(card.findAll('[data-test="author"]')).toHaveLength(3);
+    expect(card.get('thead th.series-books__authorcol').text()).toBe('Author');
+  });
+
   it('keeps the row and shows an error when the remove call cannot reach the server', async () => {
     const del = vi.fn().mockRejectedValue(new Error('offline'));
     const card = await mountCard({ del });
 
-    await nth(card, '[data-test="remove"]', 0).trigger('click');
-    await flushPromises();
+    await removeFromMenu(card, 0);
 
     expect(card.get('[data-test="books-error"]').text()).toBe('Could not remove the book. Check your connection and try again.');
     expect(titles(card)).toHaveLength(3);

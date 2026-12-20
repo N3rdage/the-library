@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import type { ApiClient } from '../api/client';
 import { problemText } from '../api/problemText';
+import { mdiDotsVertical } from '../theme/icons';
 import DialogTitle from './DialogTitle.vue';
 import HelpButton from './HelpButton.vue';
 import { orderLabel, seriesOrderHelp, sortBooks, toSeriesBook, type SeriesBook } from './seriesBooks';
@@ -227,17 +228,22 @@ function onOrderChange(book: SeriesBook, event: Event) {
       </p>
       <v-table
         v-else
+        class="series-books__table"
         density="compact"
       >
         <thead>
           <tr>
-            <th class="series-books__order">
+            <th class="series-books__order series-books__cell">
               #
             </th>
-            <th>Title</th>
-            <th>Author</th>
+            <th class="series-books__titlecol series-books__cell">
+              Title
+            </th>
+            <th class="series-books__authorcol">
+              Author
+            </th>
             <th
-              class="series-books__actions"
+              class="series-books__actions series-books__cell"
               data-test="actions-column"
             />
           </tr>
@@ -248,7 +254,7 @@ function onOrderChange(book: SeriesBook, event: Event) {
             :key="book.id"
             data-test="row"
           >
-            <td>
+            <td class="series-books__cell">
               <input
                 class="series-books__input"
                 type="text"
@@ -259,27 +265,47 @@ function onOrderChange(book: SeriesBook, event: Event) {
                 @change="onOrderChange(book, $event)"
               >
             </td>
-            <td>
+            <td class="series-books__cell">
               <router-link
                 :to="{ name: 'book-detail', params: { id: book.id } }"
                 data-test="title"
               >
                 {{ book.title }}
               </router-link>
+              <div
+                class="series-books__byline"
+                data-test="byline"
+              >
+                {{ book.author }}
+              </div>
             </td>
-            <td data-test="author">
+            <td
+              class="series-books__authorcol"
+              data-test="author"
+            >
               {{ book.author }}
             </td>
-            <td class="series-books__actions">
-              <v-btn
-                size="small"
-                variant="outlined"
-                color="error"
-                data-test="remove"
-                @click="remove(book)"
-              >
-                Remove
-              </v-btn>
+            <td class="series-books__actions series-books__cell">
+              <v-menu>
+                <template #activator="{ props: activator }">
+                  <v-btn
+                    v-bind="activator"
+                    :icon="mdiDotsVertical"
+                    :aria-label="`Actions for ${book.title}`"
+                    variant="text"
+                    density="comfortable"
+                    data-test="row-menu"
+                  />
+                </template>
+                <v-list density="compact">
+                  <v-list-item
+                    title="Remove from series"
+                    base-color="error"
+                    data-test="remove"
+                    @click="remove(book)"
+                  />
+                </v-list>
+              </v-menu>
             </td>
           </tr>
         </tbody>
@@ -371,23 +397,52 @@ function onOrderChange(book: SeriesBook, event: Event) {
   color: var(--bc-color-faded-ink);
 }
 
-.series-books__order {
-  width: 90px;
+/* The order and menu columns are as wide as their content, so Title and
+   Author share the width that is left. */
+.series-books__order,
+.series-books__actions {
+  white-space: nowrap;
+  width: 1%;
 }
 
-/* As Blazor: the Remove column is a fixed 120px at the right edge, so Title
-   and Author take the rest of the card's width. */
 .series-books__actions {
   text-align: end;
-  white-space: nowrap;
-  width: 120px;
+}
+
+.series-books__byline {
+  color: var(--bc-color-faded-ink);
+  display: none;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+/* Phone width: the author moves under the title (the Author column is hidden)
+   and the cells give up most of their side padding, so a title gets all the
+   width the order box and the menu button leave. The doubled table class
+   outranks Vuetify's cell padding rule. */
+@media (max-width: 599px) {
+  .series-books__authorcol {
+    display: none;
+  }
+
+  .series-books__titlecol {
+    width: 100%;
+  }
+
+  .series-books__byline {
+    display: block;
+  }
+
+  .series-books__table.series-books__table .series-books__cell {
+    padding-inline: 4px;
+  }
 }
 
 .series-books__input {
   border: 1px solid rgba(var(--v-border-color), 0.38);
   border-radius: 4px;
   padding: 2px 6px;
-  width: 70px;
+  width: 56px;
 }
 
 .series-books__help {
