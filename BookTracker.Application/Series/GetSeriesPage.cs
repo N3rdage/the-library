@@ -35,6 +35,8 @@ public record SeriesPagePerson(string Name, int BookCount);
 // Subtitle is the Work's only for a single-Work book. CoverUrl is the book's
 // cover, as the library list shows it. Year is the first-published year of the
 // book's first Work, the first "First published" date the book detail shows.
+// Illustrators are the distinct Illustrator-role names across the book's Works,
+// in Work order then credit order, empty when none.
 public record SeriesPageBook(
     int Id,
     string Title,
@@ -44,7 +46,8 @@ public record SeriesPageBook(
     string? SeriesOrderDisplay,
     string? CoverUrl,
     int? Year,
-    IReadOnlyList<BookFormat> Formats);
+    IReadOnlyList<BookFormat> Formats,
+    IReadOnlyList<string> Illustrators);
 
 public sealed class GetSeriesPageHandler(IDbContextFactory<BookTrackerDbContext> dbFactory)
     : IQueryHandler<GetSeriesPage, SeriesPage?>
@@ -86,6 +89,11 @@ public sealed class GetSeriesPageHandler(IDbContextFactory<BookTrackerDbContext>
                                     .OrderBy(wa => wa.Order)
                                     .Select(wa => wa.Author.Name)
                                     .ToList(),
+                                Illustrators = bw.Work.WorkAuthors
+                                    .Where(wa => wa.Role == AuthorRole.Illustrator)
+                                    .OrderBy(wa => wa.Order)
+                                    .Select(wa => wa.Author.Name)
+                                    .ToList(),
                             })
                             .ToList(),
                         Editions = b.Editions
@@ -113,7 +121,8 @@ public sealed class GetSeriesPageHandler(IDbContextFactory<BookTrackerDbContext>
                 b.SeriesOrderDisplay,
                 b.DefaultCoverArtUrl,
                 b.Works.Count > 0 ? b.Works[0].FirstPublishedDate?.Year : null,
-                b.Editions.Select(e => e.Format).Distinct().Order().ToList()))
+                b.Editions.Select(e => e.Format).Distinct().Order().ToList(),
+                b.Works.SelectMany(w => w.Illustrators).Distinct().ToList()))
             .ToList();
 
         var years = books.Where(b => b.Year is not null).Select(b => b.Year!.Value).ToList();

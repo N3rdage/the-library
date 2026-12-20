@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using BookTracker.Web.Services.Covers;
@@ -23,7 +24,7 @@ public class BlobBookCoverStorageTests
     {
         _container.GetBlobClient(Arg.Any<string>()).Returns(_blob);
         _blob.UploadAsync(Arg.Any<Stream>(), Arg.Do<BlobUploadOptions>(o => _uploadOptions = o), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(Substitute.For<Azure.Response<BlobContentInfo>>()));
+            .Returns(Task.FromResult(Substitute.For<Response<BlobContentInfo>>()));
     }
 
     [Theory]
@@ -57,7 +58,7 @@ public class BlobBookCoverStorageTests
     public async Task Mirror_BlobUploadThrows_IsTransientFailure()
     {
         _blob.UploadAsync(Arg.Any<Stream>(), Arg.Any<BlobUploadOptions>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromException<Azure.Response<BlobContentInfo>>(new Azure.RequestFailedException("blob service unavailable")));
+            .Returns(Task.FromException<Response<BlobContentInfo>>(new Azure.RequestFailedException("blob service unavailable")));
 
         var result = await MirrorAsync(new ByteArrayContent(MakePng()), "image/png");
 
@@ -349,6 +350,48 @@ public class BlobBookCoverStorageTests
         await cts.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => storage.DownloadAsync(SourceUrl, cts.Token));
+    }
+
+    [Theory]
+    [InlineData(PublicBase + "/images/7/abc.jpg?v=1700000000", "images/7/abc.jpg")]
+    [InlineData(PublicBase + "/editions/7.jpg", "editions/7.jpg")]
+    [InlineData(PublicBase + "/images/a%20b.jpg", "images/a b.jpg")]
+    [InlineData("https://blobs.example.org/other-container/images/7/abc.jpg", null)]
+    [InlineData("https://elsewhere.example.org/book-covers/images/7/abc.jpg", null)]
+    [InlineData(PublicBase + "/", null)]
+    [InlineData(PublicBase + "/images/../secret.jpg", null)]
+    [InlineData(PublicBase + "/images/%2E%2E/secret.jpg", null)]
+    [InlineData(PublicBase + "-lookalike/images/7/abc.jpg", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void BlobNameOf_NamesOnlyBlobsInItsOwnContainer(string? url, string? expected) =>
+        Assert.Equal(expected, BlobBookCoverStorage.BlobNameOf(PublicBase, url));
+
+    [Fact]
+    public async Task Delete_OwnBlob_IsDeleted()
+    {
+        await CreateStorage(new HttpClient()).DeleteAsync(PublicBase + "/images/7/abc.jpg?v=1", CancellationToken.None);
+
+        _container.Received(1).GetBlobClient("images/7/abc.jpg");
+        await _blob.Received(1).DeleteIfExistsAsync(
+            Arg.Any<DeleteSnapshotsOption>(), Arg.Any<BlobRequestConditions>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Delete_ForeignUrl_TouchesNothing()
+    {
+        await CreateStorage(new HttpClient()).DeleteAsync("https://covers.example.org/b/id/1-L.jpg", CancellationToken.None);
+
+        _container.DidNotReceive().GetBlobClient(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task Delete_WhenTheBlobCallFails_DoesNotThrow()
+    {
+        _blob.DeleteIfExistsAsync(Arg.Any<DeleteSnapshotsOption>(), Arg.Any<BlobRequestConditions>(), Arg.Any<CancellationToken>())
+            .Returns<Task<Response<bool>>>(_ => throw new RequestFailedException("down"));
+
+        await CreateStorage(new HttpClient()).DeleteAsync(PublicBase + "/images/7/abc.jpg", CancellationToken.None);
     }
 
     private async Task<CoverMirrorResult> MirrorAsync(HttpContent content, string? contentType, HttpStatusCode status = HttpStatusCode.OK, TimeSpan? timeout = null)

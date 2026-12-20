@@ -20,6 +20,7 @@ function pageBook(id: number, order: number | null, extra: Record<string, unknow
     coverUrl: null,
     year: null,
     formats: [],
+    illustrators: [],
     ...extra,
   };
 }
@@ -38,7 +39,7 @@ const full = {
   lastYear: 2004,
   topPeople: [{ name: 'Ada Example', bookCount: 3 }, { name: 'Ben Sample', bookCount: 1 }],
   books: [
-    pageBook(13, 3, { coverUrl: 'https://covers.example/3.jpg', year: 2001, formats: ['Hardcover', 'TradePaperback'] }),
+    pageBook(13, 3, { coverUrl: 'https://covers.example/3.jpg', year: 2001, formats: ['Hardcover', 'TradePaperback'], illustrators: ['Cy Drawn', 'Di Inker'] }),
     pageBook(11, 1, { seriesOrderDisplay: '1A' }),
     pageBook(15, 5),
     pageBook(19, null),
@@ -146,6 +147,8 @@ describe('SeriesPage', () => {
     expect(second?.get('[data-test="book-people"]').text()).toBe('Ada Example');
     expect(second?.get('[data-test="book-meta"]').text()).toBe('2001 · Hardcover, Trade paperback');
     expect(rows.at(0)?.find('[data-test="book-meta"]').exists()).toBe(false);
+    expect(second?.get('[data-test="book-illustrators"]').text()).toBe('illustrated by Cy Drawn, Di Inker');
+    expect(rows.at(0)?.find('[data-test="book-illustrators"]').exists()).toBe(false);
   });
 
   it('loads covers lazily and shows a plain placeholder without one', async () => {

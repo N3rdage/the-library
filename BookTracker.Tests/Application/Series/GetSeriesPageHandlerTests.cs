@@ -227,4 +227,32 @@ public class GetSeriesPageHandlerTests
         Assert.Equal([BookFormat.Hardcover, BookFormat.MassMarketPaperback], second.Formats);
         Assert.Null(page.Books[2].SeriesOrder);
     }
+
+    [Fact]
+    public async Task Illustrators_AreTheIllustratorRoleNames_DistinctAcrossWorks_InCreditOrder()
+    {
+        var asimov = Author.Create("Isaac Asimov");
+        var baynes = Author.Create("Pauline Baynes");
+        var tenniel = Author.Create("John Tenniel");
+        var series = TestSeries.Series("Foundation");
+        var seriesId = await SeedAsync(series,
+            TestBooks.Book("Illustrated", series: series, seriesOrder: 1, works:
+            [
+                TestWorks.Work("Part a", authorships:
+                [
+                    TestWorks.Authorship(asimov),
+                    TestWorks.Authorship(tenniel, 2, AuthorRole.Illustrator),
+                    TestWorks.Authorship(baynes, 1, AuthorRole.Illustrator),
+                ]),
+                // Baynes credited on a second Work of the same book still appears once.
+                TestWorks.Work("Part b", authorships: [TestWorks.Authorship(baynes, 0, AuthorRole.Illustrator)]),
+            ]),
+            TestBooks.Book("Plain", series: series, seriesOrder: 2, works: [TestWorks.Work("Plain", asimov)]));
+
+        var page = await Load(seriesId);
+
+        Assert.Equal(["Pauline Baynes", "John Tenniel"], page!.Books[0].Illustrators);
+        Assert.Equal("Isaac Asimov", page.Books[0].Author);
+        Assert.Empty(page.Books[1].Illustrators);
+    }
 }

@@ -324,7 +324,7 @@ public class SeriesEndpointsTests
             4, "Foundation", "Isaac Asimov", SeriesType.Series, 3, null, 1, [2, 3], "Gnome Press", 1951, 1951,
             [new SeriesPagePerson("Isaac Asimov", 1)],
             [new SeriesPageBook(9, "Foundation", null, "Isaac Asimov", 1, null, "https://covers/f.jpg", 1951,
-                [BookFormat.Hardcover])]);
+                [BookFormat.Hardcover], ["Pauline Baynes"])]);
         _dispatcher.Query(Arg.Any<GetSeriesPage>(), Arg.Any<CancellationToken>()).Returns(page);
         await using var app = await StartAsync();
 

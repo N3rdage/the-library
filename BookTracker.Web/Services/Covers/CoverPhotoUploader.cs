@@ -31,7 +31,16 @@ public class CoverPhotoUploader(IBookCoverStorage coverStorage, ILogger<CoverPho
 
     public bool IsEnabled => coverStorage.IsEnabled;
 
-    public async Task<CoverUploadResult> UploadAsync(byte[] bytes, string contentType, int editionId, CancellationToken ct)
+    public Task<CoverUploadResult> UploadAsync(byte[] bytes, string contentType, int editionId, CancellationToken ct) =>
+        StoreAsync(bytes, contentType, editionId, $"editions/{editionId}", ct);
+
+    /// <summary>Uploads one of an edition's photos to a blob of its own
+    /// (<c>images/{editionId}/{guid}</c>) under the same rules as a cover.</summary>
+    public Task<CoverUploadResult> UploadImageAsync(byte[] bytes, string contentType, int editionId, CancellationToken ct) =>
+        StoreAsync(bytes, contentType, editionId, $"images/{editionId}/{Guid.NewGuid():N}", ct);
+
+    private async Task<CoverUploadResult> StoreAsync(
+        byte[] bytes, string contentType, int editionId, string blobKey, CancellationToken ct)
     {
         if (bytes.LongLength > MaxUploadBytes)
         {
@@ -52,7 +61,7 @@ public class CoverPhotoUploader(IBookCoverStorage coverStorage, ILogger<CoverPho
 
         try
         {
-            var url = await coverStorage.UploadAsync(bytes, contentType, $"editions/{editionId}", ct);
+            var url = await coverStorage.UploadAsync(bytes, contentType, blobKey, ct);
             return CoverUploadResult.Ok(url);
         }
         catch (CoverImageRefusedException)

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import BookCover from './BookCover.vue';
 import { orderLabel } from './seriesBooks';
-import { mergeRows, metaText, toHeader, toPageBook, type PageHeader, type SeriesRow } from './seriesReading';
+import { illustratedByText, mergeRows, metaText, toHeader, toPageBook, type PageHeader, type SeriesRow } from './seriesReading';
 
 // `id` is the route's :id; `client` lets tests stand in for the server.
 const props = defineProps<{ id: string; client?: ApiClient }>();
@@ -195,6 +195,11 @@ watch(() => props.id, load, { immediate: true });
                 class="series-page__meta"
                 data-test="book-people"
               >{{ row.book.author }}</span>
+              <span
+                v-if="row.book.illustrators.length > 0"
+                class="series-page__meta"
+                data-test="book-illustrators"
+              >{{ illustratedByText(row.book.illustrators) }}</span>
               <span
                 v-if="metaText(row.book)"
                 class="series-page__meta"
