@@ -1152,6 +1152,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/editions/{editionId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadEditionImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/{editionId}/images/{imageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RelabelEditionImage"];
+        post?: never;
+        delete: operations["RemoveEditionImage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/editions/{editionId}/image-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ReorderEditionImages"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/copies/{copyId}/edit-form": {
         parameters: {
             query?: never;
@@ -2731,6 +2779,7 @@ export interface components {
             copies: components["schemas"]["CopyDetail"][];
             /** Format: int32 */
             editionNumber?: null | number | string;
+            images?: null | components["schemas"]["EditionImageDetail"][];
         };
         EditionDuplicatePair: {
             lower: components["schemas"]["DuplicateEditionView"];
@@ -2749,6 +2798,19 @@ export interface components {
             datePrinted: string;
             coverUrl: null | string;
         };
+        EditionImageDetail: {
+            /** Format: int32 */
+            id: number | string;
+            kind: components["schemas"]["EditionImageKind"];
+            caption: null | string;
+            /** Format: int32 */
+            copyId: null | number | string;
+            url: string;
+            /** Format: int32 */
+            sortOrder: number | string;
+        };
+        /** @enum {unknown} */
+        EditionImageKind: "Front" | "Back" | "Spine" | "TitlePage" | "Inscription" | "Plate" | "Other";
         EditionMergeDetail: {
             /** Format: int32 */
             id: number | string;
@@ -3166,6 +3228,12 @@ export interface components {
         RejectTidyProposalsRequest: {
             ids: null | (number | string)[];
         };
+        RelabelEditionImageRequest: {
+            kind: components["schemas"]["EditionImageKind"];
+            caption: null | string;
+            /** Format: int32 */
+            copyId: null | number | string;
+        };
         RemoveCopyRequest: {
             reason: components["schemas"]["CopyDisposition"];
             /** Format: date */
@@ -3183,6 +3251,9 @@ export interface components {
         };
         RenamePublisherRequest: {
             name: null | string;
+        };
+        ReorderEditionImagesRequest: {
+            imageIds: (number | string)[];
         };
         ReorderWorksRequest: {
             workIds: null | (number | string)[];
@@ -3547,6 +3618,18 @@ export interface components {
         };
         UploadCoverResponse: {
             coverUrl: string;
+        };
+        UploadEditionImageForm: {
+            image: components["schemas"]["IFormFile"];
+            kind: components["schemas"]["EditionImageKind"];
+            caption: null | string;
+            /** Format: int32 */
+            copyId: null | number | string;
+        };
+        UploadEditionImageResponse: {
+            /** Format: int32 */
+            imageId: number | string;
+            url: string;
         };
         WishlistBoughtResponse: {
             /** Format: int32 */
@@ -6461,6 +6544,219 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UploadEditionImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                editionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["UploadEditionImageForm"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadEditionImageResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RelabelEditionImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                editionId: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelabelEditionImageRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RemoveEditionImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                editionId: number;
+                imageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReorderEditionImages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                editionId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderEditionImagesRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
