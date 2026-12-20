@@ -32,6 +32,7 @@ async function mountPage(id: string | undefined, calls: { get?: Mock; post?: Moc
       { path: '/series', component: { render: () => null } },
       { path: '/series/new', component: { render: () => null } },
       { path: '/series/:id', component: { render: () => null } },
+      { path: '/series/:id/edit', component: { render: () => null } },
       { path: '/books/:id(\\d+)', name: 'book-detail', component: { render: () => null } },
     ],
   });
@@ -80,7 +81,23 @@ describe('SeriesEditPage', () => {
     expect(post).toHaveBeenCalledWith('/api/series', {
       body: { name: 'Dune', author: 'Frank Herbert', type: 'Series', expectedCount: 6, description: null },
     });
-    expect(push).toHaveBeenCalledWith('/series/12');
+    expect(push).toHaveBeenCalledWith('/series/12/edit');
+    expect(page.get('[data-test="back"]').attributes('href')).toBe('/app/series');
+  });
+
+  it('cancels back to the reading page and caps the description at 4000 characters', async () => {
+    const put = vi.fn().mockResolvedValue(answer(204));
+    const { page } = await mountPage('5', { get: loadedGet(), put });
+
+    expect(page.get('[data-test="back"]').attributes('href')).toBe('/app/series/5');
+    const box = page.get('[data-test="description"] textarea');
+    expect(box.attributes('maxlength')).toBe('4000');
+    expect(page.get('[data-test="description"]').text()).toContain('/ 4000');
+    await box.setValue('x'.repeat(4001));
+    await page.get('[data-test="form"]').trigger('submit');
+    await flushPromises();
+    expect(put).not.toHaveBeenCalled();
+    expect(page.get('[data-test="description"]').text()).toContain('At most 4000 characters.');
   });
 
   it('loads a series into the form and shows the saved message after saving', async () => {

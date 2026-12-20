@@ -38,3 +38,20 @@ describe('the Blazor app addresses', () => {
     expect((await resolve('/books/bulk-add')).name).toBe('bulk-add');
   });
 });
+
+describe('the series addresses', () => {
+  it('reads a series at /series/:id and edits it at /series/:id/edit', async () => {
+    const reading = await resolve('/series/7');
+    expect(reading.name).toBe('series-page');
+    expect(reading.params).toEqual({ id: '7' });
+
+    const editing = await resolve('/series/7/edit');
+    expect(editing.name).toBe('series-edit');
+    expect(editing.params).toEqual({ id: '7' });
+  });
+
+  it('keeps /series/new and /series/add-set apart from a series id', async () => {
+    expect((await resolve('/series/new')).name).toBe('series-new');
+    expect((await resolve('/series/add-set')).name).toBe('series-add-set');
+  });
+});

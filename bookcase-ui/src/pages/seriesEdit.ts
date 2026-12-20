@@ -5,6 +5,8 @@ type SaveSeriesRequest = components['schemas']['SaveSeriesRequest'];
 
 export const nameMaxLength = 300;
 export const authorMaxLength = 200;
+// The same limit as a work's synopsis; the server refuses a longer description.
+export const descriptionMaxLength = 4000;
 
 export interface SeriesForm {
   name: string;
@@ -50,6 +52,10 @@ export function nameError(name: string): string | undefined {
 
 export function authorError(author: string): string | undefined {
   return author.trim().length > authorMaxLength ? `At most ${authorMaxLength} characters.` : undefined;
+}
+
+export function descriptionError(description: string): string | undefined {
+  return description.trim().length > descriptionMaxLength ? `At most ${descriptionMaxLength} characters.` : undefined;
 }
 
 // Text that is not a whole number of at least 1 would otherwise be sent as no count at all.

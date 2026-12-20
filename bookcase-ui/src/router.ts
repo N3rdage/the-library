@@ -28,6 +28,7 @@ import PublishersPage from './pages/PublishersPage.vue';
 import ShelfOrderPage from './pages/ShelfOrderPage.vue';
 import SeriesEditPage from './pages/SeriesEditPage.vue';
 import SeriesListPage from './pages/SeriesListPage.vue';
+import SeriesPage from './pages/SeriesPage.vue';
 import TidyPage from './pages/TidyPage.vue';
 import WishlistPage from './pages/WishlistPage.vue';
 
@@ -74,7 +75,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/series', name: 'series', component: SeriesListPage },
   { path: '/series/new', name: 'series-new', component: SeriesEditPage },
   { path: '/series/add-set', name: 'series-add-set', component: AddSetPage },
-  { path: '/series/:id(\\d+)', name: 'series-edit', component: SeriesEditPage, props: true },
+  { path: '/series/:id(\\d+)', name: 'series-page', component: SeriesPage, props: true },
+  { path: '/series/:id(\\d+)/edit', name: 'series-edit', component: SeriesEditPage, props: true },
   { path: '/tidy', name: 'tidy', component: TidyPage },
   { path: '/wishlist', name: 'wishlist', component: WishlistPage },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },

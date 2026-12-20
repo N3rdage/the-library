@@ -10,6 +10,8 @@ import { toSeriesBook, type SeriesBook } from './seriesBooks';
 import {
   authorError,
   authorMaxLength,
+  descriptionError,
+  descriptionMaxLength,
   expectedCountError,
   nameError,
   nameMaxLength,
@@ -50,8 +52,15 @@ const authorProblem = computed(() => authorError(form.value.author));
 const countProblem = computed(() =>
   showsExpectedCount(form.value.type) ? expectedCountError(form.value.expectedCount) : undefined,
 );
+const descriptionProblem = computed(() => descriptionError(form.value.description));
 const canSave = computed(
-  () => !saving.value && !deleting.value && !nameProblem.value && !authorProblem.value && !countProblem.value,
+  () =>
+    !saving.value &&
+    !deleting.value &&
+    !nameProblem.value &&
+    !authorProblem.value &&
+    !countProblem.value &&
+    !descriptionProblem.value,
 );
 
 function api(): ApiClient {
@@ -105,7 +114,7 @@ async function save() {
     if (id === undefined) {
       const { data, error: problem, response } = await api().POST('/api/series', { body });
       if (data) {
-        await router.push(`/series/${data.id}`);
+        await router.push(`/series/${data.id}/edit`);
       } else {
         error.value = problemText(problem) || `Could not save the series. The server answered ${response.status}.`;
       }
@@ -277,6 +286,9 @@ async function remove(deleteBooks = false) {
             v-model="form.description"
             label="Description"
             rows="2"
+            :counter="descriptionMaxLength"
+            :maxlength="descriptionMaxLength"
+            :error-messages="descriptionProblem"
             data-test="description"
           />
         </v-card-text>
@@ -311,11 +323,11 @@ async function remove(deleteBooks = false) {
           {{ isNew ? 'Create series' : 'Save changes' }}
         </v-btn>
         <v-btn
-          to="/series"
+          :to="isNew ? '/series' : `/series/${seriesId}`"
           variant="outlined"
           data-test="back"
         >
-          Back to series
+          {{ isNew ? 'Back to series' : 'Cancel' }}
         </v-btn>
         <div
           v-if="!isNew"
