@@ -114,7 +114,7 @@ function Write-AzureTarget {
 
 function Assert-ResourceGroupInTarget {
     # Stops when the resource group is not in the resolved subscription. With
-    # -CreatedByScript (deploy and setup scripts, which can make the group) it checks only a
+    # -CreatedByScript (deploy.ps1, which makes the group on a first run) it checks only a
     # resolved subscription, and says a first run in a new subscription must name it.
     param(
         [Parameter(Mandatory)] $Target,

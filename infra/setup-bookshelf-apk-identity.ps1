@@ -48,7 +48,7 @@ $target = Resolve-AzureTarget -TenantId $TenantId -SubscriptionId $SubscriptionI
 $TenantId = $target.TenantId
 $SubscriptionId = $target.SubscriptionId
 Write-AzureTarget $target
-Assert-ResourceGroupInTarget -Target $target -ResourceGroupName $ResourceGroupName -CreatedByScript
+Assert-ResourceGroupInTarget -Target $target -ResourceGroupName $ResourceGroupName
 Connect-MgGraph -TenantId $TenantId -Scopes 'Application.ReadWrite.All','Directory.Read.All' -NoWelcome
 
 # ---- App registration + service principal -----------------------------------
