@@ -646,9 +646,13 @@ onMounted(() => load());
             <p
               v-if="state.book.series"
               class="text-body-large"
-              data-test="series"
             >
-              {{ seriesLabel(state.book) }}
+              <router-link
+                :to="`/series/${state.book.series.id}`"
+                data-test="series"
+              >
+                {{ seriesLabel(state.book) }}
+              </router-link>
             </p>
             <div class="d-flex flex-wrap align-center ga-2 mt-2">
               <v-chip-group

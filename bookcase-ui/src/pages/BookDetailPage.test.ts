@@ -110,6 +110,7 @@ describe('BookDetailPage', () => {
     expect(get).toHaveBeenCalledWith('/api/books/{bookId}', { params: { path: { bookId: 9 } } });
     expect(page.get('[data-test="title"]').text()).toBe('Mort');
     expect(page.get('[data-test="series"]').text()).toContain('Discworld (#4)');
+    expect(page.get('[data-test="series"]').attributes('href')).toBe('/series/4');
     expect(page.get('[data-test="status"]').text()).toContain('Read');
     expect((page.get('[data-test="notes-input"] textarea').element as HTMLTextAreaElement).value).toBe('Lent twice.');
     expect(page.get('[data-test="tags"]').text()).toContain('discworld');
