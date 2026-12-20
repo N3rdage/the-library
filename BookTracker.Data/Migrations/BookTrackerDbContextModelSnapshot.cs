@@ -16,7 +16,7 @@ partial class BookTrackerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216025513_DeleteWaitingMissingWorksProposals";
+    public override string LastMigrationId => "20261220091747_AddEditionImages";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -353,6 +353,47 @@ partial class BookTrackerDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PublisherId");
 
                 b.ToTable("Editions");
+            });
+
+        modelBuilder.Entity("BookTracker.Data.Models.EditionImage", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int");
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
+
+                b.Property<DateTime>("AddedAt")
+                    .HasColumnType("datetime2");
+
+                b.Property<string>("Caption")
+                    .HasMaxLength(200)
+                    .HasColumnType("nvarchar(200)");
+
+                b.Property<int?>("CopyId")
+                    .HasColumnType("int");
+
+                b.Property<int>("EditionId")
+                    .HasColumnType("int");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("int");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("int");
+
+                b.Property<string>("Url")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("nvarchar(500)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CopyId");
+
+                b.HasIndex("EditionId");
+
+                b.ToTable("EditionImages");
             });
 
         modelBuilder.Entity("BookTracker.Data.Models.Genre", b =>
@@ -935,6 +976,23 @@ partial class BookTrackerDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Publisher");
             });
 
+        modelBuilder.Entity("BookTracker.Data.Models.EditionImage", b =>
+            {
+                b.HasOne("BookTracker.Data.Models.Copy", "Copy")
+                    .WithMany()
+                    .HasForeignKey("CopyId");
+
+                b.HasOne("BookTracker.Data.Models.Edition", "Edition")
+                    .WithMany("Images")
+                    .HasForeignKey("EditionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Copy");
+
+                b.Navigation("Edition");
+            });
+
         modelBuilder.Entity("BookTracker.Data.Models.Genre", b =>
             {
                 b.HasOne("BookTracker.Data.Models.Genre", "ParentGenre")
@@ -1051,6 +1109,8 @@ partial class BookTrackerDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("BookTracker.Data.Models.Edition", b =>
             {
                 b.Navigation("Copies");
+
+                b.Navigation("Images");
             });
 
         modelBuilder.Entity("BookTracker.Data.Models.Genre", b =>
