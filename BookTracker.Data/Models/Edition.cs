@@ -119,8 +119,9 @@ public class Edition
 
     /// <summary>The edition's photos, unordered (sort by
     /// <see cref="EditionImage.SortOrder"/>). Written only through <see cref="AddImage"/>, <see cref="RemoveImage"/>,
-    /// <see cref="RelabelImage"/> and <see cref="ReorderImages"/> (and cleared of a
-    /// removed copy by <see cref="RemoveCopy"/>); callers must load it, and
+    /// <see cref="RelabelImage"/>, <see cref="ReorderImages"/> and
+    /// <see cref="AdoptImagesFrom"/> (and cleared of a removed copy by
+    /// <see cref="RemoveCopy"/>); callers must load it, and
     /// <see cref="Copies"/> when naming a copy, so the checks see the real set.</summary>
     public IReadOnlyCollection<EditionImage> Images => _images;
     private readonly List<EditionImage> _images = [];
@@ -293,5 +294,32 @@ public class Edition
         }
         other._copies.Clear();
         return moved;
+    }
+
+    /// <summary>Moves every image of <paramref name="other"/> to this Edition,
+    /// after this Edition's own and in <paramref name="other"/>'s order, with
+    /// sort orders continuing this Edition's sequence; each keeps its URL, date
+    /// added and copy (an edition merge, where this Edition is the winner and
+    /// adopts the copies too). Empties <paramref name="other"/>'s Images, so the
+    /// emptied Edition can be deleted without EF cascading to the moved images.
+    /// Throws, changing nothing, when the two together have more than
+    /// <see cref="MaxImages"/> images. Returns how many images moved. Requires
+    /// both Editions' Images loaded.</summary>
+    public int AdoptImagesFrom(Edition other)
+    {
+        var total = _images.Count + other._images.Count;
+        if (total > MaxImages)
+            throw new DomainRuleException(
+                $"These editions have {total} images between them; an edition can have at most {MaxImages}. Remove some before merging.");
+
+        var next = _images.Count == 0 ? 0 : _images.Max(i => i.SortOrder) + 1;
+        var moving = other._images.OrderBy(i => i.SortOrder).ToList();
+        foreach (var image in moving)
+        {
+            image.MoveToEdition(Id, next++);
+            _images.Add(image);
+        }
+        other._images.Clear();
+        return moving.Count;
     }
 }
