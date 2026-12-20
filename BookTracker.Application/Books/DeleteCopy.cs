@@ -17,6 +17,8 @@ public sealed class DeleteCopyHandler(IDbContextFactory<BookTrackerDbContext> db
         var book = await db.Books
             .Include(b => b.Editions)
                 .ThenInclude(e => e.Copies)
+            .Include(b => b.Editions)
+                .ThenInclude(e => e.Images)
             .FirstOrDefaultAsync(b => b.Id == command.BookId, ct)
             ?? throw new NotFoundException($"Book {command.BookId} not found.");
 
