@@ -17,16 +17,19 @@
 #     read (and, for -Apply, write) rights on the chosen database.
 #
 # Typical run (staging first, dry run by default):
-#   ./infra/import-set.ps1 -TenantId '<guid>' -SubscriptionId '<guid>' -File .\my-set.json
-#   ./infra/import-set.ps1 -TenantId '<guid>' -SubscriptionId '<guid>' -File .\my-set.json -Apply
-#   ./infra/import-set.ps1 -TenantId '<guid>' -SubscriptionId '<guid>' -File .\my-set.json -Slot production -Apply
+#   ./infra/import-set.ps1 -File .\my-set.json
+#   ./infra/import-set.ps1 -File .\my-set.json -Apply
+#   ./infra/import-set.ps1 -File .\my-set.json -Slot production -Apply
+# It uses the signed-in Azure account's subscription and prints its name first;
+# -TenantId / -SubscriptionId pick a different one.
 #
 # Databases (same SQL server): staging = booktracker-staging,
 # production = booktracker.
 #
 # Confirmation: -Slot production together with -Apply is the only run that
-# changes production data, so the script stops before connecting and asks you
-# to type the database name. Anything else aborts with exit code 2. (Read-Host
+# changes production data, so once signed in, and before the firewall or public
+# access changes, the script asks you to type the database name (the prompt names
+# the subscription when it was not given). Anything else aborts with exit code 2. (Read-Host
 # was chosen over SupportsShouldProcess because -Confirm:$false or a stray
 # $ConfirmPreference can silently skip that prompt.)
 #
@@ -92,14 +95,6 @@ $mode = if ($Apply) { 'APPLY (writes)' } else { 'dry run (read-only)' }
 Write-Host "Set file: $filePath"
 Write-Host "Target:   $Slot ($databaseName), $mode"
 
-if ($Slot -eq 'production' -and $Apply) {
-    $answer = Read-Host "This will WRITE to the production database. Type '$databaseName' to continue"
-    if ($answer -ne $databaseName) {
-        Write-Error "Confirmation did not match '$databaseName'; nothing was done." -ErrorAction Continue
-        exit 2
-    }
-}
-
 # ---- Modules, sign-in and the SQL server ------------------------------------
 try {
     $required = @('Az.Accounts','Az.Resources','Az.Sql')
@@ -112,9 +107,12 @@ try {
     }
     Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
 
-    Write-Host "Connecting to Azure ($TenantId / $SubscriptionId)..."
-    Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
-    Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
+    Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
+
+    Write-Host "Connecting to Azure..."
+    $target = Resolve-AzureTarget -TenantId $TenantId -SubscriptionId $SubscriptionId
+    Write-AzureTarget $target
+    Assert-ResourceGroupInTarget -Target $target -ResourceGroupName $ResourceGroupName
 
     # Naming convention from resources.bicep: "<AppName>-sql-<uniqueSuffix>".
     # Same lookup as dump-prod-to-json.ps1 / refresh-local-db.ps1.
@@ -131,6 +129,17 @@ catch {
 $sqlServerName = $sqlServer.ServerName
 $sqlServerFqdn = "$sqlServerName.database.windows.net"
 Write-Host "SQL: $sqlServerFqdn / $databaseName"
+
+# After sign-in, so the prompt can name the subscription; before the firewall or public
+# access change, so declining leaves Azure as it was.
+if ($Slot -eq 'production' -and $Apply) {
+    $where = if ($target.Resolved) { " in subscription '$($target.SubscriptionName)'" } else { '' }
+    $answer = Read-Host "This will WRITE to the production database$where. Type '$databaseName' to continue"
+    if ($answer -ne $databaseName) {
+        Write-Error "Confirmation did not match '$databaseName'; nothing was done." -ErrorAction Continue
+        exit 2
+    }
+}
 
 # ---- Open temp firewall, run the tool, clean up ------------------------------
 # Public access and the firewall rule change inside the try, so the finally

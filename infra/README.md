@@ -108,8 +108,10 @@ Required PowerShell modules (auto-installed to `CurrentUser` on first run): `Az.
 
 ```powershell
 cd infra
-./deploy.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>'
+./deploy.ps1
 ```
+
+The script uses the signed-in Azure account's subscription, prints its name and asks `(y/N)` before deploying. `-TenantId` / `-SubscriptionId` can be passed to pick a different subscription than the signed-in one (no prompt then).
 
 Optional parameters:
 
@@ -145,8 +147,10 @@ With SQL on a Private Endpoint by default, `dotnet ef database update` from a de
 For realistic local testing (dedup UI, bulk scans, AI features against real data) the local Docker SQL Server can be refreshed from prod via BACPAC:
 
 ```powershell
-./infra/refresh-local-db.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>'
+./infra/refresh-local-db.ps1
 ```
+
+`-TenantId` / `-SubscriptionId` can be passed to pick a different subscription than the signed-in one.
 
 What it does:
 
@@ -178,19 +182,23 @@ Flags: `-SkipExport` reuses the most recent BACPAC in `./artifacts/` (handy when
 Runs `BookTracker.Tools.SetImport` against the Azure database with the same temp-firewall and AAD pattern as the dump script. Staging is the default; a dry run is the default.
 
 ```powershell
-./infra/import-set.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>' -File .\my-set.json
-./infra/import-set.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>' -File .\my-set.json -Slot production -Apply
+./infra/import-set.ps1 -File .\my-set.json
+./infra/import-set.ps1 -File .\my-set.json -Slot production -Apply
 ```
 
-`-Apply` writes the plan; `-Slot production -Apply` first asks you to type the database name. The script exits with the tool's own code (0 clean or written, 1 file problem or conflict with nothing written, 2 arguments, connection or database error) after removing the firewall rule and restoring public access.
+`-TenantId` / `-SubscriptionId` can be passed to pick a different subscription than the signed-in one.
+
+`-Apply` writes the plan; `-Slot production -Apply` asks you to type the database name once signed in (the prompt names the subscription when it was not given), before the firewall changes. The script exits with the tool's own code (0 clean or written, 1 file problem or conflict with nothing written, 2 arguments, connection or database error) after removing the firewall rule and restoring public access.
 
 ### Dump prod to JSON for Claude analysis
 
 To brainstorm shelving / categorisation / genre simplification with a Claude Project against real catalogue data:
 
 ```powershell
-./infra/dump-prod-to-json.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>'
+./infra/dump-prod-to-json.ps1
 ```
+
+`-TenantId` / `-SubscriptionId` can be passed to pick a different subscription than the signed-in one.
 
 What it does:
 
@@ -217,9 +225,10 @@ Flags: `-OutputPath <path>` overrides the default output location.
 After the first `deploy.ps1` run, set up the GitHub → Azure OIDC link:
 
 ```powershell
-./setup-github-oidc.ps1 -TenantId '<tenant>' -SubscriptionId '<sub>' `
-    -GitHubOrg 'N3rdage' -GitHubRepo 'the-library'
+./setup-github-oidc.ps1 -GitHubOrg 'N3rdage' -GitHubRepo 'the-library'
 ```
+
+`-TenantId` / `-SubscriptionId` can be passed to pick a different subscription than the signed-in one.
 
 The script creates a `<ci-app-registration>` app registration with federated identity credentials (one for pushes to `main` and one for the `production` GitHub Environment used by `swap.yml`; deliberately none for pull requests, and a re-run removes any it finds, because a pull request runs its own branch's workflow files and must not be able to sign in to Azure), assigns it Contributor on `<resource-group>`, and prints six GitHub repository variables for you to configure at `Settings → Secrets and variables → Actions → Variables`.
 
@@ -259,12 +268,12 @@ Unassigned users attempting to sign in will see `AADSTS501051`.
 
 Bind a custom hostname (e.g. `books.silly.ninja`) to the production slot with a free App Service Managed Certificate:
 
-1. Run `./deploy.ps1 -TenantId … -SubscriptionId …` **without** `-CustomDomain`. The last block of output shows the `asuid.<subdomain>` TXT value and the CNAME target.
+1. Run `./deploy.ps1` **without** `-CustomDomain`. The last block of output shows the `asuid.<subdomain>` TXT value and the CNAME target.
 2. At your DNS host (`<dns-registrar>`), add:
    - `TXT  asuid.books  <customDomainVerificationId>`
    - `CNAME books  <app>.azurewebsites.net`
 3. Wait for DNS to propagate (a few minutes to an hour; `nslookup books.silly.ninja` should resolve).
-4. Re-run `./deploy.ps1 -TenantId … -SubscriptionId … -CustomDomain books.silly.ninja`. Bicep adds the hostname binding, issues the managed cert, and binds SSL. The script also registers the custom-domain redirect URI on the `<sign-in-app-registration>` app registration.
+4. Re-run `./deploy.ps1 -CustomDomain books.silly.ninja`. Bicep adds the hostname binding, issues the managed cert, and binds SSL. The script also registers the custom-domain redirect URI on the `<sign-in-app-registration>` app registration.
 
 Works for CNAME-pointed subdomains only. Apex domains (`silly.ninja`) need a different cert issuance path (A record + ALIAS or equivalent) — not covered here.
 

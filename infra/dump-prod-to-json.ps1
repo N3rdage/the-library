@@ -17,7 +17,9 @@
 #     EXTERNAL PROVIDER` + role grant on the booktracker database.
 #
 # Typical run:
-#   ./infra/dump-prod-to-json.ps1 -TenantId '<guid>' -SubscriptionId '<guid>'
+#   ./infra/dump-prod-to-json.ps1
+# It uses the signed-in Azure account's subscription and prints its name first;
+# -TenantId / -SubscriptionId pick a different one.
 #
 # Output:
 #   .\snapshots\booktracker-<yyyy-MM-dd-HHmm>.json (gitignored)
@@ -32,8 +34,9 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $TenantId,
-    [Parameter(Mandatory)] [string] $SubscriptionId,
+    # Optional: when omitted, the signed-in Azure account's tenant and subscription are used.
+    [string] $TenantId,
+    [string] $SubscriptionId,
 
     [string] $AppName             = 'booktracker',
     [string] $ResourceGroupName   = 'rg-booktracker-prod',
@@ -75,9 +78,12 @@ foreach ($m in $required) {
 }
 Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
 
-Write-Host "Connecting to Azure ($TenantId / $SubscriptionId)..."
-Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
-Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
+Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
+
+Write-Host "Connecting to Azure..."
+$target = Resolve-AzureTarget -TenantId $TenantId -SubscriptionId $SubscriptionId
+Write-AzureTarget $target
+Assert-ResourceGroupInTarget -Target $target -ResourceGroupName $ResourceGroupName
 
 # ---- Locate the prod SQL server ---------------------------------------------
 # Naming convention from resources.bicep: "<AppName>-sql-<uniqueSuffix>".

@@ -12,11 +12,17 @@
 # requires Drew's approval before any run can use it or read its secrets.
 #
 # Safe to re-run. Prints the two GitHub Environment variables to configure.
+#
+# Typical run:
+#   ./infra/setup-bookshelf-apk-identity.ps1 -GitHubOrg <org> -GitHubRepo <repo>
+# It uses the signed-in Azure account's subscription and prints its name first;
+# -TenantId / -SubscriptionId pick a different one.
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $TenantId,
-    [Parameter(Mandatory)] [string] $SubscriptionId,
+    # Optional: when omitted, the signed-in Azure account's tenant and subscription are used.
+    [string] $TenantId,
+    [string] $SubscriptionId,
     [Parameter(Mandatory)] [string] $GitHubOrg,
     [Parameter(Mandatory)] [string] $GitHubRepo,
     [string] $AppName = 'booktracker-apk-upload',
@@ -37,8 +43,12 @@ foreach ($m in $required) {
     Import-Module $m -ErrorAction Stop
 }
 
-Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
-Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
+Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
+$target = Resolve-AzureTarget -TenantId $TenantId -SubscriptionId $SubscriptionId
+$TenantId = $target.TenantId
+$SubscriptionId = $target.SubscriptionId
+Write-AzureTarget $target
+Assert-ResourceGroupInTarget -Target $target -ResourceGroupName $ResourceGroupName -CreatedByScript
 Connect-MgGraph -TenantId $TenantId -Scopes 'Application.ReadWrite.All','Directory.Read.All' -NoWelcome
 
 # ---- App registration + service principal -----------------------------------
