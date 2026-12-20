@@ -17,7 +17,7 @@ public enum EditionImageKind
 // A photo of an Edition (front, back, spine, an inscription), optionally of one
 // particular Copy; part of the Book aggregate through its Edition. Created and
 // written only through Edition's methods (AddImage / RemoveImage / RelabelImage /
-// ReorderImages): the constructor is internal and the setters are private, so a
+// ReorderImages / AdoptImagesFrom): the constructor is internal and the setters are private, so a
 // handler cannot bypass the edition's rules. Id stays public for EF and the
 // tests' in-memory graphs.
 public class EditionImage
@@ -72,6 +72,14 @@ public class EditionImage
     }
 
     internal void MoveTo(int sortOrder) => SortOrder = sortOrder;
+
+    /// <summary>Re-points this image at Edition <paramref name="editionId"/> by
+    /// key, at position <paramref name="sortOrder"/> (an edition merge).</summary>
+    internal void MoveToEdition(int editionId, int sortOrder)
+    {
+        EditionId = editionId;
+        SortOrder = sortOrder;
+    }
 
     internal void ClearCopy()
     {

@@ -5,7 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BookTracker.Application.Books;
 
 /// <summary>Merges the loser Edition into the winner (both must belong to the
-/// same Book): reassigns the loser's Copies, auto-fills empty winner fields
+/// same Book): moves the loser's images after the winner's (refused, with
+/// nothing changed, when the two have more than <see cref="Edition.MaxImages"/>
+/// between them), reassigns the loser's Copies, auto-fills empty winner fields
 /// (DatePrinted+precision, CoverUrl, PublisherId, Isbn) from the loser, clears
 /// stale dismissed-dup rows, then deletes the loser Edition. Edition ops live
 /// under the Book aggregate. Lifted verbatim from the old EditionMergeService
@@ -38,9 +40,11 @@ public sealed class MergeEditionsHandler(IDbContextFactory<BookTrackerDbContext>
 
         var winner = await db.Editions
             .Include(e => e.Copies)
+            .Include(e => e.Images)
             .FirstOrDefaultAsync(e => e.Id == command.WinnerId, ct);
         var loser = await db.Editions
             .Include(e => e.Copies)
+            .Include(e => e.Images)
             .FirstOrDefaultAsync(e => e.Id == command.LoserId, ct);
         if (winner is null || loser is null)
         {
@@ -52,12 +56,23 @@ public sealed class MergeEditionsHandler(IDbContextFactory<BookTrackerDbContext>
             return Failure("These Editions belong to different Books. Merge the Books first on /duplicates.");
         }
 
+        // The images move first: their limit check is the one refusal after
+        // loading, and it throws before either Edition is changed.
+        try
+        {
+            winner.AdoptImagesFrom(loser);
+        }
+        catch (DomainRuleException ex)
+        {
+            return Failure(ex.Message);
+        }
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         // Auto-fill empty winner fields from loser (never overwrites a value the
         // winner already has), then move the loser's copies to the winner; the
-        // loser's Copies collection is left empty so its delete cannot cascade
-        // to them.
+        // loser's Copies and Images collections are left empty so its delete
+        // cannot cascade to them.
         var fieldsAutoFilled = winner.FillBlanksFrom(loser);
         var copiesReassigned = winner.AdoptCopiesFrom(loser);
 
