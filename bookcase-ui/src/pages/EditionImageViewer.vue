@@ -6,7 +6,8 @@ import { kindLabel, type EditionImage } from './editionImages';
 
 // One edition's images, one at a time: full screen on a phone, where a swipe
 // turns to the next, and a dialog on a larger screen, where the arrows do.
-const props = defineProps<{ images: EditionImage[]; startId: number | null; copyTitles: Record<number, string> }>();
+const props = defineProps<{ images: EditionImage[]; startId: number | null; copyTitles: Record<number, string>; busy?: boolean }>();
+const emit = defineEmits<{ useAsCover: [image: EditionImage] }>();
 const open = defineModel<boolean>({ required: true });
 
 const { mobile } = useDisplay();
@@ -72,6 +73,16 @@ function copyTitle(image: EditionImage): string | undefined {
             >
               {{ image.caption }}
             </p>
+            <v-btn
+              class="mt-2"
+              variant="outlined"
+              size="small"
+              :disabled="busy"
+              data-test="viewer-use-as-cover"
+              @click="emit('useAsCover', image)"
+            >
+              Use as cover
+            </v-btn>
           </div>
         </v-window-item>
       </v-window>

@@ -5,7 +5,7 @@ import DialogTitle from './DialogTitle.vue';
 import EditionImageDialog from './EditionImageDialog.vue';
 import EditionImageViewer from './EditionImageViewer.vue';
 import RowAction from './RowAction.vue';
-import { mdiArrowLeft, mdiArrowRight, mdiDeleteOutline, mdiPencil, mdiPlus } from '../theme/icons';
+import { mdiArrowLeft, mdiArrowRight, mdiDeleteOutline, mdiImage, mdiPencil, mdiPlus } from '../theme/icons';
 import {
   inOrder,
   kindLabel,
@@ -15,6 +15,7 @@ import {
   reorderEditionImages,
   type EditionImage,
   type ImageFailure,
+  useEditionImageAsCover,
 } from './editionImages';
 
 // An edition's images as a strip of thumbnails that scrolls sideways: tap one
@@ -67,6 +68,10 @@ async function change(work: () => Promise<ImageFailure>) {
 
 function move(index: number, step: -1 | 1) {
   return change(() => reorderEditionImages(props.client ?? getApiClient(), props.editionId, movedIds(ordered.value, index, step)));
+}
+
+function useAsCover(image: EditionImage) {
+  return change(() => useEditionImageAsCover(props.client ?? getApiClient(), props.editionId, Number(image.id)));
 }
 
 async function confirmRemove() {
@@ -180,6 +185,15 @@ async function confirmRemove() {
             @click="edit(image)"
           />
           <v-btn
+            :icon="mdiImage"
+            size="small"
+            variant="text"
+            :disabled="busy"
+            aria-label="Use as cover"
+            data-test="image-use-as-cover"
+            @click="useAsCover(image)"
+          />
+          <v-btn
             :icon="mdiDeleteOutline"
             size="small"
             variant="text"
@@ -198,6 +212,8 @@ async function confirmRemove() {
       :images="ordered"
       :start-id="viewedId"
       :copy-titles="copyTitles"
+      :busy="busy"
+      @use-as-cover="useAsCover"
     />
     <EditionImageDialog
       v-model="adding"

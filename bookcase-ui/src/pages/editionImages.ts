@@ -98,6 +98,12 @@ export function removeEditionImage(client: Client, editionId: number, imageId: n
   );
 }
 
+export function useEditionImageAsCover(client: Client, editionId: number, imageId: number): Promise<ImageFailure> {
+  return attempt('use the image as the cover', () =>
+    client.POST('/api/editions/{editionId}/images/{imageId}/cover', { params: { path: { editionId, imageId } } }),
+  );
+}
+
 export function reorderEditionImages(client: Client, editionId: number, imageIds: number[]): Promise<ImageFailure> {
   return attempt('move the image', () =>
     client.PUT('/api/editions/{editionId}/image-order', { params: { path: { editionId } }, body: { imageIds } }),

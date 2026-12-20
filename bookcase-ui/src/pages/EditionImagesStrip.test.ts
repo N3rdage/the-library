@@ -244,4 +244,38 @@ describe('EditionImagesStrip', () => {
 
     expect(page.get('[data-test="images-error"]').text()).toBe('Could not remove the image (No such image).');
   });
+
+  it('uses an image as the cover from the manage buttons, then asks for a refresh', async () => {
+    const { page, client } = mountStrip([image(7, 1), image(8, 2)]);
+    await page.get('[data-test="manage-images"]').trigger('click');
+
+    await page.findAll('[data-test="image-use-as-cover"]')[1]!.trigger('click');
+    await flushPromises();
+
+    expect(client.POST).toHaveBeenCalledWith('/api/editions/{editionId}/images/{imageId}/cover', { params: { path: { editionId: 5, imageId: 8 } } });
+    expect(page.emitted('changed')).toHaveLength(1);
+  });
+
+  it('uses the viewed image as the cover from the viewer', async () => {
+    const { page, client } = mountStrip([image(7, 1), image(8, 2)]);
+    await page.findAll('[data-test="image-thumb"]')[1]!.trigger('click');
+
+    await page.get('[data-test="viewer-use-as-cover"]').trigger('click');
+    await flushPromises();
+
+    expect(client.POST).toHaveBeenCalledWith('/api/editions/{editionId}/images/{imageId}/cover', { params: { path: { editionId: 5, imageId: 8 } } });
+    expect(page.emitted('changed')).toHaveLength(1);
+  });
+
+  it('shows the refusal when using an image as the cover is refused', async () => {
+    const post = vi.fn().mockResolvedValue(answer(404, { detail: 'No such image.' }));
+    const { page } = mountStrip([image(7, 1)], { POST: post });
+    await page.get('[data-test="manage-images"]').trigger('click');
+
+    await page.get('[data-test="image-use-as-cover"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="images-error"]').text()).toBe('Could not use the image as the cover (No such image).');
+    expect(page.emitted('changed')).toBeUndefined();
+  });
 });
