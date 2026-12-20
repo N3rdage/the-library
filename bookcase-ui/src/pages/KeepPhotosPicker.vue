@@ -68,14 +68,15 @@ function setKind(blob: Blob, kind: EditionImageKind) {
 .keep {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--bc-space-16);
+  margin-bottom: var(--bc-space-16);
 }
 
 .keep__photo {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--bc-space-4);
   width: 200px;
 }
 </style>

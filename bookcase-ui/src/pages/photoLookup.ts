@@ -47,7 +47,7 @@ export function restorePhotos(stored: unknown): { photos: StoredPhotos; lost: bo
   const candidate = stored as Partial<StoredPhotos> | undefined;
   const lookup = Array.isArray(candidate?.lookup) ? candidate.lookup : [];
   const cover = candidate?.cover ?? null;
-  // Drafts saved before photos could be kept have no such list.
+  // A draft may carry no kept list at all; that reads as none kept.
   const kept = Array.isArray(candidate?.kept) ? candidate.kept : [];
   const valid =
     lookup.every(isBlob) && (cover === null || isBlob(cover)) && kept.every((one) => isBlob(one?.photo) && isKeptKind(one.kind));

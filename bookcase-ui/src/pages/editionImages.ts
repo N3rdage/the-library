@@ -65,7 +65,7 @@ function captionOrNull(caption: string): string | null {
   return caption.trim() === '' ? null : caption.trim();
 }
 
-export function uploadEditionImage(client: Pick<Client, 'POST'>,editionId: number, photo: Blob, label: ImageLabel): Promise<ImageFailure> {
+export function uploadEditionImage(client: Pick<Client, 'POST'>, editionId: number, photo: Blob, label: ImageLabel): Promise<ImageFailure> {
   return attempt('add the image', () =>
     client.POST('/api/editions/{editionId}/images', {
       params: { path: { editionId } },
