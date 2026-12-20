@@ -3,6 +3,7 @@ import type { components } from '../api/schema';
 import { problemText } from '../api/problemText';
 import type { AddBookForm } from './addBookRules';
 import type { BookSearchCandidate } from './lookupMapping';
+import { isKeptKind, type KeptPhoto } from './keptPhotos';
 
 type Schemas = components['schemas'];
 type Client = Pick<ApiClient, 'GET' | 'POST'>;
@@ -19,9 +20,12 @@ export const maxPhotos = 4;
 export interface StoredPhotos {
   lookup: Blob[];
   cover: Blob | null;
+  // Lookup photos ticked to keep as images of the edition; they outlive the
+  // lookup, which clears its list once a match is used.
+  kept: KeptPhoto[];
 }
 
-export const noPhotos: StoredPhotos = { lookup: [], cover: null };
+export const noPhotos: StoredPhotos = { lookup: [], cover: null, kept: [] };
 export const photosLostMessage = 'Your chosen photos could not be restored. Please choose them again.';
 
 export type PhotoReading = { found: PhotoLookup } | { failure: string };
@@ -43,8 +47,11 @@ export function restorePhotos(stored: unknown): { photos: StoredPhotos; lost: bo
   const candidate = stored as Partial<StoredPhotos> | undefined;
   const lookup = Array.isArray(candidate?.lookup) ? candidate.lookup : [];
   const cover = candidate?.cover ?? null;
-  const valid = lookup.every(isBlob) && (cover === null || isBlob(cover));
-  return valid ? { photos: { lookup, cover }, lost: false } : { photos: noPhotos, lost: true };
+  // Drafts saved before photos could be kept have no such list.
+  const kept = Array.isArray(candidate?.kept) ? candidate.kept : [];
+  const valid =
+    lookup.every(isBlob) && (cover === null || isBlob(cover)) && kept.every((one) => isBlob(one?.photo) && isKeptKind(one.kind));
+  return valid ? { photos: { lookup, cover, kept }, lost: false } : { photos: noPhotos, lost: true };
 }
 
 export async function readPhotos(client: Client, photos: Blob[]): Promise<PhotoReading> {
