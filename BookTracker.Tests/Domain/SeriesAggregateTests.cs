@@ -74,6 +74,54 @@ public class SeriesAggregateTests
     }
 
     [Fact]
+    public void Create_descriptionAtTheLimit_isKept()
+    {
+        var text = new string('d', SynopsisRules.MaxLength);
+
+        var series = Series.Create("Foundation", null, SeriesType.Series, null, text);
+
+        Assert.Equal(text, series.Description);
+    }
+
+    [Fact]
+    public void Create_descriptionPastTheLimit_throws()
+    {
+        Assert.Throws<DomainRuleException>(() =>
+            Series.Create("Foundation", null, SeriesType.Series, null, new string('d', SynopsisRules.MaxLength + 1)));
+    }
+
+    [Fact]
+    public void UpdateDetails_descriptionPastTheLimit_throws_andLeavesTheSeriesUnchanged()
+    {
+        var series = Series.Create("Foundation", null, SeriesType.Series, null, "old");
+
+        Assert.Throws<DomainRuleException>(() =>
+            series.UpdateDetails("Renamed", null, SeriesType.Series, null, new string('d', SynopsisRules.MaxLength + 1)));
+        Assert.Equal("Foundation", series.Name);
+        Assert.Equal("old", series.Description);
+    }
+
+    [Fact]
+    public void UpdateDetails_blankDescription_becomesNull()
+    {
+        var series = Series.Create("Foundation", null, SeriesType.Series, null, "old");
+
+        series.UpdateDetails("Foundation", null, SeriesType.Series, null, " \r\n\t ");
+
+        Assert.Null(series.Description);
+    }
+
+    [Fact]
+    public void UpdateDetails_description_normalisesLineEndings()
+    {
+        var series = Series.Create("Foundation", null, SeriesType.Series, null, null);
+
+        series.UpdateDetails("Foundation", null, SeriesType.Series, null, "  One\r\nTwo\rThree\n  ");
+
+        Assert.Equal("One\nTwo\nThree", series.Description);
+    }
+
+    [Fact]
     public void UpdateDetails_blankName_throws()
     {
         var series = Series.Create("Has A Name", null, SeriesType.Series, null, null);
