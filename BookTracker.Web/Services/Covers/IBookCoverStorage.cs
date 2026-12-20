@@ -50,4 +50,11 @@ public interface IBookCoverStorage : ICoverImageDownloader
     /// pixels, and <see cref="InvalidOperationException"/> when storage is not configured.
     /// </summary>
     Task<string> UploadAsync(byte[] bytes, string contentType, string blobKey, CancellationToken ct);
+
+    /// <summary>
+    /// Best-effort delete of the blob <paramref name="url"/> points at. Only a
+    /// blob in this container is touched: any other URL is ignored. Never
+    /// throws; a failed delete is logged as a warning.
+    /// </summary>
+    Task DeleteAsync(string? url, CancellationToken ct);
 }

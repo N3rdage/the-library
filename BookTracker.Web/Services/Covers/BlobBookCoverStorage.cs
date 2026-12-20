@@ -62,6 +62,39 @@ public class BlobBookCoverStorage : IBookCoverStorage
         return publicBase is not null && url.StartsWith(publicBase, StringComparison.OrdinalIgnoreCase);
     }
 
+    public async Task DeleteAsync(string? url, CancellationToken ct)
+    {
+        var blobName = BlobNameOf(ResolvePublicBaseUrl(), url);
+        if (blobName is null) return;
+
+        try
+        {
+            var container = await _containerClient.Value;
+            if (container is null) return;
+            await container.GetBlobClient(blobName).DeleteIfExistsAsync(cancellationToken: ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Deleting cover blob {BlobName} failed; the file is left in storage.", blobName);
+        }
+    }
+
+    // The name of the blob that url points at in the container whose public
+    // address is publicBase, or null when url is not one of ours (another host,
+    // the container itself, or a path that climbs out of it).
+    internal static string? BlobNameOf(string? publicBase, string? url)
+    {
+        if (string.IsNullOrWhiteSpace(publicBase) || string.IsNullOrWhiteSpace(url)) return null;
+        var prefix = publicBase.TrimEnd('/') + "/";
+        if (!url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+
+        var name = url[prefix.Length..];
+        var cut = name.IndexOfAny(['?', '#']);
+        if (cut >= 0) name = name[..cut];
+        name = Uri.UnescapeDataString(name);
+        return name.Split('/').Any(part => part is "" or "." or "..") ? null : name;
+    }
+
     public async Task<CoverMirrorResult> MirrorFromUrlAsync(string sourceUrl, string blobKey, CancellationToken ct)
     {
         if (!IsEnabled || string.IsNullOrWhiteSpace(sourceUrl) || IsManagedUrl(sourceUrl))
