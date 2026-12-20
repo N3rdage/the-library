@@ -12,6 +12,7 @@ describe('tokens', () => {
     expect(properties['--bc-radius']).toBe('8px');
     expect(properties['--bc-page-width']).toBe('1280px');
     expect(properties['--bc-cover-height']).toBe('56px');
+    expect(properties['--bc-image-thumb']).toBe('88px');
     expect(properties['--bc-font-family']).toBe('Roboto, Helvetica, Arial, sans-serif');
   });
 

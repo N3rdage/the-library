@@ -10,6 +10,7 @@ import ContentsDialog from './ContentsDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
 import DialogTitle from './DialogTitle.vue';
 import EditionCoverDialog from './EditionCoverDialog.vue';
+import EditionImagesStrip from './EditionImagesStrip.vue';
 import EditionEditDialog from './EditionEditDialog.vue';
 import BookCover from './BookCover.vue';
 import LendDialog, { type LendableCopy } from './LendDialog.vue';
@@ -63,6 +64,14 @@ function isOwned(copy: CopyDetail): boolean {
 // Copies are numbered among the owned ones only, so a removed copy leaves no gap.
 function ownedNumber(copies: CopyDetail[], copy: CopyDetail): number {
   return copies.filter(isOwned).indexOf(copy) + 1;
+}
+
+// The copies an image can be tied to: the owned ones, under the numbers the page shows.
+function imageCopies(copies: CopyDetail[]): { value: number; title: string }[] {
+  return copies.filter(isOwned).map((copy) => ({
+    value: Number(copy.id),
+    title: `Copy ${ownedNumber(copies, copy)}${copy.label ? ` (${copy.label})` : ''}`,
+  }));
 }
 
 function singleSubtitle(book: BookDetail): string | null | undefined {
@@ -1080,6 +1089,14 @@ onMounted(() => load());
                 </v-chip>
               </div>
             </div>
+
+            <EditionImagesStrip
+              :edition-id="Number(edition.id)"
+              :images="edition.images"
+              :copies="imageCopies(edition.copies)"
+              :client="client"
+              @changed="load(true)"
+            />
 
             <v-btn
               :append-icon="expandedEditions.has(Number(edition.id)) ? mdiChevronUp : mdiChevronDown"
