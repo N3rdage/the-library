@@ -50,8 +50,9 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $TenantId,
-    [Parameter(Mandatory)] [string] $SubscriptionId,
+    # Optional: when omitted, the signed-in Azure account's tenant and subscription are used.
+    [string] $TenantId,
+    [string] $SubscriptionId,
     [Parameter(Mandatory)] [string] $File,
 
     [ValidateSet('staging','production')]

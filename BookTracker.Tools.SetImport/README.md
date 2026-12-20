@@ -17,10 +17,10 @@ Exit codes: `0` the plan has no conflict (and, with `--apply`, it was written); 
 
 ### Running it against Azure
 
-`infra/import-set.ps1` wraps the tool for the Azure databases: it opens a temporary firewall rule, sets `ConnectionStrings__DefaultConnection` with AAD sign-in, runs the tool and cleans up. It targets staging (`booktracker-staging`) by default and does a dry run unless given `-Apply`; `-Slot production -Apply` asks you to type the database name first. It exits with the tool's exit code.
+`infra/import-set.ps1` wraps the tool for the Azure databases: it opens a temporary firewall rule, sets `ConnectionStrings__DefaultConnection` with AAD sign-in, runs the tool and cleans up. It targets staging (`booktracker-staging`) by default and does a dry run unless given `-Apply`; `-Slot production -Apply` asks you to type the database name before anything in Azure changes. It uses the signed-in Azure account's subscription and prints its name first; `-TenantId` / `-SubscriptionId` pick a different one. It exits with the tool's exit code.
 
 ```powershell
-./infra/import-set.ps1 -TenantId '<tenant-guid>' -SubscriptionId '<sub-guid>' -File .\my-set.json -Slot staging -Apply
+./infra/import-set.ps1 -File .\my-set.json -Slot staging -Apply
 ```
 
 A run always does these in order, and stops at the first step that finds a problem:

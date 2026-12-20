@@ -84,7 +84,10 @@ function Resolve-AzureTarget {
     $subscription = $SubscriptionId
     $cli = Get-AzCliAccount
     if ($cli) {
-        if (-not $subscription -or $subscription -eq $cli.SubscriptionId) {
+        # The CLI's account counts only when it agrees with whichever ids were given.
+        $cliMatches = (-not $subscription -or $subscription -eq $cli.SubscriptionId) -and
+                      (-not $tenant -or $tenant -eq $cli.TenantId)
+        if ($cliMatches) {
             if (-not $tenant) { $tenant = $cli.TenantId }
             if (-not $subscription) { $subscription = $cli.SubscriptionId }
         }

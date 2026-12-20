@@ -69,6 +69,16 @@ Describe 'Resolve-AzureTarget' {
         Should -Invoke -ModuleName AzureTarget Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $Tenant -eq $global:Tenant2 -and $Subscription -eq $global:Sub2 }
     }
 
+    It 'ignores the Azure CLI account when it is in another tenant than the one given' {
+        $global:signedIn = $false
+        Mock -ModuleName AzureTarget Get-AzContext { if ($global:signedIn) { New-Context $global:Tenant1 $global:Sub1 } }
+        Mock -ModuleName AzureTarget Connect-AzAccount { $global:signedIn = $true }
+        Mock -ModuleName AzureTarget Get-AzCliAccount { [pscustomobject]@{ TenantId = $global:Tenant2; SubscriptionId = $global:Sub2 } }
+        $t = Resolve-AzureTarget -TenantId $global:Tenant1
+        $t.SubscriptionId | Should -Be $global:Sub1
+        Should -Invoke -ModuleName AzureTarget Connect-AzAccount -Times 1 -Exactly -ParameterFilter { $Tenant -eq $global:Tenant1 -and -not $Subscription }
+    }
+
     It 'signs in interactively with no ids when nothing is signed in anywhere' {
         $global:signedIn = $false
         Mock -ModuleName AzureTarget Get-AzContext { if ($global:signedIn) { New-Context $global:Tenant1 $global:Sub1 } }
