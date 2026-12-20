@@ -397,12 +397,8 @@ function onOrderChange(book: SeriesBook, event: Event) {
   color: var(--bc-color-faded-ink);
 }
 
-/* The order and menu columns are as wide as their content, so Title takes the
-   width that is left. */
-.series-books__titlecol {
-  width: 100%;
-}
-
+/* The order and menu columns are as wide as their content, so Title and
+   Author share the width that is left. */
 .series-books__order,
 .series-books__actions {
   white-space: nowrap;
@@ -421,12 +417,16 @@ function onOrderChange(book: SeriesBook, event: Event) {
 }
 
 /* Phone width: the author moves under the title (the Author column is hidden)
-   and the cells give up most of their side padding, so a title gets the width
-   the order box and the menu button leave. The doubled table class outranks
-   Vuetify's cell padding rule. */
+   and the cells give up most of their side padding, so a title gets all the
+   width the order box and the menu button leave. The doubled table class
+   outranks Vuetify's cell padding rule. */
 @media (max-width: 599px) {
   .series-books__authorcol {
     display: none;
+  }
+
+  .series-books__titlecol {
+    width: 100%;
   }
 
   .series-books__byline {

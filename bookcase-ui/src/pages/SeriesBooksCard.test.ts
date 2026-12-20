@@ -7,6 +7,11 @@ import type { ApiClient } from '../api/client';
 import { createBookcaseVuetify } from '../theme/vuetify';
 import type { SeriesBook } from './seriesBooks';
 
+// Registered before the auto-unmount, so it runs after it: after hooks run in
+// reverse order, and an open menu still reads the stubbed globals as it unmounts.
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 enableAutoUnmount(afterEach);
 
 type Mock = ReturnType<typeof vi.fn>;
