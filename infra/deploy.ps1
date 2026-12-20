@@ -1,11 +1,17 @@
 # Requires: Az.Accounts, Az.Resources, Microsoft.Graph.Applications,
 #           Microsoft.Graph.Users, SqlServer (v22+ for AAD token support).
 # The script installs any missing modules to CurrentUser scope.
+#
+# Typical run:
+#   ./infra/deploy.ps1
+# It uses the signed-in Azure account's subscription, prints its name and asks (y/N)
+# before deploying; -TenantId / -SubscriptionId pick a different one (no prompt).
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $TenantId,
-    [Parameter(Mandatory)] [string] $SubscriptionId,
+    # Optional: when omitted, the signed-in Azure account's tenant and subscription are used.
+    [string] $TenantId,
+    [string] $SubscriptionId,
     [string] $Location = 'australiaeast',
     [string] $AppName = 'booktracker',
     [string] $EnterpriseAppName = 'Library-Patrons',
@@ -58,9 +64,18 @@ foreach ($m in $required) {
 }
 Import-Module (Join-Path $PSScriptRoot 'PublicIpv4.psm1') -Force
 
-Write-Host "Connecting to Azure ($TenantId / $SubscriptionId)..."
-Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
-Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
+Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
+
+Write-Host "Connecting to Azure..."
+$target = Resolve-AzureTarget -TenantId $TenantId -SubscriptionId $SubscriptionId
+$TenantId = $target.TenantId
+$SubscriptionId = $target.SubscriptionId
+Write-AzureTarget $target
+Assert-ResourceGroupInTarget -Target $target -ResourceGroupName "rg-$AppName-prod" -CreatedByScript
+if (-not (Confirm-AzureTarget -Target $target -Action 'Deploy')) {
+    Write-Host 'Nothing was changed.'
+    exit 2
+}
 
 Write-Host "Connecting to Microsoft Graph..."
 Connect-MgGraph -TenantId $TenantId -Scopes 'Application.ReadWrite.All','Directory.Read.All','User.Read' -NoWelcome

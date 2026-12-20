@@ -4,7 +4,10 @@
 #
 # Called from .github/workflows/rotate-easy-auth-secret.yml on a twice-yearly
 # schedule (and for manual workflow_dispatch). Also runnable locally for one-off
-# rotations, provided the calling identity has the required permissions.
+# rotations, provided the calling identity has the required permissions:
+#   ./infra/rotate-easy-auth-secret.ps1 -ResourceGroupName <rg>
+# A local run that omits -TenantId / -SubscriptionId uses the signed-in Azure account's
+# subscription, prints its name and asks (y/N); pass them to pick a different one.
 #
 # The steps, in order:
 #   1. Find the web app and its slots, and which of them hold the Key Vault reference
@@ -45,8 +48,10 @@
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $TenantId,
-    [Parameter(Mandatory)] [string] $SubscriptionId,
+    # Optional on a local run: when either is omitted, the signed-in Azure account's tenant
+    # and subscription are used. The workflow passes both.
+    [string] $TenantId,
+    [string] $SubscriptionId,
     [Parameter(Mandatory)] [string] $ResourceGroupName,
     [string] $AppRegistrationDisplayName = 'Library-Patrons',
     [string] $KeyVaultName = '',
@@ -112,6 +117,23 @@ function Stop-RotationFailClosed {
     Write-Host "::error::$Reason No password was removed: the older passwords are still on the app registration, and the site may still be using one of them."
     Write-Host "::error::To finish by hand: Azure Portal -> App Service -> the site and each of its deployment slots -> Settings -> Environment variables -> 'Refresh Key Vault references', and check that $AuthSettingName shows the new secret version. If a slot will not move, restarting that slot makes it read the vault again (a short outage for that slot). Then run this rotation again, which removes the older passwords once the site is confirmed on its new one, or remove them by hand on the app registration (Certificates & secrets), keeping the newest."
     throw "Rotation stopped before removing any password: $Reason"
+}
+
+# ---- Resolve the tenant and subscription when not both given -----------------
+# The workflow passes both and has already signed in, so that path does nothing here and
+# prints nothing. A local run that omits one uses the signed-in account, shows the
+# subscription by name and asks before changing anything; the public log never sees it.
+if (-not $TenantId -or -not $SubscriptionId) {
+    Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
+    $target = Resolve-AzureTarget -TenantId $TenantId -SubscriptionId $SubscriptionId
+    $TenantId = $target.TenantId
+    $SubscriptionId = $target.SubscriptionId
+    Write-AzureTarget $target
+    Assert-ResourceGroupInTarget -Target $target -ResourceGroupName $ResourceGroupName
+    if (-not (Confirm-AzureTarget -Target $target -Action 'Rotate the Easy Auth secret')) {
+        Write-Host 'Nothing was changed.'
+        exit 2
+    }
 }
 
 # ---- Discover Key Vault name if not supplied --------------------------------

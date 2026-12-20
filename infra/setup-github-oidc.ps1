@@ -3,11 +3,17 @@
 # adds federated identity credentials (no secrets needed), assigns
 # Contributor on the resource group, and prints the GitHub repository
 # variables you need to configure.
+#
+# Typical run:
+#   ./infra/setup-github-oidc.ps1 -GitHubOrg <org> -GitHubRepo <repo>
+# It uses the signed-in Azure account's subscription and prints its name first;
+# -TenantId / -SubscriptionId pick a different one.
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)] [string] $TenantId,
-    [Parameter(Mandatory)] [string] $SubscriptionId,
+    # Optional: when omitted, the signed-in Azure account's tenant and subscription are used.
+    [string] $TenantId,
+    [string] $SubscriptionId,
     [Parameter(Mandatory)] [string] $GitHubOrg,
     [Parameter(Mandatory)] [string] $GitHubRepo,
     [string] $MainBranch = 'main',
@@ -32,8 +38,12 @@ foreach ($m in $required) {
     Import-Module $m -ErrorAction Stop
 }
 
-Connect-AzAccount -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
-Set-AzContext -Tenant $TenantId -Subscription $SubscriptionId | Out-Null
+Import-Module (Join-Path $PSScriptRoot 'AzureTarget.psm1') -Force
+$target = Resolve-AzureTarget -TenantId $TenantId -SubscriptionId $SubscriptionId
+$TenantId = $target.TenantId
+$SubscriptionId = $target.SubscriptionId
+Write-AzureTarget $target
+Assert-ResourceGroupInTarget -Target $target -ResourceGroupName $ResourceGroupName
 Connect-MgGraph -TenantId $TenantId -Scopes 'Application.ReadWrite.All','Directory.Read.All','AppRoleAssignment.ReadWrite.All' -NoWelcome
 
 # ---- Ensure the CI app registration + service principal ---------------------
