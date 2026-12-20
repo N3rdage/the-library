@@ -56,6 +56,8 @@ import {
 import { resizeToJpeg } from '../photos/resizeJpeg';
 import PhotoSourceButtons from '../photos/PhotoSourceButtons.vue';
 import CoverCropDialog from '../photos/CoverCropDialog.vue';
+import KeepPhotosPicker from './KeepPhotosPicker.vue';
+import { keepPhotosAfterSave } from './keptPhotos';
 import type { CropBox, QuarterTurns } from '../photos/cropBox';
 import AddBookAssistantSheet from './AddBookAssistantSheet.vue';
 import CandidateRow from './CandidateRow.vue';
@@ -297,11 +299,18 @@ async function restartConversation() {
   await clearDraft(assistantDraftKey);
 }
 
-// One object URL per staged photo, made when it is added and revoked when it goes.
+// The photos shown: those still staged for the lookup, then any kept ones the
+// lookup has since let go of, so a kept photo can still be unticked.
+const shown = computed(() => {
+  const { lookup, kept } = photos.value;
+  return [...lookup, ...kept.map((one) => one.photo).filter((blob) => !lookup.includes(blob))];
+});
+
+// One object URL per shown photo, made when it is added and revoked when it goes.
 const thumbnails = shallowRef<{ blob: Blob; url: string }[]>([]);
 
 watch(
-  () => photos.value.lookup,
+  shown,
   (now) => {
     const before = new Map(thumbnails.value.map((thumbnail) => [thumbnail.blob, thumbnail]));
     thumbnails.value = now.map((blob) => before.get(blob) ?? { blob, url: URL.createObjectURL(blob) });
@@ -309,6 +318,14 @@ watch(
   },
   { immediate: true },
 );
+
+const lookupThumbnails = computed(() => thumbnails.value.slice(0, photos.value.lookup.length));
+const keptPhotos = computed({
+  get: () => photos.value.kept,
+  set: (kept) => {
+    photos.value = { ...photos.value, kept };
+  },
+});
 
 // The cover photo that will be saved, shown whichever way it arrived; one object
 // URL per blob, revoked when the blob changes or goes.
@@ -372,8 +389,8 @@ const refusals = computed(() => {
 const showRefusal = () => showRefusalOf(formEl.value, refusals.value);
 
 watch(photos, (now) => {
-  const empty = now.lookup.length === 0 && now.cover === null;
-  void (empty ? clearDraft(photosKey) : saveDraft(photosKey, { lookup: [...now.lookup], cover: now.cover }));
+  const empty = now.lookup.length === 0 && now.cover === null && now.kept.length === 0;
+  void (empty ? clearDraft(photosKey) : saveDraft(photosKey, { lookup: [...now.lookup], cover: now.cover, kept: [...now.kept] }));
 });
 
 // The pickers are optional: without a signal they stay disabled and Save works.
@@ -497,7 +514,8 @@ async function finish(text: string, bookId: number | null = null) {
 }
 
 const touched = computed(
-  () => draftJson(form) !== blankDraft || photos.value.lookup.length > 0 || photos.value.cover !== null,
+  () =>
+    draftJson(form) !== blankDraft || photos.value.lookup.length > 0 || photos.value.cover !== null || photos.value.kept.length > 0,
 );
 
 function addContributor() {
@@ -636,10 +654,11 @@ function photoAnswers() {
 
 // The form is filled by now. With no cover photo chosen and no cover found, the
 // first staged photo becomes the cover and uploads on save; a cover photo the user
-// already chose stays. A reference work gets the Reference status and its genre.
+// already chose stays. Photos ticked to keep stay too, for the save. A reference
+// work gets the Reference status and its genre.
 function finishPhotoMatch(found: PhotoLookup) {
   const cover = photos.value.cover ?? (form.coverUrl.trim() === '' ? (photos.value.lookup[0] ?? null) : null);
-  photos.value = { lookup: [], cover };
+  photos.value = { ...photos.value, lookup: [], cover };
   photoFound.value = null;
   candidates.value = [];
   catalogues.value = null;
@@ -662,11 +681,15 @@ function dismissPhotoMatch() {
   clearMessages();
   yearAnswer.value = '';
   formatAnswer.value = null;
-  photos.value = { ...photos.value, lookup: [] };
+  photos.value = { ...photos.value, lookup: [], kept: [] };
 }
 
 function removePhoto(blob: Blob) {
-  photos.value = { ...photos.value, lookup: photos.value.lookup.filter((photo) => photo !== blob) };
+  photos.value = {
+    ...photos.value,
+    lookup: photos.value.lookup.filter((photo) => photo !== blob),
+    kept: photos.value.kept.filter((one) => one.photo !== blob),
+  };
 }
 
 async function resizeAll(files: FileList | null): Promise<Blob[] | null> {
@@ -914,13 +937,18 @@ async function save() {
       return;
     }
     const request = toRequest(form);
-    const cover = photos.value.cover;
+    const { cover, kept } = photos.value;
     const { data, error, response } = await api().POST('/api/books', { body: request });
     if (data) {
       const saved = data.wishlistMessage ? `Saved. ${data.wishlistMessage}` : 'Saved.';
       const another = addAnother.value;
       await finish(another ? `${saved} Ready for the next book.` : saved, Number(data.bookId));
-      const warning = await uploadCoverAfterSave(api(), Number(data.bookId), cover);
+      const warning = [
+        await uploadCoverAfterSave(api(), Number(data.bookId), cover),
+        await keepPhotosAfterSave(api(), Number(data.bookId), kept),
+      ]
+        .filter(Boolean)
+        .join(' ');
       if (warning) notice.value = { kind: 'error', text: warning };
       // A wishlist message is news about another page, so stay and show it.
       else if (!another && !data.wishlistMessage) await router.push({ name: 'book-detail', params: { id: Number(data.bookId) } });
@@ -1305,7 +1333,7 @@ async function addCopy(match: ExistingBookMatch) {
             <template v-if="photos.lookup.length > 0">
               <span data-test="photo-count">{{ photos.lookup.length }} of {{ maxPhotos }} photos</span>
               <div
-                v-for="(thumbnail, index) in thumbnails"
+                v-for="(thumbnail, index) in lookupThumbnails"
                 :key="thumbnail.url"
                 class="add__thumbnail"
                 data-test="photo-thumbnail"
@@ -1339,12 +1367,18 @@ async function addCopy(match: ExistingBookMatch) {
                 variant="text"
                 :disabled="busy"
                 data-test="clear-photos"
-                @click="photos = { ...photos, lookup: [] }"
+                @click="photos = { ...photos, lookup: [], kept: [] }"
               >
                 Clear photos
               </v-btn>
             </template>
           </div>
+          <KeepPhotosPicker
+            v-if="thumbnails.length > 0 && !fillingPlaceholder"
+            v-model="keptPhotos"
+            :thumbnails="thumbnails"
+            :disabled="busy"
+          />
           <div
             v-if="photoFound && !form.isCollection"
             class="add__photos"
