@@ -25,6 +25,8 @@ const props = defineProps<{
   editionId: number;
   images: EditionImage[] | null | undefined;
   copies: { value: number; title: string }[];
+  // True while the parent reloads after a change, so a move is not worked out from the old order.
+  reloading?: boolean;
   client?: ApiClient;
 }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -161,7 +163,7 @@ async function confirmRemove() {
             :icon="mdiArrowLeft"
             size="small"
             variant="text"
-            :disabled="busy || index === 0"
+            :disabled="busy || reloading || index === 0"
             aria-label="Move left"
             data-test="image-left"
             @click="move(index, -1)"
@@ -170,7 +172,7 @@ async function confirmRemove() {
             :icon="mdiArrowRight"
             size="small"
             variant="text"
-            :disabled="busy || index === ordered.length - 1"
+            :disabled="busy || reloading || index === ordered.length - 1"
             aria-label="Move right"
             data-test="image-right"
             @click="move(index, 1)"
