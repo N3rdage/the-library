@@ -185,4 +185,65 @@ public class EditionImageTests
         Assert.Null(ofRemoved.CopyId);
         Assert.Equal(6, ofKept.CopyId);
     }
+
+    // A second edition (id 20) with one copy (id 7) and images 101..100+count;
+    // the first names copy 7.
+    private static Edition OtherEditionWithImages(int count)
+    {
+        var copy = TestEditions.Copy(editionId: 20);
+        copy.Id = 7;
+        var edition = TestEditions.Edition(copies: [copy]);
+        edition.Id = 20;
+        for (var i = 1; i <= count; i++)
+            edition.AddImage(EditionImageKind.Back, $"https://blob/o{i}.jpg", null, i == 1 ? 7 : null, Now).Id = 100 + i;
+        return edition;
+    }
+
+    [Fact]
+    public void AdoptImagesFrom_appendsTheOthersImagesInTheirOrder_andEmptiesTheOther()
+    {
+        var winner = EditionWithImages(2);
+        winner.Id = 10;
+        var loser = OtherEditionWithImages(3);
+        loser.ReorderImages([103, 101, 102]);
+        var moving = loser.Images.ToList();
+
+        var moved = winner.AdoptImagesFrom(loser);
+
+        Assert.Equal(3, moved);
+        Assert.Empty(loser.Images);
+        Assert.Equal([1, 2, 103, 101, 102], IdsInOrder(winner));
+        Assert.Equal([0, 1, 2, 3, 4], winner.Images.OrderBy(i => i.SortOrder).Select(i => i.SortOrder));
+        Assert.All(moving, i => Assert.Equal(10, i.EditionId));
+        var first = moving.Single(i => i.Id == 101);
+        Assert.Equal(7, first.CopyId);
+        Assert.Equal("https://blob/o1.jpg", first.Url);
+        Assert.Equal(Now, first.AddedAt);
+    }
+
+    [Fact]
+    public void AdoptImagesFrom_upToTheLimit_isAccepted()
+    {
+        var winner = EditionWithImages(Edition.MaxImages - 4);
+        var loser = OtherEditionWithImages(4);
+
+        Assert.Equal(4, winner.AdoptImagesFrom(loser));
+        Assert.Equal(Edition.MaxImages, winner.Images.Count);
+    }
+
+    [Fact]
+    public void AdoptImagesFrom_overTheLimit_throws_andChangesNothing()
+    {
+        var winner = EditionWithImages(Edition.MaxImages - 3);
+        winner.Id = 10;
+        var loser = OtherEditionWithImages(4);
+
+        var ex = Assert.Throws<DomainRuleException>(() => winner.AdoptImagesFrom(loser));
+
+        Assert.Contains("13", ex.Message);
+        Assert.Contains("12", ex.Message);
+        Assert.Equal(Edition.MaxImages - 3, winner.Images.Count);
+        Assert.Equal([101, 102, 103, 104], IdsInOrder(loser));
+        Assert.All(loser.Images, i => Assert.Equal(0, i.EditionId));
+    }
 }

@@ -138,7 +138,47 @@ public class EditionMergeHandlerTests
         Assert.Empty(verify.IgnoredDuplicates);
     }
 
+    // ─── images ───────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Merge_moves_loser_images_after_winners_and_deletes_loser()
+    {
+        var (winnerId, loserId, _) = await SeedTwoEditionsOnSameBookAsync();
+        var loserCopyId = await SeedImagesAsync(winnerId, 2, loserId, 2);
+
+        var result = await Merge(winnerId, loserId);
+
+        Assert.True(result.Success);
+        using var verify = _factory.CreateDbContext();
+        Assert.Null(verify.Editions.FirstOrDefault(e => e.Id == loserId));
+        var images = verify.EditionImages.Where(i => i.EditionId == winnerId).OrderBy(i => i.SortOrder).ToList();
+        Assert.Equal(
+            ["https://blob/w1.jpg", "https://blob/w2.jpg", "https://blob/l1.jpg", "https://blob/l2.jpg"],
+            images.Select(i => i.Url));
+        Assert.Equal([0, 1, 2, 3], images.Select(i => i.SortOrder));
+        Assert.Equal(loserCopyId, images[2].CopyId);
+        Assert.Equal(winnerId, verify.Copies.Single(c => c.Id == loserCopyId).EditionId);
+    }
+
     // ─── Refusals ─────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Merge_rejects_more_than_max_images_and_changes_nothing()
+    {
+        var (winnerId, loserId, _) = await SeedTwoEditionsOnSameBookAsync();
+        var loserCopyId = await SeedImagesAsync(winnerId, Edition.MaxImages - 1, loserId, 2);
+
+        var result = await Merge(winnerId, loserId);
+
+        Assert.False(result.Success);
+        Assert.Contains("at most 12", result.ErrorMessage);
+        using var verify = _factory.CreateDbContext();
+        Assert.NotNull(verify.Editions.FirstOrDefault(e => e.Id == loserId));
+        Assert.Equal(Edition.MaxImages - 1, verify.EditionImages.Count(i => i.EditionId == winnerId));
+        Assert.Equal(2, verify.EditionImages.Count(i => i.EditionId == loserId));
+        Assert.Equal(loserId, verify.Copies.Single(c => c.Id == loserCopyId).EditionId);
+        Assert.Equal("9780000000001", verify.Editions.Single(e => e.Id == winnerId).Isbn);
+    }
 
     [Fact]
     public async Task Merge_rejects_self_merge()
@@ -194,5 +234,25 @@ public class EditionMergeHandlerTests
         db.Editions.AddRange(winner, loser);
         await db.SaveChangesAsync();
         return (winner.Id, loser.Id, book.Id);
+    }
+
+    // Gives the loser a copy, then the given numbers of images to each edition
+    // (urls w1.. and l1..), the loser's first naming its copy. Returns the
+    // loser's copy id.
+    private async Task<int> SeedImagesAsync(int winnerId, int winnerImages, int loserId, int loserImages)
+    {
+        var addedAt = new DateTime(2026, 12, 20, 9, 0, 0, DateTimeKind.Utc);
+        using var db = _factory.CreateDbContext();
+        var winner = db.Editions.Include(e => e.Images).Include(e => e.Copies).First(e => e.Id == winnerId);
+        var loser = db.Editions.Include(e => e.Images).Include(e => e.Copies).First(e => e.Id == loserId);
+        var copy = loser.AddCopy(BookCondition.Good, null, null, null);
+        await db.SaveChangesAsync();
+
+        for (var i = 1; i <= winnerImages; i++)
+            winner.AddImage(EditionImageKind.Front, $"https://blob/w{i}.jpg", null, null, addedAt);
+        for (var i = 1; i <= loserImages; i++)
+            loser.AddImage(EditionImageKind.Back, $"https://blob/l{i}.jpg", null, i == 1 ? copy.Id : null, addedAt);
+        await db.SaveChangesAsync();
+        return copy.Id;
     }
 }
