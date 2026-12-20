@@ -64,11 +64,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         if: steps.filter.outputs.code != 'false'
         with:
-          # Both SDKs while the apps move from .NET 10 to .NET 11; with no global.json the
-          # newest one builds, and the 10 runtime stays for the net10.0 targets and dotnet-ef.
-          dotnet-version: |
-            10.0.x
-            11.0.x
+          dotnet-version: 11.0.x
       - run: dotnet restore BookTracker.slnx
         if: steps.filter.outputs.code != 'false'
       - run: dotnet build BookTracker.slnx --configuration Release --no-restore
@@ -77,7 +73,7 @@ jobs:
         # For the model check below. Pinned to the same version deploy.yml and
         # swap.yml install.
         if: steps.filter.outputs.code != 'false'
-        run: dotnet tool install --global dotnet-ef --version 10.0.7
+        run: dotnet tool install --global dotnet-ef --version 11.0.1
       - name: Model has a migration
         # Fails when BookTracker.Data's model differs from the last migration's
         # snapshot: a model change ships with its migration in the same PR.
