@@ -9,15 +9,16 @@ param appServiceName string
 param appServicePlanName string
 param appIntegrationSubnetId string
 
-// Linux S1: AlwaysOn + slots available, suits Blazor Server.
+// Linux P1v3 (Premium v3: two cores, one instance): AlwaysOn and slots, with room for
+// production and the staging slot to start side by side.
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: appServicePlanName
   location: location
   tags: tags
   kind: 'linux'
   sku: {
-    name: 'S1'
-    tier: 'Standard'
+    name: 'P1v3'
+    tier: 'PremiumV3'
     capacity: 1
   }
   properties: {
