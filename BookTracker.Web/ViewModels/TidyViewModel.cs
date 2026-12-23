@@ -215,6 +215,7 @@ public class TidyViewModel(
         TidyProposalKind.WorkSynopsisTidy => "Tidy catalogue synopses",
         TidyProposalKind.WorkSynopsisSuggest => "Suggest missing synopses",
         TidyProposalKind.BookSynopsisSuggest => "Suggest book synopses",
+        TidyProposalKind.AuthorGenreSpread => "Genre on all of an author's works",
         _ => kind.ToString(),
     };
 

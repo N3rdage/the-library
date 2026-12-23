@@ -18,6 +18,7 @@ export const kindLabels: Readonly<Record<TidyProposalKind, string>> = {
   WorkSynopsisTidy: 'Tidy catalogue synopses',
   WorkSynopsisSuggest: 'Suggest missing synopses',
   BookSynopsisSuggest: 'Suggest book synopses',
+  AuthorGenreSpread: "Genre on all of an author's works",
 };
 
 export const kinds = Object.keys(kindLabels) as TidyProposalKind[];
