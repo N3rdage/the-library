@@ -3,8 +3,8 @@ import { helpConcepts, helpSurfaces } from './help';
 import { routes } from '../router';
 
 describe('help content', () => {
-  it('has the 17 surfaces and 10 concepts', () => {
-    expect(helpSurfaces).toHaveLength(17);
+  it('has the 18 surfaces and 10 concepts', () => {
+    expect(helpSurfaces).toHaveLength(18);
     expect(helpConcepts.map((c) => c.term)).toEqual([
       'Book', 'Work', 'Edition', 'Copy', 'Series and Collection', 'Author and pen name', 'Genre', 'Tag', 'Wishlist', 'Loan',
     ]);

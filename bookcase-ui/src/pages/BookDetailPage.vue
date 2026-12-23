@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { onBeforeRouteLeave, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import AddMultipleWorksDialog from './AddMultipleWorksDialog.vue';
 import AddWorkDialog from './AddWorkDialog.vue';
 import BookEditDialog from './BookEditDialog.vue';
+import CollectionStateControl from './CollectionStateControl.vue';
 import ContentsDialog from './ContentsDialog.vue';
 import CopyEditDialog from './CopyEditDialog.vue';
 import DialogTitle from './DialogTitle.vue';
@@ -494,8 +495,50 @@ const reorderOpen = ref(false);
 const addWorkOpen = ref(false);
 const addMultipleOpen = ref(false);
 
+// After works are added to a book not yet called a verified collection, offer
+// to mark it verified; it is never marked without a press.
+const verifyOffer = ref(false);
+const verifying = ref(false);
+
+function offerVerify() {
+  const current = state.value.status === 'ready' ? (state.value.book.collectionState ?? 'NothingSaid') : 'Verified';
+  verifyOffer.value = current === 'NothingSaid' || current === 'Suspected' || current === 'NotVerified';
+}
+
+function onWorkSaved() {
+  void load(true);
+  offerVerify();
+}
+
+async function markVerified() {
+  verifying.value = true;
+  editError.value = '';
+  try {
+    const { response } = await (props.client ?? getApiClient()).PUT('/api/books/{bookId}/collection-state', {
+      params: { path: { bookId: bookId() } },
+      body: { state: 'Verified' },
+    });
+    if (response.ok) {
+      verifyOffer.value = false;
+      void load(true);
+    } else {
+      editError.value = `Could not mark the book verified. The server answered ${response.status}.`;
+    }
+  } catch {
+    editError.value = 'Could not mark the book verified. Check your connection and try again.';
+  } finally {
+    verifying.value = false;
+  }
+}
+
+function onCollectionStateChanged() {
+  verifyOffer.value = false;
+  void load(true);
+}
+
 function onWorksAdded(added: number) {
   void load(true);
+  offerVerify();
   notice.value = `Added ${added} ${added === 1 ? 'work' : 'works'} to the book.`;
 }
 const contentsOpen = ref(false);
@@ -508,6 +551,7 @@ const suggestedContentsAuthor = computed(() => {
 
 function onContentsSaved(result: { added: number; skipped: number }) {
   void load(true);
+  offerVerify();
   notice.value = `Added ${result.added} ${result.added === 1 ? 'work' : 'works'} to the book`
     + `${result.skipped > 0 ? `, skipped ${result.skipped} already on it` : ''}.`;
 }
@@ -588,7 +632,18 @@ async function load(refresh = false) {
   }
 }
 
-onMounted(() => load());
+const route = useRoute();
+
+// The recon list's "Add works" opens the page with the add-work dialog ready.
+// The flag is dropped from the address once used, so a reload does not reopen it.
+onMounted(async () => {
+  await load();
+  if (route?.query.addWork !== '1') return;
+  if (state.value.status === 'ready') addWorkOpen.value = true;
+  const query = { ...route.query };
+  delete query.addWork;
+  void router?.replace({ query });
+});
 </script>
 
 <template>
@@ -792,6 +847,26 @@ onMounted(() => load());
           >
             {{ notice }}
           </v-alert>
+          <v-alert
+            v-if="verifyOffer"
+            type="info"
+            density="compact"
+            class="mb-4"
+            data-test="verify-offer"
+          >
+            Are the works of this collection now right?
+            <template #append>
+              <v-btn
+                size="small"
+                variant="outlined"
+                :disabled="verifying"
+                data-test="verify-offer-accept"
+                @click="markVerified"
+              >
+                Mark verified
+              </v-btn>
+            </template>
+          </v-alert>
           <div
             class="mb-4"
             data-test="notes"
@@ -865,6 +940,20 @@ onMounted(() => load());
             data-test="work-count"
           >{{ state.book.works.length }}</span>
         </v-card-title>
+        <div
+          class="px-4 pb-2"
+          data-test="book-collection-state"
+        >
+          <div class="text-body-small text-medium-emphasis mb-1">
+            Collection
+          </div>
+          <collection-state-control
+            :book-id="bookId()"
+            :state="state.book.collectionState ?? 'NothingSaid'"
+            :client="client"
+            @changed="onCollectionStateChanged"
+          />
+        </div>
         <!-- Outside the title, whose text never wraps, so on a phone the buttons
              wrap onto a second line instead of running past the card's edge. -->
         <div
@@ -1347,7 +1436,7 @@ onMounted(() => load());
         v-model="addWorkOpen"
         :book-id="bookId()"
         :client="client"
-        @saved="load(true)"
+        @saved="onWorkSaved"
       />
 
       <AddMultipleWorksDialog

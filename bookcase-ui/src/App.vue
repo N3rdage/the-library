@@ -21,6 +21,7 @@ const links = [
   { label: 'Wishlist', to: { name: 'wishlist' }, primary: true },
   { label: 'Duplicates', to: { name: 'duplicates' } },
   { label: 'Tidy-up', to: { name: 'tidy' } },
+  { label: 'Collections', to: { name: 'collection-recon' } },
   { label: 'Help', to: { name: 'help' } },
 ];
 

@@ -37,7 +37,7 @@ describe('HelpPage', () => {
     const { page, router } = await mountPage();
 
     const rows = page.findAll('#help-surfaces tr');
-    expect(rows).toHaveLength(17);
+    expect(rows).toHaveLength(18);
     const links = page.findAll('[data-test="surface-link"]');
     expect(links[1]!.attributes('href')).toBe(router.resolve({ name: 'library' }).href);
     expect(links[10]!.attributes('href')).toBe(router.resolve({ name: 'loans' }).href);
