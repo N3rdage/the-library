@@ -251,13 +251,13 @@ public static class AiEndpoints
         }
     }
 
-    private static ILogger Log(ILoggerFactory loggerFactory) =>
+    internal static ILogger Log(ILoggerFactory loggerFactory) =>
         loggerFactory.CreateLogger("BookTracker.Web.Api.AiEndpoints");
 
     // No provider is a 503, an unavailable chosen one a 400, and a failing call
     // a 502 with a fixed detail: the provider's exception text (which can carry
     // SDK or request details) goes to the log, never to the client.
-    private static async Task<IResult> CallAiAsync<T>(
+    internal static async Task<IResult> CallAiAsync<T>(
         AIProviderFactory aiFactory, AIProvider? provider, ILogger logger, Func<IAIAssistantService, Task<T>> call)
     {
         if (aiFactory.AvailableProviders.Count == 0)

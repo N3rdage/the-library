@@ -3,6 +3,7 @@ using System.ClientModel.Primitives;
 using Azure.AI.OpenAI;
 using BookTracker.Application;
 using BookTracker.Application.Ai;
+using BookTracker.Application.Books;
 using BookTracker.Application.Series;
 using OpenAI.Chat;
 
@@ -103,6 +104,14 @@ public class AzureOpenAIAssistantService(
             SharedParsers.BuildSynopsisSuggestUserMessage(work),
             SharedParsers.SynopsisSuggestMaxTokens, "SuggestSynopsis", ct);
         return SharedParsers.ParseSynopsisSuggest(responseText);
+    }
+
+    public async Task<IReadOnlyList<int>?> FindProbableCollectionsAsync(IReadOnlyList<CollectionFlagBook> books, CancellationToken ct = default)
+    {
+        var responseText = await CallWithSystemAsync(SharedParsers.CollectionFlagSystemPrompt,
+            SharedParsers.BuildCollectionFlagUserMessage(books),
+            SharedParsers.CollectionFlagMaxTokens, "FindProbableCollections", ct);
+        return SharedParsers.ParseCollectionFlag(responseText, books);
     }
 
     public async Task<SynopsisSuggestResult?> SuggestBookSynopsisAsync(BookTracker.Application.Tidy.Synopsis.BookSynopsisSuggestBook book, CancellationToken ct = default)

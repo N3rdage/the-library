@@ -1,3 +1,4 @@
+using BookTracker.Application.Books;
 using BookTracker.Application.Tidy.Genres;
 using BookTracker.Application.Tidy.Synopsis;
 using BookTracker.Data.Models;
@@ -87,6 +88,16 @@ public interface IAIAssistantService
     /// model's answer is unusable.
     /// </summary>
     Task<SynopsisSuggestResult?> SuggestBookSynopsisAsync(BookSynopsisSuggestBook book, CancellationToken ct = default);
+
+    /// <summary>
+    /// Says which of the given books are, from the model's own knowledge,
+    /// probably a collection of separate works (a short-story collection,
+    /// anthology, omnibus, collected poems or essays). It flags only: it never
+    /// names or counts the works, and leaves out a book it does not know. The
+    /// books' facts are data, not instructions. Returns the ids flagged, or
+    /// null when the model's answer is unusable.
+    /// </summary>
+    Task<IReadOnlyList<int>?> FindProbableCollectionsAsync(IReadOnlyList<CollectionFlagBook> books, CancellationToken ct = default);
 
     /// <summary>Number of API calls made in this service instance's lifetime.</summary>
     int CallCount { get; }

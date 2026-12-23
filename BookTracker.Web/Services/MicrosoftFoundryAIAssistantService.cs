@@ -2,6 +2,7 @@ using Anthropic.SDK;
 using Anthropic.SDK.Messaging;
 using BookTracker.Application;
 using BookTracker.Application.Ai;
+using BookTracker.Application.Books;
 using BookTracker.Application.Series;
 
 namespace BookTracker.Web.Services;
@@ -123,6 +124,14 @@ public class MicrosoftFoundryAIAssistantService(
             SharedParsers.BuildSynopsisSuggestUserMessage(work),
             options.FastDeployment, SharedParsers.SynopsisSuggestMaxTokens, "SuggestSynopsis", ct);
         return SharedParsers.ParseSynopsisSuggest(response.Message?.ToString() ?? "");
+    }
+
+    public async Task<IReadOnlyList<int>?> FindProbableCollectionsAsync(IReadOnlyList<CollectionFlagBook> books, CancellationToken ct = default)
+    {
+        var response = await CallWithSystemAsync(SharedParsers.CollectionFlagSystemPrompt,
+            SharedParsers.BuildCollectionFlagUserMessage(books),
+            options.FastDeployment, SharedParsers.CollectionFlagMaxTokens, "FindProbableCollections", ct);
+        return SharedParsers.ParseCollectionFlag(response.Message?.ToString() ?? "", books);
     }
 
     public async Task<SynopsisSuggestResult?> SuggestBookSynopsisAsync(BookTracker.Application.Tidy.Synopsis.BookSynopsisSuggestBook book, CancellationToken ct = default)
