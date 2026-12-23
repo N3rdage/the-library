@@ -120,6 +120,32 @@ public class AuthorGenreSpreadIntegrationTests
         }
 
         Assert.Equal(0, await RunOnceAsync());
+        Assert.Empty(await new AuthorGenreSpreadTidyStrategy(dispatcher).GetBookIdsAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TheSubjectKeysQuery_returnsEveryStateOfThatKindOnly()
+    {
+        var s = await SeedAsync();
+        var runId = await SeedRunAsync();
+        var spreadKey = AuthorGenreSpreadSubject.Key(s.BookIds[0], s.WorkIds[0], s.Procedural);
+        var rejectedKey = AuthorGenreSpreadSubject.Key(s.BookIds[1], s.WorkIds[1], s.Procedural);
+        await new RecordTidyProposalsHandler(_factory).HandleAsync(new RecordTidyProposals(runId,
+        [
+            new NewTidyProposal(TidyProposalKind.AuthorGenreSpread, spreadKey, "A", null, "No genres", "{\"a\":1}", "Reason.", 50),
+            new NewTidyProposal(TidyProposalKind.AuthorGenreSpread, rejectedKey, "B", null, "No genres", "{\"a\":2}", "Reason.", 50),
+            new NewTidyProposal(TidyProposalKind.BookGenres, BookGenresSubject.Key(s.BookIds[2]), "C", null, "Mystery", "{}", "Reason.", 50),
+        ]));
+        await using (var db = _factory.CreateDbContext())
+        {
+            var id = await db.TidyProposals.AsNoTracking().Where(p => p.SubjectKey == rejectedKey).Select(p => p.Id).SingleAsync();
+            await new RejectTidyProposalHandler(_factory).HandleAsync(new RejectTidyProposal(id));
+        }
+
+        var keys = await new GetTidyProposalSubjectKeysHandler(_factory)
+            .HandleAsync(new GetTidyProposalSubjectKeys(TidyProposalKind.AuthorGenreSpread));
+
+        Assert.Equal(new[] { spreadKey, rejectedKey }.Order(StringComparer.Ordinal), keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]

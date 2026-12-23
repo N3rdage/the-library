@@ -367,7 +367,7 @@ One change the AI tidy-up suggests, waiting for a yes or no on `/tidy`.
 |-------|------|-------|
 | `Id` | int (PK) | |
 | `RunId` | int (FK → TidyRun) | Required. Restrict on delete: a run cannot be deleted while it has proposals. |
-| `Kind` | enum `TidyProposalKind` | `BookGenres` / `GenreMerge` / `GenreRename` / `MissingWorks` / `Cover`. |
+| `Kind` | enum `TidyProposalKind` | `BookGenres` / `GenreMerge` / `GenreRename` / `MissingWorks` / `Cover` / `WorkSynopsisLookup` / `WorkSynopsisTidy` / `WorkSynopsisSuggest` / `BookSynopsisSuggest` / `AuthorGenreSpread`. |
 | `SubjectKey` | string (≤100, required) | What the proposal changes, as `type:id` (`book:12`, `genre:4`). |
 | `SubjectLabel` | string (≤300, required) | The subject as the reviewer sees it (a book title, a genre name). |
 | `CurrentValue` | string (≤2000) | The subject as it stands, display text; empty when there is nothing yet. |

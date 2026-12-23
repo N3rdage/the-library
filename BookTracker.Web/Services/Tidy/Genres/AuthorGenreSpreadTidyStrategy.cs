@@ -14,7 +14,11 @@ namespace BookTracker.Web.Services.Tidy.Genres;
 /// <see cref="GetBookIdsAsync"/> returns the books holding at least one
 /// finding, by id; <see cref="ExamineAsync"/> returns that book's findings,
 /// each its own card. A book with a waiting <c>BookGenres</c> proposal is left
-/// out, so two suggestions never wait for the same book.
+/// out, so two suggestions never wait for the same book. A finding whose
+/// subject is already on record for this kind, waiting, accepted or rejected,
+/// is dropped before either: the payload is fixed by the subject, so it would
+/// not be recorded again, and a book left with nothing new must not take a
+/// place in the run's book limit.
 ///
 /// The subject is <see cref="AuthorGenreSpreadSubject"/> and the payload
 /// <see cref="AuthorGenreSpreadPayload"/>. The reason says what was found, and
@@ -74,7 +78,10 @@ public sealed class AuthorGenreSpreadTidyStrategy(IDispatcher dispatcher) : ITid
         if (_findings is not null) return _findings;
         _taxonomy = BookGenreRules.Index(await dispatcher.Query(new GetTidyGenreTaxonomy(), ct));
         var rows = await dispatcher.Query(new GetAuthorWorkGenres(), ct);
-        return _findings = AuthorGenreSpreadRules.Find(rows, _taxonomy);
+        var recorded = await dispatcher.Query(new GetTidyProposalSubjectKeys(TidyProposalKind.AuthorGenreSpread), ct);
+        return _findings = AuthorGenreSpreadRules.Find(rows, _taxonomy)
+            .Where(f => !recorded.Contains(AuthorGenreSpreadSubject.Key(f.BookId, f.WorkId, f.GenreId)))
+            .ToList();
     }
 
     private static string NameOf(int id, IReadOnlyDictionary<int, TaxonomyGenre> taxonomy) =>

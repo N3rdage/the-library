@@ -35,6 +35,10 @@ public class AuthorGenreSpreadTidyStrategyTests
         _dispatcher.Query(Arg.Is<GetBookIdsWithWaitingProposal>(q => q.Kind == kind), Arg.Any<CancellationToken>())
             .Returns(bookIds.ToHashSet());
 
+    private void StubRecorded(params string[] subjectKeys) =>
+        _dispatcher.Query(Arg.Any<GetTidyProposalSubjectKeys>(), Arg.Any<CancellationToken>())
+            .Returns(subjectKeys.ToHashSet());
+
     private static AuthorWorkRow Row(int workId, params int[] genres) => AuthorGenreSpreadRulesTests.Row(workId, 7, genres);
 
     [Fact]
@@ -107,6 +111,32 @@ public class AuthorGenreSpreadTidyStrategyTests
         await _strategy.ExamineAsync(20, CancellationToken.None);
 
         await _dispatcher.Received(1).Query(Arg.Any<GetAuthorWorkGenres>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task BooksWhoseRemovalsAreAllOnRecord_takeNoPlaceInTheBookLimit()
+    {
+        // More books than a run's default limit of 50, all decided or waiting,
+        // and one fresh book after them: only the fresh one is to examine.
+        const int decided = 60;
+        var rows = Enumerable.Range(1, decided + 1)
+            .Select(i => new AuthorWorkRow(i * 10, $"Book {i}", 1, i, $"Work {i}", 7, "Imogen Vale", [Procedural]))
+            .ToArray();
+        StubRows(rows);
+        StubRecorded(Enumerable.Range(1, decided).Select(i => AuthorGenreSpreadSubject.Key(i * 10, i, Procedural)).ToArray());
+
+        Assert.Equal([(decided + 1) * 10], await _strategy.GetBookIdsAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ARemovalOnRecord_isLeftOut_andTheBookKeepsItsOthers()
+    {
+        StubRows(Row(1, Procedural, Cozy), Row(2, Procedural, Cozy), Row(3, Procedural, Cozy));
+        StubRecorded(AuthorGenreSpreadSubject.Key(10, 1, Procedural));
+
+        var proposal = Assert.Single(await _strategy.ExamineAsync(10, CancellationToken.None));
+        Assert.Equal(AuthorGenreSpreadSubject.Key(10, 1, Cozy), proposal.SubjectKey);
+        Assert.Equal([10, 20, 30], await _strategy.GetBookIdsAsync(CancellationToken.None));
     }
 
     [Fact]
