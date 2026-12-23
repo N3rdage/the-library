@@ -3540,7 +3540,7 @@ export interface components {
             authors: string[];
         };
         /** @enum {unknown} */
-        TidyProposalKind: "BookGenres" | "GenreMerge" | "GenreRename" | "MissingWorks" | "Cover" | "WorkSynopsisLookup" | "WorkSynopsisTidy" | "WorkSynopsisSuggest" | "BookSynopsisSuggest";
+        TidyProposalKind: "BookGenres" | "GenreMerge" | "GenreRename" | "MissingWorks" | "Cover" | "WorkSynopsisLookup" | "WorkSynopsisTidy" | "WorkSynopsisSuggest" | "BookSynopsisSuggest" | "AuthorGenreSpread";
         TidyProposalRow: {
             /** Format: int32 */
             id: number | string;

@@ -13713,7 +13713,8 @@
           "WorkSynopsisLookup",
           "WorkSynopsisTidy",
           "WorkSynopsisSuggest",
-          "BookSynopsisSuggest"
+          "BookSynopsisSuggest",
+          "AuthorGenreSpread"
         ]
       },
       "TidyProposalRow": {
