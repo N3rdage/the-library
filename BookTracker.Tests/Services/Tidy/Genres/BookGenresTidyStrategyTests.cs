@@ -1,4 +1,5 @@
 using BookTracker.Application;
+using BookTracker.Application.Tidy;
 using BookTracker.Application.Tidy.Genres;
 using BookTracker.Data.Models;
 using BookTracker.Tests.Application.Tidy.Genres;
@@ -27,6 +28,8 @@ public class BookGenresTidyStrategyTests
     {
         _dispatcher.Query(Arg.Any<GetTidyGenreTaxonomy>(), Arg.Any<CancellationToken>())
             .Returns(BookGenreRulesTests.Taxonomy.Values.ToList());
+        _dispatcher.Query(Arg.Any<GetBookIdsWithWaitingProposal>(), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<int>());
         _strategy = new BookGenresTidyStrategy(_dispatcher, _ai);
     }
 
@@ -56,6 +59,25 @@ public class BookGenresTidyStrategyTests
         var ids = await _strategy.GetBookIdsAsync(CancellationToken.None);
 
         Assert.Equal([2, 4, 5, 1, 3], ids);
+    }
+
+    [Fact]
+    public async Task GetBookIds_leavesOutBooksWithAWaitingAuthorGenreSpreadProposal_flaggedOrNot()
+    {
+        _dispatcher.Query(Arg.Any<GetBookGenreOverview>(), Arg.Any<CancellationToken>()).Returns(new BookGenreOverviewRow[]
+        {
+            new(1, false, [new(10, [Fantasy])]),   // fine
+            new(2, false, [new(20, [])]),          // flagged, waiting
+            new(3, false, [new(30, [Fantasy])]),   // fine, waiting
+            new(4, false, [new(40, [])]),          // flagged
+            new(5, false, [new(50, [Fantasy])]),   // fine
+        });
+        _dispatcher.Query(Arg.Is<GetBookIdsWithWaitingProposal>(q => q.Kind == TidyProposalKind.AuthorGenreSpread), Arg.Any<CancellationToken>())
+            .Returns(new HashSet<int> { 2, 3 });
+
+        var ids = await _strategy.GetBookIdsAsync(CancellationToken.None);
+
+        Assert.Equal([4, 1, 5], ids);
     }
 
     [Fact]
