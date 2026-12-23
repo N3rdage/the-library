@@ -24,7 +24,8 @@ public static class AiEndpoints
     internal const int MaxReasoningLength = 4000;
     internal const int MaxBookTitles = 200;
 
-    // The four routes that call an AI provider share one window of their own, so
+    // The routes that call an AI provider (these four and the recon flagging
+    // route in ReconEndpoints) share one window of their own, so
     // a stuck page or a repeated click cannot run up the provider bill, and an AI
     // loop cannot use up the online-lookup window that ISBN lookups need. Like
     // that one, it guards against a client loop, not an attacker: Bookcase has a
@@ -251,13 +252,13 @@ public static class AiEndpoints
         }
     }
 
-    private static ILogger Log(ILoggerFactory loggerFactory) =>
+    internal static ILogger Log(ILoggerFactory loggerFactory) =>
         loggerFactory.CreateLogger("BookTracker.Web.Api.AiEndpoints");
 
     // No provider is a 503, an unavailable chosen one a 400, and a failing call
     // a 502 with a fixed detail: the provider's exception text (which can carry
     // SDK or request details) goes to the log, never to the client.
-    private static async Task<IResult> CallAiAsync<T>(
+    internal static async Task<IResult> CallAiAsync<T>(
         AIProviderFactory aiFactory, AIProvider? provider, ILogger logger, Func<IAIAssistantService, Task<T>> call)
     {
         if (aiFactory.AvailableProviders.Count == 0)
