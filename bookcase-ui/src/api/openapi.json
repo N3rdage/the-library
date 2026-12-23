@@ -2388,6 +2388,61 @@
         }
       }
     },
+    "/api/books/{bookId}/collection-state": {
+      "put": {
+        "tags": [
+          "BookEndpoints"
+        ],
+        "operationId": "SetBookCollectionState",
+        "parameters": [
+          {
+            "name": "bookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCollectionStateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/{bookId}/mark-read": {
       "put": {
         "tags": [
@@ -5612,6 +5667,45 @@
         }
       }
     },
+    "/api/recon/collections": {
+      "get": {
+        "tags": [
+          "ReconEndpoints"
+        ],
+        "operationId": "GetCollectionRecon",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionReconResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/genres": {
       "get": {
         "tags": [
@@ -7978,6 +8072,16 @@
           "NonFiction"
         ]
       },
+      "BookCollectionState": {
+        "enum": [
+          "NothingSaid",
+          "Suspected",
+          "NotVerified",
+          "Verified",
+          "NotACollection"
+        ],
+        "default": "NothingSaid"
+      },
       "BookCondition": {
         "enum": [
           "AsNew",
@@ -8083,6 +8187,9 @@
                 "$ref": "#/components/schemas/SynopsisDetail"
               }
             ]
+          },
+          "collectionState": {
+            "$ref": "#/components/schemas/BookCollectionState"
           }
         }
       },
@@ -8975,6 +9082,82 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "CollectionReconResult": {
+        "required": [
+          "books",
+          "suspectedCount",
+          "notVerifiedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionReconRow"
+            }
+          },
+          "suspectedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "notVerifiedCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CollectionReconRow": {
+        "required": [
+          "id",
+          "title",
+          "authorName",
+          "coverUrl",
+          "workCount",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "authorName": {
+            "type": "string"
+          },
+          "coverUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "workCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/BookCollectionState"
           }
         }
       },
@@ -13228,6 +13411,17 @@
           }
         }
       },
+      "SetCollectionStateRequest": {
+        "required": [
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/BookCollectionState"
+          }
+        }
+      },
       "SetNotesRequest": {
         "required": [
           "notes"
@@ -14998,6 +15192,9 @@
     },
     {
       "name": "PublisherEndpoints"
+    },
+    {
+      "name": "ReconEndpoints"
     },
     {
       "name": "SeriesEndpoints"
