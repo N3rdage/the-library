@@ -1,6 +1,6 @@
 using System.Text.Json;
-using BookTracker.Application.Tidy.Genres;
 using BookTracker.Application.Books;
+using BookTracker.Application.Tidy.Genres;
 using BookTracker.Application.Tidy.Synopsis;
 using BookTracker.Data.Models;
 
@@ -462,7 +462,7 @@ internal static class SharedParsers
 
         Answer which ids are probably a collection of separate works: a short-story collection, an anthology, an omnibus of several novels, or collected poems or essays.
         - A novel, a single long work, a comic or graphic-novel volume, and an encyclopaedia or other reference volume are not collections.
-        - If you do not know a book, leave it out. Leaving a book out is better than guessing; never judge from the title, author or series alone.
+        - If you do not know a book, leave it out. Leaving a book out is better than guessing.
         - Only flag: never name or count the works in a book.
 
         Reply with JSON only, no other text, in exactly this shape:

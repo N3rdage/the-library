@@ -24,7 +24,8 @@ public static class AiEndpoints
     internal const int MaxReasoningLength = 4000;
     internal const int MaxBookTitles = 200;
 
-    // The four routes that call an AI provider share one window of their own, so
+    // The routes that call an AI provider (these four and the recon flagging
+    // route in ReconEndpoints) share one window of their own, so
     // a stuck page or a repeated click cannot run up the provider bill, and an AI
     // loop cannot use up the online-lookup window that ISBN lookups need. Like
     // that one, it guards against a client loop, not an attacker: Bookcase has a
