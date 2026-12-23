@@ -241,6 +241,44 @@ internal static class SharedParsers
     }
 
     /// <summary>
+    /// Parses the model's answer to <see cref="ContentsPagePrompt"/>. Returns null for
+    /// malformed JSON or an answer with no usable line. A line with no title that is
+    /// not marked unreadable is dropped; an unreadable line with no legible text keeps
+    /// an empty title and no author.
+    /// </summary>
+    public static ContentsPageReading? ParseContentsPageReading(string responseText)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(StripCodeFences(responseText));
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("entries", out var list) || list.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var lines = new List<ContentsPageLine>();
+            foreach (var e in list.EnumerateArray())
+            {
+                if (e.ValueKind != JsonValueKind.Object) continue;
+                var title = ReadString(e, "title");
+                var unreadable = e.TryGetProperty("unreadable", out var u) && u.ValueKind == JsonValueKind.True;
+                if (title is null && !unreadable) continue;
+                lines.Add(new ContentsPageLine(title ?? "", unreadable ? null : ReadString(e, "author"), unreadable));
+            }
+
+            if (lines.Count == 0)
+                return null;
+
+            var chapters = root.TryGetProperty("looks_like_chapters", out var c) && c.ValueKind == JsonValueKind.True;
+            return new ContentsPageReading(chapters, lines);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Parses the model's answer to <see cref="BuildCoverCheckPrompt"/>. Returns null for
     /// malformed JSON or an answer without a boolean <c>is_this_book</c>. A missing
     /// confidence is 0 and confidence is clamped to 0..100.
@@ -578,6 +616,22 @@ internal static class SharedParsers
     }
 
     // Shared prompt templates
+
+    public const string ContentsPagePrompt = """
+        The attached photo or photos show the contents page (table of contents) of one book, in page order. Read the list of titles exactly as printed. Reply with JSON only, no other text, in exactly this shape:
+
+        {"looks_like_chapters": false,
+         "entries": [{"title": "Title as printed", "author": "Name as printed", "unreadable": false}]}
+
+        Rules:
+        - List the entries in the order they appear on the page.
+        - author is a name only when the page prints one next to that entry. Otherwise use null. An editor or compiler of the book is not the author of its stories, so never copy one onto the entries.
+        - Never guess. Do not complete a list that is cut off, do not correct a title from memory, and do not add an author the page does not show.
+        - If you cannot read an entry, set "unreadable": true and put whatever part of it is legible in title (an empty string if none), with author null.
+        - Leave out introductions, forewords, afterwords, acknowledgements, page numbers, list numbers, and part or section headings.
+        - Set looks_like_chapters to true when the list looks like the chapters of one novel (Chapter 1, Chapter 2, ... or numbered parts of one story) rather than separate works.
+        - If the photos show no contents list, reply with {"looks_like_chapters": false, "entries": []}.
+        """;
 
     public const string BookPhotoPrompt = """
         The attached photo or photos all show the same book: its cover, spine, title page, copyright page or similar. Combine what they show into one reading. Reply with JSON only, no other text, in exactly this shape:
