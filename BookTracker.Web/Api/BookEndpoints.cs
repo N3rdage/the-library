@@ -49,6 +49,12 @@ public static class BookEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        app.MapPut("/books/{bookId:int}/collection-state", SetCollectionStateAsync)
+            .Accepts<SetCollectionStateRequest>("application/json")
+            .WithName("SetBookCollectionState")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
         app.MapPut("/books/{bookId:int}/mark-read", MarkReadAsync)
             .Accepts<MarkReadRequest>("application/json")
             .WithName("MarkBookRead")
@@ -273,6 +279,22 @@ public static class BookEndpoints
             return ApiProblemDetails.Invalid("status", "That is not a reading status.");
 
         await dispatcher.Send(new SetBookStatus(bookId, request.Status), ct);
+        return Results.NoContent();
+    }
+
+    // Drew's answer to "is this a collection": NotVerified, Verified or
+    // NotACollection by name. NothingSaid and Suspected are not his to choose.
+    internal static async Task<IResult> SetCollectionStateAsync(
+        int bookId, HttpContext context, IDispatcher dispatcher, CancellationToken ct)
+    {
+        var (request, problem) = await ApiProblemDetails.ReadBodyAsync<SetCollectionStateRequest>(context, ct);
+        if (problem is not null) return problem;
+        if (request is null)
+            return ApiProblemDetails.Invalid("body", "A request body is required.");
+        if (!Book.IsChosenCollectionState(request.State))
+            return ApiProblemDetails.Invalid("state", "Use NotVerified, Verified or NotACollection.");
+
+        await dispatcher.Send(new SetBookCollectionState(bookId, request.State), ct);
         return Results.NoContent();
     }
 
@@ -992,6 +1014,8 @@ public sealed record UpdateBookRequest(
 public sealed record SetRatingRequest([property: JsonRequired] int Rating);
 
 public sealed record SetStatusRequest([property: JsonRequired] BookStatus Status);
+
+public sealed record SetCollectionStateRequest([property: JsonRequired] BookCollectionState State);
 
 public sealed record MarkReadRequest([property: JsonRequired] int Rating, string? Notes);
 

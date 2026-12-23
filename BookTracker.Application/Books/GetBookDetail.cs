@@ -28,7 +28,9 @@ public record BookDetail(
     // publication series. Null when the book isn't part of one.
     SeriesInfo? Series,
     // The book's own synopsis; null when it has none.
-    SynopsisDetail? Synopsis = null);
+    SynopsisDetail? Synopsis = null,
+    // Whether the book is a collection, as far as anyone has said.
+    BookCollectionState CollectionState = BookCollectionState.NothingSaid);
 
 /// <summary>A synopsis to show, with where it came from. Never empty: a work
 /// or book without one carries null instead.</summary>
@@ -108,6 +110,7 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
                 b.Title,
                 b.Category,
                 b.Status,
+                b.CollectionState,
                 b.Rating,
                 b.Notes,
                 b.Synopsis,
@@ -241,7 +244,8 @@ public sealed class GetBookDetailHandler(IDbContextFactory<BookTrackerDbContext>
         return new BookDetail(
             book.Id, book.Title, book.Category, book.Status, book.Rating,
             book.Notes, book.DefaultCoverArtUrl, book.DateAdded, works, editions, tags, series,
-            ToSynopsis(book.Synopsis, book.SynopsisSource));
+            ToSynopsis(book.Synopsis, book.SynopsisSource),
+            book.CollectionState);
     }
 
     private static SynopsisDetail? ToSynopsis(string? text, SynopsisSource source) =>

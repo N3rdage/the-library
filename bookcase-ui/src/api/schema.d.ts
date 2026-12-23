@@ -784,6 +784,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{bookId}/collection-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SetBookCollectionState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/{bookId}/mark-read": {
         parameters: {
             query?: never;
@@ -1696,6 +1712,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/recon/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCollectionRecon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/genres": {
         parameters: {
             query?: never;
@@ -2376,6 +2408,11 @@ export interface components {
         };
         /** @enum {unknown} */
         BookCategory: "Fiction" | "NonFiction";
+        /**
+         * @default NothingSaid
+         * @enum {unknown}
+         */
+        BookCollectionState: "NothingSaid" | "Suspected" | "NotVerified" | "Verified" | "NotACollection";
         /** @enum {unknown} */
         BookCondition: "AsNew" | "Fine" | "VeryGood" | "Good" | "Fair" | "Poor";
         BookDetail: {
@@ -2395,6 +2432,7 @@ export interface components {
             tags: components["schemas"]["TagDetail"][];
             series: null | components["schemas"]["SeriesInfo"];
             synopsis?: null | components["schemas"]["SynopsisDetail"];
+            collectionState?: components["schemas"]["BookCollectionState"];
         };
         BookDuplicatePair: {
             lower: components["schemas"]["DuplicateBookView"];
@@ -2575,6 +2613,23 @@ export interface components {
             type: string;
             reasoning: string;
             bookTitles: string[];
+        };
+        CollectionReconResult: {
+            books: components["schemas"]["CollectionReconRow"][];
+            /** Format: int32 */
+            suspectedCount: number | string;
+            /** Format: int32 */
+            notVerifiedCount: number | string;
+        };
+        CollectionReconRow: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            authorName: string;
+            coverUrl: null | string;
+            /** Format: int32 */
+            workCount: number | string;
+            state: components["schemas"]["BookCollectionState"];
         };
         CollectionRequest: {
             rows: null | components["schemas"]["CollectionRowRequest"][];
@@ -3442,6 +3497,9 @@ export interface components {
             /** Format: int32 */
             order: null | number | string;
             display: null | string;
+        };
+        SetCollectionStateRequest: {
+            state: components["schemas"]["BookCollectionState"];
         };
         SetNotesRequest: {
             notes: null | string;
@@ -5548,6 +5606,48 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SetStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SetBookCollectionState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCollectionStateRequest"];
             };
         };
         responses: {
@@ -7881,6 +7981,37 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetCollectionRecon: {
+        parameters: {
+            query?: {
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionReconResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };
