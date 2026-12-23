@@ -39,13 +39,13 @@ describe('tidy', () => {
   it('labels every kind as Blazor does', () => {
     expect(Object.values(kindLabels)).toEqual([
       'Book genres', 'Genre merge', 'Genre rename', 'Missing works', 'Cover',
-      'Synopsis from the catalogues', 'Tidy catalogue synopses', 'Suggest missing synopses', 'Suggest book synopses',
+      'Synopsis from the catalogues', 'Tidy catalogue synopses', 'Suggest missing synopses', 'Suggest book synopses', "Genre on all of an author's works",
     ]);
   });
 
   it('offers All first in both filters', () => {
     expect(kindItems[0]).toEqual({ title: 'All kinds', value: null });
-    expect(kindItems).toHaveLength(10);
+    expect(kindItems).toHaveLength(11);
     expect(stateItems.map((s) => s.title)).toEqual(['All states', 'Waiting', 'Accepted', 'Rejected']);
   });
 
