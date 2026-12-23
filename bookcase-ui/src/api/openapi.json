@@ -2712,6 +2712,105 @@
         }
       }
     },
+    "/api/books/{bookId}/contents/photos": {
+      "post": {
+        "tags": [
+          "BookEndpoints"
+        ],
+        "operationId": "ReadBookContentsPhotos",
+        "parameters": [
+          {
+            "name": "bookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AIProvider"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentsPhotosForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentsPhotosResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/{bookId}/works/order": {
       "put": {
         "tags": [
@@ -9371,6 +9470,33 @@
           }
         }
       },
+      "ContentsBookWork": {
+        "required": [
+          "id",
+          "title",
+          "author"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ContentsLineBody": {
         "required": [
           "title",
@@ -9386,6 +9512,99 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ContentsLineStatus": {
+        "enum": [
+          "OnBook",
+          "ExistingWork",
+          "New"
+        ]
+      },
+      "ContentsPhotoLine": {
+        "required": [
+          "title",
+          "author",
+          "unreadable",
+          "status",
+          "matchedWorkId",
+          "matchedWorkTitle",
+          "matchedWorkAuthor"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unreadable": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ContentsLineStatus"
+          },
+          "matchedWorkId": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "matchedWorkTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "matchedWorkAuthor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ContentsPhotosForm": {
+        "required": [
+          "photos"
+        ],
+        "type": "object",
+        "properties": {
+          "photos": {
+            "$ref": "#/components/schemas/IFormFileCollection"
+          }
+        }
+      },
+      "ContentsPhotosResponse": {
+        "required": [
+          "looksLikeChapters",
+          "lines",
+          "notOnPage"
+        ],
+        "type": "object",
+        "properties": {
+          "looksLikeChapters": {
+            "type": "boolean"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentsPhotoLine"
+            }
+          },
+          "notOnPage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentsBookWork"
+            }
           }
         }
       },

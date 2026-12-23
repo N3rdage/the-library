@@ -880,6 +880,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/books/{bookId}/contents/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReadBookContentsPhotos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books/{bookId}/works/order": {
         parameters: {
             query?: never;
@@ -2668,9 +2684,35 @@ export interface components {
             groupings: components["schemas"]["CollectionGrouping"][];
             summary: string;
         };
+        ContentsBookWork: {
+            /** Format: int32 */
+            id: number | string;
+            title: string;
+            author: null | string;
+        };
         ContentsLineBody: {
             title: string;
             author: null | string;
+        };
+        /** @enum {unknown} */
+        ContentsLineStatus: "OnBook" | "ExistingWork" | "New";
+        ContentsPhotoLine: {
+            title: string;
+            author: null | string;
+            unreadable: boolean;
+            status: components["schemas"]["ContentsLineStatus"];
+            /** Format: int32 */
+            matchedWorkId: null | number | string;
+            matchedWorkTitle: null | string;
+            matchedWorkAuthor: null | string;
+        };
+        ContentsPhotosForm: {
+            photos: components["schemas"]["IFormFileCollection"];
+        };
+        ContentsPhotosResponse: {
+            looksLikeChapters: boolean;
+            lines: components["schemas"]["ContentsPhotoLine"][];
+            notOnPage: components["schemas"]["ContentsBookWork"][];
         };
         ContributorInput: {
             name: string;
@@ -5888,6 +5930,79 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReadBookContentsPhotos: {
+        parameters: {
+            query?: {
+                provider?: components["schemas"]["AIProvider"];
+            };
+            header?: never;
+            path: {
+                bookId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ContentsPhotosForm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentsPhotosResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
