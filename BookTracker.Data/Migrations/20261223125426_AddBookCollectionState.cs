@@ -23,9 +23,9 @@ public partial class _20261223125426_AddBookCollectionState : Migration
 UPDATE [Books]
 SET [CollectionState] = 2
 WHERE [Id] IN (
-    SELECT [BookId]
+    SELECT [BooksId]
     FROM [BookWork]
-    GROUP BY [BookId]
+    GROUP BY [BooksId]
     HAVING COUNT(*) >= 2
 );");
     }
