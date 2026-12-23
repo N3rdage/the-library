@@ -822,6 +822,51 @@ public class BookEndpointsTests
     }
 
     [Fact]
+    public async Task SetCollectionState_dispatchesSetBookCollectionState()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Put, "/api/books/9/collection-state", new { state = "NotACollection" }));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await _dispatcher.Received(1).Send(
+            Arg.Is<SetBookCollectionState>(c => c.BookId == 9 && c.State == BookCollectionState.NotACollection),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"state\":\"Nonsense\"}")]
+    [InlineData("{\"state\":\"Suspected\"}")]
+    [InlineData("{\"state\":\"NothingSaid\"}")]
+    [InlineData("{\"state\":99}")]
+    public async Task SetCollectionState_notAChoice_is400(string json)
+    {
+        await using var app = await StartAsync();
+        var request = Send(HttpMethod.Put, "/api/books/9/collection-state");
+        request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await app.GetTestClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await _dispatcher.DidNotReceive().Send(Arg.Any<SetBookCollectionState>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetCollectionState_onAMissingBook_is404()
+    {
+        _dispatcher.Send(Arg.Any<SetBookCollectionState>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new NotFoundException("Book 9 not found.")));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            Send(HttpMethod.Put, "/api/books/9/collection-state", new { state = "Verified" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task MarkRead_dispatchesMarkBookRead()
     {
         await using var app = await StartAsync();
