@@ -89,6 +89,33 @@ describe('BookDetailPage collection state', () => {
     expect(page.find('[data-test="verify-offer"]').exists()).toBe(false);
   });
 
+  it('closes the offer when a choice is made with the control instead', async () => {
+    const { page } = mountPage({ collectionState: 'NotVerified' });
+    await flushPromises();
+    page.getComponent(AddWorkDialog).vm.$emit('saved');
+    await flushPromises();
+    expect(page.find('[data-test="verify-offer"]').exists()).toBe(true);
+
+    await page.get('[data-test="book-collection-state"] [data-choice="NotACollection"]').trigger('click');
+    await flushPromises();
+
+    expect(page.find('[data-test="verify-offer"]').exists()).toBe(false);
+  });
+
+  it('says so when marking verified cannot reach the server', async () => {
+    const { page, put } = mountPage({ collectionState: 'Suspected' });
+    await flushPromises();
+    page.getComponent(AddWorkDialog).vm.$emit('saved');
+    await flushPromises();
+    put.mockRejectedValueOnce(new TypeError('offline'));
+
+    await page.get('[data-test="verify-offer-accept"]').trigger('click');
+    await flushPromises();
+
+    expect(page.text()).toContain('Could not mark the book verified. Check your connection and try again.');
+    expect(page.get('[data-test="verify-offer-accept"]').attributes('disabled')).toBeUndefined();
+  });
+
   it('makes no offer for a book already verified', async () => {
     const { page } = mountPage({ collectionState: 'Verified' });
     await flushPromises();

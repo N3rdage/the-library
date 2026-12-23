@@ -512,17 +512,27 @@ function onWorkSaved() {
 
 async function markVerified() {
   verifying.value = true;
-  const { response } = await (props.client ?? getApiClient()).PUT('/api/books/{bookId}/collection-state', {
-    params: { path: { bookId: bookId() } },
-    body: { state: 'Verified' },
-  });
-  verifying.value = false;
-  if (response.ok) {
-    verifyOffer.value = false;
-    void load(true);
-  } else {
-    editError.value = `Could not mark the book verified. The server answered ${response.status}.`;
+  try {
+    const { response } = await (props.client ?? getApiClient()).PUT('/api/books/{bookId}/collection-state', {
+      params: { path: { bookId: bookId() } },
+      body: { state: 'Verified' },
+    });
+    if (response.ok) {
+      verifyOffer.value = false;
+      void load(true);
+    } else {
+      editError.value = `Could not mark the book verified. The server answered ${response.status}.`;
+    }
+  } catch {
+    editError.value = 'Could not mark the book verified. Check your connection and try again.';
+  } finally {
+    verifying.value = false;
   }
+}
+
+function onCollectionStateChanged() {
+  verifyOffer.value = false;
+  void load(true);
 }
 
 function onWorksAdded(added: number) {
@@ -937,7 +947,7 @@ onMounted(async () => {
             :book-id="bookId()"
             :state="state.book.collectionState ?? 'NothingSaid'"
             :client="client"
-            @changed="load(true)"
+            @changed="onCollectionStateChanged"
           />
         </div>
         <div
