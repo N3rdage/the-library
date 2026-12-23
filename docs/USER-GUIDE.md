@@ -268,6 +268,8 @@ What a merge moves: an author merge moves works and aliases. A work merge moves 
 
 Collections lists books that are, or may be, collections of several works, with a count of those still to check. **Suspected** books look like collections but nobody has said so; **Not verified** books were marked as collections whose works are not yet checked. Filter with **All**, **Suspected** or **Not verified**. Each row shows the cover, title, authors and number of works. Choose **A collection, not verified yet**, **A collection, and its works are right** or **Not a collection**; a book marked right or not a collection leaves the list. **Add works** opens the book with the Add work dialog ready, and after works are added you are offered to mark the book verified. The same three choices sit under **Collection** in the Works card on the book page, where they can be changed at any time.
 
+**Flag probable collections** asks the AI to look through the library for books that are probably collections and marks them Suspected. It works through the books in batches, a few seconds apart to stay inside the AI's rate limit, and shows how many books it has checked and flagged so far; **Stop** ends it after the current batch. If no AI provider is set up or a call fails, it stops and says so. The list reloads when it ends.
+
 ## Privacy
 
 Privacy is a placeholder page. It holds no settings.
