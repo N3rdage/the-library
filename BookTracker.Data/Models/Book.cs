@@ -54,6 +54,11 @@ public class Book
 
     public BookStatus Status { get; private set; } = BookStatus.Unread;
 
+    /// <summary>Whether this Book is a collection, as far as anyone has said.
+    /// Written only through <see cref="SetCollectionState"/>,
+    /// <see cref="FlagAsSuspectedCollection"/> and <see cref="AttachWork"/>.</summary>
+    public BookCollectionState CollectionState { get; private set; } = BookCollectionState.NothingSaid;
+
     [Range(0, 5)]
     public int Rating { get; private set; }
 
@@ -298,6 +303,37 @@ public class Book
         var link = new BookWork { Book = this, Work = work, Order = next };
         _bookWorks.Add(link);
         work.AddBookWork(link);
+
+        // A second work makes the book look like a collection; only a state
+        // nobody chose moves, so Drew's answer stands.
+        if (_bookWorks.Count >= 2
+            && CollectionState is BookCollectionState.NothingSaid or BookCollectionState.Suspected)
+            CollectionState = BookCollectionState.NotVerified;
+        return true;
+    }
+
+    /// <summary>The collection states Drew can choose, from any state and as
+    /// often as he likes.</summary>
+    public static bool IsChosenCollectionState(BookCollectionState state) =>
+        state is BookCollectionState.NotVerified or BookCollectionState.Verified or BookCollectionState.NotACollection;
+
+    /// <summary>Records Drew's answer to "is this a collection": NotVerified
+    /// (it is, contents not checked), Verified or NotACollection. Throws for
+    /// NothingSaid, Suspected or an undefined value.</summary>
+    public void SetCollectionState(BookCollectionState state)
+    {
+        if (!IsChosenCollectionState(state))
+            throw new DomainRuleException("Choose not verified, verified or not a collection.");
+        CollectionState = state;
+    }
+
+    /// <summary>Flags the book as a suspected collection. Moves only
+    /// NothingSaid to Suspected and returns whether it did; any other state,
+    /// NotACollection included, is left alone.</summary>
+    public bool FlagAsSuspectedCollection()
+    {
+        if (CollectionState != BookCollectionState.NothingSaid) return false;
+        CollectionState = BookCollectionState.Suspected;
         return true;
     }
 

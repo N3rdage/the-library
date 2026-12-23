@@ -49,6 +49,7 @@ public static class ApiGroup
         api.MapDuplicateMergeEndpoints();
         api.MapDuplicateBookPairEndpoints();
         api.MapTidyEndpoints();
+        api.MapReconEndpoints();
         api.MapGenreEndpoints();
         api.MapPublisherEndpoints();
         api.MapShelfOrderEndpoints();

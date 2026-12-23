@@ -16,7 +16,7 @@ partial class BookTrackerDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220091747_AddEditionImages";
+    public override string LastMigrationId => "20261223125426_AddBookCollectionState";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -121,6 +121,9 @@ partial class BookTrackerDbContextModelSnapshot : ModelSnapshot
                 SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                 b.Property<int>("Category")
+                    .HasColumnType("int");
+
+                b.Property<int>("CollectionState")
                     .HasColumnType("int");
 
                 b.Property<DateTime>("DateAdded")

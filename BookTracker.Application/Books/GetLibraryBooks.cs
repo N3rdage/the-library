@@ -124,6 +124,6 @@ public sealed class GetLibraryBooksHandler(IDbContextFactory<BookTrackerDbContex
         return new LibraryBooksResult(items, totalCount, totalPages, page);
     }
 
-    private static string AuthorLine(List<string> names, bool various) =>
+    internal static string AuthorLine(List<string> names, bool various) =>
         various ? $"{GroupRow.VariousLabel} ({names.Count})" : string.Join(", ", names);
 }

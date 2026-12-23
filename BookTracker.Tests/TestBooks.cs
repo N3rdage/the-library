@@ -28,10 +28,18 @@ public static class TestBooks
         IEnumerable<Edition>? editions = null,
         IEnumerable<Tag>? tags = null,
         DateTime? updatedAt = null,
-        DateTime? deletedAt = null)
+        DateTime? deletedAt = null,
+        BookCollectionState collectionState = BookCollectionState.NothingSaid)
     {
         // Fully qualified: inside this class the simple name Book is the method.
         var book = global::BookTracker.Data.Models.Book.Create(title, category, status, rating, notes, coverUrl);
+
+        // The collection state goes through the entity's own methods: the flag
+        // for Suspected, Drew's choice for the rest.
+        if (collectionState == BookCollectionState.Suspected)
+            book.FlagAsSuspectedCollection();
+        else if (collectionState != BookCollectionState.NothingSaid)
+            book.SetCollectionState(collectionState);
 
         // The Series overload links an unsaved series through the navigation;
         // seriesId links a saved one by key (what a seed does when it only
