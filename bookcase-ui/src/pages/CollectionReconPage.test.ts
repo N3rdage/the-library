@@ -21,13 +21,17 @@ const both = {
   notVerifiedCount: 1,
 };
 
+const batch = (checkedCount: number, flaggedCount: number, lastBookId: number, hasMore: boolean) =>
+  answer(200, { checkedCount, flaggedCount, lastBookId, hasMore });
+
 function serve(first: unknown = both, ...next: unknown[]) {
   const get = vi.fn();
   get.mockResolvedValueOnce(answer(200, first));
   for (const n of next) get.mockResolvedValueOnce(answer(200, n));
   get.mockResolvedValue(answer(200, next.at(-1) ?? first));
   const put = vi.fn().mockResolvedValue(answer(204));
-  return { get, put, client: { GET: get, PUT: put } as unknown as ApiClient };
+  const post = vi.fn();
+  return { get, put, post, client: { GET: get, PUT: put, POST: post } as unknown as ApiClient };
 }
 
 async function mountPage(client: ApiClient) {
@@ -107,5 +111,54 @@ describe('CollectionReconPage', () => {
     expect(get).toHaveBeenCalledTimes(2);
     expect(page.findAll('[data-test="row"]')).toHaveLength(1);
     expect(page.get('[data-test="counts"]').text()).toBe('0 suspected, 1 not verified');
+  });
+
+  it('flags batch by batch, shows progress and reloads the list', async () => {
+    const { get, post, client } = serve();
+    post.mockResolvedValueOnce(batch(50, 2, 50, true)).mockResolvedValueOnce(batch(20, 1, 70, false));
+    const { page } = await mountPage(client);
+    vi.useFakeTimers();
+    try {
+      await page.get('[data-test="flag-start"]').trigger('click');
+      await vi.advanceTimersByTimeAsync(5000);
+      await flushPromises();
+
+      expect(post).toHaveBeenCalledWith('/api/recon/collections/flag', { body: { afterId: null } });
+      expect(post).toHaveBeenLastCalledWith('/api/recon/collections/flag', { body: { afterId: 50 } });
+      expect(page.get('[data-test="flag-progress"]').text()).toContain('Checked 70 books, flagged 3.');
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(page.find('[data-test="flag-stop"]').exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says so when a batch fails, and still reloads', async () => {
+    const { get, post, client } = serve();
+    post.mockResolvedValueOnce(answer(503, {}));
+    const { page } = await mountPage(client);
+
+    await page.get('[data-test="flag-start"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="flag-error"]').text()).toBe('No AI provider is set up.');
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops after the batch in flight when Stop is pressed', async () => {
+    const { post, client } = serve();
+    let finishBatch: (value: unknown) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (finishBatch = resolve)));
+    const { page } = await mountPage(client);
+
+    await page.get('[data-test="flag-start"]').trigger('click');
+    await page.get('[data-test="flag-stop"]').trigger('click');
+    finishBatch(batch(10, 0, 10, true));
+    await flushPromises();
+
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(page.find('[data-test="flag-stop"]').exists()).toBe(false);
   });
 });

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { getApiClient, type ApiClient } from '../api/client';
 import type { components } from '../api/schema';
 import BookCover from './BookCover.vue';
 import CollectionStateControl from './CollectionStateControl.vue';
 import RowAction from './RowAction.vue';
 import { mdiPlus } from '../theme/icons';
+import { runCollectionFlagging, type FlagProgress } from './collectionFlagging';
 
 type Recon = components['schemas']['CollectionReconResult'];
 type Filter = 'All' | 'Suspected' | 'NotVerified';
@@ -47,7 +48,35 @@ function setFilter(value: unknown) {
   void load();
 }
 
+const flagging = ref(false);
+const flagWaiting = ref(false);
+const flagProgress = ref<FlagProgress | null>(null);
+const flagError = ref('');
+let stopRequested = false;
+
+async function startFlagging() {
+  flagging.value = true;
+  flagError.value = '';
+  flagProgress.value = { checked: 0, flagged: 0 };
+  stopRequested = false;
+  const outcome = await runCollectionFlagging({
+    client: props.client ?? getApiClient(),
+    shouldStop: () => stopRequested,
+    onProgress: (p) => (flagProgress.value = p),
+    onWaiting: (w) => (flagWaiting.value = w),
+  });
+  flagWaiting.value = false;
+  flagging.value = false;
+  if (outcome.status === 'failed') flagError.value = outcome.message;
+  await load();
+}
+
+function stopFlagging() {
+  stopRequested = true;
+}
+
 onMounted(load);
+onBeforeUnmount(stopFlagging);
 </script>
 
 <template>
@@ -55,6 +84,42 @@ onMounted(load);
     <h1 class="bc-page-title">
       Collections to check
     </h1>
+
+    <div class="mb-3">
+      <v-btn
+        :disabled="flagging"
+        :loading="flagging"
+        data-test="flag-start"
+        @click="startFlagging"
+      >
+        Flag probable collections
+      </v-btn>
+      <v-btn
+        v-if="flagging"
+        variant="text"
+        class="ml-2"
+        data-test="flag-stop"
+        @click="stopFlagging"
+      >
+        Stop
+      </v-btn>
+      <p
+        v-if="flagProgress"
+        class="text-body-medium text-medium-emphasis mt-2"
+        data-test="flag-progress"
+      >
+        Checked {{ flagProgress.checked }} books, flagged {{ flagProgress.flagged }}.
+        <span v-if="flagWaiting">Waiting for the AI rate limit to clear.</span>
+      </p>
+      <v-alert
+        v-if="flagError"
+        type="error"
+        class="mt-2"
+        data-test="flag-error"
+      >
+        {{ flagError }}
+      </v-alert>
+    </div>
 
     <div
       v-if="state.status === 'loading'"
