@@ -62,7 +62,7 @@ public static class ReconEndpoints
         [FromQuery] AIProvider? provider = null)
     {
         FlagCollectionsRequest? request = null;
-        if (context.Request.ContentLength is > 0)
+        if (context.Request.ContentLength != 0 && context.Request.ContentType is not null)
         {
             var (body, problem) = await ApiProblemDetails.ReadBodyAsync<FlagCollectionsRequest>(context, ct);
             if (problem is not null) return problem;
