@@ -61,15 +61,20 @@ public static class ContentsPageComparison
         return new ContentsComparison(lines, [.. bookWorks.Where(w => !matchedIds.Contains(w.Id))]);
     }
 
-    // An equal title wins over a near one.
+    // An equal title wins over a near one. Titles that differ only in case,
+    // punctuation, spacing or a leading article are equal; NearTitleMatch leaves
+    // those out on purpose, as it looks for misspellings.
     private static ComparisonWork? Find(ContentsEntry entry, IReadOnlyList<ComparisonWork> works, bool authorMustAgree)
     {
         var title = entry.Title.Trim();
+        var normalised = DuplicateNormalization.Title(title);
+        if (normalised.Length == 0) return null;
+
         var candidates = authorMustAgree
             ? works.Where(w => DuplicateNormalization.Author(w.Author) == DuplicateNormalization.Author(entry.Author)).ToList()
             : works;
 
-        return candidates.FirstOrDefault(w => string.Equals(w.Title.Trim(), title, StringComparison.OrdinalIgnoreCase))
+        return candidates.FirstOrDefault(w => DuplicateNormalization.Title(w.Title) == normalised)
             ?? candidates.FirstOrDefault(w => NearTitleMatch.IsNear(title, entry.Author, w.Title, w.Author));
     }
 }

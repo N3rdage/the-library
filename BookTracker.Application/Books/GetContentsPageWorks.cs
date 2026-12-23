@@ -26,12 +26,13 @@ public sealed class GetContentsPageWorksHandler(IDbContextFactory<BookTrackerDbC
                 w.Id,
                 w.Title,
                 Author = w.WorkAuthors.Where(wa => wa.Role == AuthorRole.Author).OrderBy(wa => wa.Order).Select(wa => wa.Author.Name).FirstOrDefault(),
-                OnBook = w.Books.Any(b => b.Id == query.BookId)
+                OrderOnBook = w.BookWorks.Where(bw => bw.BookId == query.BookId).Select(bw => (int?)bw.Order).FirstOrDefault()
             })
             .ToListAsync(ct);
 
         return new ContentsPageWorks(
-            [.. works.Where(w => w.OnBook).Select(w => new ComparisonWork(w.Id, w.Title, w.Author))],
-            [.. works.Where(w => !w.OnBook).Select(w => new ComparisonWork(w.Id, w.Title, w.Author))]);
+            [.. works.Where(w => w.OrderOnBook is not null).OrderBy(w => w.OrderOnBook).ThenBy(w => w.Id)
+                .Select(w => new ComparisonWork(w.Id, w.Title, w.Author))],
+            [.. works.Where(w => w.OrderOnBook is null).Select(w => new ComparisonWork(w.Id, w.Title, w.Author))]);
     }
 }

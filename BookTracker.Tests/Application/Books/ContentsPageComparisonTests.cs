@@ -33,6 +33,41 @@ public class ContentsPageComparisonTests
         Assert.Equal(2, result.Matched!.Id);
     }
 
+    [Theory]
+    [InlineData("Orchard of Salt.")]
+    [InlineData("Orchard  of Salt")]
+    [InlineData("Orchard-of-Salt")]
+    [InlineData("The Orchard of Salt")]
+    public void PunctuationSpacingAndALeadingArticle_areTheSameTitle(string printed)
+    {
+        var result = Single(Line(printed));
+
+        Assert.Equal(ContentsLineStatus.OnBook, result.Status);
+        Assert.Equal(Orchard, result.Matched);
+    }
+
+    [Fact]
+    public void CurlyAndStraightApostrophes_areTheSameTitle()
+    {
+        var harrow = new ComparisonWork(3, "Harrow's Lot", "Ada Fenwick");
+
+        var result = Single(Line("Harrow’s Lot"), book: [harrow]);
+
+        Assert.Equal(ContentsLineStatus.OnBook, result.Status);
+        Assert.Equal(harrow, result.Matched);
+    }
+
+    [Fact]
+    public void ALibraryWork_differingOnlyInPunctuation_isExisting()
+    {
+        var other = new ComparisonWork(9, "Glass Weather", "Ines Okafor");
+
+        var result = Single(Line("Glass Weather!", "Ines Okafor"), library: [other]);
+
+        Assert.Equal(ContentsLineStatus.ExistingWork, result.Status);
+        Assert.Equal(other, result.Matched);
+    }
+
     [Fact]
     public void NearTitle_isOnBook()
     {
