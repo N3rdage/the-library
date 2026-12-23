@@ -53,6 +53,13 @@ public interface IAIAssistantService
     Task<BookPhotoReading?> ReadBookFromImagesAsync(IReadOnlyList<string> base64Jpegs, CancellationToken ct = default);
 
     /// <summary>
+    /// Reads the titles printed on photos of a book's contents page, in page order,
+    /// in a single request. Returns null when the model cannot read a list from the
+    /// images or its answer is unusable.
+    /// </summary>
+    Task<ContentsPageReading?> ReadContentsFromImagesAsync(IReadOnlyList<string> base64Jpegs, CancellationToken ct = default);
+
+    /// <summary>
     /// Judges whether a cover image is a real cover of the named book. The title
     /// and author are data to judge the image against, not instructions. Returns
     /// null when the model's answer is unusable.
@@ -142,6 +149,19 @@ public record BookPhotoReading(
     PhotoField<int>? EditionNumber,
     PhotoField<string>? Isbn,
     ReferenceWorkHint ReferenceWork);
+
+/// <summary>
+/// One line of a contents page: the title as printed, the author only when the page
+/// prints one beside it, and whether the line could not be read (the title is then
+/// whatever part was legible).
+/// </summary>
+public record ContentsPageLine(string Title, string? Author, bool Unreadable);
+
+/// <summary>
+/// What the model read from a contents page photo. <see cref="LooksLikeChapters"/> is
+/// set when the list reads as the chapters of one story rather than separate works.
+/// </summary>
+public record ContentsPageReading(bool LooksLikeChapters, IReadOnlyList<ContentsPageLine> Lines);
 
 public record GenreSuggestionResult(
     IReadOnlyList<string> SuggestedGenres,

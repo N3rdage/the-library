@@ -91,6 +91,24 @@ public class MicrosoftFoundryAIAssistantService(
         return SharedParsers.ParseBookPhotoReading(response.Message?.ToString() ?? "");
     }
 
+    public async Task<ContentsPageReading?> ReadContentsFromImagesAsync(IReadOnlyList<string> base64Jpegs, CancellationToken ct = default)
+    {
+        var messages = new List<Message>
+        {
+            new()
+            {
+                Role = RoleType.User,
+                Content = base64Jpegs
+                    .Select(data => (ContentBase)new ImageContent { Source = new ImageSource { MediaType = "image/jpeg", Data = data } })
+                    .Append(new TextContent { Text = SharedParsers.ContentsPagePrompt })
+                    .ToList()
+            }
+        };
+
+        var response = await CallAsync(messages, options.FastDeployment, 4096, "ReadContentsPage", ct);
+        return SharedParsers.ParseContentsPageReading(response.Message?.ToString() ?? "");
+    }
+
     public async Task<CoverCheckResult?> CheckCoverImageAsync(string base64Jpeg, string title, string author, CancellationToken ct = default)
     {
         var messages = new List<Message>

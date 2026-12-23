@@ -80,6 +80,16 @@ public class AzureOpenAIAssistantService(
         return SharedParsers.ParseBookPhotoReading(responseText);
     }
 
+    public async Task<ContentsPageReading?> ReadContentsFromImagesAsync(IReadOnlyList<string> base64Jpegs, CancellationToken ct = default)
+    {
+        var parts = base64Jpegs
+            .Select(data => ChatMessageContentPart.CreateImagePart(BinaryData.FromBytes(Convert.FromBase64String(data)), "image/jpeg"))
+            .Append(ChatMessageContentPart.CreateTextPart(SharedParsers.ContentsPagePrompt));
+
+        var responseText = await CallAsync([new UserChatMessage(parts)], 4096, "ReadContentsPage", ct);
+        return SharedParsers.ParseContentsPageReading(responseText);
+    }
+
     public async Task<CoverCheckResult?> CheckCoverImageAsync(string base64Jpeg, string title, string author, CancellationToken ct = default)
     {
         var imageContent = ChatMessageContentPart.CreateImagePart(

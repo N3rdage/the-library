@@ -5,6 +5,7 @@ using BookTracker.Application.Formatting;
 using BookTracker.Application.Wishlist;
 using BookTracker.Application.Works;
 using BookTracker.Data.Models;
+using BookTracker.Web.Services;
 using BookTracker.Web.Services.Covers;
 using BookTracker.Web.Validation;
 using Microsoft.AspNetCore.Mvc;
@@ -81,6 +82,20 @@ public static class BookEndpoints
             .Produces<RemoveWorkResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        // Form binding adds antiforgery metadata the Vue client has no token for;
+        // see LookupEndpoints for why DisableAntiforgery is safe here.
+        app.MapPost("/books/{bookId:int}/contents/photos", ReadContentsPhotosAsync)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(MaxContentsPhotos * LookupEndpoints.MaxPhotoBytes + 1024 * 1024))
+            .Accepts<ContentsPhotosForm>("multipart/form-data")
+            .RequireRateLimiting(OnlineEndpoints.RateLimitPolicy)
+            .WithName("ReadBookContentsPhotos")
+            .Produces<ContentsPhotosResponse>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         app.MapPut("/books/{bookId:int}/works/order", ReorderWorksAsync)
             .Accepts<ReorderWorksRequest>("application/json")
             .WithName("ReorderBookWorks")
@@ -354,6 +369,70 @@ public static class BookEndpoints
     {
         await dispatcher.Send(new RemoveTagFromBook(bookId, tagId), ct);
         return Results.NoContent();
+    }
+
+    internal const int MaxContentsPhotos = 4;
+
+    // Reads a contents page and compares it with the book's works; saves nothing.
+    // A failing provider is a 502 with a fixed detail, its exception text only logged.
+    internal static async Task<IResult> ReadContentsPhotosAsync(
+        int bookId,
+        HttpRequest request,
+        [FromServices] IDispatcher dispatcher,
+        [FromServices] AIProviderFactory aiFactory,
+        [FromServices] ILoggerFactory loggerFactory,
+        CancellationToken ct,
+        [FromQuery] AIProvider? provider = null)
+    {
+        if (aiFactory.AvailableProviders.Count == 0)
+            return Results.Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Photo reading is not available",
+                detail: "No AI provider is configured to read photos.");
+        if (LookupEndpoints.UseProvider(aiFactory, provider) is { } providerProblem) return providerProblem;
+
+        var (form, formProblem) = await ApiProblemDetails.ReadFormAsync(request, ct);
+        if (formProblem is not null) return formProblem;
+        var (photos, photoProblem) = await LookupEndpoints.ReadJpegPhotosAsync(form!, "photos", 1, MaxContentsPhotos, ct);
+        if (photoProblem is not null) return photoProblem;
+
+        var works = await dispatcher.Query(new GetContentsPageWorks(bookId), ct);
+        if (works is null)
+            return Results.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Not found",
+                detail: "That book was not found.");
+
+        ContentsPageReading? reading;
+        try
+        {
+            reading = await aiFactory.GetService().ReadContentsFromImagesAsync([.. photos!.Select(Convert.ToBase64String)], ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AiEndpoints.Log(loggerFactory).LogWarning(ex, "Contents page read failed");
+            return Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "AI request failed",
+                detail: "The AI provider could not answer; try again.");
+        }
+
+        if (reading is null || reading.Lines.Count == 0)
+            return Results.Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "Unreadable photo",
+                detail: "Couldn't read a contents list from that photo. Try a clearer shot of the page.");
+
+        var comparison = ContentsPageComparison.Compare(
+            [.. reading.Lines.Select(l => new ContentsEntry(l.Title, l.Author, l.Unreadable))],
+            works.BookWorks,
+            works.LibraryWorks);
+        return Results.Ok(new ContentsPhotosResponse(
+            reading.LooksLikeChapters,
+            [.. comparison.Lines.Select(l => new ContentsPhotoLine(
+                l.Entry.Title, l.Entry.Author, l.Entry.Unreadable, l.Status,
+                l.Matched?.Id, l.Matched?.Title, l.Matched?.Author))],
+            [.. comparison.NotOnPage.Select(w => new ContentsBookWork(w.Id, w.Title, w.Author))]));
     }
 
     // A book keeps at least one work, so the only work is refused with a 409; the
@@ -914,6 +993,32 @@ public static class BookEndpoints
         return parsed ?? PartialDate.Empty;
     }
 }
+
+/// <summary>The multipart body of a contents page read, for the API document only.</summary>
+public sealed record ContentsPhotosForm(IFormFileCollection Photos);
+
+/// <summary>
+/// What a contents page read found, in page order. <see cref="LooksLikeChapters"/> is set when
+/// the list reads as one story's chapters. <see cref="NotOnPage"/> is the book's works no line
+/// matched, for information.
+/// </summary>
+public sealed record ContentsPhotosResponse(
+    bool LooksLikeChapters,
+    IReadOnlyList<ContentsPhotoLine> Lines,
+    IReadOnlyList<ContentsBookWork> NotOnPage);
+
+/// <summary>One printed line. <see cref="Author"/> is only what the page prints. The matched work
+/// is the book's own for OnBook and a library work for ExistingWork, and none for New.</summary>
+public sealed record ContentsPhotoLine(
+    string Title,
+    string? Author,
+    bool Unreadable,
+    ContentsLineStatus Status,
+    int? MatchedWorkId,
+    string? MatchedWorkTitle,
+    string? MatchedWorkAuthor);
+
+public sealed record ContentsBookWork(int Id, string Title, string? Author);
 
 /// <summary>Exactly one of <see cref="Work"/> and <see cref="Collection"/> is sent.
 /// Dates are free text, as typed on the Add page.</summary>

@@ -351,4 +351,128 @@ public class AiLookupEndpointsTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    private const string ContentsPath = "/api/books/7/contents/photos";
+
+    private static readonly ContentsPageWorks ContentsWorks = new(
+        [new ComparisonWork(1, "Orchard of Salt", "Ada Fenwick"), new ComparisonWork(2, "Lantern Keepers", "Ada Fenwick")],
+        [new ComparisonWork(9, "Glass Weather", "Ines Okafor")]);
+
+    private void ContentsRead(ContentsPageReading? reading)
+    {
+        _dispatcher.Query(Arg.Any<GetContentsPageWorks>(), Arg.Any<CancellationToken>()).Returns(ContentsWorks);
+        _ai.ReadContentsFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(reading);
+    }
+
+    [Fact]
+    public async Task Contents_withNoProvider_is503()
+    {
+        await using var app = await StartAsync(anthropic: false, azure: false);
+
+        var response = await app.GetTestClient().SendAsync(PhotoIsbnRequest(ContentsPath, field: "photos"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contents_withAnUnavailableProvider_is400()
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            PhotoIsbnRequest(ContentsPath + "?provider=MicrosoftFoundry", field: "photos"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task Contents_withTheWrongNumberOfPhotos_is400(int count)
+    {
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(PhotoIsbnRequest(ContentsPath, count: count, field: "photos"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contents_forAnUnknownBook_is404()
+    {
+        _dispatcher.Query(Arg.Any<GetContentsPageWorks>(), Arg.Any<CancellationToken>()).Returns((ContentsPageWorks?)null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(PhotoIsbnRequest(ContentsPath, field: "photos"));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        await _ai.DidNotReceive().ReadContentsFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Contents_whenNothingIsRead_is422()
+    {
+        ContentsRead(null);
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(PhotoIsbnRequest(ContentsPath, field: "photos"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contents_withNoLines_is422()
+    {
+        ContentsRead(new ContentsPageReading(false, []));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(PhotoIsbnRequest(ContentsPath, field: "photos"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Contents_whenTheProviderThrows_is502_withoutItsText()
+    {
+        _dispatcher.Query(Arg.Any<GetContentsPageWorks>(), Arg.Any<CancellationToken>()).Returns(ContentsWorks);
+        _ai.ReadContentsFromImagesAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("secret provider detail"));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(PhotoIsbnRequest(ContentsPath, field: "photos"));
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.DoesNotContain("secret provider detail", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Contents_comparesTheReadingWithTheBooksWorks_usingTheChosenProvider()
+    {
+        ContentsRead(new ContentsPageReading(true,
+        [
+            new ContentsPageLine("orchard of salt", null, false),
+            new ContentsPageLine("Glass Weather", "Ines Okafor", false),
+            new ContentsPageLine("Tide Tables", null, false),
+            new ContentsPageLine("Gr", null, true),
+        ]));
+        await using var app = await StartAsync();
+
+        var response = await app.GetTestClient().SendAsync(
+            PhotoIsbnRequest(ContentsPath + "?provider=AzureOpenAI", count: 2, field: "photos"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadAsync(response);
+        Assert.True(body.GetProperty("looksLikeChapters").GetBoolean());
+        var lines = body.GetProperty("lines").EnumerateArray().ToList();
+        Assert.Equal(["OnBook", "ExistingWork", "New", "New"], lines.Select(l => l.GetProperty("status").GetString()));
+        Assert.Equal(1, lines[0].GetProperty("matchedWorkId").GetInt32());
+        Assert.Equal("Glass Weather", lines[1].GetProperty("matchedWorkTitle").GetString());
+        Assert.Equal("Ines Okafor", lines[1].GetProperty("matchedWorkAuthor").GetString());
+        Assert.True(lines[3].GetProperty("unreadable").GetBoolean());
+        var notOnPage = body.GetProperty("notOnPage").EnumerateArray().ToList();
+        Assert.Equal("Lantern Keepers", Assert.Single(notOnPage).GetProperty("title").GetString());
+        Assert.Equal(AIProvider.AzureOpenAI, _factory.ActiveProvider);
+        await _ai.Received(1).ReadContentsFromImagesAsync(
+            Arg.Is<IReadOnlyList<string>>(p => p.Count == 2), Arg.Any<CancellationToken>());
+    }
 }
