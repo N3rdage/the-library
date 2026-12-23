@@ -7,7 +7,8 @@ namespace BookTracker.Application.Books;
 /// <summary>The collection recon list: books that are, or may be, collections
 /// and wait for Drew's answer (Suspected or NotVerified), by title. A given
 /// <see cref="State"/> narrows the rows to that one of the two; the counts
-/// always cover both, whatever the filter. Throws ArgumentOutOfRangeException
+/// always cover both, whatever the filter. Books removed from the collection
+/// (they have copies and none is owned) are left out of rows and counts. Throws ArgumentOutOfRangeException
 /// for a filter outside the two.</summary>
 public sealed record GetCollectionRecon(BookCollectionState? State = null) : IQuery<CollectionReconResult>
 {
@@ -37,13 +38,14 @@ public sealed class GetCollectionReconHandler(IDbContextFactory<BookTrackerDbCon
 
         var counts = await db.Books
             .AsNoTracking()
+            .InCollection()
             .Where(b => b.CollectionState == BookCollectionState.Suspected
                 || b.CollectionState == BookCollectionState.NotVerified)
             .GroupBy(b => b.CollectionState)
             .Select(g => new { State = g.Key, Count = g.Count() })
             .ToListAsync(ct);
 
-        IQueryable<Book> books = db.Books.AsNoTracking();
+        IQueryable<Book> books = db.Books.AsNoTracking().InCollection();
         books = query.State is { } state
             ? books.Where(b => b.CollectionState == state)
             : books.Where(b => b.CollectionState == BookCollectionState.Suspected

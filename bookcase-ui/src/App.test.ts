@@ -45,8 +45,8 @@ describe('App', () => {
     await openMore(app);
 
     const items = [...document.querySelectorAll('[data-test="nav-more-link"]')];
-    expect(items.map((item) => item.textContent?.trim())).toEqual(['Bulk add', 'AI assistant', 'Bookshop', 'Shelf order', 'Publishers', 'Genres', 'On loan', 'Duplicates', 'Tidy-up', 'Help']);
-    ['bulk-add', 'assistant', 'bookshop', 'shelf-order', 'publishers', 'genres', 'loans', 'duplicates', 'tidy', 'help'].forEach((name, i) => {
+    expect(items.map((item) => item.textContent?.trim())).toEqual(['Bulk add', 'AI assistant', 'Bookshop', 'Shelf order', 'Publishers', 'Genres', 'On loan', 'Duplicates', 'Tidy-up', 'Collections', 'Help']);
+    ['bulk-add', 'assistant', 'bookshop', 'shelf-order', 'publishers', 'genres', 'loans', 'duplicates', 'tidy', 'collection-recon', 'help'].forEach((name, i) => {
       expect(items[i]!.getAttribute('href')).toBe(router.resolve({ name }).href);
     });
     app.unmount();
@@ -83,7 +83,7 @@ describe('App', () => {
     await app.get('[data-test="menu"]').trigger('click');
 
     expect(app.find('.v-navigation-drawer--active').exists()).toBe(true);
-    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(16);
+    expect(app.findAll('[data-test="drawer-link"]')).toHaveLength(17);
     expect(app.get('[data-test="drawer-classic-link"]').attributes('href')).toBe('/legacy/');
     app.unmount();
   });

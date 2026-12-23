@@ -26,7 +26,7 @@ Bookcase is a web app for the books you own. You record each book once, then sea
 
 ## Navigation
 
-The top bar lists, in order: Home, Library, Add book, Bulk add, Series, Shelf order, Authors, Publishers, Genres, Wishlist, On loan, Bookshop, AI Assistant, Tidy-up, Duplicates, Privacy, Manual and Help. On a narrow screen the bar collapses into a menu button. The brand name Bookcase links back to Home.
+The top bar lists, in order: Home, Library, Add book, Bulk add, Series, Shelf order, Authors, Publishers, Genres, Wishlist, On loan, Bookshop, AI Assistant, Tidy-up, Duplicates, Collections, Privacy, Manual and Help. On a narrow screen the bar collapses into a menu button. The brand name Bookcase links back to Home.
 
 ## Home
 
@@ -263,6 +263,10 @@ Duplicates finds pairs that may be the same thing. Four tabs, **Authors**, **Wor
 - **Show dismissed ...** at the foot of each tab lists dismissed pairs with the date. **Un-ignore** brings one back.
 
 What a merge moves: an author merge moves works and aliases. A work merge moves the books it appears in. An edition merge moves copies. Merging two books moves editions, works and tags.
+
+## Collections
+
+Collections lists books that are, or may be, collections of several works, with a count of those still to check. **Suspected** books look like collections but nobody has said so; **Not verified** books were marked as collections whose works are not yet checked. Filter with **All**, **Suspected** or **Not verified**. Each row shows the cover, title, authors and number of works. Choose **A collection, not verified yet**, **A collection, and its works are right** or **Not a collection**; a book marked right or not a collection leaves the list. **Add works** opens the book with the Add work dialog ready, and after works are added you are offered to mark the book verified. The same three choices sit under **Collection** in the Works card on the book page, where they can be changed at any time.
 
 ## Privacy
 

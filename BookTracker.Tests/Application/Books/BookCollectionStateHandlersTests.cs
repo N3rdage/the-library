@@ -127,6 +127,25 @@ public class BookCollectionStateHandlersTests
     }
 
     [Fact]
+    public async Task GetCollectionRecon_leavesOutBooksRemovedFromTheCollection()
+    {
+        await using (var db = _factory.CreateDbContext())
+        {
+            var copy = TestEditions.Copy();
+            copy.RemoveFromCollection(CopyDisposition.Donated, new DateOnly(2026, 11, 20), null);
+            db.Books.Add(TestBooks.Book("Removed", collectionState: BookCollectionState.NotVerified,
+                editions: [TestEditions.Edition(copies: [copy])]));
+            await db.SaveChangesAsync();
+        }
+        await SeedAsync("Kept", BookCollectionState.NotVerified);
+
+        var result = await Recon();
+
+        Assert.Equal(["Kept"], result.Books.Select(b => b.Title));
+        Assert.Equal(1, result.NotVerifiedCount);
+    }
+
+    [Fact]
     public async Task GetCollectionRecon_filterOutsideTheList_throws()
     {
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Recon(BookCollectionState.Verified));

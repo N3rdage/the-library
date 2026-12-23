@@ -30,6 +30,7 @@ import SeriesEditPage from './pages/SeriesEditPage.vue';
 import SeriesListPage from './pages/SeriesListPage.vue';
 import SeriesPage from './pages/SeriesPage.vue';
 import TidyPage from './pages/TidyPage.vue';
+import CollectionReconPage from './pages/CollectionReconPage.vue';
 import WishlistPage from './pages/WishlistPage.vue';
 
 // The Library filters the Blazor book list also read from its query; the rest of an old query is dropped.
@@ -78,6 +79,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/series/:id(\\d+)', name: 'series-page', component: SeriesPage, props: true },
   { path: '/series/:id(\\d+)/edit', name: 'series-edit', component: SeriesEditPage, props: true },
   { path: '/tidy', name: 'tidy', component: TidyPage },
+  { path: '/recon/collections', name: 'collection-recon', component: CollectionReconPage },
   { path: '/wishlist', name: 'wishlist', component: WishlistPage },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundPage },
 ];

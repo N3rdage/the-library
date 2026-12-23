@@ -28,6 +28,7 @@ export const helpSurfaces: readonly HelpSurface[] = [
   { name: 'AI Assistant', route: 'assistant', summary: 'Uses an AI provider to advise on books, clean up genres and suggest groupings and purchases.', manualId: 'ai-assistant' },
   { name: 'Tidy-up', route: 'tidy', summary: 'Lists the changes the AI has suggested to your library. Accept or reject each one, or accept every waiting suggestion shown. A suggestion about a book shows the book as it stands now, with buttons to accept or reject all the waiting suggestions of that book after a confirmation.', manualId: 'tidy-up' },
   { name: 'Duplicates', route: 'duplicates', summary: 'Finds pairs that may be the same author, work, book or edition. Merge or dismiss them, or for two books choose what happened: captured twice, two copies of one book, different editions, or not the same book.', manualId: 'duplicates' },
+  { name: 'Collections', route: 'collection-recon', summary: 'Lists books that may be collections of several works, for you to check. Say whether each is a collection and whether its works are right, or add works to it.', manualId: 'collections' },
   { name: 'Privacy', route: 'privacy', summary: 'A placeholder page that holds no settings.', manualId: 'privacy' },
   { name: 'Manual', route: 'manual', summary: 'The full user guide, with a contents list.', manualId: 'navigation' },
 ];
