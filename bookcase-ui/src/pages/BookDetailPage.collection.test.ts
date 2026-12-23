@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { h } from 'vue';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import BookDetailPage from './BookDetailPage.vue';
+import AddMultipleWorksDialog from './AddMultipleWorksDialog.vue';
 import AddWorkDialog from './AddWorkDialog.vue';
+import ContentsDialog from './ContentsDialog.vue';
 import { createBookcaseVuetify } from '../theme/vuetify';
 
 enableAutoUnmount(afterEach);
@@ -114,6 +118,58 @@ describe('BookDetailPage collection state', () => {
 
     expect(page.text()).toContain('Could not mark the book verified. Check your connection and try again.');
     expect(page.get('[data-test="verify-offer-accept"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('offers to mark the book verified after works are added through Add multiple works', async () => {
+    const { page, put } = mountPage({ collectionState: 'NotVerified' });
+    await flushPromises();
+
+    page.getComponent(AddMultipleWorksDialog).vm.$emit('saved', 3);
+    await flushPromises();
+
+    expect(page.find('[data-test="verify-offer"]').exists()).toBe(true);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('offers to mark the book verified after works are added from the contents', async () => {
+    const { page, put } = mountPage();
+    await flushPromises();
+
+    page.getComponent(ContentsDialog).vm.$emit('saved', { added: 2, skipped: 0 });
+    await flushPromises();
+
+    expect(page.find('[data-test="verify-offer"]').exists()).toBe(true);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('opens the Add work dialog when the address asks for it, and drops the flag', async () => {
+    const client = {
+      GET: vi.fn((path: string) => Promise.resolve(path === '/api/books/{bookId}' ? answer(200, book()) : answer(200, []))),
+      PUT: vi.fn(), POST: vi.fn(), DELETE: vi.fn(),
+    } as never;
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: { render: () => h('div') } },
+        { path: '/library', name: 'library', component: { render: () => h('div') } },
+        { path: '/books/:id', name: 'book-detail', component: BookDetailPage, props: (r) => ({ id: r.params.id, client }) },
+      ],
+    });
+    await router.push('/books/9?addWork=1');
+    const page = mount({ render: () => h(RouterView) }, {
+      global: { plugins: [router, createBookcaseVuetify()], stubs: { VDialog: InlineDialog } },
+    });
+    await flushPromises();
+
+    expect(page.getComponent(AddWorkDialog).props('modelValue')).toBe(true);
+    expect(router.currentRoute.value.query.addWork).toBeUndefined();
+  });
+
+  it('leaves the Add work dialog closed without the flag', async () => {
+    const { page } = mountPage();
+    await flushPromises();
+
+    expect(page.getComponent(AddWorkDialog).props('modelValue')).toBe(false);
   });
 
   it('makes no offer for a book already verified', async () => {

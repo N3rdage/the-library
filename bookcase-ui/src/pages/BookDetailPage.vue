@@ -512,6 +512,7 @@ function onWorkSaved() {
 
 async function markVerified() {
   verifying.value = true;
+  editError.value = '';
   try {
     const { response } = await (props.client ?? getApiClient()).PUT('/api/books/{bookId}/collection-state', {
       params: { path: { bookId: bookId() } },
@@ -634,9 +635,14 @@ async function load(refresh = false) {
 const route = useRoute();
 
 // The recon list's "Add works" opens the page with the add-work dialog ready.
+// The flag is dropped from the address once used, so a reload does not reopen it.
 onMounted(async () => {
   await load();
-  if (route?.query.addWork === '1' && state.value.status === 'ready') addWorkOpen.value = true;
+  if (route?.query.addWork !== '1') return;
+  if (state.value.status === 'ready') addWorkOpen.value = true;
+  const query = { ...route.query };
+  delete query.addWork;
+  void router?.replace({ query });
 });
 </script>
 
@@ -934,8 +940,6 @@ onMounted(async () => {
             data-test="work-count"
           >{{ state.book.works.length }}</span>
         </v-card-title>
-        <!-- Outside the title, whose text never wraps, so on a phone the buttons
-             wrap onto a second line instead of running past the card's edge. -->
         <div
           class="px-4 pb-2"
           data-test="book-collection-state"
@@ -950,6 +954,8 @@ onMounted(async () => {
             @changed="onCollectionStateChanged"
           />
         </div>
+        <!-- Outside the title, whose text never wraps, so on a phone the buttons
+             wrap onto a second line instead of running past the card's edge. -->
         <div
           class="d-flex flex-wrap ga-1 px-4"
           data-test="work-actions"
