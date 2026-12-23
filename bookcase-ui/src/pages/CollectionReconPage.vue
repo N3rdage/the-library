@@ -53,6 +53,7 @@ const flagWaiting = ref(false);
 const flagProgress = ref<FlagProgress | null>(null);
 const flagError = ref('');
 let stopRequested = false;
+let unmounted = false;
 
 async function startFlagging() {
   flagging.value = true;
@@ -67,6 +68,7 @@ async function startFlagging() {
   });
   flagWaiting.value = false;
   flagging.value = false;
+  if (unmounted) return;
   if (outcome.status === 'failed') flagError.value = outcome.message;
   await load();
 }
@@ -76,7 +78,10 @@ function stopFlagging() {
 }
 
 onMounted(load);
-onBeforeUnmount(stopFlagging);
+onBeforeUnmount(() => {
+  unmounted = true;
+  stopFlagging();
+});
 </script>
 
 <template>
