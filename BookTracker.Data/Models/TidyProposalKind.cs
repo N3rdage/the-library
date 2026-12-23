@@ -14,4 +14,5 @@ public enum TidyProposalKind
     WorkSynopsisTidy = 6,
     WorkSynopsisSuggest = 7,
     BookSynopsisSuggest = 8,
+    AuthorGenreSpread = 9,
 }

@@ -274,6 +274,7 @@ public static class ProgramSetup
         builder.Services.AddSingleton<TidyRunPricing>();
         builder.Services.AddTidyStrategy<BookGenresTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.BookGenres);
         builder.Services.AddTidyStrategy<GenreMergeTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreMerge);
+        builder.Services.AddTidyStrategy<AuthorGenreSpreadTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.AuthorGenreSpread);
         builder.Services.AddTidyStrategy<GenreRenameTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.GenreRename);
         builder.Services.AddTidyStrategy<CoverTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.Cover);
         builder.Services.AddTidyStrategy<WorkSynopsisLookupTidyStrategy>(BookTracker.Data.Models.TidyProposalKind.WorkSynopsisLookup);

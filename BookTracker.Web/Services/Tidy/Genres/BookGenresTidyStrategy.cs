@@ -26,6 +26,9 @@ namespace BookTracker.Web.Services.Tidy.Genres;
 /// is. The payload is <see cref="BookGenresPayload"/> and holds only the works
 /// that change.
 ///
+/// A book with a waiting <c>AuthorGenreSpread</c> proposal gets none, so two
+/// suggestions never wait for the same book.
+///
 /// Reason: when the proposed set is what the ancestor rule alone gives, the
 /// reason names each genre removed and the sub-genre that implies it, with no
 /// AI prose; when the AI's suggestion changed the set, the reason is the AI's
@@ -57,6 +60,9 @@ public sealed class BookGenresTidyStrategy(IDispatcher dispatcher, IAIAssistantS
     {
         var book = await dispatcher.Query(new GetBookGenres(bookId), ct);
         if (book is null || book.Works.Count == 0) return [];
+
+        var waiting = await dispatcher.Query(new GetBookIdsWithWaitingProposal(TidyProposalKind.AuthorGenreSpread), ct);
+        if (waiting.Contains(bookId)) return [];
 
         var taxonomy = await GetTaxonomyAsync(ct);
         var issues = BookGenreRules.Check(book.NonFiction, book.Works, taxonomy);

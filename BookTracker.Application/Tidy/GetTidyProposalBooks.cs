@@ -14,7 +14,7 @@ namespace BookTracker.Application.Tidy;
 /// does), each book that a proposal is about, as it stands now: title, cover,
 /// its authors and its works in the book's order. A book summary comes for
 /// the kinds whose subject is one book or sits in one: book genres, missing
-/// works and book synopsis (the book itself), cover (the edition's book) and
+/// works, book synopsis and an author-wide sub-genre (the book itself), cover (the edition's book) and
 /// the three work synopsis kinds (the lowest-id live book holding the work).
 /// Each kind's subject key is read with that kind's own key helper. The genre
 /// kinds get none: a genre spans many books, so no one book is the
@@ -142,6 +142,7 @@ public sealed class GetTidyProposalBooksHandler(IDbContextFactory<BookTrackerDbC
         {
             TidyProposalKind.BookGenres when BookGenresSubject.TryParseBookId(key, out id) => ("book", id),
             TidyProposalKind.MissingWorks when MissingWorksSubject.TryParseBookId(key, out id) => ("book", id),
+            TidyProposalKind.AuthorGenreSpread when AuthorGenreSpreadSubject.TryParseBookId(key, out id) => ("book", id),
             TidyProposalKind.BookSynopsisSuggest when BookSynopsisSubject.TryParseBookId(key, out id) => ("book", id),
             TidyProposalKind.Cover when CoverSubject.TryParseEditionId(key, out id) => ("edition", id),
             TidyProposalKind.WorkSynopsisLookup or TidyProposalKind.WorkSynopsisTidy or TidyProposalKind.WorkSynopsisSuggest
