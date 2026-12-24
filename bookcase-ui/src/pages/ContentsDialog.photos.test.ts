@@ -149,6 +149,42 @@ describe('ContentsDialog from photos', () => {
     expect(page.find('[data-test="contents-new"]').exists()).toBe(false);
   });
 
+  it('shows why a save failed and stays open', async () => {
+    const { page, post } = open();
+    post.mockImplementation((path: string) => Promise.resolve(path === '/api/books/{bookId}/contents/photos'
+      ? answer(200, reading)
+      : answer(400, { title: 'Invalid', status: 400, detail: 'A work needs a title.' })));
+    await readPhotos(page);
+    await page.findAll('[data-test="contents-new-tick"] input')[0]!.setValue(false);
+
+    await save(page).trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="dialog-error"]').text()).toContain('A work needs a title.');
+    expect(page.emitted('saved')).toBeUndefined();
+    expect(page.find('[data-test="contents-dialog"]').exists()).toBe(true);
+    expect(page.findAll('[data-test="contents-new-row"]')).toHaveLength(4);
+  });
+
+  it('clears the earlier lines when a second read fails', async () => {
+    let calls = 0;
+    const { page } = open(() => (++calls === 1
+      ? answer(200, reading)
+      : answer(422, { title: 'Unreadable', status: 422, detail: 'No contents page was found.' })));
+    await readPhotos(page);
+    expect(page.findAll('[data-test="contents-new-row"]')).toHaveLength(4);
+
+    await page.get('[data-test="contents-photos-read"]').trigger('click');
+    await flushPromises();
+
+    expect(page.get('[data-test="contents-photos-error"]').text()).toContain('No contents page was found.');
+    expect(page.find('[data-test="contents-new"]').exists()).toBe(false);
+    expect(page.find('[data-test="contents-recorded"]').exists()).toBe(false);
+    expect(page.find('[data-test="contents-not-on-page"]').exists()).toBe(false);
+    expect(save(page).text()).toBe('Save 0 works');
+    expect(save(page).attributes('disabled')).toBeDefined();
+  });
+
   it('shows a connection message when reading throws', async () => {
     const { page } = open(() => { throw new Error('offline'); });
     await readPhotos(page);

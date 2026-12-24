@@ -84,6 +84,10 @@ async function read() {
   try {
     const outcome = await readContentsPhotos(props.client, props.bookId, photos.value);
     if ('failure' in outcome) {
+      // An earlier reading belongs to the photos as they were, so it goes
+      // rather than sit beside the error and be saved by mistake.
+      result.value = null;
+      rows.value = [];
       error.value = outcome.failure;
       return;
     }
