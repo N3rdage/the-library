@@ -19,7 +19,7 @@ public sealed record ContentsComparison(IReadOnlyList<ContentsLineResult> Lines,
 /// <summary>
 /// Sorts what a contents page lists against the works already on the book and
 /// the rest of the library. An entry is on the book when its title equals one of
-/// the book's works (trimmed, ignoring case) or is near one; it is an existing
+/// the book's works (equal under <c>DuplicateNormalization.Title</c>, which ignores case, punctuation, spacing and a leading article) or is near one; it is an existing
 /// work when the library holds one with the same or a near title and the same
 /// author, which needs an author printed on the page; otherwise it is new. An
 /// unreadable entry is always new.
