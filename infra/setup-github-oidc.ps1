@@ -166,7 +166,9 @@ if ($easyAuthApp) {
 # This is the narrow Graph role that, combined with owner-of-app-reg above,
 # lets the CI SP rotate passwords on ONLY the app regs it owns. Granting the
 # app role IS the admin consent — the user running this script needs
-# Application.ReadWrite.All or Global Admin to issue it.
+# AppRoleAssignment.ReadWrite.All in the Graph session (requested by the
+# Connect-MgGraph call at the top) and the Global Administrator or Privileged
+# Role Administrator role in the tenant to issue it.
 $graphSp = Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'" | Select-Object -First 1
 $ownedByRole = $graphSp.AppRoles | Where-Object { $_.Value -eq 'Application.ReadWrite.OwnedBy' } | Select-Object -First 1
 $existingAssignment = Get-MgServicePrincipalAppRoleAssignment -ServicePrincipalId $sp.Id -ErrorAction SilentlyContinue |
