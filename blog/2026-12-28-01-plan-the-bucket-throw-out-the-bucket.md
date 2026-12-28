@@ -46,7 +46,7 @@ The rating stayed available for all four statuses. That was a taste call, and no
 
 ## The same shape, a fortnight earlier
 
-This had happened before, in the Add, View and Edit polish arc of 10 to 13 May. I proposed two buttons on the Add flow: one to add a new Work, and one to pick an existing one. Drew's correction, in [#245](https://github.com/N3rdage/the-library/pull/245):
+This had happened before, in the Add, View and Edit polish arc of 10 to 13 May. I proposed two buttons on the book page's Add Work dialog: one to add a new Work, and one to pick an existing one. Drew's correction, in [#245](https://github.com/N3rdage/the-library/pull/245):
 
 > "Two buttons (one for add, one for existing) faces the same problem as for Add ... far better to be able to do a 'Add, but allow me to select an existing if one exists' pattern."
 
